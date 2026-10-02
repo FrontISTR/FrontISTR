@@ -48,9 +48,23 @@ module hecmw_precond_BILU_33
   integer(kind=kint), pointer :: perm(:) => null()
   integer(kind=kint), pointer :: iperm(:) => null()
 
+#ifdef HECMW_ARCH_SXAT
+  real(kind=kreal), pointer :: ALU(:) => null()
+  integer(kind=kint) :: jmaxU, jmaxL
+  real(kind=kreal), pointer :: SW1(:) => null()
+  real(kind=kreal), pointer :: SW2(:) => null()
+  real(kind=kreal), pointer :: SW3(:) => null()
+  ! taken at setup: _apply receives only WW
+  logical, save :: use_aurora = .false.
+
+#endif
   ! for tuning
   logical, save :: isFirst = .true.
+#ifdef HECMW_ARCH_SXAT
+  integer(kind=kint), parameter :: numOfBlockPerThread = 1
+#else
   integer(kind=kint), parameter :: numOfBlockPerThread = 100
+#endif
   integer(kind=kint), save :: numOfThread = 1, numOfBlock
   integer(kind=kint), save, allocatable :: icToBlockIndex(:)
   integer(kind=kint), save, allocatable :: blockIndexToColorIndex(:)
@@ -112,7 +126,13 @@ contains
     NCOLOR_IN = hecmw_mat_get_ncolor_in(hecMAT)
     !$ nthreads = omp_get_max_threads()
 
+#ifdef HECMW_ARCH_SXAT
+    use_aurora = PRECOND == 10 .and. hecmw_mat_get_precond_impl(hecMAT) == HECMW_PRECOND_IMPL_SBLAS
+    ! the loop-exchanged apply colors the factors, so they are formed in the natural order
+    if (nthreads == 1 .or. use_aurora) then
+#else
     if (nthreads == 1) then
+#endif
       NColor = 1
       allocate(COLORindex(0:1), perm(N), iperm(N))
       COLORindex(0) = 0
@@ -177,6 +197,8 @@ contains
       &   (N, NPL, NPU, D, AL, indexL, itemL, AU, indexU, itemU, &
       &    SIGMA_DIAG)
 
+    call hecmw_precond_BILU_33_setup_aurora(hecMAT)
+
     isFirst = .true.
 
     INITIALIZED = .true.
@@ -186,6 +208,89 @@ contains
     if (BILU_DEBUG >= 1) write(*,*) 'DEBUG: BILU setup done', hecmw_Wtime()-t0
 
   end subroutine hecmw_precond_BILU_33_setup
+
+  subroutine hecmw_precond_BILU_33_setup_aurora(hecMAT)
+    implicit none
+    type(hecmwST_matrix), intent(in) :: hecMAT
+#ifdef HECMW_ARCH_SXAT
+    integer(kind=kint ) :: NPU, NPL
+    integer(kind=kint ) :: ii, i, j
+    integer(kind=kint ) :: NCOLOR_IN
+    integer(kind=kint ), allocatable :: perm_tmp(:)
+    real   (kind=kreal) :: t0
+    integer(kind=kint) :: isL, ieL, isU, ieU
+
+    if (.not. use_aurora) return
+
+    if (BILU_DEBUG >= 1) t0 = hecmw_Wtime()
+
+    ! the factors are colored and reordered here, in place of the natural order of setup
+    deallocate(COLORindex, perm, iperm, indexL, indexU, itemL, itemU, D, AL, AU)
+
+    NCOLOR_IN = hecmw_mat_get_ncolor_in(hecMAT)
+
+    allocate(COLORindex(0:N), perm_tmp(N), perm(N), iperm(N))
+    call hecmw_matrix_ordering_RCM(N, inumFI1L, FI1L, &
+      inumFI1U, FI1U, perm_tmp, iperm)
+    if (BILU_DEBUG >= 1) write(0,*) 'DEBUG: RCM ordering done', hecmw_Wtime()-t0
+    call hecmw_matrix_ordering_MC(N, inumFI1L, FI1L, &
+      inumFI1U, FI1U, perm_tmp, &
+      NCOLOR_IN, NColor, COLORindex, perm, iperm)
+    if (BILU_DEBUG >= 1) write(0,*) 'DEBUG: MC ordering done', hecmw_Wtime()-t0
+    deallocate(perm_tmp)
+
+    NPL = 0
+    do i=1,N
+      do j=inumFI1U(i-1)+1,inumFI1U(i)
+        if( FI1U(j) > N ) exit
+        NPL = NPL + 1
+      enddo
+    enddo
+    NPL = max(inumFI1L(N),NPL)
+    NPU = inumFI1U(N)
+    allocate(indexL(0:N), indexU(0:N), itemL(NPL), itemU(NPU))
+
+    call hecmw_matrix_reorder_profile(N, perm, iperm, &
+      inumFI1L, inumFI1U, FI1L, FI1U, &
+      indexL, indexU, itemL, itemU)
+    if (BILU_DEBUG >= 1) write(0,*) 'DEBUG: reordering profile done', hecmw_Wtime()-t0
+    !call check_ordering
+
+    allocate(D(9*N), AL(9*NPL), AU(9*NPU))
+    call hecmw_matrix_reorder_values(N, 3, iperm, &
+      inumFI1L, inumFI1U, FI1L, FI1U, &
+      ALlu0, AUlu0, Dlu0, indexL, indexU, itemL, itemU, AL, AU, D)
+    if (BILU_DEBUG >= 1) write(0,*) 'DEBUG: reordering values done', hecmw_Wtime()-t0
+
+    call hecmw_matrix_reorder_renum_item(N, perm, indexL, itemL)
+    call hecmw_matrix_reorder_renum_item(N, perm, indexU, itemU)
+
+    allocate(ALU(9*N))
+    do ii= 1, 9*N
+      ALU(ii) = D(ii)
+    enddo
+
+    jmaxU=0
+    jmaxL=0
+    do i=1, N
+      isL= indexL(i-1)+1
+      ieL= indexL(i)
+      if(jmaxL .lt. ieL-isL) then
+        jmaxL=ieL-isL+1
+      endif
+      isU= indexU(i-1) + 1
+      ieU= indexU(i)
+      if(jmaxU .lt. ieU-isU) then
+        jmaxU=ieU-isU+1
+      endif
+    enddo
+    allocate(SW1(N))
+    allocate(SW2(N))
+    allocate(SW3(N))
+
+    if (BILU_DEBUG >= 1) write(0,*) "DEBUG: NCOLOR = ",NColor
+#endif
+  end subroutine hecmw_precond_BILU_33_setup_aurora
 
   subroutine setup_tuning_parameters
     use hecmw_tuning_fx
@@ -249,6 +354,13 @@ contains
     ! added for turning >>>
     integer(kind=kint) :: blockIndex
 
+#ifdef HECMW_ARCH_SXAT
+    if (use_aurora) then
+      call hecmw_precond_BILU_33_apply_aurora(WW)
+      return
+    endif
+
+#endif
     if (isFirst) then
       call setup_tuning_parameters
       isFirst = .false.
@@ -339,6 +451,118 @@ contains
     !$omp end parallel
   end subroutine hecmw_precond_BILU_33_apply
 
+  ! multi color + loop exchange
+  subroutine hecmw_precond_BILU_33_apply_aurora(WW)
+    implicit none
+    real(kind=kreal), intent(inout) :: WW(:)
+#ifdef HECMW_ARCH_SXAT
+    integer(kind=kint) :: ic, i, iold, j, isL, ieL, isU, ieU, k
+    real(kind=kreal) :: X1, X2, X3
+    integer(kind=kint) :: j_offset
+
+    ! added for turning >>>
+    integer(kind=kint) :: blockIndex
+    if (isFirst) then
+      call setup_tuning_parameters
+      isFirst = .false.
+    endif
+    ! <<< added for turning
+
+    !C
+    !C-- FORWARD
+    do ic=1,NColor
+      do j_offset=0, jmaxL
+        do blockIndex = icToBlockIndex(ic-1)+1, icToBlockIndex(ic)
+!NEC$ ivdep
+          do i = blockIndexToColorIndex(blockIndex-1)+1, &
+              blockIndexToColorIndex(blockIndex)
+            iold=perm(i)
+            if(j_offset .eq. 0) then
+              SW1(i)= WW(3*iold-2)
+              SW2(i)= WW(3*iold-1)
+              SW3(i)= WW(3*iold  )
+            endif
+            isL= indexL(i-1)+1
+            ieL= indexL(i)
+            j=isL+j_offset
+            if(j .le. ieL) then
+              ! k= FI1L(j)
+              k= itemL(j)
+              X1= WW(3*k-2)
+              X2= WW(3*k-1)
+              X3= WW(3*k  )
+              SW1(i)= SW1(i) - AL(9*j-8)*X1-AL(9*j-7)*X2-AL(9*j-6)*X3
+              SW2(i)= SW2(i) - AL(9*j-5)*X1-AL(9*j-4)*X2-AL(9*j-3)*X3
+              SW3(i)= SW3(i) - AL(9*j-2)*X1-AL(9*j-1)*X2-AL(9*j  )*X3
+            endif
+
+            if((ieL .lt. isL .and. j_offset .eq.0) .or. j .eq. ieL) then
+              X1= SW1(i)
+              X2= SW2(i)
+              X3= SW3(i)
+              X2= X2 - ALU(9*i-5)*X1
+              X3= X3 - ALU(9*i-2)*X1 - ALU(9*i-1)*X2
+              X3= ALU(9*i  )*  X3
+              X2= ALU(9*i-4)*( X2 - ALU(9*i-3)*X3 )
+              X1= ALU(9*i-8)*( X1 - ALU(9*i-6)*X3 - ALU(9*i-7)*X2)
+              WW(3*iold-2)= X1
+              WW(3*iold-1)= X2
+              WW(3*iold  )= X3
+            endif
+          enddo !i
+        enddo ! blockIndex
+      enddo !j
+    enddo ! ic
+
+    !C
+    !C-- BACKWARD
+
+    do i= 1,N
+      SW1(i)= 0.d0
+      SW2(i)= 0.d0
+      SW3(i)= 0.d0
+    enddo
+    do ic=NColor, 1, -1
+      do j_offset=0, jmaxU
+        do blockIndex = icToBlockIndex(ic), icToBlockIndex(ic-1)+1, -1
+!NEC$ ivdep
+          do i = blockIndexToColorIndex(blockIndex), &
+              blockIndexToColorIndex(blockIndex-1)+1, -1
+            isU= indexU(i-1) + 1
+            ieU= indexU(i)
+            j=ieU-j_offset
+            iold = perm(i)
+            if(j .ge. isU) then
+              ! k= FI1U(j)
+              k= itemU(j)
+              X1= WW(3*k-2)
+              X2= WW(3*k-1)
+              X3= WW(3*k  )
+              SW1(i)= SW1(i) + AU(9*j-8)*X1+AU(9*j-7)*X2+AU(9*j-6)*X3
+              SW2(i)= SW2(i) + AU(9*j-5)*X1+AU(9*j-4)*X2+AU(9*j-3)*X3
+              SW3(i)= SW3(i) + AU(9*j-2)*X1+AU(9*j-1)*X2+AU(9*j  )*X3
+            endif
+            if(j .eq. isU) then
+              X1= SW1(i)
+              X2= SW2(i)
+              X3= SW3(i)
+              X2= X2 - ALU(9*i-5)*X1
+              X3= X3 - ALU(9*i-2)*X1 - ALU(9*i-1)*X2
+              X3= ALU(9*i  )*  X3
+              X2= ALU(9*i-4)*( X2 - ALU(9*i-3)*X3 )
+              X1= ALU(9*i-8)*( X1 - ALU(9*i-6)*X3 - ALU(9*i-7)*X2)
+              iold = perm(i)
+              WW(3*iold-2)=  WW(3*iold-2) - X1
+              WW(3*iold-1)=  WW(3*iold-1) - X2
+              WW(3*iold  )=  WW(3*iold  ) - X3
+            endif
+          enddo ! i
+        enddo ! blockIndex
+      enddo !j
+    enddo ! ic
+#endif
+  end subroutine hecmw_precond_BILU_33_apply_aurora
+
   subroutine hecmw_precond_BILU_33_clear
     implicit none
     if (associated(Dlu0)) deallocate(Dlu0)
@@ -358,6 +582,16 @@ contains
     if (associated(indexU)) deallocate(indexU)
     if (associated(itemL)) deallocate(itemL)
     if (associated(itemU)) deallocate(itemU)
+#ifdef HECMW_ARCH_SXAT
+    if (associated(ALU)) deallocate(ALU)
+    if (associated(SW1)) deallocate(SW1)
+    if (associated(SW2)) deallocate(SW2)
+    if (associated(SW3)) deallocate(SW3)
+    nullify(ALU)
+    nullify(SW1)
+    nullify(SW2)
+    nullify(SW3)
+#endif
     nullify(Dlu0)
     nullify(ALlu0)
     nullify(AUlu0)
