@@ -460,6 +460,12 @@ endif()
 if(USE_HETERO_SOLVER)
   list(APPEND ARCH_TUNED_ITEMS "HeteroSolver direct solver (!SOLVER, METHOD=HeteroSolver)")
 endif()
+# Libraries an SXAT executable is linked with.  cmake/AuroraToolchain.cmake sets the
+# system name Aurora-VE.
+if(ARCH STREQUAL "SXAT" AND CMAKE_SYSTEM_NAME MATCHES "Aurora-VE")
+  set(CMAKE_EXE_LINKER_FLAGS
+    "${CMAKE_EXE_LINKER_FLAGS} -lrt -lheterosolver_mpi_openmp -lsblas_sequential")
+endif()
 
 ###################
 # -DWITH_MPI
