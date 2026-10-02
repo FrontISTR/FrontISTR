@@ -452,6 +452,7 @@ if(USE_NLC_SBLAS)
 endif()
 if(ARCH STREQUAL "SXAT")
   list(APPEND ARCH_TUNED_ITEMS "loop-exchanged multicolor SSOR preconditioner (NDOF=3)")
+  list(APPEND ARCH_TUNED_ITEMS "loop-exchanged multicolor BILU(0) preconditioner (NDOF=3)")
 endif()
 
 ###################
