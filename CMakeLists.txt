@@ -162,6 +162,7 @@ endif()
 # -DOLD_RES_FORMAT   : use old style result file( comment and global output disabled)
 # -DWITH_NETCDF      : compile with NetCDF (for Exodus II output)
 # -DARCH             : target architecture (GENERIC/FX64/SXAT)
+# -DUSE_NLC_SBLAS    : compute the matvec with NLC SBLAS (ARCH=SXAT)
 
 ###################
 # Find external packages
@@ -437,6 +438,18 @@ if(ARCH STREQUAL "FX64")
   list(APPEND ARCH_TUNED_ITEMS "explicit-shape vectors in hecmw_precond_apply")
   list(APPEND ARCH_TUNED_ITEMS "node-weighted METIS partitioning in hecmw_part1")
 endif()
+# The NEC libraries an SXAT build can use.  Each is asked for by a variable of its own,
+# and only an SXAT build may ask.
+option(USE_NLC_SBLAS "compute the matvec with NLC SBLAS (ARCH=SXAT)" OFF)
+set(ARCH_SXAT_OPTIONS USE_NLC_SBLAS)
+foreach(opt IN LISTS ARCH_SXAT_OPTIONS)
+  if(${opt} AND NOT ARCH STREQUAL "SXAT")
+    message(FATAL_ERROR "-D${opt}=ON requires -DARCH=SXAT")
+  endif()
+endforeach()
+if(USE_NLC_SBLAS)
+  list(APPEND ARCH_TUNED_ITEMS "NLC SBLAS matvec (NDOF=3)")
+endif()
 
 ###################
 # -DWITH_MPI
@@ -519,6 +532,16 @@ if(NOT ARCH STREQUAL "GENERIC")
     message(STATUS " Compiled in for ${ARCH}:")
     foreach(item IN LISTS ARCH_TUNED_ITEMS)
       message(STATUS "   ${item}")
+    endforeach()
+  endif()
+  if(ARCH STREQUAL "SXAT")
+    message(STATUS " NEC libraries:")
+    foreach(opt IN LISTS ARCH_SXAT_OPTIONS)
+      if(${opt})
+        message(STATUS "   ${opt} = ON")
+      else()
+        message(STATUS "   ${opt} = OFF")
+      endif()
     endforeach()
   endif()
   message(STATUS " Implementations tuned for other")
