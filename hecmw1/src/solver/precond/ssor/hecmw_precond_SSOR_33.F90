@@ -42,6 +42,13 @@ module hecmw_precond_SSOR_33
   integer(kind=kint), pointer :: perm(:) => null()
   integer(kind=kint), pointer :: iperm(:) => null()
 
+#ifdef HECMW_ARCH_SXAT
+  integer(kind=kint) :: jmaxU, jmaxL
+  real(kind=kreal), pointer :: SW1(:) => null()
+  real(kind=kreal), pointer :: SW2(:) => null()
+  real(kind=kreal), pointer :: SW3(:) => null()
+
+#endif
   ! taken from hecMAT at setup: _apply receives only ZP and cannot read it back
   integer(kind=kint) :: precond_impl = HECMW_PRECOND_IMPL_BSR
 
@@ -60,7 +67,11 @@ module hecmw_precond_SSOR_33
   real(kind=kreal), save :: OMEGA = 1.d0
 
   ! for tuning
+#ifdef HECMW_ARCH_SXAT
+  integer(kind=kint), parameter :: numOfBlockPerThread = 1
+#else
   integer(kind=kint), parameter :: numOfBlockPerThread = 100
+#endif
   integer(kind=kint), save :: numOfThread = 1, numOfBlock
   integer(kind=kint), save, allocatable :: icToBlockIndex(:)
   integer(kind=kint), save, allocatable :: blockIndexToColorIndex(:)
@@ -120,7 +131,12 @@ contains
     deallocate(perm_tmp)
 
 #else
+#ifdef HECMW_ARCH_SXAT
+    ! the loop-exchanged apply takes the rows of a color to be independent
+    if (nthreads == 1 .and. precond_impl /= HECMW_PRECOND_IMPL_SBLAS) then
+#else
     if (nthreads == 1) then
+#endif
       NColor = 1
       allocate(COLORindex(0:1), perm(N), iperm(N))
       COLORindex(0) = 0
@@ -231,8 +247,35 @@ contains
     if (SSOR_DEBUG >= 1) write(*,*) 'DEBUG: SSOR setup done', hecmw_Wtime()-t0
 
     if (precond_impl == HECMW_PRECOND_IMPL_CSR) call hecmw_precond_SSOR_33_setup_csr(hecMAT)
+    if (precond_impl == HECMW_PRECOND_IMPL_SBLAS) call hecmw_precond_SSOR_33_setup_aurora
 
   end subroutine hecmw_precond_SSOR_33_setup
+
+  subroutine hecmw_precond_SSOR_33_setup_aurora
+    implicit none
+#ifdef HECMW_ARCH_SXAT
+    integer(kind=kint ) :: i
+    integer(kind=kint) :: isL, ieL, isU, ieU
+
+    jmaxU=0
+    jmaxL=0
+    do i=1, N
+      isL= indexL(i-1)+1
+      ieL= indexL(i)
+      if(jmaxL .lt. ieL-isL) then
+        jmaxL=ieL-isL+1
+      endif
+      isU= indexU(i-1) + 1
+      ieU= indexU(i)
+      if(jmaxU .lt. ieU-isU) then
+        jmaxU=ieU-isU+1
+      endif
+    enddo
+    allocate(SW1(N))
+    allocate(SW2(N))
+    allocate(SW3(N))
+#endif
+  end subroutine hecmw_precond_SSOR_33_setup_aurora
 
   subroutine hecmw_precond_SSOR_33_setup_csr(hecMAT)
     implicit none
@@ -381,6 +424,10 @@ contains
       case (HECMW_PRECOND_IMPL_CSR)
         call hecmw_precond_SSOR_33_apply_csr(ZP)
 #endif
+#ifdef HECMW_ARCH_SXAT
+      case (HECMW_PRECOND_IMPL_SBLAS)
+        call hecmw_precond_SSOR_33_apply_aurora(ZP)
+#endif
       case default
         if (.not. precond_impl_missing_reported) then
           precond_impl_missing_reported = .true.
@@ -419,10 +466,18 @@ contains
     !OCL CACHE_SECTOR_SIZE(sectorCacheSize0,sectorCacheSize1)
     !OCL CACHE_SUBSECTOR_ASSIGN(ZP)
 
+#ifdef HECMW_ARCH_SXAT
+    !$omp parallel default(none) &
+      !$omp& shared(NColor,indexL,itemL,indexU,itemU,AL,AU,D,ALU,perm,&
+      !$omp&       ZP,icToBlockIndex,blockIndexToColorIndex,OMEGA_FAC) &
+      !$omp& private(SW1,SW2,SW3,X1,X2,X3,ic,i,iold,isL,ieL,isU,ieU,j,k,blockIndex) &
+      !$omp& firstprivate(N)
+#else
     !$omp parallel default(none) &
       !$omp&shared(NColor,indexL,itemL,indexU,itemU,AL,AU,D,ALU,perm,&
       !$omp&       ZP,icToBlockIndex,blockIndexToColorIndex,OMEGA_FAC) &
       !$omp&private(SW1,SW2,SW3,X1,X2,X3,ic,i,iold,isL,ieL,isU,ieU,j,k,blockIndex)
+#endif
 #endif
 
     !C-- FORWARD
@@ -463,6 +518,9 @@ contains
           X3= ALU(9*i  )*  X3
           X2= ALU(9*i-4)*( X2 - ALU(9*i-3)*X3 )
           X1= ALU(9*i-8)*( X1 - ALU(9*i-6)*X3 - ALU(9*i-7)*X2)
+#ifdef HECMW_ARCH_SXAT
+          iold = perm(i)
+#endif
           ZP(3*iold-2)= X1
           ZP(3*iold-1)= X2
           ZP(3*iold  )= X3
@@ -539,6 +597,135 @@ contains
 #endif
 
   end subroutine hecmw_precond_SSOR_33_apply_generic
+
+  !multicolor + loop exchange
+  subroutine hecmw_precond_SSOR_33_apply_aurora(ZP)
+    implicit none
+    real(kind=kreal), intent(inout) :: ZP(:)
+#ifdef HECMW_ARCH_SXAT
+    integer(kind=kint) :: ic, i, iold, j, isL, ieL, isU, ieU, k
+    real(kind=kreal) :: X1, X2, X3
+    integer(kind=kint) :: j_offset
+
+    real(kind=kreal) :: OMEGA_FAC
+
+    ! added for turning >>>
+    integer(kind=kint) :: blockIndex
+
+    if (isFirst) then
+      call setup_tuning_parameters
+      isFirst = .false.
+    endif
+
+    OMEGA_FAC = 2.d0 - OMEGA
+
+    !$omp parallel default(none) &
+      !$omp& shared(NColor,indexL,itemL,indexU,itemU,AL,AU,D,ALU,perm,&
+      !$omp&       ZP,icToBlockIndex,blockIndexToColorIndex,OMEGA_FAC) &
+      !$omp& private(X1,X2,X3,ic,i,iold,isL,ieL,isU,ieU,j,k,blockIndex) &
+      !$omp& firstprivate(N,jmaxU,jmaxL,SW1,SW2,SW3)
+
+    !C-- FORWARD
+    do ic=1,NColor
+      do j_offset=0, jmaxL
+        !$omp do schedule (static, 1)
+        do blockIndex = icToBlockIndex(ic-1)+1, icToBlockIndex(ic)
+!NEC$ ivdep
+          do i = blockIndexToColorIndex(blockIndex-1)+1, &
+              blockIndexToColorIndex(blockIndex)
+            ! do i = startPos(threadNum, ic), endPos(threadNum, ic)
+            iold = perm(i)
+            if(j_offset .eq. 0) then
+              SW1(i)= OMEGA_FAC * ZP(3*iold-2)
+              SW2(i)= OMEGA_FAC * ZP(3*iold-1)
+              SW3(i)= OMEGA_FAC * ZP(3*iold  )
+            endif
+            isL= indexL(i-1)+1
+            ieL= indexL(i)
+            j=isL+j_offset
+            if(j .le. ieL) then
+              !k= perm(itemL(j))
+              k= itemL(j)
+              X1= ZP(3*k-2)
+              X2= ZP(3*k-1)
+              X3= ZP(3*k  )
+              SW1(i)= SW1(i) - AL(9*j-8)*X1 - AL(9*j-7)*X2 - AL(9*j-6)*X3
+              SW2(i)= SW2(i) - AL(9*j-5)*X1 - AL(9*j-4)*X2 - AL(9*j-3)*X3
+              SW3(i)= SW3(i) - AL(9*j-2)*X1 - AL(9*j-1)*X2 - AL(9*j  )*X3
+            endif
+
+            if((ieL .lt. isL .and. j_offset .eq.0) .or. j .eq. ieL) then
+              X1= SW1(i)
+              X2= SW2(i)
+              X3= SW3(i)
+              X2= X2 - ALU(9*i-5)*X1
+              X3= X3 - ALU(9*i-2)*X1 - ALU(9*i-1)*X2
+              X3= ALU(9*i  )*  X3
+              X2= ALU(9*i-4)*( X2 - ALU(9*i-3)*X3 )
+              X1= ALU(9*i-8)*( X1 - ALU(9*i-6)*X3 - ALU(9*i-7)*X2)
+              ZP(3*iold-2)= X1
+              ZP(3*iold-1)= X2
+              ZP(3*iold  )= X3
+            endif
+          enddo ! i
+        enddo ! blockIndex
+      !$omp end do
+      enddo !j
+    enddo ! ic
+
+    !C-- BACKWARD
+    do ic=NColor, 1, -1
+      do j_offset=0, jmaxU
+        !$omp do schedule (static, 1)
+        do blockIndex = icToBlockIndex(ic), icToBlockIndex(ic-1)+1, -1
+!NEC$ ivdep
+          do i = blockIndexToColorIndex(blockIndex), &
+              blockIndexToColorIndex(blockIndex-1)+1, -1
+            ! do blockIndex = icToBlockIndex(ic-1)+1, icToBlockIndex(ic)
+            !   do i = blockIndexToColorIndex(blockIndex-1)+1, &
+              !        blockIndexToColorIndex(blockIndex)
+            !   do i = endPos(threadNum, ic), startPos(threadNum, ic), -1
+            if(j_offset .eq. 0) then
+              SW1(i)= 0.d0
+              SW2(i)= 0.d0
+              SW3(i)= 0.d0
+            endif
+            isU= indexU(i-1) + 1
+            ieU= indexU(i)
+            j=ieU-j_offset
+            if(j .ge. isU) then
+              !k= perm(itemU(j))
+              k= itemU(j)
+              X1= ZP(3*k-2)
+              X2= ZP(3*k-1)
+              X3= ZP(3*k  )
+              SW1(i)= SW1(i) + AU(9*j-8)*X1 + AU(9*j-7)*X2 + AU(9*j-6)*X3
+              SW2(i)= SW2(i) + AU(9*j-5)*X1 + AU(9*j-4)*X2 + AU(9*j-3)*X3
+              SW3(i)= SW3(i) + AU(9*j-2)*X1 + AU(9*j-1)*X2 + AU(9*j  )*X3
+            endif
+            if(j .eq. isU) then
+              X1= SW1(i)
+              X2= SW2(i)
+              X3= SW3(i)
+              X2= X2 - ALU(9*i-5)*X1
+              X3= X3 - ALU(9*i-2)*X1 - ALU(9*i-1)*X2
+              X3= ALU(9*i  )*  X3
+              X2= ALU(9*i-4)*( X2 - ALU(9*i-3)*X3 )
+              X1= ALU(9*i-8)*( X1 - ALU(9*i-6)*X3 - ALU(9*i-7)*X2)
+              iold = perm(i)
+              ZP(3*iold-2)=  ZP(3*iold-2) - X1
+              ZP(3*iold-1)=  ZP(3*iold-1) - X2
+              ZP(3*iold  )=  ZP(3*iold  ) - X3
+            endif
+          enddo ! i
+        enddo ! blockIndex
+        !$omp end do
+      enddo !j
+    enddo ! ic
+    !$omp end parallel
+
+#endif
+  end subroutine hecmw_precond_SSOR_33_apply_aurora
 
   subroutine hecmw_precond_SSOR_33_apply_csr(ZP)
     use hecmw_tuning_fx
@@ -735,6 +922,14 @@ contains
     if (associated(indexU)) deallocate(indexU)
     if (associated(itemL)) deallocate(itemL)
     if (associated(itemU)) deallocate(itemU)
+#ifdef HECMW_ARCH_SXAT
+    if (associated(SW1)) deallocate(SW1)
+    if (associated(SW2)) deallocate(SW2)
+    if (associated(SW3)) deallocate(SW3)
+    nullify(SW1)
+    nullify(SW2)
+    nullify(SW3)
+#endif
     nullify(COLORindex)
     nullify(perm)
     nullify(iperm)
