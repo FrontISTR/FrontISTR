@@ -450,6 +450,9 @@ endforeach()
 if(USE_NLC_SBLAS)
   list(APPEND ARCH_TUNED_ITEMS "NLC SBLAS matvec (NDOF=3)")
 endif()
+if(ARCH STREQUAL "SXAT")
+  list(APPEND ARCH_TUNED_ITEMS "loop-exchanged multicolor SSOR preconditioner (NDOF=3)")
+endif()
 
 ###################
 # -DWITH_MPI
