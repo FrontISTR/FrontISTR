@@ -220,6 +220,7 @@ HEADERS = \
 	hecmw_result_io.h \
 	hecmw_result_io_bin.h \
 	hecmw_result_io_txt.h \
+	hecmw_bin_io.h \
 	hecmw_system.h \
 	hecmw_time.h
 
