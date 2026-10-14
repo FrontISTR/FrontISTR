@@ -1461,6 +1461,15 @@ contains
     !    fstr_ctrl_get_data_array_ex( ctrl, data_fmt, ival(1,:), ival(2,:), fval(1,:), fval(2,:) )
     endif
     if( fstr_ctrl_get_SPRING_D ==0 ) then
+      do i=1,n
+        if( minval(ival(1:2,i)) < 1 .or. maxval(ival(1:2,i)) > 3 ) then
+          write(*,'(a,i0,a,i0,a,i0,a)') '### Error: !SPRING_D : DOF1 and DOF2 must be 1, 2 or 3 (data line ', i, ': ', &
+            ival(1,i), ', ', ival(2,i), ')'
+          fstr_ctrl_get_SPRING_D = -1
+        endif
+      enddo
+    endif
+    if( fstr_ctrl_get_SPRING_D ==0 ) then
       matval_i(M_SPRING_D_NDOFFSET+1) = n ! number of dof pairs
       do i=1,n
         matval_i(M_SPRING_D_NDOFFSET+2*i  ) = ival(1,i) ! first dof
@@ -1569,6 +1578,15 @@ contains
     !  data_fmt = "IIRR "
     !  fstr_ctrl_get_DASHPOT_D = &
     !    fstr_ctrl_get_data_array_ex( ctrl, data_fmt, ival(1,:), ival(2,:), fval(1,:), fval(2,:) )
+    endif
+    if( fstr_ctrl_get_DASHPOT_D ==0 ) then
+      do i=1,n
+        if( minval(ival(1:2,i)) < 1 .or. maxval(ival(1:2,i)) > 3 ) then
+          write(*,'(a,i0,a,i0,a,i0,a)') '### Error: !DASHPOT_D : DOF1 and DOF2 must be 1, 2 or 3 (data line ', i, ': ', &
+            ival(1,i), ', ', ival(2,i), ')'
+          fstr_ctrl_get_DASHPOT_D = -1
+        endif
+      enddo
     endif
     if( fstr_ctrl_get_DASHPOT_D ==0 ) then
       matval_i(M_DASHPOT_D_NDOFFSET+1) = n
