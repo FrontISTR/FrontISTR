@@ -275,18 +275,27 @@ contains
   end subroutine
 
   !>  This subroutine calculate stiff matrix of 2-nodes connector element
-  subroutine STF_CONNECTOR( nn, ecoord, gausses, stiff, u )
+  subroutine STF_CONNECTOR( nn, ecoord, gausses, stiff, cdsys_ID, coords, u )
+    use m_common_struct
     integer(kind=kint), intent(in)  :: nn                  !< number of elemental nodes
     real(kind=kreal),   intent(in)  :: ecoord(3,nn)        !< coordinates of elemental nodes
     type(tGaussStatus), intent(in)  :: gausses(:)          !< status of quadrature points
     real(kind=kreal),   intent(out) :: stiff(:,:)          !< stiff matrix
+    integer(kind=kint), intent(in)  :: cdsys_ID
+    real(kind=kreal),   intent(inout) :: coords(3,3)       !< variables to define local coordinate system
     real(kind=kreal),   intent(in)  :: u(:,:)              !< nodal displacement
+
+    integer(kind=kint) :: serr
+    real(kind=kreal)   :: coordsys(3,3)
+
+    coordsys = reshape( (/1.d0,0.d0,0.d0, 0.d0,1.d0,0.d0, 0.d0,0.d0,1.d0/), (/3,3/) )
+    if( cdsys_ID > 0 ) call set_localcoordsys( coords, g_LocalCoordSys(cdsys_ID), coordsys, serr )
 
     stiff(:,:) = 0.d0
 
     ! if spring_d is assigned, add the stiffness to stiff
     if( getNumOfSpring_dParam( gausses(1)%pMaterial ) > 0 ) then
-      call STF_SPRING_D( gausses, stiff )
+      call STF_SPRING_D( gausses, stiff, coordsys )
     endif
 
     ! if spring_a is assigned, add the stiffness to stiff
@@ -297,18 +306,27 @@ contains
   end subroutine
 
   !>  This subroutine calculate damping matrix of 2-nodes connector element
-  subroutine DMP_CONNECTOR( nn, ecoord, gausses, damping, u )
+  subroutine DMP_CONNECTOR( nn, ecoord, gausses, damping, cdsys_ID, coords, u )
+    use m_common_struct
     integer(kind=kint), intent(in)  :: nn                  !< number of elemental nodes
     real(kind=kreal),   intent(in)  :: ecoord(3,nn)        !< coordinates of elemental nodes
     type(tGaussStatus), intent(in)  :: gausses(:)          !< status of quadrature points
     real(kind=kreal),   intent(out) :: damping(:,:)        !< damping matrix
+    integer(kind=kint), intent(in)  :: cdsys_ID
+    real(kind=kreal),   intent(inout) :: coords(3,3)       !< variables to define local coordinate system
     real(kind=kreal),   intent(in)  :: u(:,:)              !< nodal displacement
+
+    integer(kind=kint) :: serr
+    real(kind=kreal)   :: coordsys(3,3)
+
+    coordsys = reshape( (/1.d0,0.d0,0.d0, 0.d0,1.d0,0.d0, 0.d0,0.d0,1.d0/), (/3,3/) )
+    if( cdsys_ID > 0 ) call set_localcoordsys( coords, g_LocalCoordSys(cdsys_ID), coordsys, serr )
 
     damping(:,:) = 0.d0
 
     ! if dashpot_d is assigned, calculate the damping matrix
     if( getNumOfDashpot_dParam( gausses(1)%pMaterial ) > 0 ) then
-      call STF_DASHPOT_D( gausses, damping )
+      call STF_DASHPOT_D( gausses, damping, coordsys )
     endif
 
     ! if dashpot_a is assigned, calculate the damping matrix
@@ -320,7 +338,7 @@ contains
 
   !> Update strain and stress inside spring element
   !---------------------------------------------------------------------*
-  subroutine UPDATE_CONNECTOR( nn, ecoord, u, du, qf ,gausses )
+  subroutine UPDATE_CONNECTOR( nn, ecoord, u, du, cdsys_ID, coords, qf ,gausses )
     !---------------------------------------------------------------------*
     use m_fstr
     ! I/F VARIABLES
@@ -328,8 +346,16 @@ contains
     real(kind=kreal),   intent(in)     :: ecoord(3,nn)    !< \param [in] coordinates of elemental nodes
     real(kind=kreal),   intent(in)     :: u(3,nn)         !< \param [in] nodal displacements
     real(kind=kreal),   intent(in)     :: du(3,nn)        !< \param [in] nodal displacement ( solutions of solver )
+    integer(kind=kint), intent(in)     :: cdsys_ID
+    real(kind=kreal),   intent(inout)  :: coords(3,3)     !< variables to define local coordinate system
     real(kind=kreal),   intent(out)    :: qf(nn*3)        !< \param [out] Internal Force
     type(tGaussStatus), intent(inout)  :: gausses(:)      !< \param [out] status of quadrature points
+
+    integer(kind=kint) :: serr
+    real(kind=kreal)   :: coordsys(3,3)
+
+    coordsys = reshape( (/1.d0,0.d0,0.d0, 0.d0,1.d0,0.d0, 0.d0,0.d0,1.d0/), (/3,3/) )
+    if( cdsys_ID > 0 ) call set_localcoordsys( coords, g_LocalCoordSys(cdsys_ID), coordsys, serr )
 
     qf = 0.d0
     !clear stress and strain
@@ -338,7 +364,7 @@ contains
 
     ! if spring_d is assigned, add the equivalent force to qf
     if( getNumOfSpring_dParam( gausses(1)%pMaterial ) > 0 ) then
-      call UPDATE_SPRING_D( gausses, u, du, qf )
+      call UPDATE_SPRING_D( gausses, u, du, qf, coordsys )
     endif
 
     ! if spring_a is assigned, add the stiffness to stiff
@@ -352,38 +378,35 @@ contains
 
   end subroutine
 
-  subroutine STF_SPRING_D( gausses, stiff )
+  subroutine STF_SPRING_D( gausses, stiff, coordsys )
     type(tGaussStatus), intent(in)  :: gausses(:)          !< status of quadrature points
     real(kind=kreal),   intent(inout) :: stiff(:,:)          !< stiff matrix
+    real(kind=kreal),   intent(in)    :: coordsys(3,3) !< local coordinate system (rows = local axes)
 
     real(kind=kreal) :: params(1)
     integer(kind=kint) :: iparams(2)                   !< Array to store parameters from GetConnectorProperty
-    integer(kind=kint) :: i, n_ndof, id1, id2
+    integer(kind=kint) :: i, n_ndof
 
     n_ndof = getNumOfSpring_dParam( gausses(1)%pMaterial )
 
     do i=1,n_ndof
       call GetConnectorProperty( gausses(1), M_SPRING_DOF, i, params, iparams )
-      id1 = iparams(1)
-      id2 = 3+iparams(2)
-      stiff(id1,id1) = stiff(id1,id1) + params(1)
-      stiff(id1,id2) = stiff(id1,id2) - params(1)
-      stiff(id2,id1) = stiff(id2,id1) - params(1)
-      stiff(id2,id2) = stiff(id2,id2) + params(1)
+      call STF_DOF_PAIR_LOCAL( params(1), iparams(1), iparams(2), coordsys, stiff )
     enddo
   end subroutine
 
-  subroutine UPDATE_SPRING_D( gausses, u, du, qf )
+  subroutine UPDATE_SPRING_D( gausses, u, du, qf, coordsys )
     type(tGaussStatus), intent(inout)  :: gausses(:)      !< \param [out] status of quadrature points
     real(kind=kreal),   intent(in)     :: u(:,:)         !< \param [in] nodal displacements
     real(kind=kreal),   intent(in)     :: du(:,:)        !< \param [in] nodal displacement ( solutions of solver )
     real(kind=kreal),   intent(inout)  :: qf(:)        !< \param [out] Internal Force
+    real(kind=kreal),   intent(in)    :: coordsys(3,3) !< \param [in] local coordinate system (rows = local axes)
 
     ! LOCAL VARIABLES
     real(kind=kreal) :: params(1)
     integer(kind=kint) :: iparams(2)                   !< Array to store parameters from GetConnectorProperty
     real(kind=kreal) :: totaldisp(3,2), stretch, sforce
-    integer(kind=kint) :: i, n_ndof, dof1, dof2, id1, id2
+    integer(kind=kint) :: i, n_ndof, dof1, dof2
 
     n_ndof = getNumOfSpring_dParam( gausses(1)%pMaterial )
     totaldisp(1:3,1:2) = u(1:3,1:2) + du(1:3,1:2)
@@ -392,16 +415,15 @@ contains
       call GetConnectorProperty( gausses(1), M_SPRING_DOF, i, params, iparams )
       dof1 = iparams(1)
       dof2 = iparams(2)
-      id1 = dof1
-      id2 = 3+dof2
-      stretch = totaldisp(dof1,1)-totaldisp(dof2,2)
+      stretch = dot_product( coordsys(dof1,1:3), totaldisp(1:3,1) ) &
+        &     - dot_product( coordsys(dof2,1:3), totaldisp(1:3,2) )
       sforce = params(1) * stretch
       if( dof1 == dof2 ) then
         gausses(1)%strain(dof1) = gausses(1)%strain(dof1) + stretch
         gausses(1)%stress(dof1) = gausses(1)%stress(dof1) + sforce
       endif
-      qf(id1) = qf(id1) + sforce
-      qf(id2) = qf(id2) - sforce
+      qf(1:3) = qf(1:3) + sforce*coordsys(dof1,1:3)
+      qf(4:6) = qf(4:6) - sforce*coordsys(dof2,1:3)
     enddo
   end subroutine
 
@@ -498,24 +520,43 @@ contains
     qf(4:6) = qf(4:6) - gausses(1)%stress(1)*direc(1:3)  ! Subtract stress contribution for the next three components
   end subroutine  
 
-  subroutine STF_DASHPOT_D( gausses, stiff )
+  subroutine STF_DASHPOT_D( gausses, stiff, coordsys )
     type(tGaussStatus), intent(in)  :: gausses(:)      !< status of quadrature points
     real(kind=kreal),   intent(inout) :: stiff(:,:)      !< stiff matrix
+    real(kind=kreal),   intent(in)    :: coordsys(3,3) !< local coordinate system (rows = local axes)
 
     real(kind=kreal)   :: params(1)
     integer(kind=kint) :: iparams(2)                   !< Array to store parameters from GetConnectorProperty
-    integer(kind=kint) :: i, n_ndof, id1, id2
+    integer(kind=kint) :: i, n_ndof
 
     n_ndof = getNumOfDashpot_dParam( gausses(1)%pMaterial )
 
     do i=1,n_ndof
       call GetConnectorProperty( gausses(1), M_DASHPOT_DOF, i, params, iparams )
-      id1 = iparams(1)
-      id2 = 3+iparams(2)
-      stiff(id1,id1) = stiff(id1,id1) + params(1)
-      stiff(id1,id2) = stiff(id1,id2) - params(1)
-      stiff(id2,id1) = stiff(id2,id1) - params(1)
-      stiff(id2,id2) = stiff(id2,id2) + params(1)
+      call STF_DOF_PAIR_LOCAL( params(1), iparams(1), iparams(2), coordsys, stiff )
+    enddo
+  end subroutine
+
+  !> Adds k [a a^T, -a b^T; -b a^T, b b^T], the matrix of the stretch a.u1 - b.u2 between
+  !> local axis dof1 of node 1 and local axis dof2 of node 2 (a, b = rows dof1, dof2 of coordsys)
+  subroutine STF_DOF_PAIR_LOCAL( k, dof1, dof2, coordsys, stiff )
+    real(kind=kreal),   intent(in)    :: k                !< coefficient
+    integer(kind=kint), intent(in)    :: dof1, dof2       !< local axes of node 1 and node 2
+    real(kind=kreal),   intent(in)    :: coordsys(3,3)    !< local coordinate system (rows = local axes)
+    real(kind=kreal),   intent(inout) :: stiff(:,:)       !< stiff matrix
+
+    real(kind=kreal)   :: a(3), b(3)
+    integer(kind=kint) :: i, j
+
+    a(1:3) = coordsys(dof1,1:3)
+    b(1:3) = coordsys(dof2,1:3)
+    do j=1,3
+      do i=1,3
+        stiff(i,  j  ) = stiff(i,  j  ) + k*(a(i)*a(j))
+        stiff(i,  3+j) = stiff(i,  3+j) - k*(a(i)*b(j))
+        stiff(3+i,j  ) = stiff(3+i,j  ) - k*(b(i)*a(j))
+        stiff(3+i,3+j) = stiff(3+i,3+j) + k*(b(i)*b(j))
+      enddo
     enddo
   end subroutine
 

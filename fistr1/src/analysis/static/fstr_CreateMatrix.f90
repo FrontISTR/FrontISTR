@@ -497,10 +497,10 @@ contains
 
     else if( ic_type == 511 ) then
       call STF_CONNECTOR( nn, ecoord(:,1:nn), fstrSOLID%elements(icel)%gausses(:), &
-        stiff_mat(1:nn*ndof,1:nn*ndof), u(1:3,1:nn))
+        stiff_mat(1:nn*ndof,1:nn*ndof), cdsys_ID, coords, u(1:3,1:nn))
 
       if( is_dynamic ) call DMP_CONNECTOR( nn, ecoord(:,1:nn), fstrSOLID%elements(icel)%gausses(:), &
-        damp_mat(1:nn*ndof,1:nn*ndof), u(1:3,1:nn))
+        damp_mat(1:nn*ndof,1:nn*ndof), cdsys_ID, coords, u(1:3,1:nn))
 
     else if( ic_type == 611 ) then
       if( material%nlgeom_flag /= INFINITESIMAL ) call CreateMat_abort( ic_type, 2 )
