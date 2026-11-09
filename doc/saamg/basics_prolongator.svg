@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="380" viewBox="0 0 760 380" font-family="'Noto Sans CJK JP', 'Hiragino Sans', 'Yu Gothic', sans-serif" font-size="12">
+  <rect x="0" y="0" width="760" height="380" fill="white"/>
+  <text x="30" y="24" fill="#333">1 次元の 9 節点を 3 つのアグリゲートに分けた例（行列は tridiag(-1, 2, -1)、近カーネルは定数。アグリゲート 2 の列）</text>
+
+  <!-- nodes: x = 100 + 70*i -->
+  <line x1="100" y1="64" x2="660" y2="64" stroke="#999"/>
+  <g stroke="#666">
+    <g fill="#c6dbef"><circle cx="100" cy="64" r="10"/><circle cx="170" cy="64" r="10"/><circle cx="240" cy="64" r="10"/></g>
+    <g fill="#fdd0a2"><circle cx="310" cy="64" r="10"/><circle cx="380" cy="64" r="10"/><circle cx="450" cy="64" r="10"/></g>
+    <g fill="#c7e9c0"><circle cx="520" cy="64" r="10"/><circle cx="590" cy="64" r="10"/><circle cx="660" cy="64" r="10"/></g>
+  </g>
+  <g fill="#333" text-anchor="middle">
+    <text x="100" y="68">1</text><text x="170" y="68">2</text><text x="240" y="68">3</text>
+    <text x="310" y="68">4</text><text x="380" y="68">5</text><text x="450" y="68">6</text>
+    <text x="520" y="68">7</text><text x="590" y="68">8</text><text x="660" y="68">9</text>
+    <text x="170" y="96">アグリゲート 1</text><text x="380" y="96">アグリゲート 2</text><text x="590" y="96">アグリゲート 3</text>
+  </g>
+
+  <!-- tentative column, baseline y=210, 100 px per unit -->
+  <text x="30" y="128" fill="#333">tentative: P̂ の列（アグリゲート内で定数）</text>
+  <line x1="70" y1="210" x2="690" y2="210" stroke="#999"/>
+  <g fill="#fdd0a2" stroke="#666">
+    <rect x="292" y="152.3" width="36" height="57.7"/><rect x="362" y="152.3" width="36" height="57.7"/><rect x="432" y="152.3" width="36" height="57.7"/>
+  </g>
+  <g fill="#333" text-anchor="middle">
+    <text x="310" y="146">0.577</text><text x="380" y="146">0.577</text><text x="450" y="146">0.577</text>
+  </g>
+
+  <!-- smoothed column, baseline y=350 -->
+  <text x="30" y="258" fill="#333">smoothed: P = (I − ω D⁻¹A) P̂ の列（隣のアグリゲートへ 1 節点ずつ広がる。ω = 4/(3 × 1.1 λmax) = 0.621）</text>
+  <line x1="70" y1="350" x2="690" y2="350" stroke="#999"/>
+  <g fill="#fdb863" stroke="#666">
+    <rect x="222" y="332.1" width="36" height="17.9"/>
+    <rect x="292" y="310.2" width="36" height="39.8"/>
+    <rect x="362" y="292.3" width="36" height="57.7"/>
+    <rect x="432" y="310.2" width="36" height="39.8"/>
+    <rect x="502" y="332.1" width="36" height="17.9"/>
+  </g>
+  <g fill="#333" text-anchor="middle">
+    <text x="240" y="326">0.179</text><text x="310" y="304">0.398</text><text x="380" y="286">0.577</text>
+    <text x="450" y="304">0.398</text><text x="520" y="326">0.179</text>
+  </g>
+</svg>
