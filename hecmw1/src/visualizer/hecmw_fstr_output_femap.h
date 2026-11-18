@@ -22,9 +22,6 @@ void HECMW_reorder_avs_output(struct hecmwST_local_mesh *mesh,
 void HECMW_microavs_output(struct hecmwST_local_mesh *mesh,
                            struct hecmwST_result_data *data, char *outfile,
                            HECMW_Comm VIS_COMM);
-void HECMW_bin_avs_output(struct hecmwST_local_mesh *mesh,
-                          struct hecmwST_result_data *data, char *outfile,
-                          HECMW_Comm VIS_COMM);
 
 void HECMW_separate_avs_output(struct hecmwST_local_mesh *mesh,
                                struct hecmwST_result_data *data, char *outfile);

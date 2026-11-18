@@ -785,8 +785,13 @@ void HECMW_vis_read_control(FILE *fp, int pesize, int mynode, PSF_link *psf,
                         sf[k].output_type = 5;
                       else if (strncmp(para1, "COMPLETE_AVS", 12) == 0)
                         sf[k].output_type = 6;
-                      else if (strncmp(para1, "BIN_COMPLETE_AVS", 16) == 0)
-                        sf[k].output_type = 7;
+                      else if (strncmp(para1, "BIN_COMPLETE_AVS", 16) == 0) {
+                        if (mynode == 0)
+                          fprintf(stderr,
+                                  "WARNING: output_type=BIN_COMPLETE_AVS is not "
+                                  "supported; COMPLETE_AVS is used instead\n");
+                        sf[k].output_type = 6;
+                      }
                       else if (strncmp(para1, "COMPLETE_REORDER_AVS", 20) == 0)
                         sf[k].output_type = 8;
                       else if (strncmp(para1, "COMPLETE_MICROAVS", 17) == 0)

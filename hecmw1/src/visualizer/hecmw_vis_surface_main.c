@@ -87,15 +87,13 @@ void HECMW_vis_psf_rendering(struct hecmwST_local_mesh *mesh,
       return;
     }
   }
-  if ((sf[1].output_type == 6) || (sf[1].output_type == 7) ||
-      (sf[1].output_type == 8) || (sf[1].output_type == 9)) {
+  if ((sf[1].output_type == 6) || (sf[1].output_type == 8) ||
+      (sf[1].output_type == 9)) {
     strncat(outfile1, ".inp", outfile1size - strlen(outfile1) - 1);
     if (sf[1].output_type == 6) {
       HECMW_avs_output(mesh, data, outfile1, VIS_COMM);
     } else if (sf[1].output_type == 8) {
       HECMW_reorder_avs_output(mesh, data, outfile1, VIS_COMM);
-    } else if (sf[1].output_type == 7) {
-      HECMW_bin_avs_output(mesh, data, outfile1, VIS_COMM);
     } else if (sf[1].output_type == 9) {
       HECMW_microavs_output(mesh, data, outfile1, VIS_COMM);
     }
