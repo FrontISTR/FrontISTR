@@ -48,6 +48,7 @@ void HECMW_vis_psf_rendering(struct hecmwST_local_mesh *mesh,
   double t1, t2 = 0.0, t3;
   Result *result;
   int name_len;
+  char *p;
   static int first_boundary = 1;
 
   HECMW_Comm_size(VIS_COMM, &pesize);
@@ -76,8 +77,9 @@ void HECMW_vis_psf_rendering(struct hecmwST_local_mesh *mesh,
       }
       return;
     } else {
-      ii = 0;
-      while ((outfile1[ii] != ' ') && (ii < 100) && (outfile1[ii] != '\0')) {
+      p  = strrchr(outfile1, '/');
+      ii = (p != NULL) ? p - outfile1 + 1 : 0;
+      while ((outfile1[ii] != ' ') && (outfile1[ii] != '\0')) {
         if (outfile1[ii] == '.') outfile1[ii] = '_';
         ii++;
       }
@@ -276,8 +278,9 @@ loopnum++;*/
     t2 = t3;
   }
   if (sf[1].output_type == 4) {
-    ii = 0;
-    while ((outfile1[ii] != ' ') && (ii < 100) && (outfile1[ii] != '\0')) {
+    p  = strrchr(outfile1, '/');
+    ii = (p != NULL) ? p - outfile1 + 1 : 0;
+    while ((outfile1[ii] != ' ') && (outfile1[ii] != '\0')) {
       if (outfile1[ii] == '.') outfile1[ii] = '_';
       ii++;
     }
