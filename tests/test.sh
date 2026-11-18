@@ -223,8 +223,47 @@ check_log () {
   done < $chk
 }
 
+#
+# Compare utable.<rank>.dat of !WRITE,UTABLE with the reference <mesh>.utable,
+# if it exists. Each process writes the nodes of the group it holds, so the
+# lines of all processes are merged and sorted by the step and the node.
+# The values are compared relative to the largest value of the reference.
+#
+check_utable () {
+  ref=$ref_dir/${mesh%.*}.utable
+  if [ ! -e $ref ]; then
+    return 0
+  fi
+  if cat utable.*.dat 2>/dev/null \
+    | sort -k1,1n -k2,2n -u \
+    | awk 'NR == FNR {
+             n++; nf[n] = NF
+             for (i = 1; i <= NF; i++) {
+               v = $i + 0
+               r[n, i] = v
+               if (i > 2 && (v > m || -v > m)) m = (v > 0) ? v : -v
+             }
+             next
+           }
+           {
+             k++
+             if (NF != nf[k] || $1 + 0 != r[k, 1] || $2 + 0 != r[k, 2]) bad = 1
+             for (i = 3; i <= NF; i++) {
+               d = $i - r[k, i]
+               if (d > 1e-4 * m || -d > 1e-4 * m) bad = 1
+             }
+           }
+           END { exit (bad || k != n) }' $ref -; then
+    echo_success "    utable: success"
+  else
+    echo_err     "    utable: failure"
+    : $((errors++))
+  fi
+}
+
 check_all_results () {
   check_result $res
+  check_utable
 
   #
   # rmerge merges whatever is registered as fstrRES in hecmw_ctrl.dat,

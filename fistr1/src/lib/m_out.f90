@@ -273,6 +273,8 @@ contains
     n = 0
     rcode = fstr_ctrl_get_param_ex( ctrl, 'FREQUENCY ', '# ', 0, 'I', n )
     if( n>0 ) outctrl%frequency = n
+    ! GROUP selects the node group of UTABLE
+    rcode = fstr_ctrl_get_param_ex( ctrl, 'GROUP ', '# ', 0, 'S', outctrl%outinfo%grp_id_name )
   end subroutine
 
 end module m_out

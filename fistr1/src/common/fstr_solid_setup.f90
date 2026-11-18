@@ -1033,8 +1033,9 @@ contains
 
     type(fstr_solid), pointer :: fstrSOLID
     type(t_output_ctrl) :: outctrl
-    integer(kind=kint) :: islog, result, visual, femap, c_output, ierror
+    integer(kind=kint) :: islog, result, visual, femap, c_output, ierror, i
     character(len=HECMW_FILENAME_LEN) :: logfileNAME
+    character(len=256) :: msg
 
     fstrSOLID => P%SOLID
     write( logfileNAME, '(i5,''.log'')' ) myrank
@@ -1055,7 +1056,16 @@ contains
       if( ierror /= 0 ) then
         write(*,*) 'Warning: cannot open output file: ', trim(outctrl%filename)
       endif
-      fstrSOLID%output_ctrl(c_output)%outinfo%grp_id = 1
+      do i=1,P%MESH%node_group%n_grp
+        if( hecmw_streqr( P%MESH%node_group%grp_name(i), outctrl%outinfo%grp_id_name ) ) then
+          fstrSOLID%output_ctrl(c_output)%outinfo%grp_id = i
+          exit
+        endif
+      enddo
+      if( fstrSOLID%output_ctrl(c_output)%outinfo%grp_id <= 0 ) then
+        write(msg,*) '### Error: !WRITE : Node group "', trim(outctrl%outinfo%grp_id_name), '" does not exist.'
+        call fstr_setup_util_err_stop(msg)
+      endif
     endif
     if( result == 1 ) then
       c_output=3
