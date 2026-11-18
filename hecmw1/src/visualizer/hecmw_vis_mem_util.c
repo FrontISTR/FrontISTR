@@ -14,14 +14,22 @@ void HECMW_vis_memory_exit(char *var) {
           "#### HEC-MW-VIS-E0001:There is no enough memory allocated for "
           "variable %s\n",
           var);
+#ifdef HECMW_SERIAL
   HECMW_finalize();
   exit(HECMW_EXIT_INTERNAL);
+#else
+  HECMW_abort(HECMW_comm_get_comm());
+#endif
 }
 
 void HECMW_vis_print_exit(char *var) {
   fprintf(stderr, "%s\n", var);
+#ifdef HECMW_SERIAL
   HECMW_finalize();
   exit(HECMW_EXIT_INTERNAL);
+#else
+  HECMW_abort(HECMW_comm_get_comm());
+#endif
 }
 
 void mfree(void *pointer) {
