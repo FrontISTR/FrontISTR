@@ -1020,7 +1020,7 @@ static int input_result_node(struct hecmwST_result_data *result, int n_node, FIL
     return -1;
   }
 
-  if(get_line(Line_Buf, sizeof(Line_Buf), fp) < 0) {
+  if(n_node > 0 && get_line(Line_Buf, sizeof(Line_Buf), fp) < 0) {
     return -1;
   }
   i = 0;
@@ -1144,7 +1144,7 @@ static int input_result_elem(struct hecmwST_result_data *result, int n_elem, FIL
     return -1;
   }
 
-  if(get_line(Line_Buf, sizeof(Line_Buf), fp) < 0) {
+  if(n_elem > 0 && get_line(Line_Buf, sizeof(Line_Buf), fp) < 0) {
     return -1;
   }
   i = 0;

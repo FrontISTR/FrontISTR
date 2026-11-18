@@ -587,6 +587,60 @@ fstr_glt* fstr_create_glt(struct hecmwST_local_mesh** mesh, int area_n) {
   return glt;
 }
 
+static int match_rec(fstr_gl_rec* rec, int* rec_n, fstr_res_info** res,
+                     int area_n, int is_node) {
+  int i, j, k, n, count;
+  int *gid;
+  int *rows_n;
+  fstr_gl_rec **rows, *found;
+
+  rows   = HECMW_calloc(area_n, sizeof(fstr_gl_rec*));
+  rows_n = HECMW_calloc(area_n, sizeof(int));
+  if (!rows || !rows_n) return -1;
+
+  for (i = 0; i < area_n; i++) {
+    n   = is_node ? res[i]->nnode_gid : res[i]->nelem_gid;
+    gid = is_node ? res[i]->node_gid : res[i]->elem_gid;
+    rows[i] = HECMW_malloc(sizeof(fstr_gl_rec) * (n + 1));
+    if (!rows[i]) return -1;
+    for (j = 0; j < n; j++) {
+      rows[i][j].global = gid[j];
+      rows[i][j].local  = j;
+      rows[i][j].area   = i;
+    }
+    qsort(rows[i], n, sizeof(fstr_gl_rec), (cmp_func)cmp_global_glt);
+    rows_n[i] = n;
+  }
+
+  count = 0;
+  for (k = 0; k < *rec_n; k++) {
+    i     = rec[k].area;
+    found = bsearch(&rec[k], rows[i], rows_n[i], sizeof(fstr_gl_rec),
+                    (cmp_func)cmp_global_glt);
+    if (!found) continue;
+    rec[count]       = rec[k];
+    rec[count].local = found->local;
+    count++;
+  }
+  *rec_n = count;
+
+  for (i = 0; i < area_n; i++) HECMW_free(rows[i]);
+  HECMW_free(rows);
+  HECMW_free(rows_n);
+  return 0;
+}
+
+/**
+ * @brief Replace the local IDs of fstr_glt with the record numbers of the result
+ *        files, and remove the nodes and elements that the result files do not hold
+ */
+
+int fstr_match_glt(fstr_glt* glt, fstr_res_info** res, int area_n) {
+  if (match_rec(glt->nrec, &glt->node_n, res, area_n, 1)) return -1;
+  if (res[0]->result->ne_component == 0) return 0;
+  return match_rec(glt->erec, &glt->elem_n, res, area_n, 0);
+}
+
 /**
  * @brief Delete fstr_glt
  */

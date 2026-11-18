@@ -569,6 +569,7 @@ contains
     character(len=HECMW_MSG_LEN)    :: comment
     character(len=HECMW_NAME_LEN)   :: label, resid
     real(kind=kreal)                :: gval(1)
+    integer(kind=kint), allocatable :: node_grp(:), elem_grp(:)
     !---- body
 
     if( .not. (wres .or. wvis) ) return
@@ -576,7 +577,12 @@ contains
     if( wres ) then
       header='*fstrresult'
       comment='frequency_result'
-      call hecmw_result_init(hecMESH, istp, header, comment)
+      if( fstrSOLID%output_ctrl(3)%outinfo%grp_id > 0 ) then
+        call fstr_get_output_group( hecMESH, fstrSOLID%output_ctrl(3)%outinfo, node_grp, elem_grp )
+        call hecmw_result_init(hecMESH, istp, header, comment, node_grp, elem_grp)
+      else
+        call hecmw_result_init(hecMESH, istp, header, comment)
+      endif
 
       label   = glabel
       gval(1) = gvalue
@@ -602,7 +608,12 @@ contains
       call hecmw_result_free(visIm)
       call fstr2hecmw_mesh_conv(hecMESH)
       call hecmw_visualize_init
-      call hecmw_visualize( hecMESH, visRe, istp )
+      if( fstrSOLID%output_ctrl(4)%outinfo%grp_id > 0 ) then
+        call fstr_get_output_group( hecMESH, fstrSOLID%output_ctrl(4)%outinfo, node_grp, elem_grp )
+        call hecmw_visualize( hecMESH, visRe, istp, node_grp, elem_grp )
+      else
+        call hecmw_visualize( hecMESH, visRe, istp )
+      endif
       call hecmw2fstr_mesh_conv(hecMESH)
       call hecmw_result_free(visRe)
     end if

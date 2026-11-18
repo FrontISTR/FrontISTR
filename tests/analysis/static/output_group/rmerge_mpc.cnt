@@ -1,0 +1,18 @@
+# The links made from !EQUATION come before the trusses in the local element
+# order, and the result files do not hold them. rmerge must match the element
+# values of the trusses by global ID.
+!VERSION
+ 3
+!SOLUTION, TYPE=STATIC
+!BOUNDARY
+ FIX, 1, 3, 0.0
+!CLOAD
+ LOAD, 1, 10.0
+ LOAD, 3, 5.0
+!SOLVER, METHOD=CG, PRECOND=1, ITERLOG=NO, TIMELOG=NO
+ 10000, 1
+ 1.0e-8, 1.0, 0.0
+!WRITE, RESULT
+!OUTPUT_RES
+ ESTRESS, ON
+!END

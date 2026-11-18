@@ -305,6 +305,35 @@ void HECMW_RESULT_INIT_IF(int *n_node, int *n_elem, int *nodeID, int *elemID,
 
 /*---------------------------------------------------------------------------*/
 
+void hecmw_result_set_group_if(int *n_elem, int *n_node_grp, int *node_grp,
+                               int *n_elem_grp, int *elem_grp, int *err) {
+  *err = 1;
+  if (HECMW_result_io_set_group(*n_elem, *n_node_grp, node_grp, *n_elem_grp,
+                                elem_grp))
+    return;
+  *err = 0;
+}
+
+void hecmw_result_set_group_if_(int *n_elem, int *n_node_grp, int *node_grp,
+                                int *n_elem_grp, int *elem_grp, int *err) {
+  hecmw_result_set_group_if(n_elem, n_node_grp, node_grp, n_elem_grp, elem_grp,
+                            err);
+}
+
+void hecmw_result_set_group_if__(int *n_elem, int *n_node_grp, int *node_grp,
+                                 int *n_elem_grp, int *elem_grp, int *err) {
+  hecmw_result_set_group_if(n_elem, n_node_grp, node_grp, n_elem_grp, elem_grp,
+                            err);
+}
+
+void HECMW_RESULT_SET_GROUP_IF(int *n_elem, int *n_node_grp, int *node_grp,
+                               int *n_elem_grp, int *elem_grp, int *err) {
+  hecmw_result_set_group_if(n_elem, n_node_grp, node_grp, n_elem_grp, elem_grp,
+                            err);
+}
+
+/*---------------------------------------------------------------------------*/
+
 void hecmw_result_finalize_if(int *err) {
   *err = 1;
   if (HECMW_result_finalize()) return;

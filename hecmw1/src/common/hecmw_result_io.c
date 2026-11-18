@@ -84,6 +84,18 @@ void HECMW_result_io_finalize() {
   ResIO.nnode = ResIO.nelem = 0;
   ResIO.head[0] = '\0';
 
+  if (ResIO.nid_grp) {
+    HECMW_free(ResIO.nid_grp);
+    ResIO.nid_grp = NULL;
+    HECMW_free(ResIO.node_global_ID);
+  }
+
+  if (ResIO.eid_grp) {
+    HECMW_free(ResIO.eid_grp);
+    ResIO.eid_grp = NULL;
+    if (!ResIO.MPC_exist) HECMW_free(ResIO.elem_global_ID);
+  }
+
   if (ResIO.MPC_exist) {
     ResIO.MPC_exist = 0;
     HECMW_free(ResIO.eid_wo_MPC);
@@ -171,6 +183,8 @@ int HECMW_result_io_init(int n_node, int n_elem, int *nodeID, int *elemID,
 
   ResIO.node_global_ID = nodeID;
   ResIO.elem_global_ID = elemID;
+  ResIO.nid_grp = NULL;
+  ResIO.eid_grp = NULL;
 
   if (header == NULL) {
     ResIO.head[0] = '\0';
@@ -207,6 +221,57 @@ int HECMW_result_io_init(int n_node, int n_elem, int *nodeID, int *elemID,
 
   return 0;
 error:
+  return -1;
+}
+
+/* Restrict the nodes and elements written to those of an output group, given
+ * by local IDs starting from 1. n_elem is the number of elements of the mesh. */
+int HECMW_result_io_set_group(int n_elem, int n_node_grp, int *node_grp,
+                              int n_elem_grp, int *elem_grp) {
+  int i, icel, nelem_grp;
+  int *nodeID_grp, *elemID_grp, *in_grp;
+
+  ResIO.nid_grp = (int *) HECMW_calloc(n_node_grp + 1, sizeof(int));
+  nodeID_grp    = (int *) HECMW_calloc(n_node_grp + 1, sizeof(int));
+  ResIO.eid_grp = (int *) HECMW_calloc(n_elem_grp + 1, sizeof(int));
+  elemID_grp    = (int *) HECMW_calloc(n_elem_grp + 1, sizeof(int));
+  in_grp        = (int *) HECMW_calloc(n_elem + 1, sizeof(int));
+  if (ResIO.nid_grp == NULL || nodeID_grp == NULL || ResIO.eid_grp == NULL ||
+      elemID_grp == NULL || in_grp == NULL) {
+    HECMW_set_error(errno, "");
+    goto error;
+  }
+
+  for (i = 0; i < n_node_grp; i++) {
+    ResIO.nid_grp[i] = node_grp[i] - 1;
+    nodeID_grp[i]    = ResIO.node_global_ID[node_grp[i] - 1];
+  }
+  ResIO.nnode          = n_node_grp;
+  ResIO.node_global_ID = nodeID_grp;
+
+  for (i = 0; i < n_elem_grp; i++) in_grp[elem_grp[i] - 1] = 1;
+  nelem_grp = 0;
+  for (i = 0; i < ResIO.nelem; i++) {
+    icel = ResIO.MPC_exist ? ResIO.eid_wo_MPC[i] : i;
+    if (!in_grp[icel]) continue;
+    ResIO.eid_grp[nelem_grp] = icel;
+    elemID_grp[nelem_grp]    = ResIO.elem_global_ID[i];
+    nelem_grp++;
+  }
+  if (ResIO.MPC_exist) HECMW_free(ResIO.elem_global_ID);
+  ResIO.nelem          = nelem_grp;
+  ResIO.elem_global_ID = elemID_grp;
+
+  HECMW_free(in_grp);
+  return 0;
+error:
+  HECMW_free(ResIO.nid_grp);
+  ResIO.nid_grp = NULL;
+  HECMW_free(ResIO.eid_grp);
+  ResIO.eid_grp = NULL;
+  HECMW_free(nodeID_grp);
+  HECMW_free(elemID_grp);
+  HECMW_free(in_grp);
   return -1;
 }
 
@@ -314,7 +379,20 @@ int HECMW_result_io_add(int dtype, int n_dof, char *label, double *ptr) {
     goto error;
   }
 
-  if (dtype == HECMW_RESULT_DTYPE_ELEM && ResIO.MPC_exist) {
+  if (dtype == HECMW_RESULT_DTYPE_NODE && ResIO.nid_grp) {
+    for (i = 0; i < ResIO.nnode; i++) {
+      for (idof = 0; idof < n_dof; idof++) {
+        data[n_dof * i + idof] = ptr[n_dof * ResIO.nid_grp[i] + idof];
+      }
+    }
+  } else if (dtype == HECMW_RESULT_DTYPE_ELEM && ResIO.eid_grp) {
+    for (i = 0; i < ResIO.nelem; i++) {
+      icel = ResIO.eid_grp[i];
+      for (idof = 0; idof < n_dof; idof++) {
+        data[n_dof * i + idof] = ptr[n_dof * icel + idof];
+      }
+    }
+  } else if (dtype == HECMW_RESULT_DTYPE_ELEM && ResIO.MPC_exist) {
     for (i = 0; i < ResIO.nelem; i++) {
       icel = ResIO.eid_wo_MPC[i];
       for (idof = 0; idof < n_dof; idof++) {

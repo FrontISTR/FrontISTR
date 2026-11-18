@@ -93,6 +93,12 @@ void fstr_free_result(fstr_res_info** res, int area_n);
 fstr_glt* fstr_create_glt(struct hecmwST_local_mesh** mesh, int area_n);
 
 /**
+ * @brief Replace the local IDs of fstr_glt with the record numbers of the result
+ *        files, and remove the nodes and elements that the result files do not hold
+ */
+int fstr_match_glt(fstr_glt* glt, fstr_res_info** res, int area_n);
+
+/**
  * @brief Delete fstr_glt
  */
 void fstr_free_glt(fstr_glt* glt);

@@ -107,6 +107,27 @@ void HECMW_VISUALIZE_IF(int *step, int *err) {
 }
 
 /*----------------------------------------------------------------------------*/
+void hecmw_visualize_set_group_if(int *n_node, int *node_item, int *n_elem,
+                                  int *elem_item) {
+  HECMW_visualize_set_group(*n_node, node_item, *n_elem, elem_item);
+}
+
+void hecmw_visualize_set_group_if_(int *n_node, int *node_item, int *n_elem,
+                                   int *elem_item) {
+  hecmw_visualize_set_group_if(n_node, node_item, n_elem, elem_item);
+}
+
+void hecmw_visualize_set_group_if__(int *n_node, int *node_item, int *n_elem,
+                                    int *elem_item) {
+  hecmw_visualize_set_group_if(n_node, node_item, n_elem, elem_item);
+}
+
+void HECMW_VISUALIZE_SET_GROUP_IF(int *n_node, int *node_item, int *n_elem,
+                                  int *elem_item) {
+  hecmw_visualize_set_group_if(n_node, node_item, n_elem, elem_item);
+}
+
+/*----------------------------------------------------------------------------*/
 void hecmw_visualize_by_addfname_if(int *step, char *addfname, int *err,
                                     int len) {
   char addfname_str[HECMW_NAME_LEN + 1];
@@ -163,6 +184,8 @@ void HECMW_VISUALIZE_INIT_IF(int *nnode, int *nelem, int *err) {
 /*----------------------------------------------------------------------------*/
 void hecmw_visualize_finalize_if(int *err) {
   *err = 0;
+
+  HECMW_visualize_set_group(-1, NULL, 0, NULL);
 
   if (HECMW_dist_copy_f2c_finalize()) return;
 

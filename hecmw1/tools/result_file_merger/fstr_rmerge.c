@@ -194,6 +194,18 @@ int main(int argc, char** argv) {
     }
     fstr_out_log("end\n");
 
+    /* the result files may hold only the nodes and elements of an output group */
+    if (!refine) {
+      fstr_free_glmesh(glmesh);
+      if (fstr_match_glt(glt, res, area_n) ||
+          (glmesh = fstr_create_glmesh(glt)) == NULL) {
+        fprintf(stderr, "ERROR : Cannot match result files with mesh.\n");
+        fstr_free_glt(glt);
+        fstr_free_result(res, area_n);
+        exit(-1);
+      }
+    }
+
     fstr_out_log("step:%d .. combining .. ", step);
     data = fstr_all_result(glt, res, refine);
     if (!data) {

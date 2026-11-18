@@ -47,6 +47,10 @@ struct hecmwST_result_io_data {
 
   int MPC_exist;
   int *eid_wo_MPC;
+
+  /* local IDs of the nodes and elements of the output group; NULL for all */
+  int *nid_grp;
+  int *eid_grp;
 };
 
 extern struct hecmwST_result_io_data ResIO;
@@ -55,6 +59,8 @@ extern void HECMW_result_io_finalize();
 extern int HECMW_result_io_init(int n_node, int n_elem, int *nodeID, int *elemID,
                                 int n_elem_type, int *elem_type_index, int *elem_type_item,
                                 int i_step, char *header, char *comment);
+extern int HECMW_result_io_set_group(int n_elem, int n_node_grp, int *node_grp,
+                                     int n_elem_grp, int *elem_grp);
 extern int HECMW_result_io_add(int dtype, int n_dof, char *label,
                                double *ptr);
 

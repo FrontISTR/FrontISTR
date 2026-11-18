@@ -19,11 +19,13 @@ module  hecmw_visualizer
 
 contains
 
-  subroutine  hecmw_visualize( mesh, result_data, step )
+  !> node_grp and elem_grp restrict the output of the types writing the whole mesh to those local IDs
+  subroutine  hecmw_visualize( mesh, result_data, step, node_grp, elem_grp )
     implicit none
     type(hecmwST_local_mesh),  intent(in) :: mesh
     type(hecmwST_result_data), intent(in) :: result_data
     integer(kind=kint),        intent(in) :: step
+    integer(kind=kint), optional, intent(in) :: node_grp(:), elem_grp(:)
     integer(kind=kint)                    :: ierr
 
     call  hecmw_visualize_init_if( mesh%n_node, mesh%n_elem, ierr )
@@ -39,6 +41,10 @@ contains
     call  hecmw_result_copy_f2c( result_data, ierr )
     if( ierr /= 0 )  then
       call  hecmw_abort( hecmw_comm_get_comm( ) )
+    endif
+
+    if( present(node_grp) .and. present(elem_grp) ) then
+      call  hecmw_visualize_set_group_if( size(node_grp), node_grp, size(elem_grp), elem_grp )
     endif
 
     call  hecmw_visualize_if( step, ierr )

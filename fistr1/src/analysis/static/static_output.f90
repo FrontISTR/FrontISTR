@@ -28,6 +28,7 @@ contains
 
     type ( hecmwST_result_data ) :: fstrRESULT
     integer(kind=kint) :: i, j, ndof, fnum, is, iE, gid
+    integer(kind=kint), allocatable :: node_grp(:), elem_grp(:)
 
     ndof = hecMESH%n_dof
 
@@ -86,7 +87,12 @@ contains
       call fstr_make_result( hecMESH, fstrSOLID, fstrRESULT, istep, time )
       call fstr2hecmw_mesh_conv( hecMESH )
       call hecmw_visualize_init
-      call hecmw_visualize( hecMESH, fstrRESULT, istep )
+      if( fstrSOLID%output_ctrl(4)%outinfo%grp_id > 0 ) then
+        call fstr_get_output_group( hecMESH, fstrSOLID%output_ctrl(4)%outinfo, node_grp, elem_grp )
+        call hecmw_visualize( hecMESH, fstrRESULT, istep, node_grp, elem_grp )
+      else
+        call hecmw_visualize( hecMESH, fstrRESULT, istep )
+      endif
       call hecmw_visualize_finalize
       call hecmw2fstr_mesh_conv( hecMESH )
       call hecmw_result_free( fstrRESULT )

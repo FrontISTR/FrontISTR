@@ -1,0 +1,24 @@
+# GROUP of !OUTPUT_RES restricts the result file to the element group TOP
+# and its nodes. GROUP of !OUTPUT_VIS restricts the VTK output likewise.
+!VERSION
+ 3
+!SOLUTION, TYPE=STATIC
+!BOUNDARY
+ FIX, 1, 3, 0.0
+!CLOAD
+ LOAD, 1, 10.0
+!SOLVER, METHOD=CG, PRECOND=1, ITERLOG=NO, TIMELOG=NO
+ 10000, 1
+ 1.0e-8, 1.0, 0.0
+!WRITE, RESULT
+!OUTPUT_RES, GROUP=TOP
+ DISP, ON
+ ESTRESS, ON
+!WRITE, VISUAL
+!OUTPUT_VIS, GROUP=TOP
+ DISP, ON
+!VISUAL, method=PSR
+!surface_num=1
+!surface 1
+!output_type=VTK
+!END

@@ -15,8 +15,50 @@ module m_make_result
   public:: fstr_reorder_rot_beam
   public:: fstr_reorder_node_beam
   public:: setup_contact_output_variables
+  public:: fstr_get_output_group
 
 contains
+
+  !> Local IDs of the nodes and the elements of the group given by GROUP of !OUTPUT_RES or
+  !> !OUTPUT_VIS, in ascending order. A node group gives its nodes and the elements whose nodes
+  !> are all in it; an element group gives its elements and their nodes.
+  subroutine fstr_get_output_group( hecMESH, outinfo, node_grp, elem_grp )
+    use m_fstr
+    use m_out
+
+    implicit none
+    type (hecmwST_local_mesh), intent(in)        :: hecMESH
+    type (output_info), intent(in)               :: outinfo
+    integer(kind=kint), allocatable, intent(out) :: node_grp(:), elem_grp(:)
+    logical, allocatable :: in_node(:), in_elem(:)
+    integer(kind=kint) :: i, j, ig
+
+    allocate( in_node(hecMESH%n_node), in_elem(hecMESH%n_elem) )
+    in_node(:) = .false.
+    in_elem(:) = .false.
+    ig = outinfo%grp_id
+    if( outinfo%grp_elem ) then
+      do i = hecMESH%elem_group%grp_index(ig-1)+1, hecMESH%elem_group%grp_index(ig)
+        in_elem( hecMESH%elem_group%grp_item(i) ) = .true.
+      enddo
+      do i = 1, hecMESH%n_elem
+        if( .not. in_elem(i) ) cycle
+        do j = hecMESH%elem_node_index(i-1)+1, hecMESH%elem_node_index(i)
+          in_node( hecMESH%elem_node_item(j) ) = .true.
+        enddo
+      enddo
+    else
+      do i = hecMESH%node_group%grp_index(ig-1)+1, hecMESH%node_group%grp_index(ig)
+        in_node( hecMESH%node_group%grp_item(i) ) = .true.
+      enddo
+      do i = 1, hecMESH%n_elem
+        in_elem(i) = all( in_node( hecMESH%elem_node_item(hecMESH%elem_node_index(i-1)+1:hecMESH%elem_node_index(i)) ) )
+      enddo
+    endif
+    node_grp = pack( [(i, i=1,hecMESH%n_node)], in_node )
+    elem_grp = pack( [(i, i=1,hecMESH%n_elem)], in_elem )
+    deallocate( in_node, in_elem )
+  end subroutine fstr_get_output_group
 
   !C***
   !>  OUTPUT result file for static and dynamic analysis
@@ -36,6 +78,7 @@ contains
     character(len=HECMW_HEADER_LEN) :: header
     character(len=HECMW_MSG_LEN)    :: comment
     character(len=HECMW_NAME_LEN)   :: label, nameID, addfname
+    integer(kind=kint), allocatable :: node_grp(:), elem_grp(:)
 
     ! --- INITIALIZE
     header = '*fstrresult'
@@ -44,7 +87,12 @@ contains
     else
       comment = 'static_result'
     endif
-    call hecmw_result_init( hecMESH, istep, header, comment )
+    if( fstrSOLID%output_ctrl(3)%outinfo%grp_id > 0 ) then
+      call fstr_get_output_group( hecMESH, fstrSOLID%output_ctrl(3)%outinfo, node_grp, elem_grp )
+      call hecmw_result_init( hecMESH, istep, header, comment, node_grp, elem_grp )
+    else
+      call hecmw_result_init( hecMESH, istep, header, comment )
+    endif
 
     ! --- TIME
     id = HECMW_RESULT_DTYPE_GLOBAL
