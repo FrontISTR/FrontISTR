@@ -1,0 +1,10 @@
+!RESULT, NAME=plain, IO=OUT
+ model
+!RESULT, NAME=ext, IO=OUT
+ model.res
+!RESULT, NAME=curdir, IO=OUT
+ ./model
+!RESULT, NAME=dotdir, IO=OUT
+ out.dir/model
+!RESULT, NAME=dotdir_ext, IO=OUT
+ out.dir/model.res

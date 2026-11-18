@@ -123,16 +123,17 @@ int HECMW_result_write_by_addfname(char *name_ID, char *addfname) {
   char *basename, filename[HECMW_FILENAME_LEN + 1];
   char base_mod[HECMW_FILENAME_LEN + 1];
   int fg_text, myrank, ret;
-  char *dot;
+  char *fname, *dot;
 
   if ((basename = HECMW_ctrl_get_result_fileheader(name_ID, ResIO.istep,
                                                    &fg_text)) == NULL)
     return -1;
 
-  /* Insert addfname before the last '.' in basename.
+  /* Insert addfname before the last '.' in the file name part of basename.
      e.g. basename="model.res", addfname="_precheck" -> "model_precheck.res" */
   snprintf(base_mod, sizeof(base_mod), "%s", basename);
-  dot = strrchr(base_mod, '.');
+  fname = strrchr(base_mod, '/');
+  dot = strrchr(fname != NULL ? fname + 1 : base_mod, '.');
   if (dot != NULL) {
     char suffix[HECMW_FILENAME_LEN + 1];
     snprintf(suffix, sizeof(suffix), "%s", dot);
