@@ -6,7 +6,7 @@
 !> in Eight-node hexagonal element
 module m_static_LIB_C3D4SESNS
 
-  use hecmw, only : kint, kreal
+  use hecmw, only : kint, kreal, hecmw_abort, hecmw_comm_get_comm
   use elementInfo
   use mMechGauss
   use m_MatMatrix
@@ -17,6 +17,7 @@ module m_static_LIB_C3D4SESNS
   implicit none
   private
   public :: STF_C3D4_SESNS, UPDATE_C3_SESNS, Return_nn_comp_C3D4_SESNS
+  public :: Get_EnergyMapInfo_C3D4_SESNS, Map_StrainEnergy_C3D4_SESNS
 
   logical, parameter :: ESNS_DEBUG=.false.
 
@@ -74,6 +75,81 @@ contains
     call create_compressed_vector_by_node_id(nn,nodlocal,nn_comp,local_nid)
     Return_nn_comp_C3D4_SESNS = nn_comp
   end function
+
+  subroutine Get_EnergyMapInfo_C3D4_SESNS( etype, nn, nodlocal, ecoord, keys, reference_volume )
+    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+    integer(kind=kint), intent(in) :: etype, nn, nodlocal(nn)
+    real(kind=kreal), intent(in) :: ecoord(3,nn)
+    integer(kind=kint), intent(out) :: keys(:,:)
+    real(kind=kreal), intent(out) :: reference_volume
+
+    integer(kind=kint), parameter :: edges(2,6) = reshape((/1,2,2,3,3,1,1,4,2,4,3,4/),(/2,6/))
+    integer(kind=kint) :: nbase, nkeys, offset, i
+    real(kind=kreal) :: naturalcoord(3), tet(3,4), volume
+
+    select case(etype)
+    case(fe_tet4n)
+      nbase = 0
+      nkeys = 10
+      if( nn /= 4 ) then
+        write(*,*) '###ERROR### : Invalid tetrahedron connectivity for energy mapping, nn = ', nn
+        call hecmw_abort(hecmw_comm_get_comm())
+      endif
+    case(881)
+      nbase = 1
+      nkeys = 1
+    case(891)
+      nbase = 2
+      nkeys = 1
+    case default
+      write(*,*) '###ERROR### : Unsupported element type for SESNS energy mapping = ', etype
+      call hecmw_abort(hecmw_comm_get_comm())
+    end select
+    if( nn < 4 .or. mod(nn-nbase,4-nbase) /= 0 ) then
+      write(*,*) '###ERROR### : Invalid smoothing-region connectivity, type, nn = ', etype, nn
+      call hecmw_abort(hecmw_comm_get_comm())
+    endif
+    if( size(keys,1) /= 2 .or. size(keys,2) /= nkeys ) then
+      write(*,*) '###ERROR### : Invalid region-key array for SESNS energy mapping, type = ', etype
+      call hecmw_abort(hecmw_comm_get_comm())
+    endif
+
+    call getQuadPoint(fe_tet4n, 1, naturalcoord)
+    reference_volume = 0.d0
+    if( nbase > 0 ) tet(:,1:nbase) = ecoord(:,1:nbase)
+    do offset=nbase,nn-1,4-nbase
+      tet(:,nbase+1:4) = ecoord(:,offset+1:offset+4-nbase)
+      volume = getWeight(fe_tet4n,1)*getDeterminant(fe_tet4n,4,naturalcoord,tet)
+      if( .not. ieee_is_finite(volume) .or. .not. (volume > 0.d0) ) then
+        write(*,*) '###ERROR### : Invalid reference tetrahedron volume, nodes = ', &
+          nodlocal(1:nbase), nodlocal(offset+1:offset+4-nbase)
+        call hecmw_abort(hecmw_comm_get_comm())
+      endif
+      reference_volume = reference_volume+volume
+    enddo
+    if( .not. ieee_is_finite(reference_volume) ) then
+      write(*,*) '###ERROR### : Invalid reference-volume sum for SESNS energy mapping, type = ', etype
+      call hecmw_abort(hecmw_comm_get_comm())
+    endif
+
+    keys = 0
+    if( etype == fe_tet4n ) then
+      keys(1,1:4) = nodlocal(1:4)
+      do i=1,6
+        keys(1,i+4) = minval(nodlocal(edges(:,i)))
+        keys(2,i+4) = maxval(nodlocal(edges(:,i)))
+      enddo
+    else
+      keys(1,1) = minval(nodlocal(1:nbase))
+      if( nbase == 2 ) keys(2,1) = maxval(nodlocal(1:nbase))
+    endif
+  end subroutine Get_EnergyMapInfo_C3D4_SESNS
+
+  pure real(kind=kreal) function Map_StrainEnergy_C3D4_SESNS(reference_volume, source_volume, source_energy)
+    real(kind=kreal), intent(in) :: reference_volume, source_volume(10), source_energy(10)
+
+    Map_StrainEnergy_C3D4_SESNS = sum((reference_volume/source_volume)*source_energy)
+  end function Map_StrainEnergy_C3D4_SESNS
 
   subroutine Get_Compressed_gderiv_and_disp_C3D4_SESNS  &
       &  (flag, etype, nn, nodlocal, ecoord, gderiv, det, u, du, tmpu, tmpdu, gderiv1)

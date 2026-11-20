@@ -132,6 +132,8 @@ contains
     gausses(1)%strain(1) = dlog(llen/llen0)
     gausses(1)%stress(1) = young*(gausses(1)%strain(1)-epsth)
 
+    gausses(1)%strain_energy = 0.5d0*gausses(1)%stress(1)*gausses(1)%strain(1)*area*llen0
+
     !set stress and strain for output
     gausses(1)%strain_out(1) = gausses(1)%strain(1)
     gausses(1)%stress_out(1) = gausses(1)%stress(1)

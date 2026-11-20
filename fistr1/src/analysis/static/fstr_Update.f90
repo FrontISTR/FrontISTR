@@ -325,12 +325,87 @@ contains
       !$omp end parallel
     enddo   ! itype
 
+    if( fstrSOLID%is_smoothing_active ) call fstr_MapStrainEnergy_C3D4_SESNS( hecMESH, fstrSOLID )
+
     !C
     !C Update for fstrSOLID%QFORCE
     !C
     call hecmw_update_R(hecMESH,fstrSOLID%QFORCE,hecMESH%n_node, ndof)
   end subroutine fstr_UpdateNewton
 
+  subroutine fstr_MapStrainEnergy_C3D4_SESNS( hecMESH, fstrSOLID )
+    use m_static_LIB_C3D4SESNS, only: Get_EnergyMapInfo_C3D4_SESNS, Map_StrainEnergy_C3D4_SESNS
+    type(hecmwST_local_mesh), intent(in) :: hecMESH
+    type(fstr_solid), intent(inout) :: fstrSOLID
+
+    type(hecmwST_varray_int), allocatable :: node_patches(:)
+    real(kind=kreal), allocatable :: patch_volume(:)
+    integer(kind=kint), allocatable :: patch_keys(:,:)
+    real(kind=kreal) :: ecoord(3,fstrSOLID%max_ncon), volume, source_volume(10), source_energy(10)
+    integer(kind=kint) :: nodes(fstrSOLID%max_ncon), keys(2,10)
+    integer(kind=kint) :: itype, ic_type, icel, isect, jS, nn, nid, ipatch, source, matches, i, j
+
+    call HECMW_varray_int_initialize_all(node_patches, hecMESH%n_node, 2)
+    allocate(patch_volume(hecMESH%elem_type_index(hecMESH%n_elem_type)))
+    allocate(patch_keys(2,size(patch_volume)))
+
+    do itype=1,hecMESH%n_elem_type
+      ic_type = hecMESH%elem_type_item(itype)
+      if( ic_type /= 881 .and. ic_type /= 891 ) cycle
+      do icel=hecMESH%elem_type_index(itype-1)+1,hecMESH%elem_type_index(itype)
+        jS = hecMESH%elem_node_index(icel-1)
+        nn = hecMESH%elem_node_index(icel)-jS
+        nodes(1:nn) = hecMESH%elem_node_item(jS+1:jS+nn)
+        do i=1,nn
+          ecoord(:,i) = hecMESH%node(3*nodes(i)-2:3*nodes(i))
+        enddo
+        call Get_EnergyMapInfo_C3D4_SESNS(ic_type, nn, nodes(1:nn), ecoord(:,1:nn), &
+          patch_keys(:,icel:icel), patch_volume(icel))
+        nid = patch_keys(1,icel)
+        call HECMW_varray_int_add(node_patches(nid), icel)
+      enddo
+    enddo
+
+    do itype=1,hecMESH%n_elem_type
+      if( hecMESH%elem_type_item(itype) /= 341 ) cycle
+      do icel=hecMESH%elem_type_index(itype-1)+1,hecMESH%elem_type_index(itype)
+        isect = hecMESH%section_ID(icel)
+        if( fstrSOLID%sections(isect)%elemopt341 /= kel341SESNS ) cycle
+        jS = hecMESH%elem_node_index(icel-1)
+        nn = hecMESH%elem_node_index(icel)-jS
+        nodes(1:nn) = hecMESH%elem_node_item(jS+1:jS+nn)
+        do i=1,nn
+          ecoord(:,i) = hecMESH%node(3*nodes(i)-2:3*nodes(i))
+        enddo
+        call Get_EnergyMapInfo_C3D4_SESNS(341, nn, nodes(1:nn), ecoord(:,1:nn), keys, volume)
+        do i=1,size(keys,2)
+          nid = keys(1,i)
+          matches = 0
+          source = 0
+          do j=1,HECMW_varray_int_get_nitem(node_patches(nid))
+            ipatch = HECMW_varray_int_get_item(node_patches(nid), j)
+            if( hecMESH%section_ID(ipatch) /= isect ) cycle
+            if( any(patch_keys(:,ipatch) /= keys(:,i)) ) cycle
+            matches = matches+1
+            source = ipatch
+          enddo
+          if( matches /= 1 ) then
+            write(*,*) '###ERROR### : Missing or duplicate smoothing region, element, section, key = ', &
+              icel, isect, keys(:,i)
+            call hecmw_abort(hecmw_comm_get_comm())
+          endif
+          source_volume(i) = patch_volume(source)
+          source_energy(i) = fstrSOLID%elements(source)%gausses(1)%strain_energy
+        enddo
+        fstrSOLID%elements(icel)%gausses(1)%strain_energy = &
+          Map_StrainEnergy_C3D4_SESNS(volume,source_volume,source_energy)
+      enddo
+    enddo
+
+    call HECMW_varray_int_finalize_all(node_patches)
+    deallocate(patch_volume,patch_keys)
+
+  end subroutine fstr_MapStrainEnergy_C3D4_SESNS
 
   !> Update elastiplastic status
   subroutine fstr_UpdateState( hecMESH, fstrSOLID, tincr)
