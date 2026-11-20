@@ -450,10 +450,11 @@ contains
   !-------------------------------------------------------------------------------
   !> This subroutine provides to update stress and strain for anisotropic Mooney-Rivlin material
   !-------------------------------------------------------------------------------
-  subroutine calUpdateElasticMooneyRivlinAniso( matl, strain, stress, cdsys, hdflag  )
+  subroutine calUpdateElasticMooneyRivlinAniso( matl, strain, stress, strain_energy, cdsys, hdflag  )
     type( tMaterial ), intent(in) :: matl        !< material properties
     real(kind=kreal), intent(out) :: stress(6)   !< 2nd Piola-Kirchhoff stress
     real(kind=kreal), intent(in)  :: strain(6)   !< Green-Lagrangen strain
+    real(kind=kreal), intent(out) :: strain_energy   !< strain energy
     real(kind=kreal), intent(in)  :: cdsys(3,3) !> material coordinate system
     integer(kind=kint), intent(in), optional :: hdflag  !> return only hyd and dev term if specified
 
@@ -499,6 +500,10 @@ contains
     stress(4)=2.d0*dudc(1,2)
     stress(5)=2.d0*dudc(2,3)
     stress(6)=2.d0*dudc(1,3)
+
+    strain_energy = (inv1b-3.d0)*constant(1)+(inv2b-3.d0)*constant(2)  &
+      +(inv3b-1.d0)*(inv3b-1.d0)*constant(3) &
+      +(inv4b-1.d0)**2*constant(4)+(inv4b-1.d0)**3*constant(5)
 
   end subroutine calUpdateElasticMooneyRivlinAniso
 
