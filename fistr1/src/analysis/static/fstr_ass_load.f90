@@ -290,13 +290,7 @@ contains
         ! ----- Section Data
         if (ndof == 2) then
           id = hecMESH%section%sect_opt(isect)
-          if (id == 0) then
-            iset = 1
-          else if (id == 1) then
-            iset = 0
-          else if (id == 2) then
-            iset = 2
-          endif
+          iset = getSectType(id)
           pa1 = 1.d0
         endif
         ! ----- Create local stiffness
@@ -463,13 +457,7 @@ contains
 
           if( ndof == 2 ) then
             id=hecMESH%section%sect_opt(isect)
-            if( id==0 ) then
-              iset = 1
-            else if (id == 1) then
-              iset = 0
-            else if (id == 2) then
-              iset = 2
-            endif
+            iset = getSectType(id)
             pa1 = 1.0d0
           endif
           

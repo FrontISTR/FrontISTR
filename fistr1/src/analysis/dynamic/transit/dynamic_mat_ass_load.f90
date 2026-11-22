@@ -205,13 +205,7 @@ contains
         !C** Section Data
         if( ndof == 2 ) then
           id = hecMESH%section%sect_opt(isect)
-          if( id == 0 ) then
-            iset = 1
-          elseif( id == 1 ) then
-            iset = 0
-          elseif( id == 2 ) then
-            iset = 2
-          endif
+          iset = getSectType(id)
           pa1 = 1.0
         endif
 
@@ -422,13 +416,7 @@ contains
           !C** Section Data
           if( ndof .eq. 2 ) then
             id=hecMESH%section%sect_opt(isect)
-            if( id.eq.0 ) then
-              iset=1
-            elseif( id.eq.1) then
-              iset=0
-            elseif( id.eq.2) then
-              iset=2
-            endif
+            iset=getSectType(id)
             pa1=1.0
           endif
 

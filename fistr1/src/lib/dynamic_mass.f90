@@ -35,7 +35,7 @@ contains
     lumped = 0.0d0
     matl => gausses(1)%pMaterial
 
-    if(sec_opt == 2) thick = 1.0d0
+    if(getSectType(sec_opt) == AxisSymetric) thick = 1.0d0
     PI = 4.d0*atan(1.d0)
 
     do LX = 1, NumOfQuadPoints(etype)
@@ -65,7 +65,7 @@ contains
       D(2,2) = rho*thick
 
       wg = getWeight(etype, LX)*det
-      if(sec_opt == 2) wg = wg*dot_product(func(1:nn), ecoord(1,1:nn))*2.d0*PI
+      if(getSectType(sec_opt) == AxisSymetric) wg = wg*dot_product(func(1:nn), ecoord(1,1:nn))*2.d0*PI
 
       N = 0.0d0
       do i = 1, nn

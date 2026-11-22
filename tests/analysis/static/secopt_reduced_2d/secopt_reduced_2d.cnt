@@ -1,0 +1,26 @@
+#
+# Three strips of length 2, height 1 and thickness 1 (E = 1000, nu = 0.3,
+# expansion 1e-5) with SECOPT=10, 11 and 12. SECOPT does not select the
+# reduced integration of 2D elements, so they are solved as SECOPT=0, 1 and
+# 2 with a warning, and the results are the same as those of SECOPT=0, 1
+# and 2.
+# Each strip is pulled by the pressure -1 on its right end (DL_C2) and heated
+# by 100 (TLOAD_C2), so the right end moves by
+#   PSTRESS (SECOPT=10): 2.0E-03 + 2.0E-03                       = 4.00E-03
+#   PSTRAIN (SECOPT=11): 2.0E-03*(1 - nu^2) + 2.0E-03*(1 + nu)   = 4.42E-03
+#
+!SOLUTION, TYPE=STATIC
+!BOUNDARY
+ LEFT, 1, 1, 0.0
+ BOTTOM, 2, 2, 0.0
+!DLOAD
+ RIGHTE, P2, -1.0
+!REFTEMP
+ 0.0
+!TEMPERATURE
+ ALL, 100.0
+!SOLVER, METHOD=CG, PRECOND=1, ITERLOG=NO, TIMELOG=NO
+ 10000, 1
+ 1.0e-10, 1.0, 0.0
+!WRITE, RESULT
+!END

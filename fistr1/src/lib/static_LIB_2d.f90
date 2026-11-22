@@ -405,6 +405,8 @@ contains
         EPS(2)=THERMAL_EPS
         EPS(3)=0.d0
         EPS(4)=0.d0
+      else
+        stop "Section type not defined"
       endif
       !**
       !** SET SGM  {s}=[D]{e}

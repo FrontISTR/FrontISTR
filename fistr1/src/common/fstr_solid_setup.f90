@@ -397,13 +397,7 @@ contains
       ndof = getSpaceDimension( fstrSOLID%elements(i)%etype )
       if (ndof == 2) then              ! why do this???
         id=hecMESH%section%sect_opt(isect)
-        if( id==0 ) then
-          fstrSOLID%elements(i)%iset=1
-        else if( id==1) then
-          fstrSOLID%elements(i)%iset=0
-        else if( id==2) then
-          fstrSOLID%elements(i)%iset=2
-        endif
+        fstrSOLID%elements(i)%iset=getSectType(id)
       endif
 
       id = hecMESH%section%sect_mat_ID_item(isect)
