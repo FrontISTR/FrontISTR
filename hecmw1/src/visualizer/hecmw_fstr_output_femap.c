@@ -48,7 +48,8 @@ static void femap_write_elem(FILE *outfp, int mynode, int n_elem,
     ielm = global_elem_ID[i];
     icol = 124;
     isid = section_ID[i];
-    isop = sect_opt[isid];
+    isop = sect_opt[isid - 1];
+    if (isop >= HECMW_SECT_OPT_PSTRESS_RI) isop -= HECMW_SECT_OPT_PSTRESS_RI;
     for (j = 0; j < elem_node_index[i + 1] - elem_node_index[i]; j++) {
       nn[j] = global_node_ID[elem_node_item[elem_node_index[i] + j] - 1];
     }
