@@ -26,7 +26,7 @@ contains
     integer(kind=kint) :: i, j, LX, sec_opt
     real(kind=kreal) :: naturalCoord(2)
     real(kind=kreal) :: func(nn), thick
-    real(kind=kreal) :: det, wg, rho
+    real(kind=kreal) :: det, wg, rho, PI
     real(kind=kreal) :: D(2,2), N(2, nn*ndof), DN(2, nn*ndof)
     real(kind=kreal) :: gderiv(nn,2)
     logical :: do_lumping
@@ -36,6 +36,7 @@ contains
     matl => gausses(1)%pMaterial
 
     if(sec_opt == 2) thick = 1.0d0
+    PI = 4.d0*atan(1.d0)
 
     do LX = 1, NumOfQuadPoints(etype)
       call getQuadPoint(etype, LX, naturalCoord)
@@ -64,6 +65,7 @@ contains
       D(2,2) = rho*thick
 
       wg = getWeight(etype, LX)*det
+      if(sec_opt == 2) wg = wg*dot_product(func(1:nn), ecoord(1,1:nn))*2.d0*PI
 
       N = 0.0d0
       do i = 1, nn
