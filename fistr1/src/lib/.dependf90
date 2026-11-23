@@ -14,15 +14,17 @@ m_out.o : m_out.f90
 m_step.o : m_step.f90 
 m_timepoint.o : m_timepoint.f90 
 solve_LINEQ.o : solve_LINEQ.f90 
-static_LIB.o : static_LIB.f90 static_LIB_shell.o static_LIB_3d_up.o static_LIB_beam.o static_LIB_3dIC.o static_LIB_Fbar.o static_LIB_C3D8.o static_LIB_C3D4_selectiveESNS.o static_LIB_3d_vp.o static_LIB_3d.o static_LIB_2d.o static_LIB_1d.o solve_LINEQ.o 
+static_LIB.o : static_LIB.f90 static_LIB_shell.o static_LIB_3d_up.o static_LIB_beam.o static_LIB_3dIC.o static_LIB_Fbar.o static_LIB_C3D8RI.o static_LIB_C3D8.o static_LIB_C3D4_selectiveESNS.o static_LIB_3d_vp.o static_LIB_3d.o static_LIB_2d.o static_LIB_1d.o solve_LINEQ.o 
 static_LIB_1d.o : static_LIB_1d.f90 m_fstr.o 
-static_LIB_2d.o : static_LIB_2d.f90 m_fstr.o 
+static_LIB_2d.o : static_LIB_2d.f90 static_LIB_hourglass.o m_fstr.o 
 static_LIB_3d.o : static_LIB_3d.f90 m_fstr.o m_common_struct.o 
 static_LIB_3dIC.o : static_LIB_3dIC.f90 m_fstr.o static_LIB_3d.o m_common_struct.o 
 static_LIB_3d_up.o : static_LIB_3d_up.f90 static_LIB_3d.o m_common_struct.o 
 static_LIB_3d_vp.o : static_LIB_3d_vp.f90 
 static_LIB_C3D4_selectiveESNS.o : static_LIB_C3D4_selectiveESNS.f90 m_fstr.o static_LIB_3d.o m_common_struct.o 
 static_LIB_C3D8.o : static_LIB_C3D8.f90 m_fstr.o static_LIB_3d.o m_common_struct.o 
+static_LIB_C3D8RI.o : static_LIB_C3D8RI.f90 static_LIB_hourglass.o m_fstr.o static_LIB_3d.o m_common_struct.o
 static_LIB_Fbar.o : static_LIB_Fbar.f90 m_fstr.o static_LIB_3d.o m_common_struct.o 
 static_LIB_beam.o : static_LIB_beam.f90 m_fstr.o 
+static_LIB_hourglass.o : static_LIB_hourglass.f90
 static_LIB_shell.o : static_LIB_shell.f90 m_fstr.o fstr_FiniteRotationKinematics.o 
