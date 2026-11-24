@@ -175,8 +175,8 @@ contains
            !C c_{i}^T cin_{i}
            call hecmw_InnerProduct_R(hecMESH, NDOF, c(:,iOrth), cin(:,iOrth), beta, Tcomm)
 
-           call hecmw_axpyz_R(NNDOF, -coef, c(:,iOrth), cin(:,iOrth), cin(:,iOrth+1))
-           call hecmw_axpyz_R(NNDOF, -coef, u(:,iOrth), uin(:,iOrth), uin(:,iOrth+1))
+           call hecmw_axpyz_R(NNDOF, -beta, c(:,iOrth), cin(:,iOrth), cin(:,iOrth+1))
+           call hecmw_axpyz_R(NNDOF, -beta, u(:,iOrth), uin(:,iOrth), uin(:,iOrth+1))
         enddo
         call hecmw_InnerProduct_R(hecMESH, NDOF, cin(:,I), cin(:,I), coef, Tcomm)
         coef = 1.0d0 / dsqrt(coef)
