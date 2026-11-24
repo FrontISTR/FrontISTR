@@ -144,7 +144,9 @@ contains
     loglevel = -1
     if( fstr_ctrl_get_param_ex( ctrl, 'LOGLEVEL ','# ',               0,   'I',loglevel ) /= 0) return
     ! JP-1
-    if( method > number_number ) then  ! JP-2
+    if( method == number_number ) then
+      method = 101 ! 101 => DIRECT; unlike 1 to 4, the last number in mlist differs from its position
+    else if( method > number_number ) then  ! JP-2
       method = method - number_number
       if( method > indirect_number ) then
         ! JP-3
@@ -153,7 +155,9 @@ contains
         if( method == 105 ) method = 102 ! MKL => DIRECTmkl
       end if
     end if
-    if( method2 > number_number ) then  ! JP-2
+    if( method2 == number_number ) then
+      method2 = 101 ! 101 => DIRECT, as for METHOD
+    else if( method2 > number_number ) then  ! JP-2
       method2 = method2 - number_number
       if( method2 > indirect_number ) then
         ! JP-3
