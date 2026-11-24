@@ -1,0 +1,21 @@
+!!
+!! Control File for FSTR solver
+!!
+!! Checks that GMRESREN decides the convergence on the residual recomputed
+!! from {b}-[A]{x}, not on the residual updated by recurrence. With
+!! NREST=100 and a tolerance of 1.0e-10, the recurrence residual reaches
+!! the tolerance before the first restart, while the recomputed one is
+!! still above it.
+!!
+!BOUNDARY
+  FIX, 1, 3,   0.0
+!CLOAD
+  CL1,    3,  -1.0
+!!
+!! SOLVER CONTROL
+!!
+!SOLVER,METHOD=GMRESREN,PRECOND=1,ITERLOG=YES,TIMELOG=YES
+ 10000, 1, 100
+ 1.0e-10, 1.0, 0.0
+!WRITE,RESULT
+!END

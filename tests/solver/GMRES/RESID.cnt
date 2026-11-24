@@ -1,0 +1,21 @@
+!!
+!! Control File for FSTR solver
+!!
+!! Checks that GMRES decides the convergence on the residual recomputed
+!! from {b}-[A]{x}, not on the residual estimated from the Givens
+!! rotations. With NREST=40 and a tolerance of 1.0e-11, the estimate
+!! reaches the tolerance while the recomputed residual is still slightly
+!! above it.
+!!
+!BOUNDARY
+  FIX, 1, 3,   0.0
+!CLOAD
+  CL1,    3,  -1.0
+!!
+!! SOLVER CONTROL
+!!
+!SOLVER,METHOD=GMRES,PRECOND=1,ITERLOG=YES,TIMELOG=YES
+ 10000, 1, 40
+ 1.0e-11, 1.0, 0.0
+!WRITE,RESULT
+!END
