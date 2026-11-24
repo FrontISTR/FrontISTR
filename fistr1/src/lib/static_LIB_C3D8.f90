@@ -446,8 +446,12 @@ contains
         +matmul( gausses(LX)%stress(1:6), B(1:6, 1:nn*ndof) )*wg
 
       ! calculate strain energy
-      gausses(LX)%strain_energy = 0.5d0*dot_product(gausses(LX)%stress(1:6)+gausses(LX)%stress_bak(1:6), & 
-        &  gausses(LX)%strain(1:6)-gausses(LX)%strain_bak(1:6))*WG
+      if ( flag == TOTALLAG .and. mtype == MOONEYRIVLIN_ANISO ) then
+        gausses(LX)%strain_energy = gausses(LX)%strain_energy*WG
+      else
+        gausses(LX)%strain_energy = 0.5d0*dot_product(gausses(LX)%stress(1:6)+gausses(LX)%stress_bak(1:6), & 
+          &  gausses(LX)%strain(1:6)-gausses(LX)%strain_bak(1:6))*WG
+      end if
     end do
 
   end subroutine Update_C3D8Bbar
