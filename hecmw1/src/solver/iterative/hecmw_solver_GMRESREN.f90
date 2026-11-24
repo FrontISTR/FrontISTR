@@ -238,7 +238,7 @@ contains
     deallocate (c  )
     deallocate (uin)
     deallocate (cin)
-    call hecmw_precond_clear(hecMAT)
+    !call hecmw_precond_clear(hecMAT)
 
     call hecmw_matvec_teardown(hecMAT)
     if (hecmw_mat_get_usejad(hecMAT).ne.0) then
