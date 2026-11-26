@@ -446,7 +446,9 @@ contains
         +matmul( gausses(LX)%stress(1:6), B(1:6, 1:nn*ndof) )*wg
 
       ! calculate strain energy
-      if ( flag == TOTALLAG .and. mtype == MOONEYRIVLIN_ANISO ) then
+      ! Use the energy density computed by the material if available, otherwise the trapezoidal rule
+      if ( flag == TOTALLAG .and. ( mtype == NEOHOOKE .or. mtype == MOONEYRIVLIN &
+        &  .or. mtype == MOONEYRIVLIN_ANISO ) ) then
         gausses(LX)%strain_energy = gausses(LX)%strain_energy*WG
       else
         gausses(LX)%strain_energy = 0.5d0*dot_product(gausses(LX)%stress(1:6)+gausses(LX)%stress_bak(1:6), & 
