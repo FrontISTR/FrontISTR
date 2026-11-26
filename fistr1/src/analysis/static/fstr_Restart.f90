@@ -105,8 +105,8 @@ contains
       'restart VERSION >= 6 is required for finite-rotation or layered shell state.')
   end subroutine fstr_require_shell_restart_version
 
-  !> Store one complete shell layer/thickness Gauss state.
-  subroutine fstr_write_restart_shell_gauss(gauss)
+  !> Store one complete Gauss state.
+  subroutine fstr_write_restart_gauss(gauss)
     type(tGaussStatus), intent(in) :: gauss
     integer(kind=kint) :: nif(2)
     real(kind=kreal) :: scalars(4)
@@ -126,10 +126,10 @@ contains
     call hecmw_restart_add_real(scalars, size(scalars))
     if( nif(1) > 0 ) call hecmw_restart_add_int(gauss%istatus, nif(1))
     if( nif(2) > 0 ) call hecmw_restart_add_real(gauss%fstatus, nif(2))
-  end subroutine fstr_write_restart_shell_gauss
+  end subroutine fstr_write_restart_gauss
 
-  !> Restore one complete shell layer/thickness Gauss state.
-  subroutine fstr_read_restart_shell_gauss(gauss)
+  !> Restore one complete Gauss state.
+  subroutine fstr_read_restart_gauss(gauss)
     type(tGaussStatus), intent(inout) :: gauss
     integer(kind=kint) :: nif(2), current_nif(2)
     real(kind=kreal) :: scalars(4)
@@ -139,7 +139,7 @@ contains
     if( associated(gauss%istatus) ) current_nif(1) = size(gauss%istatus)
     if( associated(gauss%fstatus) ) current_nif(2) = size(gauss%fstatus)
     if( any(current_nif /= nif) ) then
-      call fstr_restart_abort('shell material-state dimensions do not match the restart file.')
+      call fstr_restart_abort('Gauss-point material-state dimensions do not match the restart file.')
     endif
     call hecmw_restart_read_real(gauss%strain)
     call hecmw_restart_read_real(gauss%strain_bak)
@@ -155,7 +155,7 @@ contains
     gauss%plpotential = scalars(4)
     if( nif(1) > 0 ) call hecmw_restart_read_int(gauss%istatus)
     if( nif(2) > 0 ) call hecmw_restart_read_real(gauss%fstatus)
-  end subroutine fstr_read_restart_shell_gauss
+  end subroutine fstr_read_restart_gauss
 
   !> Write committed nodal shell kinematics and all layer/thickness material histories.
   subroutine fstr_write_restart_shell_state(hecMESH, fstrSOLID)
@@ -189,7 +189,7 @@ contains
       endif
       call hecmw_restart_add_int(layer_meta, size(layer_meta))
       do j = 1, layer_meta(3)
-        call fstr_write_restart_shell_gauss(fstrSOLID%elements(i)%shell_layer_gausses(j))
+        call fstr_write_restart_gauss(fstrSOLID%elements(i)%shell_layer_gausses(j))
       enddo
     enddo
   end subroutine fstr_write_restart_shell_state
@@ -242,7 +242,7 @@ contains
           'restart file has no shell layer state required by the current model.')
       endif
       do j = 1, layer_meta(3)
-        call fstr_read_restart_shell_gauss(fstrSOLID%elements(i)%shell_layer_gausses(j))
+        call fstr_read_restart_gauss(fstrSOLID%elements(i)%shell_layer_gausses(j))
       enddo
     enddo
   end subroutine fstr_read_restart_shell_state
@@ -326,6 +326,63 @@ contains
     if( nerr > 0 ) call fstr_restart_abort('The integration rule of the restart file does not match the current model.')
   end subroutine fstr_check_restart_rules
 
+  subroutine fstr_write_restart_smoothing_state(hecMESH, fstrSOLID)
+    type(hecmwST_local_mesh), intent(in) :: hecMESH
+    type(fstr_solid), intent(in) :: fstrSOLID
+    integer(kind=kint) :: i, patch_count(1)
+
+    patch_count(1) = size(fstrSOLID%elements) - hecMESH%n_elem
+    if( patch_count(1) == 0 ) return
+    call hecmw_restart_add_int(patch_count, size(patch_count))
+    do i = hecMESH%n_elem+1, size(fstrSOLID%elements)
+      call fstr_write_restart_gauss(fstrSOLID%elements(i)%gausses(1))
+      call hecmw_restart_add_real(fstrSOLID%elements(i)%equiForces, size(fstrSOLID%elements(i)%equiForces))
+    enddo
+    do i = 1, hecMESH%n_elem
+      if( hecMESH%elem_type(i) /= 341 ) cycle
+      if( fstrSOLID%sections(hecMESH%section_ID(i))%elemopt341 /= kel341SESNS ) cycle
+      call hecmw_restart_add_real([fstrSOLID%elements(i)%gausses(1)%strain_energy], 1)
+    enddo
+  end subroutine fstr_write_restart_smoothing_state
+
+  subroutine fstr_read_restart_smoothing_state(hecMESH, fstrSOLID)
+    type(hecmwST_local_mesh), intent(in) :: hecMESH
+    type(fstr_solid), intent(inout) :: fstrSOLID
+    integer(kind=kint) :: i, patch_count(1), mtype
+    type(tMaterial), pointer :: material
+    real(kind=kreal) :: energy(1)
+
+    if( size(fstrSOLID%elements) == hecMESH%n_elem ) return
+    ! Older restart files end before the smoothing state.
+    if( .not. hecmw_restart_has_more() ) then
+      do i = hecMESH%n_elem+1, size(fstrSOLID%elements)
+        material => fstrSOLID%elements(i)%gausses(1)%pMaterial
+        mtype = material%mtype
+        if( material%nlgeom_flag == UPDATELAG .or. isElastoplastic(mtype) .or. isCreep(mtype) .or. &
+            isViscoelastic(mtype) .or. mtype == USERMATERIAL ) then
+          call fstr_restart_abort('restart file has no ES/NS material history. Recreate it with this solver.')
+        endif
+      enddo
+      return
+    endif
+
+    call hecmw_restart_read_int(patch_count)
+    if( patch_count(1) /= size(fstrSOLID%elements) - hecMESH%n_elem ) then
+      call fstr_restart_abort('ES/NS restart region count does not match the mesh.')
+    endif
+    do i = hecMESH%n_elem+1, size(fstrSOLID%elements)
+      call fstr_read_restart_gauss(fstrSOLID%elements(i)%gausses(1))
+      call hecmw_restart_read_real(fstrSOLID%elements(i)%equiForces)
+    enddo
+    do i = 1, hecMESH%n_elem
+      if( hecMESH%elem_type(i) /= 341 ) cycle
+      if( fstrSOLID%sections(hecMESH%section_ID(i))%elemopt341 /= kel341SESNS ) cycle
+      call hecmw_restart_read_real(energy)
+      fstrSOLID%elements(i)%gausses(1)%strain_energy = energy(1)
+      fstrSOLID%elements(i)%gausses(1)%strain_energy_bak = energy(1)
+    enddo
+  end subroutine fstr_read_restart_smoothing_state
+
   !> Read in restart file
   !----------------------------------------------------------------------*
   subroutine fstr_read_restart(cstep,substep,step_count,ctime,dtime,hecMESH,fstrSOLID,fstrPARAM,contactNode)
@@ -407,6 +464,7 @@ contains
       enddo
     endif
 
+    call fstr_read_restart_smoothing_state(hecMESH, fstrSOLID)
     call hecmw_restart_close()
 
     cstep = restrt_step(1)
@@ -548,6 +606,7 @@ contains
       enddo
     endif
 
+    call fstr_write_restart_smoothing_state(hecMESH, fstrSOLID)
     call hecmw_restart_write()
 
   end subroutine fstr_write_restart
@@ -653,6 +712,7 @@ contains
       call hecmw_restart_read_real(fstrSOLID%elements(i)%equiForces)
     enddo
 
+    call fstr_read_restart_smoothing_state(hecMESH, fstrSOLID)
     call hecmw_restart_close()
 
     !--- Restore step info (same logic as static restart) ---
@@ -806,6 +866,7 @@ contains
       call hecmw_restart_add_real(fstrSOLID%elements(i)%equiForces,size(fstrSOLID%elements(i)%equiForces))
     enddo
 
+    call fstr_write_restart_smoothing_state(hecMESH, fstrSOLID)
     call hecmw_restart_write()
 
   end subroutine fstr_write_restart_dyna_nl
