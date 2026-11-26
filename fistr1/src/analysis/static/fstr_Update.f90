@@ -56,10 +56,12 @@ contains
     real(kind=kreal), optional :: strainEnergy
     real(kind=kreal) :: tmp, lambda(1), ddlambda(1)
     real(kind=kreal)   :: ddaux(3,3)
+    real(kind=kreal), allocatable :: patch_energy(:)
 
     ndof = hecMAT%NDOF
     fstrSOLID%QFORCE=0.0d0
     call fstr_ensure_finite_rotation_state( hecMESH, fstrSOLID, ndof )
+    if( fstrSOLID%is_smoothing_active ) allocate(patch_energy(hecMESH%n_elem+1:size(fstrSOLID%elements)))
 
     tt0 = 0.d0
     ttn = 0.d0
@@ -101,7 +103,7 @@ contains
         !$omp&  cdsys_ID,coords,thick,qf,isect,ihead,tmp,ndim,ddaux, &
         !$omp&  lambda,ddlambda), &
         !$omp&  shared(iS,iE,hecMESH,fstrSOLID,ndof,hecMAT,ic_type,fstrPARAM, &
-        !$omp&         strainEnergy,iter,time,tincr,initt,g_InitialCnd), &
+        !$omp&         strainEnergy,patch_energy,iter,time,tincr,initt,g_InitialCnd), &
         !$omp&  firstprivate(tt0,ttn,tt)
       !$omp do
       do icel = is, iE
@@ -281,7 +283,8 @@ contains
 
         else if ( ic_type == 881 .or. ic_type == 891 ) then  !for selective es/ns smoothed fem
           call UPDATE_C3_SESNS( ic_type, nn, nodLOCAL, ecoord(:,1:nn), total_disp(1:3,1:nn), du(1:3,1:nn), cdsys_ID, coords, &
-            qf(1:nn*ndof), fstrSOLID%elements(icel)%gausses(:), time, tincr, tt(1:nn), tt0(1:nn), ttn(1:nn), fstrPARAM%ref_temp )
+            qf(1:nn*ndof), fstrSOLID%elements(icel)%gausses(:), time, tincr, tt(1:nn), tt0(1:nn), ttn(1:nn), &
+            fstrPARAM%ref_temp, patch_energy(icel) )
 
         else
           !$omp critical
@@ -325,7 +328,7 @@ contains
       !$omp end parallel
     enddo   ! itype
 
-    if( fstrSOLID%is_smoothing_active ) call fstr_MapStrainEnergy_C3D4_SESNS( hecMESH, fstrSOLID )
+    if( allocated(patch_energy) ) call fstr_MapStrainEnergy_C3D4_SESNS( hecMESH, fstrSOLID, patch_energy )
 
     !C
     !C Update for fstrSOLID%QFORCE
@@ -333,10 +336,11 @@ contains
     call hecmw_update_R(hecMESH,fstrSOLID%QFORCE,hecMESH%n_node, ndof)
   end subroutine fstr_UpdateNewton
 
-  subroutine fstr_MapStrainEnergy_C3D4_SESNS( hecMESH, fstrSOLID )
+  subroutine fstr_MapStrainEnergy_C3D4_SESNS( hecMESH, fstrSOLID, patch_energy )
     use m_static_LIB_C3D4SESNS, only: Get_EnergyMapInfo_C3D4_SESNS, Map_StrainEnergy_C3D4_SESNS
     type(hecmwST_local_mesh), intent(in) :: hecMESH
     type(fstr_solid), intent(inout) :: fstrSOLID
+    real(kind=kreal), intent(in) :: patch_energy(hecMESH%n_elem+1:)
 
     type(hecmwST_varray_int), allocatable :: node_patches(:)
     real(kind=kreal), allocatable :: patch_volume(:)
@@ -395,7 +399,7 @@ contains
             call hecmw_abort(hecmw_comm_get_comm())
           endif
           source_volume(i) = patch_volume(source)
-          source_energy(i) = fstrSOLID%elements(source)%gausses(1)%strain_energy
+          source_energy(i) = patch_energy(source)
         enddo
         fstrSOLID%elements(icel)%gausses(1)%strain_energy = &
           Map_StrainEnergy_C3D4_SESNS(volume,source_volume,source_energy)

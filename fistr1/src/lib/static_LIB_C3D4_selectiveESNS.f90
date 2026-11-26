@@ -451,7 +451,7 @@ contains
   !---------------------------------------------------------------------*
   subroutine UPDATE_C3_SESNS                     &
       (etype, nn, nodlocal, ecoord, u, ddu, cdsys_ID, coords, qf, &
-      gausses, time, tincr, TT, T0, TN, reftemp)
+      gausses, time, tincr, TT, T0, TN, reftemp, strain_energy)
     !---------------------------------------------------------------------*
 
     use m_fstr
@@ -477,6 +477,8 @@ contains
     real(kind=kreal), intent(in)      :: T0(nn)   !< reference temperature
     real(kind=kreal), intent(in)      :: TN(nn)   !< reference temperature
     real(kind=kreal), intent(in)      :: reftemp  !< reference temperature
+
+    real(kind=kreal), intent(out)     :: strain_energy !< integrated energy of the smoothing region
 
     ! LCOAL VARIAVLES
     integer(kind=kint) :: flag
@@ -645,8 +647,8 @@ contains
     WG=det
     qf(1:nn*ndof) = qf(1:nn*ndof)+matmul( stress(1:6), B(1:6,1:nn*ndof) )*WG
 
-    ! integrate strain energy
-    gausses(1)%strain_energy = gausses(1)%strain_energy*WG
+    ! The Gauss-point history stores energy per unit volume.
+    strain_energy = gausses(1)%strain_energy*WG
 
   end subroutine
 
