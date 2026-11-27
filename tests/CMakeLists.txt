@@ -47,6 +47,19 @@ endif()
 IF(WITH_OPENMP AND WITH_MPI)
   list(APPEND parallels hybrid)
 endif()
+
+# A numerical test is decided by its expected.txt alone, so it needs expected.txt and has no reference results.
+AppendListTests("numerical/*" "" TEST_TARGETS)
+foreach(target ${TEST_TARGETS})
+  if(NOT EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/${target}/expected.txt)
+    message(SEND_ERROR "tests/${target} has no expected.txt (see tests/numerical/README.md)")
+  endif()
+  file(GLOB reference_results ${CMAKE_CURRENT_SOURCE_DIR}/${target}/*.res.*)
+  if(reference_results)
+    message(SEND_ERROR "tests/${target} has reference results (see tests/numerical/README.md)")
+  endif()
+endforeach()
+
 foreach(parallel IN LISTS parallels)
   GetProcThreads(${parallel} np nt)
 
@@ -55,6 +68,7 @@ foreach(parallel IN LISTS parallels)
   AppendListTests("feature/analysis/*" "${TEST_TARGETS}" TEST_TARGETS)
   AppendListTests("feature/lib/*" "${TEST_TARGETS}" TEST_TARGETS)
   AppendListTests("feature/solver/*" "${TEST_TARGETS}" TEST_TARGETS)
+  AppendListTests("numerical/*" "${TEST_TARGETS}" TEST_TARGETS)
 
   # Get the optional list of tests
   if(WITH_MUMPS)
