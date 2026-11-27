@@ -1,4 +1,44 @@
 #!/usr/bin/perl
+#
+# Measure the cases of cases.json with the current source and another revision, and compare them
+#
+# Run by the benchmark build target.
+#
+# Environment variables
+#   BENCHMARK_REF                 revision to compare with (default: the latest tag reachable from HEAD)
+#   BENCHMARK_CASE                measure this case only
+#   BENCHMARK_MODE                serial, openmp, mpi or hybrid (default: the mode of the build)
+#   BENCHMARK_CMAKE_ARGS          configure arguments for both revisions (default: the CMake cache of the build)
+#   BENCHMARK_BASELINE_JSON       earlier report reused as the baseline if its commit and environment match
+#   BENCHMARK_FAIL_ON_REGRESSION  fail on a critical regression (a failed run always fails)
+#   BENCHMARK_OUTPUT_DIR          where the JSON reports go (default: benchmark-results in the build directory)
+#   BENCHMARK_*_PERCENT, BENCHMARK_*_SECONDS   the thresholds below
+#   BENCHMARK_BUILD_MODE, BENCHMARK_PREPARE_DIR, BENCHMARK_BASELINE_DIR
+#                                 for CI, which builds the baseline and measures it in separate jobs
+#
+# cases.json
+#   { "output_type": "VTK",
+#     "cases": [ { "name": "11_contact_2beam", "requires": "WITH_MKL", "solver": "MKL" }, ... ] }
+#
+#   name               directory under tutorial/
+#   solver             METHOD of !SOLVER (default: as in the tutorial)
+#   solver_parameters  data lines of !SOLVER (default: as in the tutorial)
+#   requires           CMake option the case needs; the run stops when it is off
+#   serial, mpi        the same entries, only for non-MPI or MPI builds
+#   output_type        (top level) visualization format of all cases
+# The entries change a copy of the tutorial, the same for both revisions.
+#
+# Measurement
+#   the solver process, with MPI launch and output, without preparing the input and partitioning
+#   timeout of 180 s for each of the solver and the partitioner
+#   3 runs of each revision, compared by medians, when the first baseline run takes 15 s or less
+#
+# Levels of a change (the same for improvements)
+#   critical  >= 50 %, or >= 10 % and 5 s
+#   warning   >= 15 % and 1 s (0.5 s with 3 runs)
+#   note      >= 20 %
+#   UNSTABLE  the 3 runs spread over >= 10 % of the median and 0.5 s
+#
 
 use strict;
 use warnings;

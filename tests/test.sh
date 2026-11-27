@@ -6,6 +6,34 @@
 # ------
 # run `./test.sh -h`
 #
+# Files of a case
+# ----------------
+# Each *.msh or *.inp in the target directory is a case. Files placed beside it change how it runs.
+#
+#   <name>.cnt              analysis control (an inp without it holds the analysis itself)
+#   <name>.res.0.<step>     reference results, compared by compare_res.pl
+#   <name>.utable           reference of the table of !WRITE,UTABLE, compared by check_utable
+#   expected.txt            values from outside FrontISTR, compared by compare_expected.pl
+#   <name>.chk              regular expressions that fistr1.log must contain, one per line
+#                             no:<regex>    must not appear
+#                             np1:<regex>   checked only on a single process
+#   <name>_eigen.cnt        eigenvalue analysis run first; <name>.cnt reads its log by
+#                           !EIGENREAD as eigen_0.log, and <name>_dyna.res is compared too
+#   <name>_heat.cnt         heat analysis run first; its result <name>_heat.res is read by
+#                           <name>.cnt as fstrTEMP for !TEMPERATURE,READRESULT (not compared)
+#   <name>_half.cnt         run again through a restart: _half writes a restart file,
+#   <name>_restart.cnt      _restart reads it, and the results are compared as above
+#   refine.txt              REFINE level, applied after the partitioning
+#   depth.txt               DEPTH of the partitioning (default 1)
+#   contact_owner.txt       CONTACT_OWNER of the partitioning
+#   rmerge_global_step.txt  a step whose *global block must pass rmerge unchanged
+#   is_tet_tet2.txt         adds "!TET_TET2, ON" to hecmw_ctrl.dat
+#   istrain.dat             copied into the working directory
+#
+# <name> is the mesh file name without the extension. MPI results are merged by rmerge before comparing.
+# A case passes when every run ends normally and every comparison passes.
+# For another way of running, add a file to this list. Do not write a script for one case.
+#
 
 set -eu
 
