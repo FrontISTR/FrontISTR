@@ -32,7 +32,7 @@ contains
        fstrPARAM%solution_type == kstSTATICEIGEN .or. &
        fstrPARAM%solution_type == kstDYNAMIC) then
       do i = 1, hecMESH%section%n_sect
-        if(hecMESH%section%sect_type(i) == 4) cycle
+        if(hecMESH%section%sect_type(i) == HECMW_SECT_TYPE_INTERFACE) cycle
         cid = hecMESH%section%sect_mat_ID_item(i)
         if(fstrSOLID%materials(cid)%variables(M_DENSITY) == 0.0d0) then
           write(*,*) "*** error: density is not assigned or set to zero"

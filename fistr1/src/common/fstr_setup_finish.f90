@@ -152,7 +152,7 @@ contains
 
     if( hecMESH%section%n_sect >0 ) then
       do i=1,hecMESH%section%n_sect
-        if( hecMESH%section%sect_type(i) == 4 ) cycle
+        if( hecMESH%section%sect_type(i) == HECMW_SECT_TYPE_INTERFACE ) cycle
         cid = hecMESH%section%sect_mat_ID_item(i)
         if( cid>n ) stop "Error in material property definition!"
         if( fstrPARAM%nlgeom .or. fstrPARAM%solution_type==kstSTATICEIGEN ) &
@@ -193,7 +193,7 @@ contains
         fstrSOLID%materials(cid)%variables(M_BEAM_ANGLE5)=beam_angle5
         fstrSOLID%materials(cid)%variables(M_BEAM_ANGLE6)=beam_angle6
         fstrSOLID%materials(cid)%mtype = ELASTIC
-        if( hecMESH%section%sect_type(i) == 2 ) then
+        if( hecMESH%section%sect_type(i) == HECMW_SECT_TYPE_SHELL ) then
           fstrSOLID%materials(cid)%totallyr = n_totlyr
           fstrSOLID%materials(cid)%shell_var => shmat
         endif
