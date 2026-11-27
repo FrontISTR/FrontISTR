@@ -1,0 +1,16 @@
+# Cantilever of length L = 10 with a square section b = h = 1 (I = 1/12), E = 4000, nu = 0.3,
+# clamped at x = 0 and loaded at the free end by P = 1 in -z (in -y for the plane stress meshes
+# 232 and 242, of thickness 1).
+# The Euler-Bernoulli beam theory gives the tip deflection
+#   delta = P L^3 / (3 E I) = 1.0
+#
+# The beam elements 611 and 641 rest on the same assumptions and reproduce it.
+# The solid and shell elements also deform in shear, which adds P L / (k G A) = 0.0078 (0.8 %)
+# with k = 5/6, while clamping the whole end section stiffens them; 2 % covers both effects
+# and the discretization error of these meshes.
+#
+# variant  step  item            at      reference  tolerance
+6??        1     DISPLACEMENT.3  maxabs  1.0        0.1%
+2??        1     DISPLACEMENT.2  maxabs  1.0        2%
+3??        1     DISPLACEMENT.3  maxabs  1.0        2%
+7??        1     DISPLACEMENT.3  maxabs  1.0        2%
