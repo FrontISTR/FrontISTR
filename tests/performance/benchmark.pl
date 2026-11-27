@@ -199,7 +199,7 @@ sub measure_existing {
   die "$mode requires WITH_OPENMP=ON\n"
     if $mode =~ /^(openmp|hybrid)$/ && !cache_enabled($selected, 'WITH_OPENMP');
   my $case = $ENV{BENCHMARK_CASE} // '';
-  my $config = read_json("$source_dir/tests/tutorial-benchmark/cases.json");
+  my $config = read_json("$source_dir/tests/performance/cases.json");
   my @cases = map { $_->{name} } @{$config->{cases}};
   die "invalid BENCHMARK_CASE: $case\n" if $case && !grep { $_ eq $case } @cases;
   @cases = ($case) if $case;
@@ -230,7 +230,7 @@ sub measure_existing {
       "-DSOLVER_OVERRIDE=$solver", "-DSOLVER_PARAMETERS=$parameters",
       "-DOUTPUT_TYPE=$config->{output_type}",
       '-DMPIEXEC=' . ($selected->{MPIEXEC_EXECUTABLE}{value} // 'mpiexec'),
-      '-P', "$source_dir/tests/tutorial-benchmark/run.cmake");
+      '-P', "$source_dir/tests/performance/run.cmake");
     my $status = run_command($source_dir, @command);
     my $log_directory = "$test_build/$item" . ($sample ? "/sample-$sample" : '');
     my $seconds = 0;
@@ -284,7 +284,7 @@ sub measure_existing {
 
 sub measure_pair {
   my ($baseline_args, $current_args, $cached) = @_;
-  my $config = read_json("$source_dir/tests/tutorial-benchmark/cases.json");
+  my $config = read_json("$source_dir/tests/performance/cases.json");
   my @cases = map { $_->{name} } @{$config->{cases}};
   @cases = ($ENV{BENCHMARK_CASE}) if $ENV{BENCHMARK_CASE};
   my ($baseline, $current) = ($cached, undef);
