@@ -1,0 +1,42 @@
+###############################################################################
+## Restart run 1/2 of cure_kinetics.cnt: step 1 only, writing a restart file
+## at each increment.
+###############################################################################
+!VERSION
+ 3
+!SOLUTION, TYPE=NLSTATIC
+!RESTART,FREQUENCY=1
+!WRITE,RESULT,FREQUENCY=1
+!OUTPUT_RES
+DISP,ON
+NSTRESS,ON
+NCURE_DEGREE,ON
+ECURE_DEGREE,ON
+!SOLVER,METHOD=CG,PRECOND=1,ITERLOG=NO,TIMELOG=NO
+ 10000, 1
+ 1.0e-10, 1.0, 0.0
+!REFTEMP
+ 20.0
+!INITIAL_CONDITION, TYPE=TEMPERATURE
+ ALL, 100.0
+!INITIAL_CONDITION, TYPE=CURE
+ ALL, 0.01
+!BOUNDARY, GRPID=1
+ X0, 1, 1, 0.0
+ X1, 1, 1, 0.0
+ Y0, 2, 2, 0.0
+ Z0, 3, 3, 0.0
+!TEMPERATURE, GRPID=2
+ ALL, 100.0
+!MATERIAL, NAME=RESIN
+!ELASTIC
+ 3000.0, 0.35
+!EXPANSION_COEFF
+ 1.0E-5
+!CURE_KINETICS, TYPE=KAMAL
+ 600.0, 3000.0, 2000.0, 3000.0, 1.0, 1.5
+!STEP, TYPE=VISCO, CONVERG=1.0E-8
+ 0.25, 1.0
+BOUNDARY, 1
+LOAD, 2
+!END

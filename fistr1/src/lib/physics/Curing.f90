@@ -15,6 +15,7 @@ module mCuring
   public :: cure_ln_theta_sh
   public :: updateCureTrial
   public :: updateCureState
+  public :: cure_element_average
 
   integer(kind=kint), parameter :: MAX_SUBSTEPS = 1000000
   integer(kind=kint), parameter :: MAX_ITERS = 100
@@ -46,6 +47,19 @@ contains
     type(tGaussStatus), intent(inout) :: gauss
     gauss%fstatus(1) = gauss%fstatus(2)
   end subroutine updateCureState
+
+  !> Average of the converged degree of cure over the quadrature points of an element
+  real(kind=kreal) function cure_element_average( element )
+    type(tElement), intent(in) :: element
+    integer(kind=kint) :: i
+    cure_element_average = 0.d0
+    if( .not. associated(element%gausses) ) return
+    if( .not. element%gausses(1)%pMaterial%is_curing ) return
+    do i = 1, size(element%gausses)
+      cure_element_average = cure_element_average + element%gausses(i)%fstatus(1)
+    enddo
+    cure_element_average = cure_element_average/size(element%gausses)
+  end function cure_element_average
 
   !> Kamal's rate (k1+k2*alpha^m)*(1-alpha)^n with Arrhenius k1 and k2, and its derivative with respect to alpha
   subroutine cure_rate( kinetics, toffset, temp, alpha, rate, drate )
