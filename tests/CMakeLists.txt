@@ -52,30 +52,30 @@ foreach(parallel IN LISTS parallels)
 
   # Get the default list of tests
   set(TEST_TARGETS "")
-  AppendListTests("analysis/*" "${TEST_TARGETS}" TEST_TARGETS)
-  AppendListTests("lib/*" "${TEST_TARGETS}" TEST_TARGETS)
-  AppendListTests("solver/*" "${TEST_TARGETS}" TEST_TARGETS)
+  AppendListTests("feature/analysis/*" "${TEST_TARGETS}" TEST_TARGETS)
+  AppendListTests("feature/lib/*" "${TEST_TARGETS}" TEST_TARGETS)
+  AppendListTests("feature/solver/*" "${TEST_TARGETS}" TEST_TARGETS)
 
   # Get the optional list of tests
   if(WITH_MUMPS)
-    AppendListTests("with_mumps/*" "${TEST_TARGETS}" TEST_TARGETS)
+    AppendListTests("feature/with_mumps/*" "${TEST_TARGETS}" TEST_TARGETS)
   endif()
   # Register against the configured build capabilities. MPI modes exercise
   # Cluster PARDISO; single-process modes exercise PARDISO.
   if(WITH_MKL)
-    AppendListTests("with_mkl/*" "${TEST_TARGETS}" TEST_TARGETS)
+    AppendListTests("feature/with_mkl/*" "${TEST_TARGETS}" TEST_TARGETS)
   endif()
   if(WITH_ML)
-    AppendListTests("with_ml/*" "${TEST_TARGETS}" TEST_TARGETS)
+    AppendListTests("feature/with_ml/*" "${TEST_TARGETS}" TEST_TARGETS)
   endif()
   if(WITH_REFINER)
-    AppendListTests("with_refiner/*" "${TEST_TARGETS}" TEST_TARGETS)
+    AppendListTests("feature/with_refiner/*" "${TEST_TARGETS}" TEST_TARGETS)
   endif()
   # the no-elimination contact path of DIRECTmf runs on a single process only
   if((parallel STREQUAL "mpi") OR (parallel STREQUAL "hybrid"))
     list(REMOVE_ITEM TEST_TARGETS
-      "solver/DIRECTmf/contact_slag"
-      "solver/DIRECTmf/contact_slag_mpc_pena")
+      "feature/solver/DIRECTmf/contact_slag"
+      "feature/solver/DIRECTmf/contact_slag_mpc_pena")
   endif()
 
   foreach(target ${TEST_TARGETS})
