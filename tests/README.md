@@ -1,208 +1,84 @@
-[Japanese Version](./README.ja.md)
+[日本語版](./README.ja.md)
 
-Run test
----------
+# Tests
 
-Use [ctest][ctest].
-We assume here that FrontISTR project is built by [cmake][cmake]:
+`tests/` holds the tests that check that FrontISTR behaves as specified and solves problems correctly.
+The tests fall into four categories, by what they check and by what decides whether they pass.
 
-```
-git clone https://gitlab.com/FrontISTR-Commons/FrontISTR
-cd FrontISTR   # we call here as FRONTISTR_HOME
-cmake . -Bbuild
-cmake --build build/ -j $(nproc)
-```
+| Category | What it checks | What decides the result | Run by |
+|:--|:--|:--|:--|
+| [`unit/`](unit/README.md) | Calls functions and modules directly and checks each of them alone | The test program itself | ctest |
+| [`feature/`](feature/README.md) | Runs fistr1 and others, and checks the features as users see them: input diagnostics, restart, reproducing results under MPI, and so on | Agreement with a reference result that a person checked and registered | ctest |
+| [`numerical/`](numerical/README.md) | Runs analyses and checks the accuracy and properties of the numerical solution against analytical solutions, equilibrium, mesh convergence, and so on | A reference value independent of FrontISTR, and a tolerance with its reason | ctest |
+| [`performance/`](performance/README.md) | Runs analyses and measures time, memory and parallel scaling | Comparison with another revision (no pass or fail) | `make benchmark` |
 
-Then `fistr1` and other executables are built in `${FRONTISTR_HOME}/build`.
-You can run test on this directory:
+The cases in `_archive/` are not registered.
 
-```
-cd build/
-ctest
-```
+## Principles
 
-### Labels of tests
+### Place a test by what it checks
 
-Tests are managed by ctest's label. There are 4 labels about parallelization:
+Not by the model it uses or the kind of analysis. Place it where a failure tells what broke.
+A test that uses a contact example to check the convergence criterion is a test of the convergence criterion, not of contact.
 
-Labels describe execution modes, not build types. CMake registers only modes
-supported by `WITH_MPI` and `WITH_OPENMP`; every build supports `serial`.
-`with_mumps/*` and `with_mkl/*` are registered only when the corresponding
-solver is enabled. Non-MPI builds exercise sequential MUMPS, while MPI runs
-of `with_mkl/*` exercise Cluster PARDISO. `with_refiner/*` is registered only
-when REVOCAP_Refiner is enabled (`WITH_REFINER`). `unit/saamg` holds unit tests
-that check the building blocks of the SA-AMG preconditioner directly, without
-`fistr1`; they are registered only when LAPACK is enabled (`WITH_LAPACK`) and
-the build is not for Windows, and only in the `serial` and `openmp` modes since
-they run on a single process. `unit/directmf` holds unit tests of the DIRECTmf
-solver under the same conditions; its MPI test `mpi` is registered in every
-mode of an MPI build, and `mpi_np4` runs it on 4 processes in the `mpi` mode.
-`unit/input` runs `fistr1` on inp files made from the mesh of
-`analysis/inp/standalone_static` to check the input diagnostics, including
-inputs that must stop, in the `serial` mode of every build.
-Reconfigure after changing build options;
-CTest uses the generated test list rather than detecting libraries at run time.
+### feature finds changes; numerical shows correctness
 
-| label | OpenMP | MPI |
-|:------|:------:|:---:|
-|serial | OFF    | OFF |
-|openmp | ON     | OFF |
-|mpi    | OFF    | ON  |
-|hybrid | ON     | ON  |
+A reference result of feature is an output of FrontISTR itself. A person checks it when it is registered,
+but from then on the test only sees whether the result is the same as before.
+Passing feature tests does not show that the solution is correct.
+A test that claims a correct solution belongs to numerical, and takes the value it compares with from outside FrontISTR.
+The value and the tolerance are written in the test together with where they come from.
 
-To execute labeled tests, please run [ctest][ctest] with `-L` (`--label-regex`) flag:
+### One case checks one thing
 
-```
-ctest -L mpi
-```
+Write what a case checks in a comment at the top of its control file.
+To make a case under another condition, change only one condition from the base case,
+so that a failure points to a single cause.
 
-In addition to these parallelization labels, there are labels for "target".
-As described below, [cmake][cmake] seeks tests in this directory,
-and put a label `analysis/eigen/exJ` to tests for `${FRONTISTR_HOME}/tests/analysis/eigen/exJ` for example.
-To run tests on this directory, please use this label:
+### A test must fail when the thing it checks is broken
 
-```
-ctest -L analysis/eigen/exJ
-```
+A test that still passes after breaking what it checks checks nothing.
+After adding a test, break that part once and see the test fail.
 
-Because `-L` flag can select by partial match, 
+### Small and fast
 
-```
-ctest -L analysis
-```
+The tests registered in ctest run in CI on every change.
+A case of unit, feature or numerical finishes in a few seconds. Large models belong to performance.
 
-will executes all tests in `${FRONTISTR_HOME}/tests/analysis`
+### Mechanical rules live in the scripts
 
-### Configure test output
+Rules to follow mechanically, such as the names and meaning of the files to place, how results are compared,
+and when a test is registered, are written as comments in the scripts that apply them
+(`test.sh`, `compare_res.pl`, `compare_expected.pl`, `CMakeLists.txt` and others), not in the READMEs,
+so that a README and a script never disagree.
 
-As a general technique of [ctest][ctest],
+## Whether to add a test
+
+Add one in these cases.
+
+- A feature, keyword or parameter is added: add a feature test, and a unit test for what can be checked on a function alone
+- A bug is fixed: add the input that reproduces the bug to feature, and see that it fails before the fix and passes after it
+- The accuracy of an element, material or method is claimed: add a numerical test
+- A change affects performance: compare it with the previous revision in performance; add a case only when the existing ones do not show the difference
+
+Do not add these.
+
+- A case that goes through the same path as an existing one and checks the same thing
+- A case whose pass or fail cannot be explained
+- A slow case in unit, feature or numerical
+
+## Running the tests
+
+Run ctest in the directory where FrontISTR was built with CMake.
 
 ```
-ctest -V
+ctest                      # all
+ctest -L '^feature/'       # one category
+ctest -L ',serial$'        # one execution mode (serial / openmp / mpi / hybrid)
+ctest -L feature/analysis/eigen
+ctest --output-on-failure  # show the output of failed tests
 ```
 
-displays all output of test processes, and
-
-```
-ctest --output-on-failure
-```
-
-displays the output of failed tests. See `ctest -h` for detail.
-
-Benchmark
----------
-
-The `benchmark` build target builds the current source and another revision in
-separate build directories, runs four tutorial benchmarks, and writes a JSON
-comparison under `build/benchmark-results/`. Revisions use temporary worktrees;
-uncommitted changes are benchmarked from the current working tree and identified
-as such in the JSON. Both binaries use the current tutorial inputs, with the
-same solver settings. Regression CTest tests are not run by this target.
-Elapsed time includes input preparation, partitioning (for MPI), solving and
-output. Successful completion is checked; reference results are not compared.
-The runner uses only Perl core modules; the test suite already requires Perl
-for `compare_res.pl`.
-
-```
-make -C build benchmark
-BENCHMARK_REF=v5.5.0 make -C build benchmark
-BENCHMARK_REF=master make -C build benchmark
-BENCHMARK_CASE=10_contact_2tubes BENCHMARK_MODE=serial make -C build benchmark
-```
-
-The latest tag reachable from `HEAD` is the default comparison revision. Both
-revisions use every non-internal entry from the invoking build's CMake cache,
-including compilers, flags, dependency paths, and project options. Extra
-configure arguments can be supplied with `BENCHMARK_CMAKE_ARGS`.
-
-A previous report can supply the baseline measurement when its commit and
-environment fingerprint match:
-
-```
-BENCHMARK_REF=v5.5.0 \
-BENCHMARK_BASELINE_JSON=build/benchmark-results/previous.json \
-make -C build benchmark
-```
-
-Large regressions are highlighted but do not fail the target by default. Set
-`BENCHMARK_FAIL_ON_REGRESSION=1` to make critical regressions fail it. Test
-failures always make the target fail.
-
-The cases are `19_conrod` (CG/ML), `15_eigen_spring` (MUMPS),
-`10_contact_2tubes` (CG/SSOR), and `05_plastic_cylinder` (unchanged CG/SSOR).
-Solver overrides are applied to disposable input copies. ML and MUMPS must be
-enabled to run all four cases; otherwise dependent cases are skipped with a
-message. `BENCHMARK_CASE` explicitly selects one case and fails if its dependency
-is disabled;
-`BENCHMARK_MODE` selects serial, openmp, mpi or hybrid execution (default: the
-build mode), using one or two processes and threads. Each solver and partitioner
-invocation has a 180-second timeout; failures always fail the benchmark.
-
-GitLab CI reuses the four Ubuntu 24.04 builds and builds four matching baselines.
-It covers all nine valid build/execution-mode combinations, with one job per
-combination. Serial/openmp builds run 2tubes and plastic cylinder; mpi/hybrid builds
-also run conrod and eigen spring because ML and MUMPS are enabled in those builds.
-The nine benchmark jobs each measure their two or four cases sequentially.
-MPI execution partitions each tutorial mesh
-into two domains; OpenMP execution uses two threads. Each job runs baseline then
-current on the same runner and saves JSON and execution logs.
-Normal regression tests retain their existing build matrix.
-
-Add test
----------
-
-[cmake][cmake] seeks mesh data (`*.msh`, or `*.inp` read with `TYPE=INP`) from `${FRONTISTR_HOME}/tests/`, and then registers it as a test target.
-This target compares the result of `fistr1` of current build with reference build,
-and tests the difference is enough small.
-In order to append a new test, you should
-
-1. Create a directory under `${FRONTISTR_HOME}/tests`
-    - Directories created in analysis, lib and solver are always included in the test run.
-    - Directories created in with_[mkl|mumps|ml] are included in the test run when the cmake option -DWITH_[MKL|MUMPS|ML] is ON.
-    - Directories created in _archive are not included in the test run.
-2. Put `*.msh` (or `*.inp`) and `*.cnt` files
-    - An `*.inp` file without a `*.cnt` file of the same name is run with the file itself as the control file.
-3. Generate reference result by `${FRONTISTR_HOME}/tests/create_reference.sh`
-4. and Confirm this result is correct by your eye
-
-Be sure that because `create_reference.sh` uses executable binary `${FRONTISTR_HOME}/build/fistr/fistr1` by default, you have to build it in advance.
-Be sure that because `create_reference_docker.sh` uses official release image, you need the authority for execution of [Docker][docker].
-
-### Frequency response analysis
-
-Frequency response analysis (`!SOLUTION,TYPE=DYNAMIC` with the second item of the first `!DYNAMIC` data line set to `2`)
-superposes the modes obtained by a preceding eigen analysis.
-When `<mesh>_eigen.cnt` is placed beside `<mesh>.msh`, `test.sh` and `create_reference.sh` run the eigen analysis first
-and hand its outputs over to the frequency response analysis.
-
-| handed over | file name |
-|:------------|:----------|
-| eigenvalues (log)      | `eigen_0.log` |
-| eigenvectors (result)  | `<mesh>_eigen.res` |
-| time history output    | `<mesh>_dyna.res` |
-
-So `!EIGENREAD` of `<mesh>.cnt` has to specify `eigen_0.log` as its log file.
-Both the frequency sweep result `<mesh>.res.0.*` and the time history result `<mesh>_dyna.res.0.*` are compared with the reference.
-
-The tests under `${FRONTISTR_HOME}/tests/analysis/freq` are separated by the condition each of them varies.
-A new test case is added to the directory of the condition it exercises, and the other conditions are kept
-as the base configuration so that the effect of the varied condition stays isolated.
-
-| directory  | varied condition | cases |
-|:-----------|:-----------------|:------|
-| `element`  | element type     | `FQ341` `FQ342` `FQ351` `FQ352` `FQ361` `FQ362` |
-| `load`     | `!FLOAD`         | `FQL01` real, `FQL02` imaginary, `FQL03` complex on several groups and DOFs, `FQL04` traction on a surface group |
-| `boundary` | `!BOUNDARY`, `!FACCELERATION` | `FQB01` cantilever, `FQB02` additional sliding support, `FQB03` both ends fixed, `FQB04` acceleration input at the free end, `FQB05` acceleration input at the fixed end |
-| `modal`    | damping and mode range | `FQM01` mass proportional, `FQM02` mass and stiffness proportional, `FQM03` `!EIGENREAD` starting from the 2nd mode |
-| `output`   | `!OUTPUT_RES`    | `FQO01` nodal strain and principal values, `FQO02` elemental values |
-
-The base configuration is a 1.0 x 0.2 x 0.1 cantilever of 361 elements fixed at `FIX`,
-loaded at `LOADP` in the z direction, 5 modes, Rayleigh damping of alpha=0 and beta=1.0E-4,
-and a frequency sweep of 5 points up to 250 Hz.
-
-The response is complex, so every item of the result file is written twice, with the
-label suffixed by `_real` and `_imag`.
-
-[cmake]: https://cmake.org/cmake/help/latest/manual/cmake.1.html
-[ctest]: https://cmake.org/cmake/help/latest/manual/ctest.1.html
-[docker]: https://www.docker.com/
+A label is `<path relative to tests>,<execution mode>`.
+The build options decide which tests are registered, so rerun CMake after changing them.
+The tests run by `test.sh` keep their input, log and results in `run_test/<test name>/<date>/`.

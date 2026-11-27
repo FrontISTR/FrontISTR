@@ -1,216 +1,82 @@
 [English Version](./README.md)
 
-テストの実行方法
------------------
+# テスト
 
-[ctest][ctest]を使います。
-FrontISTRプロジェクト自体を[cmake][cmake]で次の様にビルドしたと想定します
+`tests/` には、FrontISTR が仕様どおりに動き、正しく解けていることを確かめるテストを置く。
+テストは、何を確かめるかと、何を根拠に合否を決めるかで、4つのカテゴリに分ける。
 
-```
-git clone https://gitlab.com/FrontISTR-Commons/FrontISTR
-cd FrontISTR   # このディレクトリの事を以降 FRONTISTR_HOME と呼びます
-cmake . -Bbuild
-cmake --build build/ -j $(nproc)
-```
+| カテゴリ | 確かめること | 合否の根拠 | 実行 |
+|:--|:--|:--|:--|
+| [`unit/`](unit/README.ja.md) | 関数やモジュールを直接呼び、単体の振る舞いを確かめる | テストプログラムの判定 | ctest |
+| [`feature/`](feature/README.ja.md) | fistr1 などを実行し、利用者から見える機能の仕様を確かめる。入力診断、リスタート、MPI での結果の再現など | 人が確かめて登録した参照解との一致 | ctest |
+| [`numerical/`](numerical/README.ja.md) | 解析を実行し、解析解・つり合い・メッシュ収束などを根拠に、数値解の精度や性質を確かめる | FrontISTR から独立した参照値と、理由を添えた許容差 | ctest |
+| [`performance/`](performance/README.ja.md) | 解析を実行し、時間・メモリ・並列スケーリングを測る | 別の版との比較（合否は決めない） | `make benchmark` |
 
-これで `${FRONTISTR_HOME}/build` 以下に `fistr1` 等の実行バイナリが生成されています。
-この状態で
+`_archive/` のケースは登録しない。
 
-```
-cd build/
-ctest
-```
+## 考え方
 
-これで全てのテストが実行されます。
+### 置き場所は、確かめることで決める
 
-### テストのラベル
+使ったモデルや解析の種類では決めない。そのテストが落ちたときに、何が壊れたと読み取れるかで決める。
+接触の例題で収束判定を確かめるテストは、接触ではなく収束判定のテストである。
 
-テストはラベルによって管理されていて、並列化について以下のラベルが存在します
+### feature は変化を見つけ、numerical は正しさを示す
 
-ラベルはビルド種別ではなく実行モードを表します。CMakeは `WITH_MPI` と
-`WITH_OPENMP` に応じて実行可能なモードだけを登録し、`serial` は常に登録します。
-`with_mumps/*` と `with_mkl/*` は対応するソルバが有効な場合だけ登録します。
-非MPIビルドではシリアル版MUMPS、`with_mkl/*` のMPI実行ではCluster PARDISOを
-確認します。`with_refiner/*` はREVOCAP_Refinerが有効な場合（`WITH_REFINER`）
-だけ登録します。`unit/saamg` はSA-AMG前処理の各処理を `fistr1` を介さずに確かめる
-単体テストで、LAPACKが有効（`WITH_LAPACK`）でWindows向けでないビルドだけ登録します。
-1プロセスで実行するテストなので、登録するモードは `serial` と `openmp` だけです。
-`unit/directmf` はDIRECTmfソルバの単体テストで、同じ条件で登録します。
-ただしMPIのテスト `mpi` はMPIありのビルドの全モードに登録し、
-`mpi` モードでは4プロセスで実行する `mpi_np4` も登録します。
-`unit/input` は `analysis/inp/standalone_static` のメッシュに解析条件を書き足した
-inpファイルで `fistr1` を実行し、停止すべき入力を含めて入力の診断を確かめるテストで、
-すべてのビルドの `serial` に登録します。
-CTestは実行時にライブラリを検出せず、生成済みのテスト一覧を使うため、
-ビルド設定を変更した場合はCMakeを再実行してください。
+feature の参照解は FrontISTR 自身の出力である。登録するときに人が確かめるが、その後は前と同じ結果かどうかしか見ない。
+feature が通っても、解が正しいことは示されない。
+解が正しいと主張するテストは numerical に置き、比べる値を FrontISTR の外から持ってくる。
+比べる値と許容差は、その根拠とともにテストの中に書く。
 
-| label | OpenMP | MPI |
-|:------|:------:|:---:|
-|serial | OFF    | OFF |
-|openmp | ON     | OFF |
-|mpi    | OFF    | ON  |
-|hybrid | ON     | ON  |
+### 1つのケースで確かめることは1つ
 
-これらのラベルが付いたテストだけを実行するには例えば
+何を確かめるケースかを、制御ファイルの冒頭のコメントに書く。
+条件を変えたケースを作るときは、基準のケースから1つの条件だけを変える。
+落ちたときに、原因の候補を1つに絞れるようにするためである。
 
-```
-ctest -L mpi
-```
+### 壊れたら落ちるテストにする
 
-の様に `-L` (`--label-regex`) を付けて実行します。
+確かめたい処理を壊しても通るテストは、何も確かめていない。
+テストを足したら、その処理を壊すと落ちることを一度確かめる。
 
-テストには並列化に関するものの他に以下に説明するように `target` によるものがあります。
-テストは下記の節で説明されているように [cmake][cmake] によって自動的に追加されますが、
-例えば `${FRONTISTR_HOME}/tests/analysis/eigen/exJ/` ディレクトリにあるテストには
-`${FRONTISTR_HOME}/tests/` からの相対パスをそのまま文字列として用いて `analysis/eigen/exJ` というラベルを付けます
-このディレクトリにあるテストだけを実行するには次の様にします
+### 小さく、速く
 
-```
-ctest -L analysis/eigen/exJ
-```
+ctest に登録したテストは、変更のたびに CI で実行される。
+unit・feature・numerical の1ケースは、数秒で終わる規模にする。大きなモデルは performance で扱う。
 
-また `-L` は部分マッチで選択出きるので、
+### 機械的な規則はスクリプトに書く
+
+置くファイルの名前と意味、比較の規則、登録の条件のように機械的に守る規則は、それを実行するスクリプト
+（`test.sh`、`compare_res.pl`、`compare_expected.pl`、`CMakeLists.txt` など）のコメントに書き、README には書かない。
+README とスクリプトが食い違わないようにするためである。
+
+## テストとして加えるかどうか
+
+次のときに加える。
+
+- 機能・キーワード・パラメータを足したとき：feature に加える。関数単体で確かめられる部分は unit に加える
+- 不具合を直したとき：不具合を再現する入力を feature に加える。直す前に落ち、直した後に通ることを確かめる
+- 要素・材料・解法の精度を主張するとき：numerical に加える
+- 性能に効く変更をしたとき：performance で前の版と比べる。既存のケースで差が見えないときだけ、ケースを加える
+
+次のものは加えない。
+
+- 既存のケースと同じ経路を通り、同じことを確かめるだけのケース
+- 合否の根拠を説明できないケース
+- unit・feature・numerical で、実行に時間のかかるケース
+
+## 実行のしかた
+
+FrontISTR を CMake でビルドしたディレクトリで、ctest を実行する。
 
 ```
-ctest -L analysis
+ctest                      # すべて
+ctest -L '^feature/'       # カテゴリを選ぶ
+ctest -L ',serial$'        # 実行モードを選ぶ（serial / openmp / mpi / hybrid）
+ctest -L feature/analysis/eigen
+ctest --output-on-failure  # 失敗したテストの出力を表示する
 ```
 
-とすれば `${FRONTISTR_HOME}/tests/analysis` 以下の全てのテストを実行します。
-　
-### 出力の調整
-
-`ctest` の一般的な使い方として、
-
-```
-ctest -V
-```
-
-は全ての出力を表示、
-
-```
-ctest --output-on-failure
-```
-
-は失敗したテストの結果のみ出力を表示します。詳しくは `ctest -h` を確認してください。
-
-ベンチマーク
-------------
-
-`benchmark` ビルドターゲットは、現在のソースと比較対象を別々のビルド
-ディレクトリでビルドし、4つのtutorialを実行して、比較結果を
-`build/benchmark-results/` 以下のJSONへ保存します。各リビジョンには一時
-worktreeを使い、未コミットの変更があれば現在の作業ツリーを測定して、その
-状態をJSONに記録します。両バイナリには同じ現行tutorial入力とソルバ設定を
-使用します。回帰CTestは実行しません。計測は入力準備、MPI領域分割、求解、
-出力を含む実時間です。正常完了を確認しますが、参照解との比較は行いません。
-管理スクリプトはPerlのコアモジュールだけを使用します。Perlは既存テストの
-`compare_res.pl` でも使用されています。
-
-```
-make -C build benchmark
-BENCHMARK_REF=v5.5.0 make -C build benchmark
-BENCHMARK_REF=master make -C build benchmark
-BENCHMARK_CASE=10_contact_2tubes BENCHMARK_MODE=serial make -C build benchmark
-```
-
-比較対象のデフォルトは、現在のHEADから到達可能な最新タグです。両コミット
-には、起動元ビルドのCMakeキャッシュにある内部変数以外の全項目（コンパイラ、
-フラグ、依存ライブラリのパス、プロジェクトオプションなど）を同じように適用
-します。追加のconfigure引数は `BENCHMARK_CMAKE_ARGS` で指定できます。
-
-コミットと環境フィンガープリントが一致すれば、以前の結果をbaselineとして
-利用できます。
-
-```
-BENCHMARK_REF=v5.5.0 \
-BENCHMARK_BASELINE_JSON=build/benchmark-results/previous.json \
-make -C build benchmark
-```
-
-大きな性能劣化は強調表示しますが、デフォルトではターゲットを失敗させません。
-重大な劣化を失敗にするには `BENCHMARK_FAIL_ON_REGRESSION=1` を指定します。
-実行失敗は常にターゲットを失敗させます。
-
-対象は `19_conrod`（CG/ML）、`15_eigen_spring`（MUMPS）、
-`10_contact_2tubes`（CG/SSOR）、`05_plastic_cylinder`（既存のCG/SSOR）です。
-ソルバ設定の変更は作業用コピーだけに適用します。全4件にはMLとMUMPSが必要です。
-無効なライブラリを必要とするケースは理由を表示して省略します。
-`BENCHMARK_CASE` で1件を明示選択した場合は、必要なライブラリが無効なら失敗します。
-`BENCHMARK_MODE` はserial/openmp/mpi/hybrid
-を指定でき、省略時はビルドモードに従います。プロセス数・スレッド数は各1または2です。
-ソルバと領域分割にはそれぞれ180秒のタイムアウトを設けます。
-
-GitLab CIではUbuntu 24.04の4ビルド成果物を再利用し、比較元も同じ4構成でビルドします。
-有効な9通りのビルド×実行モードを各1ジョブに展開します。serial/openmpビルドは
-2tubesと塑性円柱、ML・MUMPSが有効なmpi/hybridビルドは4ケースすべてを実行し、
-計測は合計9ジョブで、各ジョブ内の2〜4ケースは順に測定します。
-MPI実行では各tutorialのメッシュを2領域に分割し、
-OpenMP実行では2スレッドを使います。
-各ジョブ内では旧版→新版を同じRunner上で順に測定し、JSONと実行ログを保存します。
-通常の回帰テストのビルドマトリクスは従来通りです。
-　
-テストの追加方法
------------------
-
-テストは [cmake][cmake] が `${FRONTISTR_HOME}/tests/` ディレクトリ以下にあるメッシュデータ(`*.msh`、または `TYPE=INP` で読む `*.inp`)を自動的に走査して、
-発見したものを自動的に登録します。
-このテストは信頼できるリファレンスと現在のソースコードに基づく `fistr1` での計算結果を比較して、
-それが十分に小さいかどうかを判定します。
-
-したがって、テストを新たに追加するには
-
-1. `${FRONTISTR_HOME}/tests` 以下に新たにディレクトリを作成する
-    - analysis, lib, solver配下に作成されたディレクトリは常にテスト実行対象となります
-    - with_[mkl|mumps|ml]配下に作成されたディレクトリはcmakeオプション-DWITH_[MKL|MUMPS|ML]がONのときにテスト実行対象となります
-    - _archive配下に作成されたディレクトリはテスト対象に含まれません
-2. `*.msh` ファイル（または `*.inp` ファイル）、`*.cnt` ファイルを追加する
-    - 同名の `*.cnt` ファイルが無い `*.inp` ファイルは、そのファイル自体を解析制御ファイルとして実行します
-3. `${FRONTISTR_HOME}/tests/create_reference.sh` でリファレンスデータを生成する
-4. 計算結果が妥当かどうかを手動で確認する
-
-というプロセスを経ます。
-
-`create_reference.sh` の実行には`${FRONTISTR_HOME}/build/fistr/fistr1`をデフォルトで利用しますので事前にビルドが必要です。
-`create_reference_docker.sh` の実行にはFrontISTRの公式リリースのコンテナイメージを用いるので
-[Docker][docker] の実行権限が必要です。
-
-### 周波数応答解析のテスト
-
-周波数応答解析（`!SOLUTION,TYPE=DYNAMIC` で `!DYNAMIC` の1行目第2項が `2`）は、
-先に実行した固有値解析の固有モードを重ね合わせて応答を求めます。
-`<メッシュ名>.msh` と同じディレクトリに `<メッシュ名>_eigen.cnt` を置くと、
-`test.sh` と `create_reference.sh` は周波数応答解析の前に固有値解析を実行し、
-その出力を次のように受け渡します。
-
-| 受け渡すもの | ファイル名 |
-|:-------------|:-----------|
-| 固有値（ログ）       | `eigen_0.log` |
-| 固有ベクトル（結果） | `<メッシュ名>_eigen.res` |
-| 時刻歴の出力先       | `<メッシュ名>_dyna.res` |
-
-したがって `<メッシュ名>.cnt` の `!EIGENREAD` にはログファイルとして `eigen_0.log` を指定します。
-リファレンスとの比較は、周波数掃引の結果 `<メッシュ名>.res.0.*` と
-時刻歴の結果 `<メッシュ名>_dyna.res.0.*` の両方について行われます。
-
-`${FRONTISTR_HOME}/tests/analysis/freq` 配下のテストは、変化させる条件ごとにディレクトリを分けています。
-テストケースを追加するときは、確認したい条件のディレクトリに追加し、
-それ以外の条件は下記の基準構成のままにすることで、変化させた条件の影響だけが現れるようにします。
-
-| ディレクトリ | 変化させる条件 | ケース |
-|:-------------|:---------------|:-------|
-| `element`  | 要素タイプ | `FQ341` `FQ342` `FQ351` `FQ352` `FQ361` `FQ362` |
-| `load`     | `!FLOAD`   | `FQL01` 実部、`FQL02` 虚部、`FQL03` 複数群・複数自由度の複素荷重、`FQL04` 面群への面荷重 |
-| `boundary` | `!BOUNDARY`、`!FACCELERATION` | `FQB01` 片持ち、`FQB02` すべり支持を追加、`FQB03` 両端拘束、`FQB04` 片持ちの自由端に加速度入力、`FQB05` 片持ちの固定端に加速度入力（支持点加振） |
-| `modal`    | 減衰とモード範囲 | `FQM01` 質量比例減衰、`FQM02` 質量+剛性比例減衰、`FQM03` `!EIGENREAD` を2次モードから |
-| `output`   | `!OUTPUT_RES` | `FQO01` 節点ひずみと主値、`FQO02` 要素値 |
-
-基準構成は、361要素の 1.0 x 0.2 x 0.1 の片持ちはりを `FIX` で固定し、
-`LOADP` にz方向の荷重を与え、5モード、レイリー減衰 alpha=0・beta=1.0E-4、
-250Hzまでを5点で掃引するものです。
-
-応答は複素数なので、結果ファイルの各項目はラベルに `_real`・`_imag` を付けて2組出力されます。
-
-
-[cmake]: https://cmake.org/cmake/help/latest/manual/cmake.1.html
-[ctest]: https://cmake.org/cmake/help/latest/manual/ctest.1.html
-[docker]: https://www.docker.com/
+ラベルは `<tests からの相対パス>,<実行モード>` である。
+登録するテストはビルドの設定で決まるので、設定を変えたら CMake を再実行する。
+`test.sh` で実行するテストの入力・ログ・結果は、`run_test/<テスト名>/<日時>/` に残る。

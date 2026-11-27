@@ -1,47 +1,35 @@
-# Tutorial benchmark settings
+[日本語版](./README.ja.md)
 
-Edit `cases.json` to select cases and override their input settings.
-The same configuration is used for baseline and current runs. Only working
-copies are modified; tutorial source files are left unchanged.
+# performance tests
 
-- `name`: directory under `tutorial/`.
-- `solver`: value after `!SOLVER,METHOD=`. Omit to keep the tutorial setting.
-- `solver_parameters`: replacement data lines after `!SOLVER`. Omit to keep
-  the existing data lines.
-- `requires`: required CMake option, such as `WITH_MKL`.
-- `serial` / `mpi`: overrides for non-MPI / MPI **builds**, independent of
-  the process count used to run them. OpenMP-only builds use `serial`.
-- Top-level `output_type`: visualization output format for all cases.
+Run analyses and measure time, memory and parallel scaling.
+They do not check whether the solution is correct. They decide no pass or fail, and make large slowdowns stand out instead.
+A measured value means something only when compared with another revision on the same machine.
 
-Solver and output overrides are recorded in the JSON report and reported in
-English in the final summary. Notes are generated from these settings rather
-than maintained separately in the runner.
+## Running
 
-## Measurements
+The `benchmark` build target builds the current source and a revision to compare with in separate directories,
+runs the same cases on both in turn, and compares them.
+The results are saved as JSON in `build/benchmark-results/`.
 
-Input preparation and partitioning are excluded from timing. Each revision
-prepares its own mesh once per case and execution mode; repeated samples reuse
-that mesh, with separate output directories. Timing covers the solver process
-(including MPI launch, visualization and result output), not the CMake runner.
-Preparation failures still fail the case. Saved reports using the former timing
-scope cannot be reused as baselines.
+```
+make -C build benchmark                             # compare with the latest tag reachable from HEAD
+BENCHMARK_REF=master make -C build benchmark        # choose the revision to compare with
+BENCHMARK_CASE=10_contact_2tubes BENCHMARK_MODE=serial make -C build benchmark
+BENCHMARK_FAIL_ON_REGRESSION=1 make -C build benchmark  # fail the target on a critical slowdown
+```
 
-For each case, measure baseline then current. If the first successful baseline
-measurement takes at most 15 seconds, repeat that pair twice (three runs each).
-Compare medians and retain every sample and its logs. Any failed sample makes
-that case fail and excludes the pair from timing totals.
+The environment variables and the thresholds are listed in `benchmark.pl`.
 
-Single-run comparisons keep the configured thresholds (by default warning:
-15% and 1s; critical: 10% and 5s). Three-run comparisons use warning: 15% and
-0.5s, and keep the same critical pair. A change of 50% or more is always
-critical, even when the absolute delta is under 1s, so a 1.5s case that
-becomes 2.25s is flagged. Both percentage and absolute limits must be met
-for the other levels. A 10% wiggle on a ~15s case stays within threshold.
-Changes below the thresholds are labeled `WITHIN THRESHOLD`; improvements
-use the same magnitude thresholds. Critical regressions fail the job only
-when `BENCHMARK_FAIL_ON_REGRESSION` is enabled.
+## How to measure
 
-`UNSTABLE` means the sample range is at least 10% of the median and at least
-0.5s. This is a separate annotation, not a reason to suppress regression checks.
-Cached baselines cannot be interleaved with new measurements; the three-run
-thresholds apply only when both revisions have three samples.
+- Give both revisions the same input and the same solver settings, so that nothing but the revision changes the time
+- Measure the time of the solver; preparing the input and the domain decomposition are not included
+- Repeat a short case and compare medians, keeping the logs of every run
+
+## Cases
+
+`cases.json` selects the cases to measure from `tutorial/` and overrides their solver settings.
+The meaning of its entries is described in `benchmark.pl`.
+Choose cases that go through the parts that affect performance (solvers, contact, nonlinear materials, and so on)
+and finish in a time long enough to compare.
