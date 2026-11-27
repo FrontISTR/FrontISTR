@@ -109,5 +109,5 @@ if(WITH_LAPACK AND NOT WINDOWS)
   add_subdirectory(unit/directmf)
 endif()
 
-add_subdirectory(api)
+add_subdirectory(unit/api)
 add_subdirectory(feature/input)
