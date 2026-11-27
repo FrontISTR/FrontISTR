@@ -241,6 +241,9 @@ contains
               case( '*EXPANSION' )
                 supported = param == 'TYPE' .or. param == 'ZERO'
               end select
+              ! FrontISTR cannot shift the time of an amplitude
+              if( param == 'TIME DELAY' .and. ( header_name == '*BOUNDARY' .or. header_name == '*CLOAD' ) ) &
+                call fstr_setup_inp_err_stop( ctrl, 'TIME DELAY is not supported yet' )
               if( .not. supported ) call fstr_setup_inp_warn( ctrl, P, &
                 'unsupported parameter '//trim(param)//' is skipped' )
             endif
