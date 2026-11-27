@@ -574,7 +574,7 @@ if(PERL_FOUND AND FRONTISTR_BENCHMARK_PERL_MODULES_FOUND EQUAL 0)
   add_custom_target(benchmark
     COMMAND
       ${PERL_EXECUTABLE}
-        ${CMAKE_SOURCE_DIR}/tests/benchmark.pl
+        ${CMAKE_SOURCE_DIR}/tests/performance/benchmark.pl
         --source-dir ${CMAKE_SOURCE_DIR}
         --build-dir ${CMAKE_BINARY_DIR}
         --cmake ${CMAKE_COMMAND}
