@@ -1,4 +1,36 @@
 #!/usr/bin/perl
+#
+# Measure the cases of cases.json with the current source and another revision, and compare them
+#
+# Run through the benchmark build target. Its environment variables:
+#   BENCHMARK_REF               the revision to compare with (default: the latest tag reachable from HEAD)
+#   BENCHMARK_CASE              one case to measure
+#   BENCHMARK_MODE              serial, openmp, mpi or hybrid (default: the mode of the build)
+#   BENCHMARK_CMAKE_ARGS        extra configure arguments for both revisions, which otherwise take every
+#                               non-internal entry of the CMake cache of the invoking build
+#   BENCHMARK_BASELINE_JSON     a previous report reused as the baseline when its commit and environment match
+#   BENCHMARK_FAIL_ON_REGRESSION  fail the target on a critical regression; a failed run always fails it
+#   BENCHMARK_OUTPUT_DIR        where the JSON reports go (default: benchmark-results in the build directory)
+#   BENCHMARK_*_PERCENT, BENCHMARK_*_SECONDS  the thresholds below
+#   BENCHMARK_BUILD_MODE, BENCHMARK_PREPARE_DIR, BENCHMARK_BASELINE_DIR
+#                               let CI build the baseline in one job and measure it in another
+#
+# Entries of cases.json; a case is a directory under tutorial/:
+#   name                        the directory
+#   solver                      the value after !SOLVER,METHOD= (default: the setting of the tutorial)
+#   solver_parameters           the data lines after !SOLVER (default: those of the tutorial)
+#   requires                    a CMake option the case needs, such as WITH_MKL; the run stops when it is off
+#   serial, mpi                 overrides for non-MPI and MPI builds, whatever the process count
+#   output_type                 (top level) the visualization output format of all cases
+# The overrides apply to copies of the tutorial, the same for both revisions.
+#
+# The time of the solver process is measured (with MPI launch and output, without preparing the input
+# and partitioning), with a timeout of 180 s for each of the solver and the partitioner. When the first
+# baseline run takes at most 15 s, each revision runs three times and the medians are compared.
+# A change is critical when it is at least 50 %, or at least 10 % and 5 s; a warning when at least 15 %
+# and 1 s (0.5 s with three runs); a note when at least 20 %. Improvements use the same levels.
+# A case is UNSTABLE when its three runs spread over at least 10 % of the median and 0.5 s.
+#
 
 use strict;
 use warnings;

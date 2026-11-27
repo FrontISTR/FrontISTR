@@ -1,4 +1,15 @@
 #!/usr/bin/perl
+#
+# Compare a result file of fistr1 with its reference result
+#
+# Usage: compare_res.pl REFERENCE RESULT
+#
+# For each item of the reference (a label of the global, nodal or elemental values), the
+# Euclidean norm over all its values is compared. They agree when the difference relative to the
+# reference is below 1e-4, or the difference itself when the reference norm is below 1e-8.
+# Items only in RESULT are not compared, and a result of an eigenvalue analysis is compared by
+# EIGENVALUE alone. Since only norms are compared, values that move between nodes can go unnoticed.
+#
 
 my $path_ref  = shift;
 my $path_test = shift;

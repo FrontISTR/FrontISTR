@@ -57,6 +57,10 @@ foreach(target ${TEST_TARGETS})
   endif()
 endforeach()
 
+# Each directory under feature/ and numerical/ that holds a *.msh or *.inp is one test of test.sh
+# in each execution mode, named test_<mode>_<path> and labelled "<path>,<mode>" with <path> relative
+# to tests/. feature/with_<library>/ is registered only when WITH_<LIBRARY> is on. The directories
+# under unit/ and feature/input register their own tests.
 foreach(parallel IN LISTS parallels)
   GetProcThreads(${parallel} np nt)
 
