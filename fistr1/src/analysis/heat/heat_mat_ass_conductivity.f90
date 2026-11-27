@@ -50,7 +50,7 @@ contains
         isect = hecMESH%section_ID(icel)
         IMAT = hecMESH%section%sect_mat_ID_item(isect)
 
-        if( hecMESH%section%sect_type(isect) .ne. 4 ) then
+        if( hecMESH%section%sect_type(isect) .ne. HECMW_SECT_TYPE_INTERFACE ) then
           ntab = fstrHEAT%CONDtab(IMAT)
           do itab = 1, ntab
             temp(itab)  = fstrHEAT%CONDtemp (IMAT,itab)
