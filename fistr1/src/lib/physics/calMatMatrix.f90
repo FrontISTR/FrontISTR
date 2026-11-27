@@ -12,6 +12,7 @@ module m_MatMatrix
   use m_ElastoPlastic
   use mViscoElastic
   use mCreep
+  use mCuring, only: updateCureState
   use mUElastic
   use mUmat
 
@@ -150,6 +151,7 @@ contains
     elseif( isViscoelastic( gauss%pMaterial%mtype ) ) then
       if( tincr>0.d0 ) call updateViscoElasticState( gauss )
     endif
+    if( gauss%pMaterial%is_curing .and. tincr>0.d0 ) call updateCureState( gauss )
 
   end subroutine MatlStateUpdate
 

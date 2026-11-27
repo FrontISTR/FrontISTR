@@ -5,17 +5,47 @@
 !> This module provides the cure kinetics and the cure shrinkage of thermosetting resins
 module mCuring
   use hecmw_util
+  use mMaterial
+  use mMechGauss
   implicit none
 
   private
   public :: cure_rate
   public :: cure_integrate
   public :: cure_ln_theta_sh
+  public :: updateCureTrial
+  public :: updateCureState
 
   integer(kind=kint), parameter :: MAX_SUBSTEPS = 1000000
   integer(kind=kint), parameter :: MAX_ITERS = 100
+  !> bound of the change of the degree of cure in a substep, which sets the accuracy of the first order integration
+  real(kind=kreal), parameter :: DALPHA_MAX = 1.d-3
 
 contains
+
+  !> Integrate the trial degree of cure from the converged state over the increment
+  subroutine updateCureTrial( gauss, temp, tempn, dtime )
+    type(tGaussStatus), intent(inout) :: gauss
+    real(kind=kreal), intent(in)      :: temp     !< temperature at the end of the increment
+    real(kind=kreal), intent(in)      :: tempn    !< temperature at the start of the increment
+    real(kind=kreal), intent(in)      :: dtime    !< time increment
+
+    real(kind=kreal) :: kinetics(7)
+    integer(kind=kint) :: ierr
+    logical :: lerr
+
+    call fetch_TableData( MC_CURE_KINETICS, gauss%pMaterial%dict, kinetics, lerr )
+    if( lerr ) stop "Cure kinetics not defined"
+    call cure_integrate( kinetics(1:6), kinetics(7), tempn, temp, dtime, DALPHA_MAX, &
+      gauss%fstatus(1), gauss%fstatus(2), ierr )
+    if( ierr /= 0 ) stop "Integration of the degree of cure failed"
+  end subroutine updateCureTrial
+
+  !> Commit the trial degree of cure of a converged increment
+  subroutine updateCureState( gauss )
+    type(tGaussStatus), intent(inout) :: gauss
+    gauss%fstatus(1) = gauss%fstatus(2)
+  end subroutine updateCureState
 
   !> Kamal's rate (k1+k2*alpha^m)*(1-alpha)^n with Arrhenius k1 and k2, and its derivative with respect to alpha
   subroutine cure_rate( kinetics, toffset, temp, alpha, rate, drate )

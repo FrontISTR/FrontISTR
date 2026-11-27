@@ -2008,6 +2008,40 @@ contains
   end subroutine fstr_setup_FLUID
 
   !-----------------------------------------------------------------------------!
+  !> Read in !CURE_KINETICS                                                      !
+  !-----------------------------------------------------------------------------!
+  subroutine fstr_setup_CURE_KINETICS( ctrl, P )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+
+    type(fstr_solid), pointer :: fstrSOLID
+    integer(kind=kint) :: cid
+    real(kind=kreal) :: kinetics(6)
+
+    cid = fstr_setup_current_material( ctrl, P )
+    fstrSOLID => P%SOLID
+
+    if( fstrSOLID%materials(cid)%mtype /= ELASTIC ) then
+      write(*,*) '### Error: !CURE_KINETICS must follow isotropic !ELASTIC : ', cid
+      write(ILOG,*) '### Error: !CURE_KINETICS must follow isotropic !ELASTIC : ', cid
+      stop HECMW_EXIT_INPUT
+    endif
+    if( fstr_ctrl_get_CURE_KINETICS( ctrl, -P%MESH%zero_temp, kinetics, fstrSOLID%materials(cid)%dict )/=0 ) then
+      write(*,*) '### Error: Fail in read in cure kinetics definition : ' , cid
+      write(ILOG,*) '### Error: Fail in read in cure kinetics definition : ', cid
+      stop HECMW_EXIT_INPUT
+    endif
+    ! the backward Euler equation brackets its root only with n>0 and m>=0
+    if( any(kinetics(1:4) < 0.d0) .or. kinetics(5) < 0.d0 .or. kinetics(6) <= 0.d0 ) then
+      write(*,*) '### Error: !CURE_KINETICS requires A1, E1/R, A2, E2/R, m >= 0 and n > 0 : ', cid
+      write(ILOG,*) '### Error: !CURE_KINETICS requires A1, E1/R, A2, E2/R, m >= 0 and n > 0 : ', cid
+      stop HECMW_EXIT_INPUT
+    endif
+    fstrSOLID%materials(cid)%is_curing = .true.
+  end subroutine fstr_setup_CURE_KINETICS
+
+  !-----------------------------------------------------------------------------!
   !> Read in !SPRING_D                                                          !
   !-----------------------------------------------------------------------------!
   subroutine fstr_setup_SPRING_D( ctrl, P )

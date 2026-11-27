@@ -149,6 +149,7 @@ module mMaterial
   character(len=DICT_KEY_LENGTH) :: MC_INCOMP_NEWTONIAN = 'INCOMP_FLUID' ! viscocity
   character(len=DICT_KEY_LENGTH) :: MC_SPRING= 'SPRING'              ! spring
   character(len=DICT_KEY_LENGTH) :: MC_DASHPOT= 'DASHPOT'            ! dashpot
+  character(len=DICT_KEY_LENGTH) :: MC_CURE_KINETICS = 'CURE_KINETICS'   ! A1, E1/R, A2, E2/R, m, n, -(!ZERO)
 
   type tshellmat
     integer(kind=kint)         :: ortho
@@ -180,6 +181,7 @@ module mMaterial
     real(kind=kreal), pointer  :: table(:)=>null()  !< material properties in tables
     type(DICT_STRUCT), pointer :: dict              !< material properties in dictionaried linked list
     logical :: is_elem_Rayleigh_damping             !< elemental Rayleigh damping factor
+    logical :: is_curing                            !< degree of cure tracked by !CURE_KINETICS
   end type tMaterial
 
   type(tMaterial), allocatable :: materials(:)
@@ -196,6 +198,7 @@ contains
     material%variables_i =  0            ! not defined yet
     material%totallyr = 0               ! not defined yet
     material%is_elem_Rayleigh_damping = .false. ! not defined yet
+    material%is_curing = .false.
 
     call dict_create( material%dict, 'INIT', DICT_NULL )
   end subroutine

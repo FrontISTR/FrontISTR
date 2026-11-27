@@ -129,6 +129,10 @@ contains
       gauss%fstatus = 0.d0
       gauss%plstrain = 0.d0
     endif
+    if( gauss%pMaterial%is_curing ) then
+      allocate( gauss%fstatus(2) )        ! (1) converged and (2) trial degree of cure
+      gauss%fstatus = 0.d0
+    endif
   end subroutine fstr_init_gauss
 
   !> Finializer
