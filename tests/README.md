@@ -40,6 +40,8 @@ mode of an MPI build, and `mpi_np4` runs it on 4 processes in the `mpi` mode.
 `unit/input` runs `fistr1` on inp files made from the mesh of
 `analysis/inp/standalone_static` to check the input diagnostics, including
 inputs that must stop, in the `serial` mode of every build.
+`unit/curing` checks the integration of the cure kinetics of curing materials
+against closed-form solutions, in the `serial` and `openmp` modes of every build.
 Reconfigure after changing build options;
 CTest uses the generated test list rather than detecting libraries at run time.
 

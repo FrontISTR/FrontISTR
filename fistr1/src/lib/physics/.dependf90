@@ -1,3 +1,4 @@
+Curing.o : Curing.f90 
 ElasticLinear.o : ElasticLinear.f90 material.o 
 Elastoplastic.o : Elastoplastic.f90 mechgauss.o ElasticLinear.o material.o 
 Hyperelastic.o : Hyperelastic.f90 material.o 

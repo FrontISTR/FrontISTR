@@ -111,3 +111,4 @@ endif()
 
 add_subdirectory(api)
 add_subdirectory(unit/input)
+add_subdirectory(unit/curing)

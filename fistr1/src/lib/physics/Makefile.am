@@ -86,6 +86,7 @@ OBJSF = \
 	Elastoplastic.@f90objfilepostfix@ \
 	Viscoelastic.@f90objfilepostfix@ \
 	creep.@f90objfilepostfix@ \
+	Curing.@f90objfilepostfix@ \
 	calMatMatrix.@f90objfilepostfix@
 
 HEADERS =
