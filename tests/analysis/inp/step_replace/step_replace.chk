@@ -1,0 +1,4 @@
+# the conditions given again to some nodes of a node set are read with no warning
+no:^ Warning:
+# a displacement replaced at node 20 is not active together with that of the rest of the tip
+no:overwritten

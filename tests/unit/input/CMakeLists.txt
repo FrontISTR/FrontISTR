@@ -4,7 +4,9 @@
 ###############################################################################
 
 foreach(case data_line solver_twice parameters unknown_card static_frequency frequency_static
-    frequency_matrixstorage frequency_no_data frequency_zero)
+    frequency_matrixstorage frequency_no_data frequency_zero step_warnings nonlinear_solver step_amplitude time_delay
+    nlgeom_later static_missing op_new_later frequency_nlgeom frequency_steps
+    frequency_later temperature_steps temperature_later)
   add_test(NAME test_serial_unit/input/${case}
     COMMAND ${CMAKE_COMMAND}
       -DPROGRAM=$<TARGET_FILE:fistr1>
