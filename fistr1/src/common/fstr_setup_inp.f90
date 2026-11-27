@@ -10,6 +10,10 @@
 !! are the cnt cards with '*' as the header character, read by the readers of the cnt cards.
 module m_fstr_setup_inp
   use m_fstr
+  use hecmw_setup_util, only &
+    : hecmw_expand_integer_array &
+    , hecmw_expand_real_array &
+    , hecmw_streqr
   use fstr_setup_util
   use m_fstr_solid_setup, only &
     : fstr_setup_SECTION &
@@ -28,7 +32,6 @@ module m_fstr_setup_inp
   use m_fstr_setup_finish
   use fstr_ctrl_util_f
   use fstr_ctrl_material, only : fstr_ctrl_get_MATERIAL
-  use hecmw_setup_util, only : hecmw_streqr
   implicit none
   private
   public :: fstr_setup_inp
@@ -96,6 +99,7 @@ contains
     counts%converg_params = fstr_card_total( T, total, 'CONVERG_PARAM' )
     if( counts%steps > 0 .and. fstr_card_total( T, total, 'analysis' ) /= counts%steps ) &
       call fstr_setup_util_err_stop( '### Error: *STEP : each step needs one *STATIC' )
+    call fstr_setup_inp_groups( P, counts%steps )
     call fstr_setup_prepare( P, counts )
     call fstr_setup_inp_formulation( P )
 
@@ -225,8 +229,10 @@ contains
                 supported = param == 'DIRECT'
               case( '*FREQUENCY' )
                 supported = param == 'SOLVER' .or. param == 'STORAGE'
-              case( '*BOUNDARY', '*CLOAD' )
-                supported = param == 'AMPLITUDE'
+              case( '*BOUNDARY' )
+                supported = param == 'AMPLITUDE' .or. param == 'OP' .or. param == 'FIXED'
+              case( '*CLOAD' )
+                supported = param == 'AMPLITUDE' .or. param == 'OP'
               case( '*TEMPERATURE' )
                 supported = param == 'AMPLITUDE' .or. param == 'USER' .or. param == 'SUBMODEL' .or. param == 'FILE' &
                   .or. param == 'INPUT'
@@ -285,11 +291,43 @@ contains
       ') : ', msg
   end subroutine fstr_setup_inp_warn
 
+  !> Stops at what, which is not supported yet in an analysis of more than one step. See fstr_setup_inp_STEP.
+  subroutine fstr_setup_inp_steps_err_stop( ctrl, what )
+    implicit none
+    integer(kind=kint) :: ctrl
+    character(len=*), intent(in) :: what
+
+    call fstr_setup_inp_err_stop( ctrl, what//' with more than one step is not supported yet' )
+  end subroutine fstr_setup_inp_steps_err_stop
+
+  !> OP=NEW of a *BOUNDARY or a *CLOAD in a step is used only on the first card of the name in the step, as in
+  !> the inp format. The card is not the first if the groups grpid(1:n) of the conditions read so far have the step.
+  subroutine fstr_setup_inp_first_op( ctrl, P, header_name, grpid, n, step, op )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+    character(len=*), intent(in) :: header_name
+    integer(kind=kint), pointer :: grpid(:)
+    integer(kind=kint), intent(in) :: n, step
+    integer(kind=kint), intent(inout) :: op
+
+    if( n == 0 ) return
+    if( .not. any( grpid(1:n) == step ) ) return
+    op = 1
+    call fstr_setup_inp_warn( ctrl, P, 'OP=NEW is not used, since OP of the first '//header_name//' of a step is used' )
+  end subroutine fstr_setup_inp_first_op
+
   !-----------------------------------------------------------------------------!
   !> Read in *STEP                                                              !
   !-----------------------------------------------------------------------------!
-  !> P%STATE%step is set to this step. NLGEOM given in the first step makes the analysis geometrically nonlinear,
-  !> as NLSTATIC of !SOLUTION, and stays in the later steps as in the inp format.
+  !> P%STATE%step is set to this step, after the conditions of the previous step replace those of the earlier steps
+  !> (fstr_setup_inp_replace). NLGEOM given in the first step makes the analysis geometrically nonlinear,
+  !> as NLSTATIC of !SOLUTION, and stays in the later steps as in the inp format. Since a FrontISTR analysis is
+  !> geometrically nonlinear in all the steps or in none, NLGEOM given first in a later step stops.
+  !> AMPLITUDE= of a condition stops with more than one step, since FrontISTR takes the amplitude again in each step
+  !> a condition is active, while the inp format keeps the value at the end of the step in the later steps.
+  !> *FREQUENCY stops with more than one step, since an eigen analysis takes the default step. So does *TEMPERATURE,
+  !> since the temperatures are not read in the later steps yet.
   subroutine fstr_setup_inp_STEP( ctrl, P )
     implicit none
     integer(kind=kint) :: ctrl
@@ -297,8 +335,20 @@ contains
 
     integer(kind=kint) :: rcode, is_nlgeom, nlgeom
 
+    call fstr_setup_inp_replace( P )  ! at the end of the previous step
     P%STATE%step = P%STATE%slot%first
-    if( P%STATE%step > 1 ) call fstr_setup_inp_err_stop( ctrl, 'more than one step is not supported yet' )
+    if( P%STATE%step > 1 ) then
+      if( P%SOLID%BOUNDARY_ngrp_tot > 0 ) then
+        if( any( P%SOLID%BOUNDARY_ngrp_amp(1:P%SOLID%BOUNDARY_ngrp_tot) > 0 ) ) &
+          call fstr_setup_inp_steps_err_stop( ctrl, 'AMPLITUDE= of a condition' )
+      endif
+      if( P%SOLID%CLOAD_ngrp_tot > 0 ) then
+        if( any( P%SOLID%CLOAD_ngrp_amp(1:P%SOLID%CLOAD_ngrp_tot) > 0 ) ) &
+          call fstr_setup_inp_steps_err_stop( ctrl, 'AMPLITUDE= of a condition' )
+      endif
+      if( P%PARAM%solution_type == kstEIGEN ) call fstr_setup_inp_steps_err_stop( ctrl, '*FREQUENCY' )
+      if( P%SOLID%TEMP_ngrp_tot > 0 ) call fstr_setup_inp_steps_err_stop( ctrl, '*TEMPERATURE' )
+    endif
 
     is_nlgeom = 0
     rcode = fstr_ctrl_get_param_ex( ctrl, 'NLGEOM ', '# ', 0, 'E', is_nlgeom )
@@ -306,7 +356,13 @@ contains
     nlgeom = 1
     rcode = fstr_ctrl_get_param_ex( ctrl, 'NLGEOM ', 'YES,NO ', 0, 'P', nlgeom )
     if( rcode /= 0 ) call fstr_ctrl_err_stop
-    if( nlgeom == 1 ) P%PARAM%nlgeom = .true.
+    if( nlgeom == 1 ) then
+      if( P%STATE%step > 1 .and. .not. P%PARAM%nlgeom ) &
+        call fstr_setup_inp_err_stop( ctrl, 'NLGEOM given first in a later step is not supported yet' )
+      P%PARAM%nlgeom = .true.
+    else if( P%PARAM%nlgeom ) then
+      call fstr_setup_inp_warn( ctrl, P, 'NLGEOM=NO is not used, since NLGEOM of an earlier step stays' )
+    endif
   end subroutine fstr_setup_inp_STEP
 
   !> Read in *STEP after fstr_setup_prepare and store the step: INC is the upper bound of the automatic increments
@@ -412,6 +468,7 @@ contains
     real(kind=kreal) :: fmin, fmax
     character(len=HECMW_NAME_LEN) :: solver
 
+    if( P%STATE%step > 1 ) call fstr_setup_inp_steps_err_stop( ctrl, '*FREQUENCY' )
     if( P%STATE%slot%first > 1 ) call fstr_setup_inp_err_stop( ctrl, 'only one analysis card is allowed in a step' )
     if( P%PARAM%nlgeom ) call fstr_setup_inp_err_stop( ctrl, 'NLGEOM is not supported with *FREQUENCY yet' )
 
@@ -446,21 +503,34 @@ contains
   !> Read in *BOUNDARY                                                          !
   !-----------------------------------------------------------------------------!
   !> A data line is a node or a node set, the first dof, the last dof (the first dof if omitted)
-  !> and the value (0 if omitted).
+  !> and the value (0 if omitted). The value is the total displacement, which TYPE=TOTAL of !BOUNDARY takes
+  !> from the displacement at the start of the step, and FIXED holds the displacement at the end of the
+  !> previous step, as an incremental displacement of 0.
+  !> Each dof is an entry of its own, whose group (GRPID) is the step it starts in, 0 in the model data,
+  !> until fstr_setup_inp_groups. The entries of the earlier steps and the model data stop at the nodes and dof of
+  !> the entries of a step, at the end of the step (fstr_setup_inp_replace_boundary), and all of them with OP=NEW
+  !> of the first *BOUNDARY in the step (fstr_setup_inp_first_op), in the first step as well.
+  !> P%STATE%boundary_end keeps the step each entry stops in.
   subroutine fstr_setup_inp_BOUNDARY( ctrl, P )
     implicit none
     integer(kind=kint) :: ctrl
     type(fstr_param_pack) :: P
 
-    integer(kind=kint) :: rcode, n
+    integer(kind=kint) :: rcode, n, m, i, d, op, is_fixed, istot, step, old_size, f
     character(len=HECMW_NAME_LEN) :: amp, rotc_name, data_fmt
-    character(len=HECMW_NAME_LEN), allocatable :: grp_names(:)
-    integer(kind=kint), allocatable :: dof_ids(:), dof_ide(:)
-    real(kind=kreal), allocatable :: vals(:)
+    character(len=HECMW_NAME_LEN), allocatable :: grp_names(:), names(:)
+    integer(kind=kint), allocatable :: dof_ids(:), dof_ide(:), dofs(:)
+    real(kind=kreal), allocatable :: vals(:), dof_vals(:)
 
     amp = ' '
     rcode = fstr_ctrl_get_param_ex( ctrl, 'AMPLITUDE ', '# ', 0, 'S', amp )
     if( rcode /= 0 ) call fstr_ctrl_err_stop
+    if( amp /= ' ' .and. P%STATE%step > 1 ) call fstr_setup_inp_steps_err_stop( ctrl, 'AMPLITUDE= of a condition' )
+    op = 1
+    rcode = fstr_ctrl_get_param_ex( ctrl, 'OP ', 'MOD,NEW ', 0, 'P', op )
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
+    is_fixed = 0
+    rcode = fstr_ctrl_get_param_ex( ctrl, 'FIXED ', '# ', 0, 'E', is_fixed )
     rotc_name = ' '
 
     n = fstr_ctrl_get_data_line_n( ctrl )
@@ -473,21 +543,52 @@ contains
       if( rcode /= 0 ) call fstr_ctrl_err_stop
     endif
     where( dof_ide == 0 ) dof_ide = dof_ids
+    istot = 1
+    if( is_fixed == 1 ) then
+      istot = 0
+      vals = 0.0d0
+    endif
 
-    call fstr_solid_append_boundary( P%MESH, P%SOLID, '*BOUNDARY', 1, 0, rotc_name, &
-      amp, n, grp_names, dof_ids, dof_ide, vals )
+    m = sum( max( dof_ide - dof_ids + 1, 0 ) )
+    allocate( names(m), dofs(m), dof_vals(m) )
+    m = 0
+    do i = 1, n
+      do d = dof_ids(i), dof_ide(i)
+        m = m + 1
+        names(m) = grp_names(i)
+        dofs(m) = d
+        dof_vals(m) = vals(i)
+      enddo
+    enddo
+
+    step = P%STATE%step
+    old_size = P%SOLID%BOUNDARY_ngrp_tot
+    if( op == 2 .and. step > 0 ) &
+      call fstr_setup_inp_first_op( ctrl, P, '*BOUNDARY', P%SOLID%BOUNDARY_ngrp_GRPID, old_size, step, op )
+    if( op == 2 .and. step > 0 ) then
+      do f = 1, old_size
+        if( P%STATE%boundary_end(f) == 0 .and. P%SOLID%BOUNDARY_ngrp_GRPID(f) < step ) P%STATE%boundary_end(f) = step
+      enddo
+    endif
+    call fstr_solid_append_boundary( P%MESH, P%SOLID, '*BOUNDARY', step, istot, rotc_name, &
+      amp, m, names, dofs, dofs, dof_vals )
+    call hecmw_expand_integer_array( P%STATE%boundary_end, old_size, P%SOLID%BOUNDARY_ngrp_tot )
   end subroutine fstr_setup_inp_BOUNDARY
 
   !-----------------------------------------------------------------------------!
   !> Read in *CLOAD                                                             !
   !-----------------------------------------------------------------------------!
-  !> A data line is a node or a node set, the dof and the value.
+  !> A data line is a node or a node set, the dof and the value. The group (GRPID) of a load is the step it starts in,
+  !> and a load is active to the end, so that FrontISTR keeps its value in the later steps. The loads of a step
+  !> replace those of the earlier steps at their nodes and dof, and OP=NEW of the first *CLOAD in the step replaces
+  !> all of them, by the loads that cancel them, added at the end of the step (fstr_setup_inp_replace_cload).
+  !> The loads given at the same nodes and dof in a step are summed.
   subroutine fstr_setup_inp_CLOAD( ctrl, P )
     implicit none
     integer(kind=kint) :: ctrl
     type(fstr_param_pack) :: P
 
-    integer(kind=kint) :: rcode, n
+    integer(kind=kint) :: rcode, n, op, step
     character(len=HECMW_NAME_LEN) :: amp, rotc_name, data_fmt
     character(len=HECMW_NAME_LEN), allocatable :: grp_names(:)
     integer(kind=kint), allocatable :: dofs(:)
@@ -495,6 +596,10 @@ contains
 
     amp = ' '
     rcode = fstr_ctrl_get_param_ex( ctrl, 'AMPLITUDE ', '# ', 0, 'S', amp )
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
+    if( amp /= ' ' .and. P%STATE%step > 1 ) call fstr_setup_inp_steps_err_stop( ctrl, 'AMPLITUDE= of a condition' )
+    op = 1
+    rcode = fstr_ctrl_get_param_ex( ctrl, 'OP ', 'MOD,NEW ', 0, 'P', op )
     if( rcode /= 0 ) call fstr_ctrl_err_stop
     rotc_name = ' '
 
@@ -506,7 +611,11 @@ contains
       if( rcode /= 0 ) call fstr_ctrl_err_stop
     endif
 
-    call fstr_solid_append_cload( P%MESH, P%SOLID, '*CLOAD', 1, rotc_name, &
+    step = max( P%STATE%step, 1 )
+    if( op == 2 .and. P%STATE%step > 1 ) &
+      call fstr_setup_inp_first_op( ctrl, P, '*CLOAD', P%SOLID%CLOAD_ngrp_GRPID, P%SOLID%CLOAD_ngrp_tot, step, op )
+    if( op == 2 .and. P%STATE%step > 1 ) P%STATE%cload_new = step
+    call fstr_solid_append_cload( P%MESH, P%SOLID, '*CLOAD', step, rotc_name, &
       amp, n, grp_names, dofs, vals )
   end subroutine fstr_setup_inp_CLOAD
 
@@ -515,6 +624,7 @@ contains
   !-----------------------------------------------------------------------------!
   !> A data line is a node or a node set and its temperature at the end of the step. The temperature gradients of
   !> shells and beams after it are not read. The nodes not given keep their initial temperature.
+  !> An analysis of more than one step stops (fstr_setup_inp_STEP).
   subroutine fstr_setup_inp_TEMPERATURE( ctrl, P )
     implicit none
     integer(kind=kint) :: ctrl
@@ -526,6 +636,7 @@ contains
     real(kind=kreal), allocatable :: vals(:)
     character(len=9), parameter :: params(5) = [ 'AMPLITUDE', 'USER     ', 'SUBMODEL ', 'FILE     ', 'INPUT    ' ]
 
+    if( P%STATE%step > 1 ) call fstr_setup_inp_steps_err_stop( ctrl, '*TEMPERATURE' )
     do i = 1, size(params)
       is_given = 0
       rcode = fstr_ctrl_get_param_ex( ctrl, params(i)//' ', '# ', 0, 'E', is_given )
@@ -673,25 +784,356 @@ contains
       ') is skipped'
   end subroutine fstr_setup_inp_skipped
 
-  !> Makes each step of the inp file take the conditions given in it
+  !> After the first reading of an inp file of nstep steps, makes the conditions of the last step replace those of
+  !> the earlier steps (fstr_setup_inp_replace), and sets the group (GRPID) of each !BOUNDARY entry to the pair of
+  !> the step it starts in and the step it stops in, which fstr_setup_inp_steps takes back. The entries of the model
+  !> data start in the first step, and are in the group 1 without *STEP.
+  subroutine fstr_setup_inp_groups( P, nstep )
+    implicit none
+    type(fstr_param_pack) :: P
+    integer(kind=kint), intent(in) :: nstep
+
+    integer(kind=kint) :: e, s, last
+
+    if( nstep == 0 ) then
+      do e = 1, P%SOLID%BOUNDARY_ngrp_tot
+        P%SOLID%BOUNDARY_ngrp_GRPID(e) = max( P%SOLID%BOUNDARY_ngrp_GRPID(e), 1 )
+      enddo
+      if( associated(P%STATE%boundary_end) ) deallocate( P%STATE%boundary_end )
+      return
+    endif
+    call fstr_setup_inp_replace( P )
+
+    do e = 1, P%SOLID%BOUNDARY_ngrp_tot
+      s = max( P%SOLID%BOUNDARY_ngrp_GRPID(e), 1 )
+      last = P%STATE%boundary_end(e)
+      if( last == 0 ) last = nstep + 1
+      P%SOLID%BOUNDARY_ngrp_GRPID(e) = fstr_setup_inp_group_id( s, last, nstep )
+    enddo
+    if( associated(P%STATE%boundary_end) ) deallocate( P%STATE%boundary_end )
+  end subroutine fstr_setup_inp_groups
+
+  !> Whether the sum val of loads, whose absolute values sum to scale, is zero up to the round-off of the loads
+  !> cancelling each other
+  logical function fstr_setup_inp_cancelled( val, scale )
+    implicit none
+    real(kind=kreal), intent(in) :: val, scale
+
+    fstr_setup_inp_cancelled = abs( val ) <= 1.0d-12*scale
+  end function fstr_setup_inp_cancelled
+
+  !> The group (GRPID) of a !BOUNDARY entry active from the step first to the step before last, of nstep steps
+  integer(kind=kint) function fstr_setup_inp_group_id( first, last, nstep )
+    implicit none
+    integer(kind=kint), intent(in) :: first, last, nstep
+
+    fstr_setup_inp_group_id = (last - 1)*nstep + first
+  end function fstr_setup_inp_group_id
+
+  !> Makes each step of the inp file take the conditions active in it: the !BOUNDARY entries by the steps in their
+  !> groups (fstr_setup_inp_groups), and the loads of the step and the earlier steps.
   subroutine fstr_setup_inp_steps( P )
     implicit none
     type(fstr_param_pack) :: P
 
-    integer(kind=kint) :: k
+    integer(kind=kint) :: nstep, k, e, g, n, i
+    integer(kind=kint), allocatable :: groups(:)
 
     if( .not. associated(P%SOLID%step_ctrl) ) return
-    do k = 1, size(P%SOLID%step_ctrl)
-      if( P%SOLID%BOUNDARY_ngrp_tot > 0 ) then
-        allocate( P%SOLID%step_ctrl(k)%Boundary(1) )
-        P%SOLID%step_ctrl(k)%Boundary(1) = 1
+    nstep = size(P%SOLID%step_ctrl)
+    allocate( groups(max(P%SOLID%BOUNDARY_ngrp_tot, 1)) )
+    do k = 1, nstep
+      n = 0
+      do e = 1, P%SOLID%BOUNDARY_ngrp_tot
+        g = P%SOLID%BOUNDARY_ngrp_GRPID(e)
+        if( any( groups(1:n) == g ) ) cycle
+        if( mod(g-1, nstep) + 1 > k .or. (g-1)/nstep + 1 <= k ) cycle
+        n = n + 1
+        groups(n) = g
+      enddo
+      if( n > 0 ) then
+        allocate( P%SOLID%step_ctrl(k)%Boundary(n) )
+        P%SOLID%step_ctrl(k)%Boundary(:) = groups(1:n)
       endif
       if( P%SOLID%CLOAD_ngrp_tot + P%SOLID%DLOAD_ngrp_tot + P%SOLID%TEMP_ngrp_tot + P%SOLID%SPRING_ngrp_tot > 0 ) then
-        allocate( P%SOLID%step_ctrl(k)%Load(1) )
-        P%SOLID%step_ctrl(k)%Load(1) = 1
+        allocate( P%SOLID%step_ctrl(k)%Load(k) )
+        do i = 1, k
+          P%SOLID%step_ctrl(k)%Load(i) = i
+        enddo
       endif
     enddo
   end subroutine fstr_setup_inp_steps
+
+  !> At the end of the step P%STATE%step of an inp file, makes the conditions of the step replace those of the
+  !> earlier steps at each of their nodes and dofs, as in the inp format: the !BOUNDARY entries stop there
+  !> (fstr_setup_inp_replace_boundary), and the loads are cancelled there (fstr_setup_inp_replace_cload).
+  !> A node set given in part gets a new node group, made on all the ranks by the counts of fstr_setup_inp_split,
+  !> so that all the ranks have the same conditions and node groups, as in a serial analysis.
+  subroutine fstr_setup_inp_replace( P )
+    implicit none
+    type(fstr_param_pack) :: P
+
+    if( P%STATE%step < 2 ) return
+    call fstr_setup_inp_replace_boundary( P, P%STATE%step )
+    call fstr_setup_inp_replace_cload( P, P%STATE%step )
+  end subroutine fstr_setup_inp_replace
+
+  !> Stops in the step k the !BOUNDARY entries of the earlier steps active in it, at the nodes and dofs of the entries
+  !> of the step k. An entry of which the step k gives some of the nodes is followed by an entry of the same values
+  !> from the step k, of a new node group of the rest of its nodes.
+  subroutine fstr_setup_inp_replace_boundary( P, k )
+    implicit none
+    type(fstr_param_pack) :: P
+    integer(kind=kint), intent(in) :: k
+
+    integer(kind=kint) :: n, m, e, f, i, j, nc
+    integer(kind=kint), allocatable :: dof(:), cand(:), cgrp(:), cdof(:), part(:)
+    logical, allocatable :: use(:), mark(:,:)
+
+    n = P%SOLID%BOUNDARY_ngrp_tot
+    if( n == 0 ) return
+    if( count( P%SOLID%BOUNDARY_ngrp_GRPID(1:n) == k ) == 0 ) return
+    allocate( dof(n), use(n), cand(n) )
+    do e = 1, n
+      dof(e) = mod( P%SOLID%BOUNDARY_ngrp_type(e), 10 )
+      use(e) = P%SOLID%BOUNDARY_ngrp_GRPID(e) < k .and. P%STATE%boundary_end(e) == 0
+    enddo
+    call fstr_setup_inp_pairs( P%MESH, n, P%SOLID%BOUNDARY_ngrp_ID, dof, use, cand, nc, cgrp, cdof )
+    if( nc == 0 ) return
+
+    allocate( mark(maxval(cdof(1:nc)), P%MESH%n_node), part(nc) )
+    mark(:,:) = .false.
+    do e = 1, n
+      if( P%SOLID%BOUNDARY_ngrp_GRPID(e) /= k .or. dof(e) > size(mark, 1) ) cycle
+      i = P%SOLID%BOUNDARY_ngrp_ID(e)
+      do j = P%MESH%node_group%grp_index(i-1) + 1, P%MESH%node_group%grp_index(i)
+        mark( dof(e), P%MESH%node_group%grp_item(j) ) = .true.
+      enddo
+    enddo
+    call fstr_setup_inp_split( P%MESH, nc, cgrp, cdof, mark, .false., 'FSTR_INP_BOUNDARY_', k, part )
+
+    m = 0
+    do e = 1, n
+      if( cand(e) == 0 ) cycle
+      if( part(cand(e)) == 0 ) cycle
+      P%STATE%boundary_end(e) = k
+      if( part(cand(e)) > 0 ) m = m + 1
+    enddo
+    if( m == 0 ) return
+    call hecmw_expand_integer_array( P%SOLID%BOUNDARY_ngrp_GRPID, n, n + m )
+    call hecmw_expand_integer_array( P%SOLID%BOUNDARY_ngrp_ID, n, n + m )
+    call hecmw_expand_integer_array( P%SOLID%BOUNDARY_ngrp_type, n, n + m )
+    call hecmw_expand_real_array( P%SOLID%BOUNDARY_ngrp_val, n, n + m )
+    call hecmw_expand_integer_array( P%SOLID%BOUNDARY_ngrp_amp, n, n + m )
+    call hecmw_expand_integer_array( P%SOLID%BOUNDARY_ngrp_istot, n, n + m )
+    call hecmw_expand_integer_array( P%SOLID%BOUNDARY_ngrp_rotID, n, n + m )
+    call hecmw_expand_integer_array( P%SOLID%BOUNDARY_ngrp_centerID, n, n + m )
+    call hecmw_expand_integer_array( P%STATE%boundary_end, n, n + m )
+    f = n
+    do e = 1, n
+      if( cand(e) == 0 ) cycle
+      if( part(cand(e)) <= 0 ) cycle
+      f = f + 1
+      P%SOLID%BOUNDARY_ngrp_GRPID(f) = k
+      P%SOLID%BOUNDARY_ngrp_ID(f) = part(cand(e))
+      P%SOLID%BOUNDARY_ngrp_type(f) = P%SOLID%BOUNDARY_ngrp_type(e)
+      P%SOLID%BOUNDARY_ngrp_val(f) = P%SOLID%BOUNDARY_ngrp_val(e)
+      P%SOLID%BOUNDARY_ngrp_amp(f) = P%SOLID%BOUNDARY_ngrp_amp(e)
+      P%SOLID%BOUNDARY_ngrp_istot(f) = P%SOLID%BOUNDARY_ngrp_istot(e)
+      P%SOLID%BOUNDARY_ngrp_rotID(f) = P%SOLID%BOUNDARY_ngrp_rotID(e)
+      P%SOLID%BOUNDARY_ngrp_centerID(f) = P%SOLID%BOUNDARY_ngrp_centerID(e)
+    enddo
+    P%SOLID%BOUNDARY_ngrp_tot = n + m
+  end subroutine fstr_setup_inp_replace_boundary
+
+  !> Adds in the step k the loads that cancel those of the earlier steps at the nodes and dofs of the loads of the
+  !> step k, or at all their nodes with OP=NEW of the step (P%STATE%cload_new). The earlier loads of a node group
+  !> and a dof are summed, and the load cancelling the sum is given to the group, or to a new node group of the nodes
+  !> of the group that the step k gives.
+  subroutine fstr_setup_inp_replace_cload( P, k )
+    implicit none
+    type(fstr_param_pack) :: P
+    integer(kind=kint), intent(in) :: k
+
+    integer(kind=kint) :: n, m, e, f, i, j, nc
+    integer(kind=kint), allocatable :: cand(:), cgrp(:), cdof(:), part(:), first(:)
+    real(kind=kreal), allocatable :: val(:), scale(:)
+    logical, allocatable :: use(:), mark(:,:)
+
+    n = P%SOLID%CLOAD_ngrp_tot
+    if( n == 0 ) return
+    if( P%STATE%cload_new /= k .and. count( P%SOLID%CLOAD_ngrp_GRPID(1:n) == k ) == 0 ) return
+    allocate( use(n), cand(n) )
+    do e = 1, n
+      use(e) = P%SOLID%CLOAD_ngrp_GRPID(e) < k .and. P%SOLID%CLOAD_ngrp_DOF(e) > 0
+    enddo
+    call fstr_setup_inp_pairs( P%MESH, n, P%SOLID%CLOAD_ngrp_ID, P%SOLID%CLOAD_ngrp_DOF, use, cand, nc, cgrp, cdof )
+    if( nc == 0 ) return
+
+    ! the sum of the earlier loads of each pair, which is not cancelled if they cancel each other already
+    allocate( val(nc), scale(nc), first(nc) )
+    val(:) = 0.0d0
+    scale(:) = 0.0d0
+    first(:) = 0
+    do e = 1, n
+      i = cand(e)
+      if( i == 0 ) cycle
+      val(i) = val(i) + P%SOLID%CLOAD_ngrp_val(e)
+      scale(i) = scale(i) + abs( P%SOLID%CLOAD_ngrp_val(e) )
+      if( first(i) == 0 ) first(i) = e
+    enddo
+    m = 0
+    do i = 1, nc
+      if( fstr_setup_inp_cancelled( val(i), scale(i) ) ) cycle
+      m = m + 1
+      cgrp(m) = cgrp(i)
+      cdof(m) = cdof(i)
+      val(m) = val(i)
+      first(m) = first(i)
+    enddo
+    nc = m
+    if( nc == 0 ) return
+
+    allocate( part(nc) )
+    if( P%STATE%cload_new == k ) then
+      part(:) = -1
+    else
+      allocate( mark(maxval(cdof(1:nc)), P%MESH%n_node) )
+      mark(:,:) = .false.
+      do e = 1, n
+        if( P%SOLID%CLOAD_ngrp_GRPID(e) /= k ) cycle
+        if( P%SOLID%CLOAD_ngrp_DOF(e) < 1 .or. P%SOLID%CLOAD_ngrp_DOF(e) > size(mark, 1) ) cycle
+        i = P%SOLID%CLOAD_ngrp_ID(e)
+        do j = P%MESH%node_group%grp_index(i-1) + 1, P%MESH%node_group%grp_index(i)
+          mark( P%SOLID%CLOAD_ngrp_DOF(e), P%MESH%node_group%grp_item(j) ) = .true.
+        enddo
+      enddo
+      call fstr_setup_inp_split( P%MESH, nc, cgrp, cdof, mark, .true., 'FSTR_INP_CLOAD_', k, part )
+    endif
+
+    m = count( part(1:nc) /= 0 )
+    if( m == 0 ) return
+    call hecmw_expand_integer_array( P%SOLID%CLOAD_ngrp_GRPID, n, n + m )
+    call hecmw_expand_integer_array( P%SOLID%CLOAD_ngrp_ID, n, n + m )
+    call hecmw_expand_integer_array( P%SOLID%CLOAD_ngrp_DOF, n, n + m )
+    call hecmw_expand_real_array( P%SOLID%CLOAD_ngrp_val, n, n + m )
+    call hecmw_expand_integer_array( P%SOLID%CLOAD_ngrp_amp, n, n + m )
+    call hecmw_expand_integer_array( P%SOLID%CLOAD_ngrp_rotID, n, n + m )
+    call hecmw_expand_integer_array( P%SOLID%CLOAD_ngrp_centerID, n, n + m )
+    f = n
+    do i = 1, nc
+      if( part(i) == 0 ) cycle
+      f = f + 1
+      P%SOLID%CLOAD_ngrp_GRPID(f) = k
+      P%SOLID%CLOAD_ngrp_ID(f) = cgrp(i)
+      if( part(i) > 0 ) P%SOLID%CLOAD_ngrp_ID(f) = part(i)
+      P%SOLID%CLOAD_ngrp_DOF(f) = cdof(i)
+      P%SOLID%CLOAD_ngrp_val(f) = -val(i)
+      P%SOLID%CLOAD_ngrp_amp(f) = P%SOLID%CLOAD_ngrp_amp(first(i))
+      P%SOLID%CLOAD_ngrp_rotID(f) = P%SOLID%CLOAD_ngrp_rotID(first(i))
+      P%SOLID%CLOAD_ngrp_centerID(f) = P%SOLID%CLOAD_ngrp_centerID(first(i))
+    enddo
+    P%SOLID%CLOAD_ngrp_tot = n + m
+  end subroutine fstr_setup_inp_replace_cload
+
+  !> Gives each condition e used (use(e)) of the n conditions of the node groups grp(:) and the dofs dof(:) the index
+  !> cand(e) of its pair of a node group and a dof among the nc distinct pairs (cgrp(:), cdof(:)), and 0 to the others
+  subroutine fstr_setup_inp_pairs( hecMESH, n, grp, dof, use, cand, nc, cgrp, cdof )
+    implicit none
+    type(hecmwST_local_mesh) :: hecMESH
+    integer(kind=kint), intent(in) :: n, grp(:), dof(:)
+    logical, intent(in) :: use(:)
+    integer(kind=kint), intent(out) :: cand(:), nc
+    integer(kind=kint), allocatable, intent(out) :: cgrp(:), cdof(:)
+
+    integer(kind=kint) :: e, d, i, nc0
+    integer(kind=kint), allocatable :: pair_of(:)
+
+    allocate( cgrp(max(n, 1)), cdof(max(n, 1)), pair_of(hecMESH%node_group%n_grp) )
+    cand(1:n) = 0
+    pair_of(:) = 0
+    nc = 0
+    do d = 1, maxval( dof(1:n) )
+      nc0 = nc
+      do e = 1, n
+        if( .not. use(e) .or. dof(e) /= d ) cycle
+        if( pair_of(grp(e)) == 0 ) then
+          nc = nc + 1
+          pair_of(grp(e)) = nc
+          cgrp(nc) = grp(e)
+          cdof(nc) = d
+        endif
+        cand(e) = pair_of(grp(e))
+      enddo
+      do i = nc0 + 1, nc
+        pair_of(cgrp(i)) = 0
+      enddo
+    enddo
+  end subroutine fstr_setup_inp_pairs
+
+  !> Finds over all the ranks how the node group cgrp(i) of each of the nc pairs is given by the nodes marked at the
+  !> dof cdof(i) (mark(dof, node)): part(i) is 0 if none of its nodes is marked, -1 if all of them are, and otherwise
+  !> a new node group of the nodes marked (if marked is .true.) or of those not marked, named by the prefix,
+  !> the step k and i. The nodes are counted on the ranks they are internal in, and summed over all the ranks in one
+  !> allreduce, so that all the ranks make the same groups, as the node groups are the same on all the ranks.
+  subroutine fstr_setup_inp_split( hecMESH, nc, cgrp, cdof, mark, marked, prefix, k, part )
+    use hecmw_setup_util, only : append_new_groups
+    implicit none
+    type(hecmwST_local_mesh), pointer :: hecMESH
+    integer(kind=kint), intent(in) :: nc, cgrp(:), cdof(:), k
+    logical, intent(in) :: mark(:,:), marked
+    character(len=*), intent(in) :: prefix
+    integer(kind=kint), intent(out) :: part(:)
+
+    integer(kind=kint) :: i, j, inode, n_new, m, first_id
+    integer(kind=kint), allocatable :: cnt(:), new_index(:), new_list(:)
+    character(len=HECMW_NAME_LEN), allocatable :: new_name(:)
+
+    ! the nodes of the group of each pair and those marked
+    allocate( cnt(2*nc) )
+    cnt(:) = 0
+    do i = 1, nc
+      do j = hecMESH%node_group%grp_index(cgrp(i)-1) + 1, hecMESH%node_group%grp_index(cgrp(i))
+        inode = hecMESH%node_group%grp_item(j)
+        if( inode > hecMESH%nn_internal ) cycle
+        cnt(2*i-1) = cnt(2*i-1) + 1
+        if( mark(cdof(i), inode) ) cnt(2*i) = cnt(2*i) + 1
+      enddo
+    enddo
+    call hecmw_allreduce_I( hecMESH, cnt, 2*nc, hecmw_sum )
+
+    n_new = 0
+    m = 0
+    do i = 1, nc
+      part(i) = 0
+      if( cnt(2*i) == 0 ) cycle
+      part(i) = -1
+      if( cnt(2*i) == cnt(2*i-1) ) cycle
+      n_new = n_new + 1
+      part(i) = n_new
+      m = m + hecMESH%node_group%grp_index(cgrp(i)) - hecMESH%node_group%grp_index(cgrp(i)-1)
+    enddo
+    if( n_new == 0 ) return
+
+    allocate( new_name(n_new), new_index(0:n_new), new_list(max(m, 1)) )
+    new_index(0) = 0
+    m = 0
+    do i = 1, nc
+      if( part(i) <= 0 ) cycle
+      write( new_name(part(i)), '(a,i0,a,i0)' ) prefix, k, '_', i
+      do j = hecMESH%node_group%grp_index(cgrp(i)-1) + 1, hecMESH%node_group%grp_index(cgrp(i))
+        inode = hecMESH%node_group%grp_item(j)
+        if( mark(cdof(i), inode) .neqv. marked ) cycle
+        m = m + 1
+        new_list(m) = inode
+      enddo
+      new_index(part(i)) = m
+    enddo
+    call append_new_groups( hecMESH, 'node_grp', n_new, new_name, new_index, new_list, first_id )
+    do i = 1, nc
+      if( part(i) > 0 ) part(i) = part(i) + first_id - 1
+    enddo
+  end subroutine fstr_setup_inp_split
 
   !> Sets the formulation of the sections by the inp element names, which hecmw1 keeps in sect_opt:
   !> C3D8 is computed with FBAR, C3D8I with IC, C3D20 with FI, and C3D8R, C3D20R, CPS4R, CPE4R, CPS8R and CPE8R
