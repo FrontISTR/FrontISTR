@@ -1,5 +1,5 @@
 !!
-!! SSOR (PRECOND=1) test : NDOF=6 shell (element 741), mesh and loads of analysis/static/exA/A741
+!! SSOR (PRECOND=1) test : NDOF=6 shell (element 741), mesh and loads of numerical/static/cantilever_tip_load/741
 !! The 6x6 block version of SSOR; a flat plate couples the rotation about x and the deflection
 !!
 !BOUNDARY

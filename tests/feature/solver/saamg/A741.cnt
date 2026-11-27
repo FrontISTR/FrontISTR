@@ -1,5 +1,5 @@
 !!
-!! SA-AMG (PRECOND=22) test : NDOF=6 shell (element 741), mesh and loads of analysis/static/exA/A741
+!! SA-AMG (PRECOND=22) test : NDOF=6 shell (element 741), mesh and loads of numerical/static/cantilever_tip_load/741
 !! coarsest solver forced to dense LDL^T (coarse_solver=2 (int slot1)) -> no external library dependency
 !!
 !BOUNDARY

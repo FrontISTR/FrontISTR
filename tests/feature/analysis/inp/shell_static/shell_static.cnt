@@ -1,5 +1,5 @@
-# analysis/static/exA/A741 written in inp: a cantilever plate of S4R elements,
-# whose results equal those of A741. The temperature column of *ELASTIC and
+# numerical/static/cantilever_tip_load/741 written in inp: a cantilever plate of S4R elements,
+# whose results equal those of 741. The temperature column of *ELASTIC and
 # *DENSITY is not a material value, so it must not be read as the drilling
 # stiffness ratio.
 !BOUNDARY
