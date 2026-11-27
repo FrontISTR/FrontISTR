@@ -110,7 +110,7 @@ if(WITH_LAPACK AND NOT WINDOWS)
 endif()
 add_subdirectory(unit/result)
 
-add_subdirectory(api)
+add_subdirectory(unit/api)
 add_subdirectory(unit/input)
 add_subdirectory(unit/cnt)
 add_subdirectory(unit/curing)
