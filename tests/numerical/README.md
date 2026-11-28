@@ -2,39 +2,42 @@
 
 # numerical tests
 
-Check the accuracy and properties of the solution against reference values from outside FrontISTR.
+Run analyses and compare the accuracy and properties of the numerical solution with reference values from outside FrontISTR.
 A passing test is evidence that FrontISTR solves that problem correctly.
+In this, it differs from feature, which finds changes of the results.
 
-## Reference values
+## Accepted reference values
 
-Only these three are accepted.
+These are used as reference values.
 
 - Analytical solutions (beam theory, the Hertz contact theory, ...)
 - Target values of published benchmarks (NAFEMS, ...)
-- Properties the solution must have (equilibrium, the order of mesh convergence, patch tests, ...)
+- Properties the solution must have (equilibrium of reactions and loads, the order of convergence under mesh refinement, patch tests, ...)
 
-Results of other software are not used.
+Results of other software are not used, since they give no ground for a tolerance.
 
 ## Layout
 
+Each problem has its own folder, `<kind of analysis>/<problem>/`. Below is the problem of a cantilever with a tip load.
+
 ```
-numerical/<kind of analysis>/<problem>/
-  expected.txt                         reference values and tolerances
-  <element number>.msh, .cnt           a variant
-  <element number>_h<level>.msh, .cnt  a variant with another mesh size
+numerical/static/cantilever_tip_load/
+  expected.txt         reference values and tolerances
+  361.msh  361.cnt     a variant (named after its element number)
+  741.msh  741.cnt
+  ...
 ```
 
-Example: `numerical/static/cantilever_tip_load/361.msh`
+The kind of analysis is `static`, `eigen`, `dynamic`, `heat` and so on.
+A problem is named in English after the physics (e.g. `cantilever_tip_load`), and an established benchmark takes its number (e.g. `nafems_le1`).
 
-- Kind of analysis: `static`, `eigen`, `dynamic`, `heat`, ...
-- Problem name: English words for the physics (e.g. `cantilever_tip_load`); a benchmark takes its number (e.g. `nafems_le1`)
-
-If the reference values change, make another problem (geometry, boundary conditions, loads, materials).
-If only the approximation changes, make a variant of the same problem (element, mesh, solver).
+A different geometry, boundary condition, load or material changes the reference values, so it makes another problem.
+What changes only the approximation, such as the element, the mesh size or the solver, makes a variant within the same problem.
+For a series of mesh sizes, add the level to the name, as `361_h1.msh` and `361_h2.msh`.
 
 ## expected.txt
 
-A shortened `static/cantilever_tip_load/expected.txt`:
+The problem folder has `expected.txt` with the values to compare. Below is a shortened `static/cantilever_tip_load/expected.txt`.
 
 ```
 # Cantilever, L = 10, b = h = 1, E = 4000, tip load P = 1
@@ -46,18 +49,21 @@ A shortened `static/cantilever_tip_load/expected.txt`:
 3??        1     DISPLACEMENT.3  maxabs  1.0        2%
 ```
 
-Each line is one comparison. `3??` matches the variants whose names start with 3; `maxabs` is the largest absolute value.
-The full format is at the top of `tests/compare_expected.pl`.
+Each line other than comments is one comparison. The columns are the variant, step, quantity, place, reference value and tolerance.
+`3??` matches the variants whose names start with 3, and `maxabs` is the largest absolute value over all nodes.
+The full format is described at the top of `tests/compare_expected.pl`.
 
-The header gives the formula and source of the reference values, and the reason for each tolerance.
+The header comment gives the conditions of the problem, the formula and source of the reference values, and why each tolerance has its size.
 A tolerance without a reason can always be widened until the test passes.
 
-Do not widen a tolerance to admit a variant that does not reach the reference. Refine its mesh, or place it in feature.
+A variant that does not reach the reference, such as a low-order element on a coarse mesh, is not admitted by widening the tolerance.
+Refine its mesh, or place it in feature.
 
-## Reference results (res)
+## Combining with reference results
 
-With res files as well, changes of the results are found as in feature.
+If the problem folder also has reference results (res), changes of the results are detected as in feature.
 
 ## Documentation
 
-The verification chapter of frontistr_documents explains the problems here one by one. Figures and the results of each variant go there.
+The verification chapter of frontistr_documents explains the problems here one by one.
+The background of a problem, its figures and the results of each variant are written there.
