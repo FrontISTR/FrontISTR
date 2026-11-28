@@ -2,39 +2,46 @@
 
 # Tests
 
-This README describes how the tests of FrontISTR are organized and what to consider when adding one.
+The tests of FrontISTR confirm that changes to the source do not break its features, the correctness of its solutions or its performance.
 The tests registered in ctest run in CI on every change.
 
 ## Categories
 
-The tests are divided into four categories by what they check and how they pass.
+The tests are divided into the following directories by what they check and how they pass.
 
-| Category | What it checks | How it passes |
+| Directory | What it checks | How it passes |
 |:--|:--|:--|
 | [`unit/`](unit/README.md) | Behavior of functions and modules | The test program decides by itself |
 | [`feature/`](feature/README.md) | Features as users see them (input diagnostics, restart, reproducing results under MPI, ...) | Agreement with the registered reference results |
 | [`numerical/`](numerical/README.md) | Accuracy and properties of the numerical solution | Agreement with reference values, such as analytical solutions, within tolerances |
 | [`performance/`](performance/README.md) | Time, memory and parallel scaling | Comparison with an earlier revision (no pass or fail) |
 
-Each category has a README with the details. The cases in `_archive/` are not registered.
+A test is classified by what it checks, not by the model or the kind of analysis it uses,
+so that the category of a failing test tells what broke.
+A test that checks the convergence criterion on a contact example, for instance, is a test of the convergence criterion.
 
-## Principles
+feature and numerical both run analyses, but they pass on different grounds.
+A reference result of feature is an output of FrontISTR itself, so it can only show that a result has not changed.
+Showing that a solution is correct needs a numerical test, which compares with reference values independent of FrontISTR.
 
-- Choose the category and folder by what a test checks, not by the model it uses. A test that checks the convergence criterion on a contact example, for instance, is a test of the convergence criterion.
-- A reference result of feature is an output of FrontISTR itself, so feature only tells whether a result has changed. A test that shows the correctness of a solution goes to numerical and compares with a value independent of FrontISTR.
-- A case checks one thing, written at the top of its control file. A case under another condition changes only one condition from the base case.
-- After adding a test, confirm once that it fails when the part it checks is broken.
-- A case of unit, feature or numerical finishes in a few seconds. Large models belong to performance.
-- Mechanical rules, such as file names and how results are compared, are written as comments in the scripts that apply them (`test.sh` and others). The READMEs hold only the criteria for judgment.
+The cases in `_archive/` are not registered.
 
-## When to add a test
+## Adding a test
 
-| Change | Test to add |
-|:--|:--|
-| A feature or keyword is added | feature, and unit for the parts a function alone can show |
-| A bug is fixed | An input that reproduces the bug, in feature. Confirm that it fails on the revision before the fix |
-| The accuracy of an element or method is claimed | numerical |
-| A change affects performance | Compare with the earlier revision in performance |
+### When to add
+
+Add a test for these changes.
+
+- A feature, keyword or parameter is added
+- A bug is fixed. Add a case that reproduces the bug, and confirm that it fails on the revision before the fix
+- The accuracy of an element, material or method is claimed
+- A change affects performance. Compare with the earlier revision in performance, and add a case only when the existing ones do not show the difference
+
+A new test should meet these conditions.
+
+- A case checks one thing, written at the top of its control file or program
+- Confirm once that it fails when the part it checks is broken
+- A case of unit, feature or numerical finishes in a few seconds
 
 Do not add these cases.
 
@@ -42,10 +49,29 @@ Do not add these cases.
 - A case whose pass or fail cannot be explained
 - A slow case (except in performance)
 
+### Choosing where to add
+
+Choose the category from the table above by what the test checks.
+The usual question is feature or numerical: numerical if the result can be compared with reference values independent of FrontISTR, feature otherwise.
+The folder within a category follows the README of that category.
+
+### Files to refer to
+
+| File | Contents |
+|:--|:--|
+| The README of each category | Folder layout and how to make a case |
+| Top of `tests/test.sh` | Files to prepare in a case folder, and their effects |
+| Top of `tests/compare_res.pl` | How results are compared with the references |
+| Top of `tests/compare_expected.pl` | Format of `expected.txt` of numerical |
+| `tests/create_reference.sh` | How reference results are made |
+| `tests/CMakeLists.txt` | When tests are registered |
+| Top of `tests/performance/benchmark.pl` | Environment variables, entries of `cases.json` and thresholds of the benchmark |
+
 ## Running the tests
 
-Run ctest in the directory where FrontISTR was built with CMake.
-A label has the form `<path relative to tests>,<execution mode>`, so `-L` can select a category, a folder or an execution mode.
+The tests of unit, feature and numerical are run by ctest.
+A test is named `test_<execution mode>_<path relative to tests>` and labelled `<path relative to tests>,<execution mode>`
+(e.g. `test_serial_feature/analysis/eigen/exJ` and `feature/analysis/eigen/exJ,serial`), so that `-L` can select a category, a folder or an execution mode.
 
 ```
 ctest                       # all
@@ -56,3 +82,4 @@ ctest --output-on-failure   # show the output of failed tests
 ```
 
 The tests run by `test.sh` keep their input and results in `run_test/<test name>/<date>/`.
+performance is not registered in ctest, and runs through the `benchmark` build target.
