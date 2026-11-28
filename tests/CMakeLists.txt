@@ -48,8 +48,7 @@ IF(WITH_OPENMP AND WITH_MPI)
   list(APPEND parallels hybrid)
 endif()
 
-# A numerical test passes on the values its expected.txt takes from outside FrontISTR;
-# without the file it would check only that the results do not change.
+# A numerical test needs expected.txt. Without it, the test only checks that the results do not change.
 AppendListTests("numerical/*" "" TEST_TARGETS)
 foreach(target ${TEST_TARGETS})
   if(NOT EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/${target}/expected.txt)

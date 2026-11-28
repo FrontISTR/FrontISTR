@@ -1,34 +1,33 @@
 #!/usr/bin/perl
 #
-# Compare a result of fistr1 with the values that an expected.txt file states
+# Compare a result of fistr1 with the values in expected.txt
 #
 # Usage: compare_expected.pl EXPECTED VARIANT RESULT [MESH]
-#   EXPECTED  the expected.txt of the problem
-#   VARIANT   the name of the mesh file without the extension, e.g. 361
-#   RESULT    the merged result file without the step, e.g. 361.res, read as RESULT.<step>
-#   MESH      the mesh file (msh or inp), needed only when a line gives a coordinate
+#   EXPECTED  expected.txt of the problem
+#   VARIANT   mesh name without the extension, e.g. 361
+#   RESULT    merged result without the step, e.g. 361.res (361.res.<step> is read)
+#   MESH      mesh file, needed only for a coordinate in the "at" column
 #
-# Each line of expected.txt, after removing the text from '#', has six columns:
+# expected.txt has one comparison per line. '#' starts a comment.
 #
-#   variant  step  item  at  reference  tolerance
+#   # variant  step  item            at       reference  tolerance
+#   3??        1     DISPLACEMENT.3  maxabs   1.0        2%
+#   *          1     EIGENVALUE      global   5.1446e8   2%
+#   36?        1     DISPLACEMENT.1  10,0,0   1.0e-3     1.0e-6
 #
-#   variant    a pattern of mesh names with '*' and '?', e.g. * or 36?
-#   step       the result step, the number at the end of the result file name
-#   item       a label of the result file; LABEL.k takes the k-th component (from 1)
-#   at         global  a value of the *global block, such as EIGENVALUE
-#              max, min, maxabs, sum
-#                      over all nodes (or all elements for an element item)
-#              x,y,z   the node at this coordinate; a node must lie there in every
-#                      matching mesh, since node numbers differ between meshes
-#   reference  the value from a source independent of FrontISTR
-#   tolerance  N% for a relative tolerance to |reference|, otherwise an absolute one
+#   variant    mesh names, with * and ?
+#   step       result step
+#   item       label in the result file; LABEL.k is its k-th component (from 1)
+#   at         global               value in the *global block
+#              max, min, maxabs, sum over all nodes (or all elements)
+#              x,y,z                the node at this point, which every matching mesh must have
+#   reference  value from outside FrontISTR
+#   tolerance  N% relative to |reference|, otherwise absolute
 #
-# maxabs compares the absolute value with |reference|, so that the sign of a component,
-# which depends on the mesh, does not matter.
-# Every variant must match at least one line: a mesh in a numerical problem without a
-# check against its reference would pass whatever it computes.
+# maxabs ignores the sign, which can depend on the mesh.
+# Every variant must match a line. Otherwise that mesh would pass whatever it computes.
 #
-# Exit status: 0 when every check passes, 1 when a check fails, 2 on an error of use.
+# Exit status: 0 all pass, 1 a comparison fails, 2 wrong usage
 
 use strict;
 use warnings;
@@ -74,8 +73,8 @@ sub read_result {
   my %r = (global => {}, node => {}, elem => {});
   my $i = 0;
   my $take = sub { my $n = shift; my @v = @t[$i .. $i + $n - 1]; $i += $n; return @v; };
-  # a block lists the number of components of each item, the item names, and then the
-  # values of each entity; an entity of the global block has no id
+  # a block: the component counts of the items, the item names, then each entity
+  # (an id and its values; no id in the *global block)
   my $read_block = sub {
     my ($kind, $nitem, $count, $with_id) = @_;
     return if $nitem == 0;
