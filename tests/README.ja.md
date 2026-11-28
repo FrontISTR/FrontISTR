@@ -22,21 +22,22 @@ ctest に登録したテストは変更のたびに CI で実行する。
 - numerical：参照値の式と出典、許容差の理由を、`expected.txt` の冒頭に書く
 
 
-`_archive/` のケースは登録しない。
+`_archive/` のケースは ctest では実行しない。
 
 ## 実行方法
 
 unit・feature・numerical のテストは ctest で実行する。
-feature と numerical の各ケースは、次の実行モードで実行する。
-どのモードを実行できるかは FrontISTR のビルドで決まり、たとえば MPI なしでビルドした場合は `mpi` と `hybrid` のテストがない。
-unit のテストをどのモードで実行するかは、フォルダごとの `CMakeLists.txt` で決める。
+feature と numerical のケースは、ビルドで有効にした並列化に応じて次の実行モードで実行される。
 
-| 実行モード | MPI プロセス数 | OpenMP スレッド数 | 実行できるビルド |
-|:--|:--:|:--:|:--|
-| `serial` | 1 | 1 | すべてのビルド |
-| `openmp` | 1 | 2 | OpenMP を有効にしたビルド（`-DWITH_OPENMP=ON`） |
-| `mpi`    | 2 | 1 | MPI を有効にしたビルド（`-DWITH_MPI=ON`） |
-| `hybrid` | 2 | 2 | MPI と OpenMP の両方を有効にしたビルド |
+| 実行モード | MPI プロセス数 | OpenMP スレッド数 |
+|:--|:--:|:--:|
+| `serial` | 1 | 1 |
+| `openmp` | 1 | 2 |
+| `mpi`    | 2 | 1 |
+| `hybrid` | 2 | 2 |
+
+`openmp` には OpenMP、`mpi` には MPI、`hybrid` にはその両方を有効にしたビルドが必要である。
+unit のテストの実行モードは、フォルダごとの `CMakeLists.txt` で決める。
 
 テスト名とラベルは次の形とし、`-L` でカテゴリ、フォルダ、実行モードを選べるようにする。
 
@@ -54,7 +55,9 @@ ctest --output-on-failure   # 失敗したテストの出力を表示する
 ```
 
 `test.sh` で実行するテストは、入力と結果が `run_test/<テスト名>/<日時>/` に出力される。
-performance は ctest に登録せず、`benchmark` ビルドターゲットで実行する。
+performance は ctest ではなく `benchmark` ビルドターゲットで実行する。
+比べる版も同じ計算機でビルドし、ほかのテストと並行させずに測る必要があるためである。
+CI では変更のたびに実行し、MR では取り込み先のブランチと比べる。
 
 ## テストの追加
 
