@@ -2,14 +2,14 @@
 
 # performance tests
 
-Run analyses and measure time, memory and parallel scaling.
-They do not check whether the solution is correct, and decide no pass or fail. When a large slowdown appears against another revision, they make it stand out.
+These tests run analyses and measure time, memory and parallel scaling.
+They do not check the correctness of the solution and decide no pass or fail. A large slowdown against another revision is shown so that it stands out.
 A measured value means something only when compared with another revision on the same machine.
 
 ## Running
 
-Use the `benchmark` build target. It builds the current source and the revision to compare with, runs the same cases on both, and compares them.
-The results are saved as JSON in `build/benchmark-results/`.
+Run them with the `benchmark` build target. It builds the current source and the revision to compare with, runs the same cases on both, and compares them.
+The results are written as JSON to `build/benchmark-results/`.
 
 ```
 make -C build benchmark                                   # compare with the latest tag
@@ -22,10 +22,11 @@ The environment variables, the entries of `cases.json` and the thresholds of a s
 
 ## How to measure
 
-Both revisions get the same input and the same solver settings, so that nothing but the revision changes the time.
-The time of the solver is measured, without preparing the input and the domain decomposition. A short case is repeated a few times and compared by medians.
+- Give both revisions the same input and the same solver settings, so that nothing but the revision changes the time.
+- Measure the time of the solver, without preparing the input and the domain decomposition.
+- Run a short case several times and compare the medians.
 
 ## Cases
 
-`cases.json` selects the cases to measure from `tutorial/`, and overrides their solver settings when needed.
-Choose cases that go through the parts that affect performance, such as solvers, contact and nonlinear materials.
+- `cases.json` selects the cases to measure from `tutorial/`, and overrides their solver settings when needed.
+- Choose cases that go through the parts that affect performance, such as solvers, contact and nonlinear materials.

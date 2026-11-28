@@ -16,7 +16,7 @@ Every case changes only one condition from the base configuration below, and a n
 The base configuration is as follows.
 
 - A 1.0 x 0.2 x 0.1 cantilever of 361 elements, fixed at `FIX` and loaded at `LOADP` in the z direction
-- 5 modes, with Rayleigh damping of alpha=0 and beta=1.0E-4
+- 5 modes, Rayleigh damping of alpha=0 and beta=1.0E-4
 - A sweep of 5 points up to 250 Hz
 
 Frequency response analysis superposes the modes of an eigenvalue analysis run before it.
