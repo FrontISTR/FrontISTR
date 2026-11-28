@@ -2,34 +2,42 @@
 #
 # Measure the cases of cases.json with the current source and another revision, and compare them
 #
-# Run through the benchmark build target. Its environment variables:
-#   BENCHMARK_REF               the revision to compare with (default: the latest tag reachable from HEAD)
-#   BENCHMARK_CASE              one case to measure
-#   BENCHMARK_MODE              serial, openmp, mpi or hybrid (default: the mode of the build)
-#   BENCHMARK_CMAKE_ARGS        extra configure arguments for both revisions, which otherwise take every
-#                               non-internal entry of the CMake cache of the invoking build
-#   BENCHMARK_BASELINE_JSON     a previous report reused as the baseline when its commit and environment match
-#   BENCHMARK_FAIL_ON_REGRESSION  fail the target on a critical regression; a failed run always fails it
-#   BENCHMARK_OUTPUT_DIR        where the JSON reports go (default: benchmark-results in the build directory)
-#   BENCHMARK_*_PERCENT, BENCHMARK_*_SECONDS  the thresholds below
+# Run by the benchmark build target.
+#
+# Environment variables
+#   BENCHMARK_REF                 revision to compare with (default: the latest tag reachable from HEAD)
+#   BENCHMARK_CASE                measure this case only
+#   BENCHMARK_MODE                serial, openmp, mpi or hybrid (default: the mode of the build)
+#   BENCHMARK_CMAKE_ARGS          configure arguments for both revisions (default: the CMake cache of the build)
+#   BENCHMARK_BASELINE_JSON       earlier report reused as the baseline if its commit and environment match
+#   BENCHMARK_FAIL_ON_REGRESSION  fail on a critical regression (a failed run always fails)
+#   BENCHMARK_OUTPUT_DIR          where the JSON reports go (default: benchmark-results in the build directory)
+#   BENCHMARK_*_PERCENT, BENCHMARK_*_SECONDS   the thresholds below
 #   BENCHMARK_BUILD_MODE, BENCHMARK_PREPARE_DIR, BENCHMARK_BASELINE_DIR
-#                               let CI build the baseline in one job and measure it in another
+#                                 for CI, which builds the baseline and measures it in separate jobs
 #
-# Entries of cases.json; a case is a directory under tutorial/:
-#   name                        the directory
-#   solver                      the value after !SOLVER,METHOD= (default: the setting of the tutorial)
-#   solver_parameters           the data lines after !SOLVER (default: those of the tutorial)
-#   requires                    a CMake option the case needs, such as WITH_MKL; the run stops when it is off
-#   serial, mpi                 overrides for non-MPI and MPI builds, whatever the process count
-#   output_type                 (top level) the visualization output format of all cases
-# The overrides apply to copies of the tutorial, the same for both revisions.
+# cases.json
+#   { "output_type": "VTK",
+#     "cases": [ { "name": "11_contact_2beam", "requires": "WITH_MKL", "solver": "MKL" }, ... ] }
 #
-# The time of the solver process is measured (with MPI launch and output, without preparing the input
-# and partitioning), with a timeout of 180 s for each of the solver and the partitioner. When the first
-# baseline run takes at most 15 s, each revision runs three times and the medians are compared.
-# A change is critical when it is at least 50 %, or at least 10 % and 5 s; a warning when at least 15 %
-# and 1 s (0.5 s with three runs); a note when at least 20 %. Improvements use the same levels.
-# A case is UNSTABLE when its three runs spread over at least 10 % of the median and 0.5 s.
+#   name               directory under tutorial/
+#   solver             METHOD of !SOLVER (default: as in the tutorial)
+#   solver_parameters  data lines of !SOLVER (default: as in the tutorial)
+#   requires           CMake option the case needs; the run stops when it is off
+#   serial, mpi        the same entries, only for non-MPI or MPI builds
+#   output_type        (top level) visualization format of all cases
+# The entries change a copy of the tutorial, the same for both revisions.
+#
+# Measurement
+#   the solver process, with MPI launch and output, without preparing the input and partitioning
+#   timeout of 180 s for each of the solver and the partitioner
+#   3 runs of each revision, compared by medians, when the first baseline run takes 15 s or less
+#
+# Levels of a change (the same for improvements)
+#   critical  >= 50 %, or >= 10 % and 5 s
+#   warning   >= 15 % and 1 s (0.5 s with 3 runs)
+#   note      >= 20 %
+#   UNSTABLE  the 3 runs spread over >= 10 % of the median and 0.5 s
 #
 
 use strict;

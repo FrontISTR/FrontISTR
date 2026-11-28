@@ -8,35 +8,28 @@
 #
 # Files of a case
 # ----------------
-# Every *.msh or *.inp under the target directory is a case; <name> is its file name without
-# the extension. The files beside it decide how the case runs and what it is compared with.
+# Each *.msh or *.inp in the target directory is a case. Files placed beside it change how it runs.
 #
-#   <name>.cnt                The analysis control. An inp file without it holds the analysis
-#                             data itself.
-#   <name>.res.0.<step>       Reference results. Each step present is compared by compare_res.pl,
-#                             after merging the results of an MPI run with rmerge.
-#   expected.txt              Values from outside FrontISTR for every case of the directory,
-#                             compared by compare_expected.pl (tests/numerical).
-#   <name>.chk                Extended regular expressions that fistr1.log must contain, one per
-#                             line. "no:" before one means it must not appear, "np1:" that it is
-#                             checked on a single process only; blank lines and '#' lines are skipped.
-#   <name>_eigen.cnt          An eigenvalue analysis run first for a frequency response analysis.
-#                             Its log is handed over as eigen_0.log, which !EIGENREAD of <name>.cnt
-#                             must name, and its results as <name>_eigen.res. The time history goes
-#                             to <name>_dyna.res and is compared as well.
-#   <name>_half.cnt and       After the normal run, the case runs again with <name>_half.cnt, which
-#   <name>_restart.cnt        writes a restart file, and then with <name>_restart.cnt, which reads
-#                             it; the results must agree with the same references.
-#   refine.txt                The REFINE level of the mesh, applied by fistr1 after the partitioning.
-#   depth.txt                 The DEPTH of the partitioning (1 when absent).
-#   contact_owner.txt         The CONTACT_OWNER of the partitioning.
-#   rmerge_global_step.txt    A step whose *global block must come through rmerge unchanged in an
-#                             MPI run.
-#   is_tet_tet2.txt           Adds "!TET_TET2, ON" to hecmw_ctrl.dat.
-#   istrain.dat               Copied into the working directory.
+#   <name>.cnt              analysis control (an inp without it holds the analysis itself)
+#   <name>.res.0.<step>     reference results, compared by compare_res.pl
+#   expected.txt            values from outside FrontISTR, compared by compare_expected.pl
+#   <name>.chk              regular expressions that fistr1.log must contain, one per line
+#                             no:<regex>    must not appear
+#                             np1:<regex>   checked only on a single process
+#   <name>_eigen.cnt        eigenvalue analysis run first; <name>.cnt reads its log by
+#                           !EIGENREAD as eigen_0.log, and <name>_dyna.res is compared too
+#   <name>_half.cnt         run again through a restart: _half writes a restart file,
+#   <name>_restart.cnt      _restart reads it, and the results are compared as above
+#   refine.txt              REFINE level, applied after the partitioning
+#   depth.txt               DEPTH of the partitioning (default 1)
+#   contact_owner.txt       CONTACT_OWNER of the partitioning
+#   rmerge_global_step.txt  a step whose *global block must pass rmerge unchanged
+#   is_tet_tet2.txt         adds "!TET_TET2, ON" to hecmw_ctrl.dat
+#   istrain.dat             copied into the working directory
 #
-# A case passes when the partitioning and every run of fistr1 complete and every comparison passes.
-# Another way of running a case is added as another file in this list, not as a script of the case.
+# <name> is the mesh file name without the extension. MPI results are merged by rmerge before comparing.
+# A case passes when every run ends normally and every comparison passes.
+# For another way of running, add a file to this list. Do not write a script for one case.
 #
 
 set -eu
