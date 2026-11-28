@@ -17,13 +17,19 @@ A change that cannot be explained is treated as a possible bug.
 
 ## Layout
 
-| Folder | Features checked |
-|:--|:--|
-| `analysis/` | The features of each kind of analysis |
-| `lib/` | Elements and materials |
-| `solver/` | Linear solvers |
-| `input/` | Diagnostics of input files |
-| `with_mkl/`, `with_ml/`, `with_mumps/`, `with_refiner/` | Features that work only in a build with that library |
+The folders follow the layout of the FrontISTR source,
+so that the cases to check after changing a source file can be found from where it is.
+
+| Folder | Source | Features checked |
+|:--|:--|:--|
+| `analysis/` | `fistr1/src/analysis/` | The features of each kind of analysis |
+| `lib/` | `fistr1/src/lib/` | Elements and materials |
+| `solver/` | `hecmw1/src/solver/` | Linear solvers |
+| `input/` | `fistr1/src/common/` | Diagnostics of input files |
+
+A feature that works only in a build with a certain library goes to `with_<library>/`
+(`with_mkl/`, `with_ml/`, `with_mumps/`, `with_refiner/`), whatever source it belongs to.
+In a build without that library, the whole folder is not registered.
 
 ## Making a case
 
