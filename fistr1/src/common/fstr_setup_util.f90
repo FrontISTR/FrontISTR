@@ -27,6 +27,7 @@ module fstr_setup_util
     !> step of an inp file from which each !BOUNDARY entry is not active, 0 if it is active to the end
     integer(kind=kint), pointer :: boundary_end(:) => null()
     integer(kind=kint) :: cload_new = 0  !< last *STEP of an inp file whose first *CLOAD has OP=NEW
+    integer(kind=kint) :: dload_new = 0  !< last *STEP of an inp file whose first *DLOAD or *DSLOAD has OP=NEW
   end type fstr_card_state
 
   !> Package of all data needs to initialize
