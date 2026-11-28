@@ -67,6 +67,8 @@ extern struct hecmw_io_id_array *HECMW_io_get_node_in_ngrp(const char *name);
 
 extern int HECMW_io_add_ngrp(const char *name, int nnode, int *node);
 
+extern struct hecmw_io_sgrp *HECMW_io_get_sgrp(const char *name);
+
 extern int HECMW_io_add_sgrp(const char *name, int n, int *elem, int *surf);
 
 extern struct hecmw_io_mpc *HECMW_io_add_mpc(

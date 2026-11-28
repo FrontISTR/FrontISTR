@@ -314,6 +314,26 @@
 			<message>*SURFACE: Cannot make the group</message>
 			<description>*SURFACEの面または節点をグループにできない</description>
 		</define>
+		<define type="error" name="E3000">
+			<message>*CONTACT PAIR: Invalid token</message>
+			<description>*CONTACT PAIR読み込み中に予期しないトークンを検出した</description>
+		</define>
+		<define type="error" name="E3001">
+			<message>*CONTACT PAIR: Cannot make the contact pair</message>
+			<description>*CONTACT PAIRの面を接触ペアにできない</description>
+		</define>
+		<define type="error" name="E3100">
+			<message>*TIE: Invalid token</message>
+			<description>*TIE読み込み中に予期しないトークンを検出した</description>
+		</define>
+		<define type="error" name="E3101">
+			<message>*TIE: Missing NAME</message>
+			<description>*TIEの必須パラメータNAMEが見つからない</description>
+		</define>
+		<define type="error" name="E3102">
+			<message>*TIE: Cannot make the contact pair</message>
+			<description>*TIEの面を接触ペアにできない</description>
+		</define>
 	</table>
 </msg-table>
 
