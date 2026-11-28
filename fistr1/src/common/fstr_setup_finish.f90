@@ -287,6 +287,7 @@ contains
 
     call fstr_check_curing_inputs(hecMESH, fstrSOLID, fstrPARAM)
     call fstr_element_init( hecMESH, fstrSOLID, p%PARAM%solution_type )
+    call fstr_init_cure_degree( hecMESH, fstrSOLID )
     call fstr_check_shell_j2_inputs(hecMESH, fstrSOLID, fstrPARAM)
     call fstr_check_up_inputs(hecMESH, fstrSOLID)
     call fstr_check_ndof4_inputs(hecMESH, p%PARAM%solution_type)
@@ -366,7 +367,7 @@ contains
       imat = hecMESH%section%sect_mat_ID_item(isect)
       if( .not.fstrSOLID%materials(imat)%is_curing ) cycle
       used = .true.
-      if( no_start_at_0(imat) ) then
+      if( no_start_at_0(imat) .and. initial_cure_degree(i) < tiny(1.d0) ) then
         call curing_no_start_warning( fstrSOLID%materials(imat)%name )
         no_start_at_0(imat) = .false.
       endif
@@ -410,6 +411,34 @@ contains
     write(*,*) '### WARNING: the cure does not start, as the rate is 0 at the initial degree of cure: ', trim(name)
     write(ILOG,*) '### WARNING: the cure does not start, as the rate is 0 at the initial degree of cure: ', trim(name)
   end subroutine curing_no_start_warning
+
+  !> Initial degree of cure of an element given by !INITIAL_CONDITION, TYPE=CURE, which is 0 if not given.
+  !> A later card overrides an earlier one.
+  real(kind=kreal) function initial_cure_degree(icel)
+    integer(kind=kint), intent(in) :: icel
+    integer(kind=kint) :: i
+
+    initial_cure_degree = 0.d0
+    if( .not.associated(g_InitialCnd) ) return
+    do i = 1, size(g_InitialCnd)
+      if( g_InitialCnd(i)%cond_name /= "cure" ) cycle
+      if( g_InitialCnd(i)%intval(icel) >= 0 ) initial_cure_degree = g_InitialCnd(i)%realval(icel)
+    enddo
+  end function initial_cure_degree
+
+  subroutine fstr_init_cure_degree(hecMESH, fstrSOLID)
+    type(hecmwST_local_mesh), intent(in) :: hecMESH
+    type(fstr_solid), intent(inout) :: fstrSOLID
+    integer(kind=kint) :: icel, i
+
+    do icel = 1, hecMESH%n_elem
+      if( .not.associated(fstrSOLID%elements(icel)%gausses) ) cycle
+      if( .not.fstrSOLID%elements(icel)%gausses(1)%pMaterial%is_curing ) cycle
+      do i = 1, size(fstrSOLID%elements(icel)%gausses)
+        fstrSOLID%elements(icel)%gausses(i)%fstatus(1:2) = initial_cure_degree(icel)
+      enddo
+    enddo
+  end subroutine fstr_init_cure_degree
 
   subroutine curing_input_error(message)
     character(len=*), intent(in) :: message

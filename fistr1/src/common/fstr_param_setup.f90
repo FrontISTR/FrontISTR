@@ -7,7 +7,8 @@
 module m_fstr_param_setup
   use m_fstr
   use hecmw_setup_util, only &
-    : node_grp_name_to_id_ex
+    : node_grp_name_to_id_ex &
+    , elem_grp_name_to_id_ex
   use fstr_setup_util, only &
     : fstr_param_pack &
     , fstr_card_slot &
@@ -265,6 +266,13 @@ contains
        write(ILOG,*) '### Error: Fail in read in INITIAL CONDITION definition : ', slot%first
        stop HECMW_EXIT_INPUT
     endif
+    if( g_InitialCnd(slot%first)%cond_name == "cure" ) then
+      if( any(g_InitialCnd(slot%first)%realval < 0.d0) .or. any(g_InitialCnd(slot%first)%realval > 1.d0) ) then
+        write(*,*) '### Error: !INITIAL_CONDITION, TYPE=CURE requires values in [0,1] : ', slot%first
+        write(ILOG,*) '### Error: !INITIAL_CONDITION, TYPE=CURE requires values in [0,1] : ', slot%first
+        stop HECMW_EXIT_INPUT
+      endif
+    endif
   end subroutine fstr_setup_INITIAL_CONDITION
 
   !> Reads !INITIAL_CONDITION into cond. Returns 0, or nonzero for an error.
@@ -277,11 +285,11 @@ contains
     real(kind=kreal), pointer :: temp(:)
     character(len=HECMW_NAME_LEN), pointer :: grp_id_name(:)
     character(len=HECMW_NAME_LEN) :: data_fmt, ss
-    integer :: i,j,n, iS, iE, gid, nid, rcode
+    integer :: i,j,n, iS, iE, gid, nid, eid, rcode
 
     fstr_get_INITIAL_CONDITION = -1
 
-    ss = 'TEMPERATURE,VELOCITY,ACCELERATION '
+    ss = 'TEMPERATURE,VELOCITY,ACCELERATION,CURE '
     rcode = fstr_ctrl_get_param_ex( ctrl, 'TYPE ', ss, 1, 'P', nid )
     if( nid==1 ) then
       cond%cond_name = "temperature"
@@ -295,6 +303,11 @@ contains
       cond%cond_name = "acceleration"
       allocate( cond%intval(hecMESH%n_node) )
       allocate( cond%realval(hecMESH%n_node) )
+    elseif( nid==4 ) then
+      cond%cond_name = "cure"
+      cond%node_elem = 1
+      allocate( cond%intval(hecMESH%n_elem) )
+      allocate( cond%realval(hecMESH%n_elem) )
     else
       return
     endif
@@ -307,7 +320,7 @@ contains
     allocate( temp(n), grp_id_name(n), grp_id(n), dof(n) )
     dof = 0
     write(ss,*)  HECMW_NAME_LEN
-    if( nid==1 ) then
+    if( nid==1 .or. nid==4 ) then
       write(data_fmt,'(a,a,a)') 'S',trim(adjustl(ss)),'R '
       fstr_get_INITIAL_CONDITION = &
             fstr_ctrl_get_data_array_ex( ctrl, data_fmt, grp_id_name, temp )
@@ -325,17 +338,31 @@ contains
         return
     end if
 
-    call node_grp_name_to_id_ex( hecMESH, '!INITIAL CONDITION', n, grp_id_name, grp_id )
-    do i=1,n
-      gid = grp_id(i)
-      iS = hecMESH%node_group%grp_index(gid-1) + 1
-      iE = hecMESH%node_group%grp_index(gid  )
-      do j=iS, iE
-        nid = hecMESH%node_group%grp_item(j)
-        cond%realval(nid) = temp(i)
-        cond%intval(nid) = dof(i)
+    if( cond%node_elem == 1 ) then
+      call elem_grp_name_to_id_ex( hecMESH, '!INITIAL CONDITION', n, grp_id_name, grp_id )
+      do i=1,n
+        gid = grp_id(i)
+        iS = hecMESH%elem_group%grp_index(gid-1) + 1
+        iE = hecMESH%elem_group%grp_index(gid  )
+        do j=iS, iE
+          eid = hecMESH%elem_group%grp_item(j)
+          cond%realval(eid) = temp(i)
+          cond%intval(eid) = dof(i)
+        enddo
       enddo
-    enddo
+    else
+      call node_grp_name_to_id_ex( hecMESH, '!INITIAL CONDITION', n, grp_id_name, grp_id )
+      do i=1,n
+        gid = grp_id(i)
+        iS = hecMESH%node_group%grp_index(gid-1) + 1
+        iE = hecMESH%node_group%grp_index(gid  )
+        do j=iS, iE
+          nid = hecMESH%node_group%grp_item(j)
+          cond%realval(nid) = temp(i)
+          cond%intval(nid) = dof(i)
+        enddo
+      enddo
+    endif
 
     if( associated(grp_id) )    deallocate( grp_id )
     if( associated(temp) )      deallocate( temp )
