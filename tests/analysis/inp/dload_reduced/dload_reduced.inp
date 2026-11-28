@@ -1,0 +1,57 @@
+**
+** The distributed loads of *DLOAD on the two-dimensional elements with R, read from this inp file alone.
+** Three strips of 2 elements, each fixed at x=5, are loaded on their first element (x from 1 to 3):
+**   elements 1, 2:   CPS4R (RI), P1 of 1.0 on the face y=0 of element 1
+**   elements 11, 12: CPS4R (RI), GRAV of 10 in -y on element 11 of the area 3.5 and the density 2
+**   elements 21, 22: CAX4R (full integration and a warning), P1 of 1.0 on the face y=6 of element 21
+** The loads sum to (0, 2) and (0, -70) in the thickness 1, and to (0, 2*pi*(3*3 - 1*1)/2) along the axis.
+**
+*HEADING
+distributed loads on CPS4R and CAX4R elements
+*NODE, NSET=NALL
+1, 1.0, 0.0, 0.0
+2, 3.0, 0.0, 0.0
+3, 3.0, 2.0, 0.0
+4, 1.0, 1.5, 0.0
+5, 5.0, 0.0, 0.0
+6, 5.0, 2.0, 0.0
+11, 1.0, 3.0, 0.0
+12, 3.0, 3.0, 0.0
+13, 3.0, 5.0, 0.0
+14, 1.0, 4.5, 0.0
+15, 5.0, 3.0, 0.0
+16, 5.0, 5.0, 0.0
+21, 1.0, 6.0, 0.0
+22, 3.0, 6.0, 0.0
+23, 3.0, 8.0, 0.0
+24, 1.0, 7.5, 0.0
+25, 5.0, 6.0, 0.0
+26, 5.0, 8.0, 0.0
+*ELEMENT, TYPE=CPS4R, ELSET=PS
+1, 1, 2, 3, 4
+2, 2, 5, 6, 3
+11, 11, 12, 13, 14
+12, 12, 15, 16, 13
+*ELEMENT, TYPE=CAX4R, ELSET=AX
+21, 21, 22, 23, 24
+22, 22, 25, 26, 23
+*NSET, NSET=FIX
+5, 6, 15, 16, 25, 26
+*MATERIAL, NAME=M1
+*ELASTIC
+1000.0, 0.3
+*DENSITY
+2.0
+*SOLID SECTION, ELSET=PS, MATERIAL=M1
+1.0
+*SOLID SECTION, ELSET=AX, MATERIAL=M1
+1.0
+*BOUNDARY
+FIX, 1, 2
+*STEP
+*STATIC
+*DLOAD
+1, P1, 1.0
+11, GRAV, 10.0, 0.0, -1.0, 0.0
+21, P1, 1.0
+*END STEP
