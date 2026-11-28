@@ -1,0 +1,7 @@
+# all the contact is solved, with a warning, by the augmented Lagrangian with the augmentation: the pair of a slave
+# surface of nodes with the default factor, and the pair of the mortar method with the stiffnesses per unit area
+^ Warning: \*CONTACT PAIR, \*TIE : all the contact is solved by the augmented Lagrangian
+no:HECMW-IO-INP-W
+Augmentation iter: +2
+Contact \[CONTACT1\] set penalty: normal & tied
+Contact \[CONTACT2\] set penalty per unit area: normal & tied +5\.000E\+04, tangential +5\.000E\+02
