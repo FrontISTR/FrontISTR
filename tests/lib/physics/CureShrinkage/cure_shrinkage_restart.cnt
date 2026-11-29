@@ -1,0 +1,49 @@
+###############################################################################
+## Restart run 2/2 of cure_shrinkage.cnt: resumes from the restart file of
+## step 1 and runs step 2. The results must match those of cure_shrinkage.cnt.
+## The initial degree of cure is left at 0, so that the degree of cure, the
+## stress and the strain of the incremental update come only from the restart
+## file.
+###############################################################################
+!VERSION
+ 3
+!SOLUTION, TYPE=NLSTATIC
+!RESTART,FREQUENCY=-1
+!WRITE,RESULT,FREQUENCY=1
+!OUTPUT_RES
+DISP,ON
+NSTRESS,ON
+NCURE_DEGREE,ON
+ECURE_DEGREE,ON
+!SOLVER,METHOD=CG,PRECOND=1,ITERLOG=NO,TIMELOG=NO
+ 10000, 1
+ 1.0e-10, 1.0, 0.0
+!SECTION, SECNUM=1, FORM361=BBAR
+!INITIAL_CONDITION, TYPE=TEMPERATURE
+ ALL, 150.0
+!BOUNDARY, GRPID=1
+ X0, 1, 1, 0.0
+ X1, 1, 1, 0.0
+ Y0, 2, 2, 0.0
+ Z0, 3, 3, 0.0
+!TEMPERATURE, GRPID=3
+ ALL, 110.0
+!MATERIAL, NAME=RESIN
+!ELASTIC, INFINITESIMAL, DEPENDENCIES=2
+  500.0, 0.35, 100.0, 0.3
+  300.0, 0.35, 150.0, 0.3
+ 3500.0, 0.35, 100.0, 1.0
+ 3000.0, 0.35, 150.0, 1.0
+!EXPANSION_COEFF
+ 6.0E-5
+!CURE_KINETICS, TYPE=KAMAL
+ 600.0, 3000.0, 2000.0, 3000.0, 1.0, 1.5
+!CURE_GEL_POINT
+ 0.3
+!CURE_SHRINKAGE
+ 0.05
+!STEP, TYPE=VISCO, CONVERG=1.0E-8
+ 0.25, 1.0
+BOUNDARY, 1
+LOAD, 3
+!END

@@ -1,0 +1,62 @@
+###############################################################################
+## Cure shrinkage of a resin block fixed at both ends in x and free laterally,
+## with B-bar elements. The stiffness depends on the temperature and the degree
+## of cure (!ELASTIC, DEPENDENCIES=2), the shrinkage counts after the gel point
+## 0.3, and the volume shrinkage of the full cure is 0.05. Step 1 cures it at
+## the temperature 150, crossing the gel point, and step 2 cools it linearly to
+## 110 with the thermal strain. The uniform stress sxx accumulates
+## -E (d ln(theta) + a dT) of each increment, with E at the end temperature and
+## the midpoint degree of cure of the increment. The *_half.cnt and
+## *_restart.cnt pair splits the run at the end of step 1. The initial
+## temperature equals that of step 1, as the restart does not restore nodal
+## temperatures.
+###############################################################################
+!VERSION
+ 3
+!SOLUTION, TYPE=NLSTATIC
+!WRITE,RESULT,FREQUENCY=1
+!OUTPUT_RES
+DISP,ON
+NSTRESS,ON
+NCURE_DEGREE,ON
+ECURE_DEGREE,ON
+!SOLVER,METHOD=CG,PRECOND=1,ITERLOG=NO,TIMELOG=NO
+ 10000, 1
+ 1.0e-10, 1.0, 0.0
+!SECTION, SECNUM=1, FORM361=BBAR
+!INITIAL_CONDITION, TYPE=TEMPERATURE
+ ALL, 150.0
+!INITIAL_CONDITION, TYPE=CURE
+ ALL, 0.01
+!BOUNDARY, GRPID=1
+ X0, 1, 1, 0.0
+ X1, 1, 1, 0.0
+ Y0, 2, 2, 0.0
+ Z0, 3, 3, 0.0
+!TEMPERATURE, GRPID=2
+ ALL, 150.0
+!TEMPERATURE, GRPID=3
+ ALL, 110.0
+!MATERIAL, NAME=RESIN
+!ELASTIC, INFINITESIMAL, DEPENDENCIES=2
+  500.0, 0.35, 100.0, 0.3
+  300.0, 0.35, 150.0, 0.3
+ 3500.0, 0.35, 100.0, 1.0
+ 3000.0, 0.35, 150.0, 1.0
+!EXPANSION_COEFF
+ 6.0E-5
+!CURE_KINETICS, TYPE=KAMAL
+ 600.0, 3000.0, 2000.0, 3000.0, 1.0, 1.5
+!CURE_GEL_POINT
+ 0.3
+!CURE_SHRINKAGE
+ 0.05
+!STEP, TYPE=VISCO, CONVERG=1.0E-8
+ 0.25, 1.0
+BOUNDARY, 1
+LOAD, 2
+!STEP, TYPE=VISCO, CONVERG=1.0E-8
+ 0.25, 1.0
+BOUNDARY, 1
+LOAD, 3
+!END
