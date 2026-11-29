@@ -375,13 +375,28 @@ contains
     real(kind=kreal) :: kinetics(7)
     logical :: ierr, used
     logical :: no_start_at_0(size(fstrSOLID%materials))
+    type(tTable), pointer :: table
 
     used = .false.
     no_start_at_0(:) = .false.
     do i = 1, size(fstrSOLID%materials)
-      if( .not.fstrSOLID%materials(i)%is_curing ) cycle
+      if( .not.fstrSOLID%materials(i)%is_curing ) then
+        ! the second dependency is the degree of cure, which only curing materials pass
+        call fetch_Table( MC_ISOELASTIC, fstrSOLID%materials(i)%dict, table, ierr )
+        if( .not.ierr ) then
+          if( table%ndepends > 1 ) &
+            call curing_input_error( '!ELASTIC with DEPENDENCIES=2 requires !CURE_KINETICS' )
+        endif
+        call fetch_Table( MC_CURE_GEL_POINT, fstrSOLID%materials(i)%dict, table, ierr )
+        if( .not.ierr ) call curing_ignored_card_warning( '!CURE_GEL_POINT', fstrSOLID%materials(i)%name )
+        call fetch_Table( MC_CURE_SHRINKAGE, fstrSOLID%materials(i)%dict, table, ierr )
+        if( .not.ierr ) call curing_ignored_card_warning( '!CURE_SHRINKAGE', fstrSOLID%materials(i)%name )
+        cycle
+      endif
       if( fstrSOLID%materials(i)%mtype /= ELASTIC ) &
         call curing_input_error( '!CURE_KINETICS is supported only with isotropic !ELASTIC' )
+      if( fstrSOLID%materials(i)%nlgeom_flag /= INFINITESIMAL ) &
+        call curing_input_error( 'curing materials require !ELASTIC, INFINITESIMAL' )
       call fetch_TableData( MC_CURE_KINETICS, fstrSOLID%materials(i)%dict, kinetics, ierr )
       ! the rate is 0 at any temperature with A1=0, unless A2>0 and alpha0^m>0
       if( kinetics(1) >= tiny(1.d0) ) cycle
@@ -411,6 +426,9 @@ contains
       case( 361 )
         if( fstrSOLID%sections(isect)%elemopt361 == kel361UP ) &
           call curing_input_error( 'curing materials are not supported by FORM361=UP' )
+        ! the condensation of the incompatible modes takes no residual of the eigenstrain
+        if( fstrSOLID%sections(isect)%elemopt361 == kel361IC ) &
+          call curing_input_error( 'curing materials are not supported by FORM361=IC' )
       case default
         call curing_input_error( 'curing materials are supported only by elements 341, 342, 351, 352, 361 and 362' )
       end select
@@ -443,6 +461,12 @@ contains
     write(*,*) '### WARNING: the cure does not start, as the rate is 0 at the initial degree of cure: ', trim(name)
     write(ILOG,*) '### WARNING: the cure does not start, as the rate is 0 at the initial degree of cure: ', trim(name)
   end subroutine curing_no_start_warning
+
+  subroutine curing_ignored_card_warning(card, name)
+    character(len=*), intent(in) :: card, name
+    write(*,*) '### WARNING: '//card//' is ignored without !CURE_KINETICS: ', trim(name)
+    write(ILOG,*) '### WARNING: '//card//' is ignored without !CURE_KINETICS: ', trim(name)
+  end subroutine curing_ignored_card_warning
 
   !> Initial degree of cure of an element given by !INITIAL_CONDITION, TYPE=CURE, which is 0 if not given.
   !> A later card overrides an earlier one.

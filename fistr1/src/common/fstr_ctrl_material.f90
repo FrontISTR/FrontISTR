@@ -67,7 +67,7 @@ contains
     depends = 0
     rcode = fstr_ctrl_get_param_ex( ctrl, 'DEPENDENCIES ', '# ',           0,   'I',   depends )
     if( rcode /= 0 ) return
-    if( depends>1 ) depends=1   ! temperature depends only currently
+    if( depends>2 ) depends=2   ! temperature, and the degree of cure of isotropic curing materials
     if( depends > 3 ) stop "We cannot read dependencies>3 right now"
     nlgeom = TOTALLAG   !default value
 
@@ -87,6 +87,7 @@ contains
     ipt=1
     s = 'ISOTROPIC,ORTHOTROPIC,USER '
     if( fstr_ctrl_get_param_ex( ctrl, 'TYPE ',  s, 0, 'P',   ipt    ) /= 0 ) return
+    if( ipt/=1 .and. depends>1 ) depends=1   ! temperature depends only currently
 
     n = fstr_ctrl_get_data_line_n( ctrl )
     ! ISOTROPIC
@@ -117,6 +118,22 @@ contains
           fval(1,:) = fval1
           fval(2,:) = fval2
           fval(3,:) = fval3
+        end block
+      endif
+      if( depends==2 ) then
+        data_fmt = "RRRR "
+        block
+          real(kind=kreal) :: fval1(n), fval2(n), fval3(n), fval4(n)
+          fval1 = fval(1,:)
+          fval2 = fval(2,:)
+          fval3 = fval(3,:)
+          fval4 = fval(4,:)
+          fstr_ctrl_get_ELASTICITY = &
+            fstr_ctrl_get_data_array_ex( ctrl, data_fmt, fval1, fval2, fval3, fval4 )
+          fval(1,:) = fval1
+          fval(2,:) = fval2
+          fval(3,:) = fval3
+          fval(4,:) = fval4
         end block
       endif
       if( fstr_ctrl_get_ELASTICITY ==0 ) then
@@ -1119,6 +1136,38 @@ contains
     call finalize_table( mattable )
     fstr_ctrl_get_CURE_KINETICS = 0
   end function fstr_ctrl_get_CURE_KINETICS
+
+  !> Read in !CURE_GEL_POINT
+  integer function fstr_ctrl_get_CURE_GEL_POINT( ctrl, alpha_gel, dict )
+    integer(kind=kint), intent(in) :: ctrl
+    real(kind=kreal), intent(out)  :: alpha_gel  !< degree of cure at the gel point
+    type(DICT_STRUCT), pointer     :: dict
+
+    type( tTable ) :: mattable
+
+    fstr_ctrl_get_CURE_GEL_POINT = -1
+    if( fstr_ctrl_get_data_ex( ctrl, 1, "R ", alpha_gel ) /= 0 ) return
+    call init_table( mattable, 0, 1, 1, [alpha_gel] )
+    call dict_add_key( dict, MC_CURE_GEL_POINT, mattable )
+    call finalize_table( mattable )
+    fstr_ctrl_get_CURE_GEL_POINT = 0
+  end function fstr_ctrl_get_CURE_GEL_POINT
+
+  !> Read in !CURE_SHRINKAGE
+  integer function fstr_ctrl_get_CURE_SHRINKAGE( ctrl, shrinkage, dict )
+    integer(kind=kint), intent(in) :: ctrl
+    real(kind=kreal), intent(out)  :: shrinkage  !< volume shrinkage of the full cure
+    type(DICT_STRUCT), pointer     :: dict
+
+    type( tTable ) :: mattable
+
+    fstr_ctrl_get_CURE_SHRINKAGE = -1
+    if( fstr_ctrl_get_data_ex( ctrl, 1, "R ", shrinkage ) /= 0 ) return
+    call init_table( mattable, 0, 1, 1, [shrinkage] )
+    call dict_add_key( dict, MC_CURE_SHRINKAGE, mattable )
+    call finalize_table( mattable )
+    fstr_ctrl_get_CURE_SHRINKAGE = 0
+  end function fstr_ctrl_get_CURE_SHRINKAGE
 
   !----------------------------------------------------------------------
   !> Read in !SPRING_D

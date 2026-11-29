@@ -2075,6 +2075,55 @@ contains
   end subroutine fstr_setup_CURE_KINETICS
 
   !-----------------------------------------------------------------------------!
+  !> Read in !CURE_GEL_POINT                                                     !
+  !-----------------------------------------------------------------------------!
+  subroutine fstr_setup_CURE_GEL_POINT( ctrl, P )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+
+    type(fstr_solid), pointer :: fstrSOLID
+    integer(kind=kint) :: cid
+    real(kind=kreal) :: alpha_gel
+
+    cid = fstr_setup_current_material( ctrl, P )
+    fstrSOLID => P%SOLID
+
+    if( fstr_ctrl_get_CURE_GEL_POINT( ctrl, alpha_gel, fstrSOLID%materials(cid)%dict )/=0 ) then
+      write(*,*) '### Error: Fail in read in gel point definition : ' , cid
+      call fstr_ctrl_err_stop
+    endif
+    if( alpha_gel < 0.d0 .or. alpha_gel >= 1.d0 ) then
+      call fstr_setup_util_err_stop( '### Error: !CURE_GEL_POINT requires 0 <= degree of cure < 1' )
+    endif
+  end subroutine fstr_setup_CURE_GEL_POINT
+
+  !-----------------------------------------------------------------------------!
+  !> Read in !CURE_SHRINKAGE                                                     !
+  !-----------------------------------------------------------------------------!
+  subroutine fstr_setup_CURE_SHRINKAGE( ctrl, P )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+
+    type(fstr_solid), pointer :: fstrSOLID
+    integer(kind=kint) :: cid
+    real(kind=kreal) :: shrinkage
+
+    cid = fstr_setup_current_material( ctrl, P )
+    fstrSOLID => P%SOLID
+
+    if( fstr_ctrl_get_CURE_SHRINKAGE( ctrl, shrinkage, fstrSOLID%materials(cid)%dict )/=0 ) then
+      write(*,*) '### Error: Fail in read in cure shrinkage definition : ' , cid
+      call fstr_ctrl_err_stop
+    endif
+    ! the volume ratio 1-s*alpha of the shrinkage stays positive
+    if( shrinkage < 0.d0 .or. shrinkage >= 1.d0 ) then
+      call fstr_setup_util_err_stop( '### Error: !CURE_SHRINKAGE requires 0 <= volume shrinkage < 1' )
+    endif
+  end subroutine fstr_setup_CURE_SHRINKAGE
+
+  !-----------------------------------------------------------------------------!
   !> Read in !SPRING_D                                                          !
   !-----------------------------------------------------------------------------!
   subroutine fstr_setup_SPRING_D( ctrl, P )

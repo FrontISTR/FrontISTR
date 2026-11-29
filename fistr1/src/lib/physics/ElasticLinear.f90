@@ -13,20 +13,25 @@ contains
 
   !> Calculate isotropic elastic matrix
   !> hdflag: 0=full, 1=deviatoric only (edge-smoothed, etype=891), 2=volumetric only (node-smoothed, etype=881)
-  subroutine calElasticMatrix( matl, sectType, D, temp, hdflag  )
+  subroutine calElasticMatrix( matl, sectType, D, temp, hdflag, cure  )
     type( tMaterial ), intent(in) :: matl       !> material properties
     integer, intent(in)           :: sectType   !> plane strain/stress or 3D
     real(kind=kreal), intent(out) :: D(:,:)     !> elastic matrix
     real(kind=kreal), intent(in)  :: temp       !> temperature
     real(kind=kreal) :: EE, PP, COEF1, COEF2, ina(1), outa(2)
     integer(kind=kint), intent(in), optional :: hdflag  !> volumetric/deviatoric flag for selective ES/NS
+    real(kind=kreal), intent(in), optional   :: cure    !> degree of cure, the second dependency of the table
     logical :: ierr
     real(kind=kreal) :: K, G
 
     D(:,:)=0.d0
 
-    ina(1) = temp
-    call fetch_TableData( MC_ISOELASTIC, matl%dict, outa, ierr, ina )
+    if( present(cure) ) then
+      call fetch_TableData( MC_ISOELASTIC, matl%dict, outa, ierr, [cure, temp] )
+    else
+      ina(1) = temp
+      call fetch_TableData( MC_ISOELASTIC, matl%dict, outa, ierr, ina )
+    endif
     if( ierr ) then
       ee = matl%variables(M_YOUNGS)
       pp = matl%variables(M_POISSON)
