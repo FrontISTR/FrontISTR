@@ -82,6 +82,7 @@ contains
     use m_static_lib
     use mMaterial
     use hecmw_util
+    use mCuring, only: cure_element_average
 
     implicit none
     type (hecmwST_local_mesh) :: hecMESH
@@ -491,8 +492,60 @@ contains
       call result_add( id, nitem, label, label_suffix, work )
     endif
 
+    ! --- DEGREE OF CURE @node
+    if( fstrSOLID%output_ctrl(3)%outinfo%on(45) ) then
+      id = HECMW_RESULT_DTYPE_NODE
+      nitem = n_comp_valtype( fstrSOLID%output_ctrl(3)%outinfo%vtype(45), ndof )
+      label = 'NodalCUREDEGREE'
+      call fstr_nodal_cure_degree( hecMESH, fstrSOLID, work )
+      call result_add( id, nitem, label, label_suffix, work )
+    endif
+
+    ! --- DEGREE OF CURE @element
+    if( fstrSOLID%output_ctrl(3)%outinfo%on(46) ) then
+      id = HECMW_RESULT_DTYPE_ELEM
+      nitem = n_comp_valtype( fstrSOLID%output_ctrl(3)%outinfo%vtype(46), ndof )
+      label = 'ElementalCUREDEGREE'
+      do i = 1, hecMESH%n_elem
+        work(i) = cure_element_average( fstrSOLID%elements(i) )
+      enddo
+      call result_add( id, nitem, label, label_suffix, work )
+    endif
+
     deallocate( work )
   end subroutine fstr_write_result_add
+
+  !> Degree of cure at nodes, averaged over the element averages of the curing elements sharing the node
+  subroutine fstr_nodal_cure_degree( hecMESH, fstrSOLID, nodal )
+    use m_fstr
+    use hecmw_util
+    use mCuring, only: cure_element_average
+    type (hecmwST_local_mesh) :: hecMESH
+    type (fstr_solid)         :: fstrSOLID
+    real(kind=kreal), intent(out) :: nodal(:)
+    integer(kind=kint) :: i, j, inode
+    integer(kind=kint), allocatable :: nnumber(:)
+    real(kind=kreal) :: alpha
+
+    allocate( nnumber(hecMESH%n_node) )
+    nnumber(:) = 0
+    nodal(1:hecMESH%n_node) = 0.d0
+    do i = 1, hecMESH%n_elem
+      if( .not. associated(fstrSOLID%elements(i)%gausses) ) cycle
+      if( .not. fstrSOLID%elements(i)%gausses(1)%pMaterial%is_curing ) cycle
+      alpha = cure_element_average( fstrSOLID%elements(i) )
+      do j = hecMESH%elem_node_index(i-1)+1, hecMESH%elem_node_index(i)
+        inode = hecMESH%elem_node_item(j)
+        nodal(inode) = nodal(inode) + alpha
+        nnumber(inode) = nnumber(inode) + 1
+      enddo
+    enddo
+    do i = 1, hecMESH%n_node
+      if( nnumber(i) > 0 ) nodal(i) = nodal(i)/nnumber(i)
+    enddo
+    call hecmw_update_R( hecMESH, nodal, hecMESH%n_node, 1 )
+    deallocate( nnumber )
+  end subroutine fstr_nodal_cure_degree
 
   !> Write one thickness-point field at a time, sharing evaluation of strain and stress.
   subroutine fstr_write_shell_gauss_result(hecMESH, fstrSOLID, label_suffix)
@@ -722,6 +775,7 @@ contains
   subroutine fstr_make_result( hecMESH, fstrSOLID, fstrRESULT, istep, time, fstrDYNAMIC, label_suffix )
     use m_fstr
     use mMechGauss, only: fstr_element_average_plstrain
+    use mCuring, only: cure_element_average
     use hecmw_util
 
     implicit none
@@ -904,6 +958,11 @@ contains
       ncomp = ncomp + 1
       nitem = nitem + n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(38), ndof )
     endif
+    ! --- DEGREE OF CURE @node
+    if( fstrSOLID%output_ctrl(4)%outinfo%on(45) ) then
+      ncomp = ncomp + 1
+      nitem = nitem + n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(45), ndof )
+    endif
     ! --- TEMPERATURE @node
     !if( fstrSOLID%output_ctrl(4)%outinfo%on(41) .and. associated(fstrSOLID%CONT_FTRAC) ) then
     !  ncomp = ncomp + 1
@@ -974,6 +1033,11 @@ contains
     if( fstrSOLID%output_ctrl(4)%outinfo%on(44) ) then
       ecomp = ecomp + 1
       eitem = eitem + n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(44), ndof )
+    endif
+    ! --- DEGREE OF CURE @element
+    if( fstrSOLID%output_ctrl(4)%outinfo%on(46) ) then
+      ecomp = ecomp + 1
+      eitem = eitem + n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(46), ndof )
     endif
 
     !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
@@ -1312,6 +1376,21 @@ contains
       iitem = iitem + nn
     endif
 
+    ! --- DEGREE OF CURE @node
+    if( fstrSOLID%output_ctrl(4)%outinfo%on(45) ) then
+      ncomp = ncomp + 1
+      nn = n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(45), ndof )
+      fstrRESULT%nn_dof(ncomp) = nn
+      fstrRESULT%node_label(ncomp) = 'NodalCUREDEGREE'
+      allocate( unode(hecMESH%n_node) )
+      call fstr_nodal_cure_degree( hecMESH, fstrSOLID, unode )
+      do i = 1, hecMESH%n_node
+        fstrRESULT%node_val_item(nitem*(i-1)+1+iitem) = unode(i)
+      enddo
+      deallocate( unode )
+      iitem = iitem + nn
+    endif
+
     ! --- TEMPERATURE @node
     !if( fstrSOLID%output_ctrl(4)%outinfo%on(41) .and. associated(fstrSOLID%CONT_FTRAC) ) then
     !  ncomp = ncomp + 1
@@ -1380,6 +1459,18 @@ contains
         else
           fstrRESULT%elem_val_item(eitem*(i-1)+1+jitem) = 0.d0
         end if
+      enddo
+      jitem = jitem + nn
+    endif
+
+    ! --- DEGREE OF CURE @element
+    if( fstrSOLID%output_ctrl(4)%outinfo%on(46) ) then
+      ecomp = ecomp + 1
+      nn = n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(46), ndof )
+      fstrRESULT%ne_dof(ecomp) = nn
+      fstrRESULT%elem_label(ecomp) = 'ElementalCUREDEGREE'
+      do i = 1, hecMESH%n_elem
+        fstrRESULT%elem_val_item(eitem*(i-1)+1+jitem) = cure_element_average( fstrSOLID%elements(i) )
       enddo
       jitem = jitem + nn
     endif

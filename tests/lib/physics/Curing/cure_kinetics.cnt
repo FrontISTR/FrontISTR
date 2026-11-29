@@ -1,0 +1,53 @@
+###############################################################################
+## Degree of cure of a curing resin (!CURE_KINETICS) from the initial degree
+## of cure 0.01 (!INITIAL_CONDITION, TYPE=CURE) at the temperature 100 in
+## step 1 and rising linearly from 100 to 150 in step 2.
+## The material behaves as the linear elastic one of !ELASTIC, so the
+## displacement and stress do not depend on the cure. The *_half.cnt and
+## *_restart.cnt pair splits the run at the end of step 1, which checks that
+## the state of the cure is carried over the restart. The initial temperature
+## equals that of step 1, as the restart does not restore nodal temperatures.
+###############################################################################
+!VERSION
+ 3
+!SOLUTION, TYPE=NLSTATIC
+!WRITE,RESULT,FREQUENCY=1
+!OUTPUT_RES
+DISP,ON
+NSTRESS,ON
+NCURE_DEGREE,ON
+ECURE_DEGREE,ON
+!SOLVER,METHOD=CG,PRECOND=1,ITERLOG=NO,TIMELOG=NO
+ 10000, 1
+ 1.0e-10, 1.0, 0.0
+!REFTEMP
+ 20.0
+!INITIAL_CONDITION, TYPE=TEMPERATURE
+ ALL, 100.0
+!INITIAL_CONDITION, TYPE=CURE
+ ALL, 0.01
+!BOUNDARY, GRPID=1
+ X0, 1, 1, 0.0
+ X1, 1, 1, 0.0
+ Y0, 2, 2, 0.0
+ Z0, 3, 3, 0.0
+!TEMPERATURE, GRPID=2
+ ALL, 100.0
+!TEMPERATURE, GRPID=3
+ ALL, 150.0
+!MATERIAL, NAME=RESIN
+!ELASTIC
+ 3000.0, 0.35
+!EXPANSION_COEFF
+ 1.0E-5
+!CURE_KINETICS, TYPE=KAMAL
+ 600.0, 3000.0, 2000.0, 3000.0, 1.0, 1.5
+!STEP, TYPE=VISCO, CONVERG=1.0E-8
+ 0.25, 1.0
+BOUNDARY, 1
+LOAD, 2
+!STEP, TYPE=VISCO, CONVERG=1.0E-8
+ 0.25, 1.0
+BOUNDARY, 1
+LOAD, 3
+!END

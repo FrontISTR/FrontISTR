@@ -11,5 +11,6 @@ target_sources(fistr PRIVATE
   ${CMAKE_CURRENT_LIST_DIR}/Elastoplastic.f90
   ${CMAKE_CURRENT_LIST_DIR}/Viscoelastic.f90
   ${CMAKE_CURRENT_LIST_DIR}/creep.f90
+  ${CMAKE_CURRENT_LIST_DIR}/Curing.f90
   ${CMAKE_CURRENT_LIST_DIR}/calMatMatrix.f90
 )

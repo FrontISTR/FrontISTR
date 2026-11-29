@@ -592,6 +592,7 @@ contains
     use m_MatMatrix
     use mMechGauss
     use m_utilities
+    use mCuring, only: updateCureTrial
 
     type(tGaussStatus), intent(inout)       :: gauss
     integer(kind=kint), intent(in)          :: flag
@@ -623,6 +624,8 @@ contains
 
     hdflag_in = 0
     if( present(hdflag) ) hdflag_in = hdflag
+
+    if( gauss%pMaterial%is_curing .AND. tincr > 0.0D0 ) call updateCureTrial( gauss, ttc, ttn, tincr )
 
     call MatlMatrix( gauss, D3, D, time, tincr, coordsys, ttc, isEp, hdflag=hdflag_in )
 

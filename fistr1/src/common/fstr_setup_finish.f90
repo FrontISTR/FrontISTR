@@ -285,7 +285,9 @@ contains
       enddo
     endif
 
+    call fstr_check_curing_inputs(hecMESH, fstrSOLID, fstrPARAM)
     call fstr_element_init( hecMESH, fstrSOLID, p%PARAM%solution_type )
+    call fstr_init_cure_degree( hecMESH, fstrSOLID )
     call fstr_check_shell_j2_inputs(hecMESH, fstrSOLID, fstrPARAM)
     call fstr_check_up_inputs(hecMESH, fstrSOLID)
     call fstr_check_ndof4_inputs(hecMESH, p%PARAM%solution_type)
@@ -330,6 +332,120 @@ contains
       call hecmw_abort(hecmw_comm_get_comm())
     enddo
   end subroutine fstr_check_up_inputs
+
+  !> Curing materials are supported by 3D solid elements in the nonlinear static analysis whose steps are
+  !> all TYPE=VISCO, since the cure advances with the time increment, which is 0 in TYPE=STATIC
+  subroutine fstr_check_curing_inputs(hecMESH, fstrSOLID, fstrPARAM)
+    type(hecmwST_local_mesh), intent(in) :: hecMESH
+    type(fstr_solid), intent(in) :: fstrSOLID
+    type(fstr_param), intent(in) :: fstrPARAM
+    integer(kind=kint) :: i, j, ig, icel, isect, imat
+    real(kind=kreal) :: kinetics(7)
+    logical :: ierr, used
+    logical :: no_start_at_0(size(fstrSOLID%materials))
+
+    used = .false.
+    no_start_at_0(:) = .false.
+    do i = 1, size(fstrSOLID%materials)
+      if( .not.fstrSOLID%materials(i)%is_curing ) cycle
+      if( fstrSOLID%materials(i)%mtype /= ELASTIC ) &
+        call curing_input_error( '!CURE_KINETICS is supported only with isotropic !ELASTIC' )
+      call fetch_TableData( MC_CURE_KINETICS, fstrSOLID%materials(i)%dict, kinetics, ierr )
+      ! the rate is 0 at any temperature with A1=0, unless A2>0 and alpha0^m>0
+      if( kinetics(1) >= tiny(1.d0) ) cycle
+      if( kinetics(3) < tiny(1.d0) ) then
+        call curing_no_start_warning( fstrSOLID%materials(i)%name )
+      else if( kinetics(5) > 0.d0 ) then
+        no_start_at_0(i) = .true.
+      endif
+    enddo
+
+    do i = 1, hecMESH%n_elem
+      if( hecmw_is_etype_link(hecMESH%elem_type(i)) ) cycle
+      if( hecmw_is_etype_patch(hecMESH%elem_type(i)) ) cycle
+      isect = hecMESH%section_ID(i)
+      imat = hecMESH%section%sect_mat_ID_item(isect)
+      if( .not.fstrSOLID%materials(imat)%is_curing ) cycle
+      used = .true.
+      if( no_start_at_0(imat) .and. initial_cure_degree(i) < tiny(1.d0) ) then
+        call curing_no_start_warning( fstrSOLID%materials(imat)%name )
+        no_start_at_0(imat) = .false.
+      endif
+      select case( hecMESH%elem_type(i) )
+      case( 342, 351, 352, 362 )
+      case( 341 )
+        if( fstrSOLID%sections(isect)%elemopt341 == kel341SESNS ) &
+          call curing_input_error( 'curing materials are not supported by FORM341=SELECTIVE_ESNS' )
+      case( 361 )
+        if( fstrSOLID%sections(isect)%elemopt361 == kel361UP ) &
+          call curing_input_error( 'curing materials are not supported by FORM361=UP' )
+      case default
+        call curing_input_error( 'curing materials are supported only by elements 341, 342, 351, 352, 361 and 362' )
+      end select
+    enddo
+    if( .not.used ) return
+
+    do i = 1, fstrSOLID%elemact%ELEMACT_egrp_tot
+      ig = fstrSOLID%elemact%ELEMACT_egrp_ID(i)
+      do j = hecMESH%elem_group%grp_index(ig-1)+1, hecMESH%elem_group%grp_index(ig)
+        icel = hecMESH%elem_group%grp_item(j)
+        if( hecmw_is_etype_link(hecMESH%elem_type(icel)) ) cycle
+        if( hecmw_is_etype_patch(hecMESH%elem_type(icel)) ) cycle
+        imat = hecMESH%section%sect_mat_ID_item( hecMESH%section_ID(icel) )
+        if( fstrSOLID%materials(imat)%is_curing ) &
+          call curing_input_error( 'curing materials are not supported by !ELEMENT_ACTIVATION' )
+      enddo
+    enddo
+    if( fstrPARAM%solution_type /= kstSTATIC .or. .not.fstrPARAM%nlgeom ) &
+      call curing_input_error( 'curing materials require the nonlinear static analysis' )
+    if( fstrSOLID%TEMP_ngrp_tot == 0 .and. fstrSOLID%TEMP_irres == 0 ) &
+      call curing_input_error( 'curing materials require !TEMPERATURE' )
+    if( associated(fstrSOLID%step_ctrl) ) then
+      if( any(fstrSOLID%step_ctrl(:)%solution /= stepVisco) ) &
+        call curing_input_error( 'curing materials require !STEP, TYPE=VISCO in all steps' )
+    endif
+  end subroutine fstr_check_curing_inputs
+
+  subroutine curing_no_start_warning(name)
+    character(len=*), intent(in) :: name
+    write(*,*) '### WARNING: the cure does not start, as the rate is 0 at the initial degree of cure: ', trim(name)
+    write(ILOG,*) '### WARNING: the cure does not start, as the rate is 0 at the initial degree of cure: ', trim(name)
+  end subroutine curing_no_start_warning
+
+  !> Initial degree of cure of an element given by !INITIAL_CONDITION, TYPE=CURE, which is 0 if not given.
+  !> A later card overrides an earlier one.
+  real(kind=kreal) function initial_cure_degree(icel)
+    integer(kind=kint), intent(in) :: icel
+    integer(kind=kint) :: i
+
+    initial_cure_degree = 0.d0
+    if( .not.associated(g_InitialCnd) ) return
+    do i = 1, size(g_InitialCnd)
+      if( g_InitialCnd(i)%cond_name /= "cure" ) cycle
+      if( g_InitialCnd(i)%intval(icel) >= 0 ) initial_cure_degree = g_InitialCnd(i)%realval(icel)
+    enddo
+  end function initial_cure_degree
+
+  subroutine fstr_init_cure_degree(hecMESH, fstrSOLID)
+    type(hecmwST_local_mesh), intent(in) :: hecMESH
+    type(fstr_solid), intent(inout) :: fstrSOLID
+    integer(kind=kint) :: icel, i
+
+    do icel = 1, hecMESH%n_elem
+      if( .not.associated(fstrSOLID%elements(icel)%gausses) ) cycle
+      if( .not.fstrSOLID%elements(icel)%gausses(1)%pMaterial%is_curing ) cycle
+      do i = 1, size(fstrSOLID%elements(icel)%gausses)
+        fstrSOLID%elements(icel)%gausses(i)%fstatus(1:2) = initial_cure_degree(icel)
+      enddo
+    enddo
+  end subroutine fstr_init_cure_degree
+
+  subroutine curing_input_error(message)
+    character(len=*), intent(in) :: message
+    write(*,*) '###ERROR### : '//message
+    write(ILOG,*) '###ERROR### : '//message
+    call hecmw_abort(hecmw_comm_get_comm())
+  end subroutine curing_input_error
 
   subroutine fstr_check_ndof4_inputs(hecMESH, solution_type)
     type(hecmwST_local_mesh), intent(in) :: hecMESH

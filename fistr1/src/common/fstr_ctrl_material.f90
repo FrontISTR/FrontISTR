@@ -1085,6 +1085,28 @@ contains
     if( allocated(fval) ) deallocate(fval)
   end function fstr_ctrl_get_FLUID
 
+  !> Read in !CURE_KINETICS
+  integer function fstr_ctrl_get_CURE_KINETICS( ctrl, toffset, kinetics, dict )
+    integer(kind=kint), intent(in) :: ctrl
+    real(kind=kreal), intent(in)   :: toffset      !< absolute temperature at the model temperature 0
+    real(kind=kreal), intent(out)  :: kinetics(6)  !< A1, E1/R, A2, E2/R, m, n
+    type(DICT_STRUCT), pointer     :: dict
+
+    integer(kind=kint) :: ipt
+    type( tTable ) :: mattable
+
+    fstr_ctrl_get_CURE_KINETICS = -1
+    ipt = 1
+    if( fstr_ctrl_get_param_ex( ctrl, 'TYPE ', 'KAMAL ', 0, 'P', ipt ) /= 0 ) return
+    if( fstr_ctrl_get_data_ex( ctrl, 1, "RRRRRR ", kinetics(1), kinetics(2), kinetics(3), &
+      kinetics(4), kinetics(5), kinetics(6) ) /= 0 ) return
+
+    call init_table( mattable, 0, 7, 1, [kinetics, toffset] )
+    call dict_add_key( dict, MC_CURE_KINETICS, mattable )
+    call finalize_table( mattable )
+    fstr_ctrl_get_CURE_KINETICS = 0
+  end function fstr_ctrl_get_CURE_KINETICS
+
   !----------------------------------------------------------------------
   !> Read in !SPRING_D
   integer function fstr_ctrl_get_SPRING_D( ctrl, mattype, nlgeom, matval_i, dict )

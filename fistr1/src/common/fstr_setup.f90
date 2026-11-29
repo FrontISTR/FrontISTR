@@ -191,6 +191,7 @@ contains
     call fstr_card_alias( T, 'EXPANSION',       'EXPANSION_COEF' )
     call fstr_card_add( T, 'DAMPING',              second=fstr_setup_DAMPING )
     call fstr_card_add( T, 'FLUID',                second=fstr_setup_FLUID )
+    call fstr_card_add( T, 'CURE_KINETICS',        second=fstr_setup_CURE_KINETICS )
     call fstr_card_add( T, 'SPRING_D',             second=fstr_setup_SPRING_D )
     call fstr_card_add( T, 'SPRING_A',             second=fstr_setup_SPRING_A )
     call fstr_card_add( T, 'DASHPOT_D',            second=fstr_setup_DASHPOT_D )
