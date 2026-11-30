@@ -72,6 +72,12 @@ module fstr_setup_util
     character(len=HECMW_NAME_LEN) :: seq_name(FSTR_CARD_MAX) = ''
   end type fstr_card_table
 
+  !> A value accepted by a parameter of a header line, and the number it is read as
+  type fstr_ctrl_choice
+    character(len=16) :: name
+    integer(kind=kint) :: id
+  end type fstr_ctrl_choice
+
 contains
   !------------------------------------------------------------------------------
 
@@ -95,6 +101,41 @@ contains
     write(imsg,*) msg
     call fstr_abort( HECMW_EXIT_INPUT )
   end subroutine fstr_setup_util_err_stop
+
+  !> Reads the parameter param_name, which takes one of the names in choices, as the id of that name.
+  !> val is not changed when the parameter is absent.
+  function fstr_ctrl_get_param_choice( ctrl, param_name, choices, necessity, val )
+    implicit none
+    integer(kind=kint) :: fstr_ctrl_get_param_choice
+    integer(kind=kint) :: ctrl
+    character(len=*) :: param_name
+    type(fstr_ctrl_choice), intent(in) :: choices(:)
+    integer(kind=kint) :: necessity
+    integer(kind=kint) :: val
+
+    ! fstr_ctrl_get_param_ex reads the list up to 255 characters
+    character(len=256) :: list
+    integer(kind=kint) :: i, n, pos
+
+    n = size(choices) - 1
+    do i = 1, size(choices)
+      if( len_trim(choices(i)%name) == len(choices(i)%name) ) call fstr_setup_util_err_stop( &
+        '### Error: '//trim(param_name)//' : the name '//choices(i)%name// &
+        ' may be cut short by the length of the name of fstr_ctrl_choice' )
+      n = n + len_trim(choices(i)%name)
+    end do
+    if( n > len(list) - 1 ) call fstr_setup_util_err_stop( &
+      '### Error: '//trim(param_name)//' : the names are longer than 255 characters' )
+
+    list = choices(1)%name
+    do i = 2, size(choices)
+      list = trim(list)//','//choices(i)%name
+    end do
+
+    pos = 0
+    fstr_ctrl_get_param_choice = fstr_ctrl_get_param_ex( ctrl, param_name, list, necessity, 'P', pos )
+    if( pos > 0 ) val = choices(pos)%id
+  end function fstr_ctrl_get_param_choice
 
   !> Adds a card to the table T, read by first in the first reading and by second in the second reading.
   !> The card is counted in the sequence named seq, or named after the card by default.
