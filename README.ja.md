@@ -10,6 +10,7 @@ FrontISTRはオープンソースの**大規模並列有限要素法構造解析
 
 * 公式サイト: [https://www.frontistr.com](https://www.frontistr.com)
 * 公式ドキュメント: [https://frontistr-commons.gitlab.io/frontistr_documents/en/](https://frontistr-commons.gitlab.io/frontistr_documents/en/) （英語） / [https://frontistr-commons.gitlab.io/frontistr_documents/](https://frontistr-commons.gitlab.io/frontistr_documents/) （日本語）
+* 公式Forum: [https://forum.frontistr.com/](https://forum.frontistr.com/)
 
 ---
 
