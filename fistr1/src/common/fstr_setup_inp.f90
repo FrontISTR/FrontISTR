@@ -15,7 +15,6 @@ module m_fstr_setup_inp
     : fstr_setup_SECTION &
     , fstr_setup_WRITE_flags &
     , fstr_setup_WRITE_store &
-    , fstr_setup_MATERIAL &
     , fstr_setup_EXPANSION_COEFF &
     , fstr_solid_append_boundary &
     , fstr_solid_append_cload &
@@ -24,6 +23,8 @@ module m_fstr_setup_inp
     : fstr_setup_SOLVER
   use m_fstr_setup_finish
   use fstr_ctrl_util_f
+  use fstr_ctrl_material, only : fstr_ctrl_get_MATERIAL
+  use hecmw_setup_util, only : hecmw_streqr
   implicit none
   private
   public :: fstr_setup_inp
@@ -115,7 +116,7 @@ contains
     call fstr_card_add( T, 'INITIAL CONDITIONS', first=fstr_setup_inp_INITIAL_CONDITIONS )
 
     ! The material constants that hecmw1 does not read, stored in the material of the last *MATERIAL
-    call fstr_card_add( T, 'MATERIAL',  second=fstr_setup_MATERIAL )
+    call fstr_card_add( T, 'MATERIAL',  second=fstr_setup_inp_MATERIAL )
     call fstr_card_add( T, 'EXPANSION', second=fstr_setup_inp_EXPANSION )
 
     ! FrontISTR's own cards, read as the cnt cards
@@ -464,7 +465,8 @@ contains
   end subroutine fstr_setup_inp_INITIAL_CONDITIONS
 
   !> Stops at the card of ctrl if a material constant read by hecmw1 has a table of temperatures, since FrontISTR
-  !> takes one value independent of the temperature from the materials of the mesh
+  !> takes one value independent of the temperature from the materials of the mesh. The materials of no section are
+  !> checked too, since a table shifts the positions from which fstr_get_prop takes the constants of the materials after it.
   subroutine fstr_setup_inp_check_constant_materials( ctrl, P )
     implicit none
     integer(kind=kint) :: ctrl
@@ -480,6 +482,26 @@ contains
     end do
   end subroutine fstr_setup_inp_check_constant_materials
 
+  !> P%STATE%cid is set to the material of the mesh with the name of this card, or to -1 for a material
+  !> that hecmw1 skipped with a warning, whose material cards are not read
+  subroutine fstr_setup_inp_MATERIAL( ctrl, P )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+
+    integer(kind=kint) :: i
+    character(len=HECMW_FILENAME_LEN) :: mName
+
+    if( fstr_ctrl_get_MATERIAL( ctrl, mName ) /= 0 ) call fstr_ctrl_err_stop
+    P%STATE%cid = -1
+    do i = 1, P%MESH%material%n_mat
+      if( hecmw_streqr( P%MESH%material%mat_name(i), mName ) ) then
+        P%STATE%cid = i
+        exit
+      endif
+    end do
+  end subroutine fstr_setup_inp_MATERIAL
+
   !-----------------------------------------------------------------------------!
   !> Read in *EXPANSION                                                         !
   !-----------------------------------------------------------------------------!
@@ -494,6 +516,7 @@ contains
     integer(kind=kint) :: rcode, is_type
 
     if( P%STATE%cid == 0 ) call fstr_setup_inp_err_stop( ctrl, 'given before *MATERIAL' )
+    if( P%STATE%cid < 0 ) return
     is_type = 0
     rcode = fstr_ctrl_get_param_ex( ctrl, 'TYPE ', '# ', 0, 'E', is_type )
     if( is_type /= 0 ) call fstr_setup_inp_err_stop( ctrl, &
