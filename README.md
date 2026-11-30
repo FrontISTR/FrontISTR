@@ -10,6 +10,7 @@ FrontISTR is an open-source **large-scale parallel finite element method structu
 
 * Official Website: [https://www.frontistr.com](https://www.frontistr.com)
 * Official Documentation: [https://frontistr-commons.gitlab.io/frontistr_documents/en/](https://frontistr-commons.gitlab.io/frontistr_documents/en/) (English) / [https://frontistr-commons.gitlab.io/frontistr_documents/](https://frontistr-commons.gitlab.io/frontistr_documents/) (Japanese)
+* Official Forum: [https://forum.frontistr.com/](https://forum.frontistr.com/)
 
 ---
 
