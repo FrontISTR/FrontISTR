@@ -65,6 +65,7 @@ contains
       solver_opt, contact_elim, &
       resid, sigma_diag, omega, thresh, filter, solver_ropt, loglevel, &
       matvec_impl, precond_impl, recompute_residual )
+    use fstr_setup_util
     integer(kind=kint) :: ctrl
     integer(kind=kint) :: method
     integer(kind=kint) :: precond
@@ -99,13 +100,18 @@ contains
     integer(kind=kint) :: recompute_residual
     integer(kind=kint) :: fstr_ctrl_get_SOLVER
 
-    character(120) :: mlist = &
-      '1,2,3,4,101,CG,BiCGSTAB,GMRES,GPBiCG,GMRESR,GMRESREN,CR,PipeCG,GroppCG,DIRECT,DIRECTmkl,DIRECTlag,MUMPS,MKL,DIRECTmf '
-    !character(92) :: mlist = '1,2,3,4,5,101,CG,BiCGSTAB,GMRES,GPBiCG,DIRECT,DIRECTmkl,DIRECTlag,MUMPS,MKL '
+    ! METHOD2 takes only an iterative method
+    type(fstr_ctrl_choice), parameter :: ITERATIVE_METHODS(*) = [ &
+      fstr_ctrl_choice('1', 1), fstr_ctrl_choice('2', 2), fstr_ctrl_choice('3', 3), fstr_ctrl_choice('4', 4), &
+      fstr_ctrl_choice('CG', 1), fstr_ctrl_choice('BiCGSTAB', 2), fstr_ctrl_choice('GMRES', 3), &
+      fstr_ctrl_choice('GPBiCG', 4), fstr_ctrl_choice('GMRESR', 5), fstr_ctrl_choice('GMRESREN', 6), &
+      fstr_ctrl_choice('CR', 7), fstr_ctrl_choice('PipeCG', 8), fstr_ctrl_choice('GroppCG', 9) ]
+    type(fstr_ctrl_choice), parameter :: DIRECT_METHODS(*) = [ &
+      fstr_ctrl_choice('101', 101), &
+      fstr_ctrl_choice('DIRECT', 101), fstr_ctrl_choice('DIRECTmkl', 102), fstr_ctrl_choice('DIRECTlag', 101), &
+      fstr_ctrl_choice('MUMPS', 104), fstr_ctrl_choice('MKL', 102), fstr_ctrl_choice('DIRECTmf', 106) ]
     character(24) :: dlist = '0,1,2,3,NONE,MM,CSR,BSR '
 
-    integer(kind=kint) :: number_number = 5
-    integer(kind=kint) :: indirect_number = 9
     integer(kind=kint) :: iter, time, sclg, dmpt, dmpx, usjd, step, mtxfmt
 
     fstr_ctrl_get_SOLVER = -1
@@ -122,7 +128,7 @@ contains
     !* parameter in header line -----------------------------------------------------------------*!
 
     ! JP-0
-    if( fstr_ctrl_get_param_ex( ctrl, 'METHOD ',   mlist,              1,   'P',   method  ) /= 0) return
+    if( fstr_ctrl_get_param_choice( ctrl, 'METHOD ', [ITERATIVE_METHODS, DIRECT_METHODS], 1, method ) /= 0) return
     if( fstr_ctrl_get_param_ex( ctrl, 'PRECOND ', '1,2,3,4,5,6,7,8,9,10,11,12,20,21,22,30,31,32 ' ,0, 'I', precond ) /= 0) return
     if( fstr_ctrl_get_param_ex( ctrl, 'NSET ',    '0,-1,+1 ',          0,   'I',   nset    ) /= 0) return
     if( fstr_ctrl_get_param_ex( ctrl, 'ITERLOG ', 'NO,YES ',           0,   'P',   iter ) /= 0) return
@@ -136,34 +142,13 @@ contains
     if( fstr_ctrl_get_param_ex( ctrl, 'MPCMETHOD ','# ',               0, 'I',mpc_method) /= 0) return
     if( fstr_ctrl_get_param_ex( ctrl, 'ESTCOND '  ,'# ',               0,   'I',estcond ) /= 0) return
     if( fstr_ctrl_get_param_ex( ctrl, 'RECOMPUTE_RESIDUAL ','# ',      0,   'I',recompute_residual ) /= 0) return
-    if( fstr_ctrl_get_param_ex( ctrl, 'METHOD2 ',  mlist,              0,   'P',   method2 ) /= 0) return
+    if( fstr_ctrl_get_param_choice( ctrl, 'METHOD2 ', ITERATIVE_METHODS, 0, method2 ) /= 0) return
     if( fstr_ctrl_get_param_ex( ctrl, 'CONTACT_ELIM ','# ',            0,   'I',contact_elim ) /= 0) return
     ! diagnostic verbosity, independent of TIMELOG.  -1 = "unset": each consumer
     ! (ML / SA-AMG) then falls back to its previous default, so behavior is
     ! unchanged unless LOGLEVEL is given explicitly.
     loglevel = -1
     if( fstr_ctrl_get_param_ex( ctrl, 'LOGLEVEL ','# ',               0,   'I',loglevel ) /= 0) return
-    ! JP-1
-    if( method == number_number ) then
-      method = 101 ! 101 => DIRECT; unlike 1 to 4, the last number in mlist differs from its position
-    else if( method > number_number ) then  ! JP-2
-      method = method - number_number
-      if( method > indirect_number ) then
-        ! JP-3
-        method = method - indirect_number + 100
-        if( method == 103 ) method = 101 ! DIRECTlag => DIRECT
-        if( method == 105 ) method = 102 ! MKL => DIRECTmkl
-      end if
-    end if
-    if( method2 == number_number ) then
-      method2 = 101 ! 101 => DIRECT, as for METHOD
-    else if( method2 > number_number ) then  ! JP-2
-      method2 = method2 - number_number
-      if( method2 > indirect_number ) then
-        ! JP-3
-        method2 = method2 - indirect_number + 100
-      end if
-    end if
 
     dumptype = dmpt - 1
     if( dumptype >= 4 ) then
