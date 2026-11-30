@@ -1,0 +1,2 @@
+# BIN_COMPLETE_AVS must be replaced with COMPLETE_AVS after a warning
+WARNING: output_type=BIN_COMPLETE_AVS is not supported; COMPLETE_AVS is used instead

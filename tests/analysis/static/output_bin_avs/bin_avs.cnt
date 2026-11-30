@@ -1,0 +1,18 @@
+# BIN_COMPLETE_AVS is no longer an output type of the visualizer. It is
+# replaced with COMPLETE_AVS after a warning, which bin_avs.chk checks.
+!VERSION
+ 3
+!SOLUTION, TYPE=STATIC
+!BOUNDARY
+ FIX, 1, 3, 0.0
+!CLOAD
+ LOAD, 1, 10.0
+!SOLVER, METHOD=CG, PRECOND=1, ITERLOG=NO, TIMELOG=NO
+ 10000, 1
+ 1.0e-8, 1.0, 0.0
+!WRITE, VISUAL
+!VISUAL, method=PSR
+!surface_num=1
+!surface 1
+!output_type=BIN_COMPLETE_AVS
+!END

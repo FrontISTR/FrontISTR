@@ -22,6 +22,9 @@ int HECMW_visualize_init_by_comm(HECMW_Comm comm);
 int HECMW_visualize(struct hecmwST_local_mesh *mesh,
                     struct hecmwST_result_data *result, int timestep);
 
+void HECMW_visualize_set_group(int n_node, int *node_item, int n_elem,
+                               int *elem_item);
+
 int HECMW_visualize_by_addfname(struct hecmwST_local_mesh *mesh,
                                 struct hecmwST_result_data *result,
                                 int timestep, char *addfname);

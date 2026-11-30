@@ -48,6 +48,7 @@ void HECMW_vis_psf_rendering(struct hecmwST_local_mesh *mesh,
   double t1, t2 = 0.0, t3;
   Result *result;
   int name_len;
+  char *p;
   static int first_boundary = 1;
 
   HECMW_Comm_size(VIS_COMM, &pesize);
@@ -76,8 +77,9 @@ void HECMW_vis_psf_rendering(struct hecmwST_local_mesh *mesh,
       }
       return;
     } else {
-      ii = 0;
-      while ((outfile1[ii] != ' ') && (ii < 100) && (outfile1[ii] != '\0')) {
+      p  = strrchr(outfile1, '/');
+      ii = (p != NULL) ? p - outfile1 + 1 : 0;
+      while ((outfile1[ii] != ' ') && (outfile1[ii] != '\0')) {
         if (outfile1[ii] == '.') outfile1[ii] = '_';
         ii++;
       }
@@ -85,15 +87,13 @@ void HECMW_vis_psf_rendering(struct hecmwST_local_mesh *mesh,
       return;
     }
   }
-  if ((sf[1].output_type == 6) || (sf[1].output_type == 7) ||
-      (sf[1].output_type == 8) || (sf[1].output_type == 9)) {
+  if ((sf[1].output_type == 6) || (sf[1].output_type == 8) ||
+      (sf[1].output_type == 9)) {
     strncat(outfile1, ".inp", outfile1size - strlen(outfile1) - 1);
     if (sf[1].output_type == 6) {
       HECMW_avs_output(mesh, data, outfile1, VIS_COMM);
     } else if (sf[1].output_type == 8) {
       HECMW_reorder_avs_output(mesh, data, outfile1, VIS_COMM);
-    } else if (sf[1].output_type == 7) {
-      HECMW_bin_avs_output(mesh, data, outfile1, VIS_COMM);
     } else if (sf[1].output_type == 9) {
       HECMW_microavs_output(mesh, data, outfile1, VIS_COMM);
     }
@@ -276,8 +276,9 @@ loopnum++;*/
     t2 = t3;
   }
   if (sf[1].output_type == 4) {
-    ii = 0;
-    while ((outfile1[ii] != ' ') && (ii < 100) && (outfile1[ii] != '\0')) {
+    p  = strrchr(outfile1, '/');
+    ii = (p != NULL) ? p - outfile1 + 1 : 0;
+    while ((outfile1[ii] != ' ') && (outfile1[ii] != '\0')) {
       if (outfile1[ii] == '.') outfile1[ii] = '_';
       ii++;
     }

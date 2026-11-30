@@ -156,11 +156,13 @@ contains
   !C Write result data to file
   !C=============================================================================
 
-  subroutine hecmw_result_init(hecMESH, i_step, header, comment)
+  !> node_grp and elem_grp restrict the nodes and elements written to those local IDs
+  subroutine hecmw_result_init(hecMESH, i_step, header, comment, node_grp, elem_grp)
     type(hecmwST_local_mesh):: hecMESH
     integer(kind=kint) :: nnode, nelem, i_step, ierr
     character(len=HECMW_HEADER_LEN) :: header
     character(len=HECMW_MSG_LEN) :: comment
+    integer(kind=kint), optional :: node_grp(:), elem_grp(:)
 
     nnode = hecMESH%n_node
     nelem = hecMESH%n_elem
@@ -170,6 +172,11 @@ contains
         i_step, header, comment, ierr)
 
     if(ierr /= 0) call hecmw_abort(hecmw_comm_get_comm())
+
+    if( present(node_grp) .and. present(elem_grp) ) then
+      call hecmw_result_set_group_if(nelem, size(node_grp), node_grp, size(elem_grp), elem_grp, ierr)
+      if(ierr /= 0) call hecmw_abort(hecmw_comm_get_comm())
+    endif
   end subroutine hecmw_result_init
 
 

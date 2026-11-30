@@ -22,6 +22,7 @@ module m_out
     logical                   :: on(MAXOUT)         !< if output needed
     character(HECMW_NAME_LEN) :: grp_id_name        !< output nodal or elemental group name
     integer                   :: grp_id
+    logical                   :: grp_elem           !< grp_id is the index of an element group
     integer                   :: actn               !< 0: do nothing; 1: sum
   end type output_info
 
@@ -41,6 +42,7 @@ contains
 
     outinfo%grp_id_name = "ALL"
     outinfo%grp_id      = -1
+    outinfo%grp_elem    = .false.
     outinfo%actn        = 0
     outinfo%on(:)       = .false.
     outinfo%num_items   = 46
@@ -271,6 +273,8 @@ contains
     n = 0
     rcode = fstr_ctrl_get_param_ex( ctrl, 'FREQUENCY ', '# ', 0, 'I', n )
     if( n>0 ) outctrl%frequency = n
+    ! GROUP selects the node group of UTABLE
+    rcode = fstr_ctrl_get_param_ex( ctrl, 'GROUP ', '# ', 0, 'S', outctrl%outinfo%grp_id_name )
   end subroutine
 
 end module m_out

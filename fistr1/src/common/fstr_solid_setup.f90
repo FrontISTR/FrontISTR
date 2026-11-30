@@ -1034,8 +1034,9 @@ contains
 
     type(fstr_solid), pointer :: fstrSOLID
     type(t_output_ctrl) :: outctrl
-    integer(kind=kint) :: islog, result, visual, femap, c_output, ierror
+    integer(kind=kint) :: islog, result, visual, femap, c_output, ierror, i
     character(len=HECMW_FILENAME_LEN) :: logfileNAME
+    character(len=256) :: msg
 
     fstrSOLID => P%SOLID
     write( logfileNAME, '(i5,''.log'')' ) myrank
@@ -1056,7 +1057,16 @@ contains
       if( ierror /= 0 ) then
         write(*,*) 'Warning: cannot open output file: ', trim(outctrl%filename)
       endif
-      fstrSOLID%output_ctrl(c_output)%outinfo%grp_id = 1
+      do i=1,P%MESH%node_group%n_grp
+        if( hecmw_streqr( P%MESH%node_group%grp_name(i), outctrl%outinfo%grp_id_name ) ) then
+          fstrSOLID%output_ctrl(c_output)%outinfo%grp_id = i
+          exit
+        endif
+      enddo
+      if( fstrSOLID%output_ctrl(c_output)%outinfo%grp_id <= 0 ) then
+        write(msg,*) '### Error: !WRITE : Node group "', trim(outctrl%outinfo%grp_id_name), '" does not exist.'
+        call fstr_setup_util_err_stop(msg)
+      endif
     endif
     if( result == 1 ) then
       c_output=3
@@ -2176,7 +2186,7 @@ contains
 
     type(hecmwST_local_mesh), pointer :: hecMESH
     type(fstr_solid), pointer :: fstrSOLID
-    integer(kind=kint) :: c_output, i
+    integer(kind=kint) :: c_output
 
     hecMESH => P%MESH
     fstrSOLID => P%SOLID
@@ -2187,14 +2197,7 @@ contains
       write(ILOG,*) '### Error: Fail in read in node output definition : ', c_output
       stop HECMW_EXIT_INPUT
     endif
-    if( fstrSOLID%output_ctrl(c_output)%outinfo%grp_id_name /= 'ALL' ) then
-      c_output=2
-      do i=1,hecMESH%node_group%n_grp
-        if( fstrSOLID%output_ctrl(c_output)%outinfo%grp_id_name == hecMESH%node_group%grp_name(i) ) then
-          fstrSOLID%output_ctrl(c_output)%outinfo%grp_id = i; exit
-        endif
-      enddo
-    endif
+    call fstr_setup_output_group( hecMESH, 'OUTPUT_RES', fstrSOLID%output_ctrl(c_output)%outinfo )
   end subroutine fstr_setup_OUTPUT_RES
 
   !-----------------------------------------------------------------------------!
@@ -2207,7 +2210,7 @@ contains
 
     type(hecmwST_local_mesh), pointer :: hecMESH
     type(fstr_solid), pointer :: fstrSOLID
-    integer(kind=kint) :: c_output, i
+    integer(kind=kint) :: c_output
 
     hecMESH => P%MESH
     fstrSOLID => P%SOLID
@@ -2218,15 +2221,39 @@ contains
       write(ILOG,*) '### Error: Fail in read in element output definition : ', c_output
       stop HECMW_EXIT_INPUT
     endif
-    if( fstrSOLID%output_ctrl(c_output)%outinfo%grp_id_name /= 'ALL' ) then
-      c_output=2
-      do i=1,hecMESH%node_group%n_grp
-        if( fstrSOLID%output_ctrl(c_output)%outinfo%grp_id_name == hecMESH%node_group%grp_name(i) ) then
-          fstrSOLID%output_ctrl(c_output)%outinfo%grp_id = i; exit
-        endif
-      enddo
-    endif
+    call fstr_setup_output_group( hecMESH, 'OUTPUT_VIS', fstrSOLID%output_ctrl(c_output)%outinfo )
   end subroutine fstr_setup_OUTPUT_VIS
+
+  !> Find the group named by GROUP of !OUTPUT_RES or !OUTPUT_VIS among the node groups,
+  !> and then among the element groups. GROUP=ALL leaves the output unrestricted.
+  subroutine fstr_setup_output_group( hecMESH, header_name, outinfo )
+    implicit none
+    type(hecmwST_local_mesh), intent(in) :: hecMESH
+    character(len=*), intent(in)         :: header_name
+    type(output_info), intent(inout)     :: outinfo
+
+    integer(kind=kint) :: i
+    character(len=256) :: msg
+
+    outinfo%grp_id = -1
+    outinfo%grp_elem = .false.
+    if( hecmw_streqr( outinfo%grp_id_name, 'ALL' ) ) return
+    do i=1,hecMESH%node_group%n_grp
+      if( hecmw_streqr( hecMESH%node_group%grp_name(i), outinfo%grp_id_name ) ) then
+        outinfo%grp_id = i
+        return
+      endif
+    enddo
+    do i=1,hecMESH%elem_group%n_grp
+      if( hecmw_streqr( hecMESH%elem_group%grp_name(i), outinfo%grp_id_name ) ) then
+        outinfo%grp_id = i
+        outinfo%grp_elem = .true.
+        return
+      endif
+    enddo
+    write(msg,*) '### Error: !', header_name, ' : Group "', trim(outinfo%grp_id_name), '" does not exist.'
+    call fstr_setup_util_err_stop(msg)
+  end subroutine fstr_setup_output_group
 
   !-----------------------------------------------------------------------------!
   !> Read in !ULOAD                                                             !

@@ -68,6 +68,12 @@ int main(int argc, char **argv) {
     snprintf(resultfile1, sizeof(resultfile1), "%s.%d.%d", resultfile, mynode, timestep);
     data = HECMW_result_read_by_fname(resultfile1);
     if (data == NULL) HECMW_abort(HECMW_comm_get_comm());
+    /* a result file written with GROUP of !OUTPUT_RES holds a part of the nodes */
+    if (HECMW_result_get_nnode() != mesh->n_node) {
+      fprintf(stderr, "ERROR: %s does not hold all nodes of the mesh\n",
+              resultfile1);
+      HECMW_abort(HECMW_comm_get_comm());
+    }
 
     HECMW_visualize(mesh, data, timestep);
 
