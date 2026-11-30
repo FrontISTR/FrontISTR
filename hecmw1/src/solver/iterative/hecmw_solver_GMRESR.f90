@@ -160,6 +160,17 @@ contains
     OUTER: do
 
       call hecmw_matresid(hecMESH, hecMAT, X, B, vecR, Tcomm)
+      !C-- the loop below updates vecR by recurrence, which drifts from {b}-[A]{x} by rounding.
+      !C-- Decide the convergence on the recomputed vecR, and restart if it is not converged
+      if ( ITER.gt.0 ) then
+        call hecmw_InnerProduct_R(hecMESH, NDOF, vecR, vecR, DNRM2, Tcomm)
+        RESID= dsqrt(DNRM2/BNRM2)
+        if ( RESID.le.TOL )   exit OUTER
+        if ( ITER.gt.MAXIT ) then
+          error = HECMW_SOLVER_ERROR_NOCONV_MAXIT
+          exit OUTER
+        end if
+      end if
       do I = 1, NREST
         ITER= ITER + 1
 
@@ -229,7 +240,7 @@ contains
           error = HECMW_SOLVER_ERROR_DIVERGE_NAN
           exit OUTER
         endif
-        if ( RESID.le.TOL )   exit OUTER
+        if ( RESID.le.TOL )   exit
         if ( ITER.gt.MAXIT ) then
           error = HECMW_SOLVER_ERROR_NOCONV_MAXIT
           exit OUTER
@@ -256,7 +267,7 @@ contains
     deallocate (c  )
     deallocate (uin)
     deallocate (cin)
-    call hecmw_precond_clear(hecMAT)
+    !call hecmw_precond_clear(hecMAT)
 
     call hecmw_matvec_teardown(hecMAT)
     if (hecmw_mat_get_usejad(hecMAT).ne.0) then

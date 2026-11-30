@@ -54,7 +54,7 @@ contains
     real   (kind=kreal)   ZERO, ONE
     parameter ( ZERO = 0.0D+0, ONE = 1.0D+0 )
 
-    integer(kind=kint ) :: NRK,i,k,kk,jj,INFO,ik
+    integer(kind=kint ) :: NRK,i,k,kk,jj,ik
     integer(kind=kint ) :: IROW
     real   (kind=kreal) :: S_TIME,E_TIME,S1_TIME,E1_TIME
     real   (kind=kreal) :: LDH,LDW,BNRM2,DNRM2,RNORM
@@ -297,40 +297,11 @@ contains
           if (mod(ITER,ESTCOND) == 0) call hecmw_estimate_condition_GMRES(I, H)
         endif
 
-        if ( RESID.le.TOL ) then
-          !C-- [H]{y}= {s_tld}
-          do ik= 1, I
-            SS(ik)= WW(ik,S)
-          enddo
-          IROW= I
-          WW(IROW,Y)= SS(IROW) / H(IROW,IROW)
+        !C-- RESID above is an estimate, which drifts from |{b}-[A]{x}| by rounding.
+        !C-- Leave the loop and decide the convergence on the recomputed residual below
+        if ( RESID.le.TOL ) exit
 
-          do kk= IROW-1, 1, -1
-            do jj= IROW, kk+1, -1
-              SS(kk)= SS(kk) - H(kk,jj)*WW(jj,Y)
-            enddo
-            WW(kk,Y)= SS(kk) / H(kk,kk)
-          enddo
-
-          !C-- {x}= {x} + {y}{V}
-          call hecmw_scale_R(NNDOF, 0.d0, WW(:,AV))
-
-          jj= IROW
-          do jj= 1, IROW
-            call hecmw_axpy_R(NNDOF, WW(jj,Y), WW(:,V+jj-1), WW(:,AV))
-          enddo
-
-          call hecmw_precond_apply(hecMESH, hecMAT, WW(:,AV), WW(:,ZQ), WW(:,ZP), Tcomm)
-
-          call hecmw_axpy_R(NNDOF, 1.d0, WW(:,ZQ), X)
-
-          exit OUTER
-        endif
-
-        if ( ITER.gt.MAXIT ) then
-          error = HECMW_SOLVER_ERROR_NOCONV_MAXIT
-          exit OUTER
-        end if
+        if ( ITER.gt.MAXIT ) exit
       end do
       !C===
 
@@ -340,11 +311,13 @@ contains
       !C +------------------+
       !C===
 
+      !C-- I is NREST+1 when the loop above has run to the end
+      IROW= min(I, NREST)
+
       !C-- [H]{y}= {s_tld}
-      do ik= 1, NREST
+      do ik= 1, IROW
         SS(ik)= WW(ik,S)
       enddo
-      IROW= NREST
       WW(IROW,Y)= SS(IROW) / H(IROW,IROW)
 
       do kk= IROW-1, 1, -1
@@ -387,39 +360,6 @@ contains
       !C
       !C-- RESTART
     end do OUTER
-
-    !C
-    !C-- iteration FAILED
-
-    if (error == HECMW_SOLVER_ERROR_NOCONV_MAXIT) then
-      INFO = ITER
-
-      !C-- [H]{y}= {s_tld}
-      do ik= 1, I
-        SS(ik)= WW(ik,S)
-      enddo
-      IROW= I
-      WW(IROW,Y)= SS(IROW) / H(IROW,IROW)
-
-      do kk= IROW-1, 1, -1
-        do jj= IROW, kk+1, -1
-          SS(kk)= SS(kk) - H(kk,jj)*WW(jj,Y)
-        enddo
-        WW(kk,Y)= SS(kk) / H(kk,kk)
-      enddo
-
-      !C-- {x}= {x} + {y}{V}
-      call hecmw_scale_R(NNDOF, 0.d0, WW(:,AV))
-
-      jj= IROW
-      do jj= 1, IROW
-        call hecmw_axpy_R(NNDOF, WW(jj,Y), WW(:,V+jj-1), WW(:,AV))
-      enddo
-
-      call hecmw_precond_apply(hecMESH, hecMAT, WW(:,AV), WW(:,ZQ), WW(:,ZP), Tcomm)
-
-      call hecmw_axpy_R(NNDOF, 1.d0, WW(:,ZQ), X)
-    end if
 
     call hecmw_solver_scaling_bk(hecMAT)
 
