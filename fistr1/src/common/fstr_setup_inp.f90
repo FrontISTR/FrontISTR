@@ -201,9 +201,10 @@ contains
               case( '*BOUNDARY', '*CLOAD' )
                 supported = param == 'AMPLITUDE'
               case( '*TEMPERATURE' )
-                supported = param == 'AMPLITUDE' .or. param == 'USER' .or. param == 'SUBMODEL' .or. param == 'FILE'
+                supported = param == 'AMPLITUDE' .or. param == 'USER' .or. param == 'SUBMODEL' .or. param == 'FILE' &
+                  .or. param == 'INPUT'
               case( '*INITIAL CONDITIONS' )
-                supported = param == 'TYPE'
+                supported = param == 'TYPE' .or. param == 'INPUT'
               case( '*EXPANSION' )
                 supported = param == 'TYPE' .or. param == 'ZERO'
               end select
@@ -418,7 +419,7 @@ contains
     character(len=HECMW_NAME_LEN) :: data_fmt
     character(len=HECMW_NAME_LEN), allocatable :: grp_names(:)
     real(kind=kreal), allocatable :: vals(:)
-    character(len=9), parameter :: params(4) = [ 'AMPLITUDE', 'USER     ', 'SUBMODEL ', 'FILE     ' ]
+    character(len=9), parameter :: params(5) = [ 'AMPLITUDE', 'USER     ', 'SUBMODEL ', 'FILE     ', 'INPUT    ' ]
 
     do i = 1, size(params)
       is_given = 0
