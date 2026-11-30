@@ -306,6 +306,8 @@ contains
               do j = 1, nitem
                 work(nitem*(i-1)+j) = fstrSOLID%elements(i)%gausses(k)%strain_out(j)
               enddo
+            else if( fstr_element_is_reduced( fstrSOLID%elements(i) ) ) then
+              work(nitem*(i-1)+1:nitem*i) = 0.d0
             endif
           end if
         enddo
@@ -334,6 +336,8 @@ contains
               do j = 1, nitem
                 work(nitem*(i-1)+j) = fstrSOLID%elements(i)%gausses(k)%stress_out(j)
               enddo
+            else if( fstr_element_is_reduced( fstrSOLID%elements(i) ) ) then
+              work(nitem*(i-1)+1:nitem*i) = 0.d0
             endif
           end if
         enddo
@@ -361,6 +365,8 @@ contains
           else if( associated(fstrSOLID%elements(i)%gausses) ) then
             if( k <= size(fstrSOLID%elements(i)%gausses) ) then
               work(i) = fstrSOLID%elements(i)%gausses(k)%plstrain
+            else if( fstr_element_is_reduced( fstrSOLID%elements(i) ) ) then
+              work(i) = 0.d0
             endif
           endif
         enddo
