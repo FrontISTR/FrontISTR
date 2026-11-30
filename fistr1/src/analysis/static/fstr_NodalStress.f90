@@ -1096,7 +1096,7 @@ contains
             inv_func, edstrain(1:nn,1:4), edstress(1:nn,1:4), &
             tdstrain(1:nn,1:4) )
         else
-          call NodalStress_C2( ic_type, nn, fstrSOLID%elements(icel)%gausses, &
+          call NodalStress_C2( nn, fstrSOLID%elements(icel)%gausses, &
             edstrain(1:nn,1:4), edstress(1:nn,1:4) )
           !          call NodalStress_C2( ic_type, nn, fstrSOLID%elements(icel)%gausses, &
             !                               edstrain(1:nn,1:4), edstress(1:nn,1:4), tdstrain(1:nn,1:4) )
@@ -1119,7 +1119,7 @@ contains
         enddo
         !--- calculate elemental stress and strain
         !        if( ID_area == hecMESH%my_rank ) then
-        call ElementStress_C2( ic_type, fstrSOLID%elements(icel)%gausses, estrain, estress )
+        call ElementStress_C2( fstrSOLID%elements(icel)%gausses, estrain, estress )
 
         fstrSOLID%ESTRAIN(3*icel-2) = estrain(1)
         fstrSOLID%ESTRAIN(3*icel-1) = estrain(2)
