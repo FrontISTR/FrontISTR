@@ -75,12 +75,6 @@ contains
 
     ctAlgo = fstrPARAM%contact_algo
 
-    if( hecMAT%Iarray(99)==4 .and. .not.fstr_is_matrixStruct_symmetric(fstrSOLID,hecMESH) ) then
-      write(*,*) ' This type of direct solver is not yet available in such case ! '
-      write(*,*) ' Please use intel MKL direct solver !'
-      call  hecmw_abort(hecmw_comm_get_comm())
-    endif
-
     hecMAT%NDOF=hecMESH%n_dof
 
     nnod=hecMESH%n_node
@@ -145,10 +139,6 @@ contains
     if ( fstr_is_contact_active() ) then
       call fstr_mat_con_contact( restart_step_num, ctAlgo, hecMAT, fstrSOLID, &
           fstr_is_contact_active())
-    elseif( hecMAT%Iarray(99)==4 ) then
-      write(*,*) ' This type of direct solver is not yet available in such case ! '
-      write(*,*) ' Please change solver type to intel MKL direct solver !'
-      call  hecmw_abort(hecmw_comm_get_comm())
     endif
     is_mat_symmetric = fstr_is_matrixStruct_symmetric(fstrSOLID,hecMESH)
     ! the contact-inactive phase of the elimination path solves hecMAT itself, whose
@@ -491,12 +481,6 @@ contains
 
       call fstr_scan_contact_state(cstep, istep, count_step, ctAlgo, &
                                    hecMESH, fstrSOLID, infoCTChange)
-
-      if( hecMAT%Iarray(99)==4 .and. .not. fstr_is_contact_active() ) then
-        write(*,*) ' This type of direct solver is not yet available in such case ! '
-        write(*,*) ' Please use intel MKL direct solver !'
-        call  hecmw_abort(hecmw_comm_get_comm())
-      endif
 
       is_mat_symmetric = fstr_is_matrixStruct_symmetric(fstrSOLID,hecMESH)
       contact_changed_global=0
