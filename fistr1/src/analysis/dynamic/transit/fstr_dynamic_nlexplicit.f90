@@ -71,6 +71,7 @@ contains
 
     fstrSOLID%dunode(:) =0.d0
 
+    fstrDYN%t_delta = fstrSOLID%step_ctrl(1)%initdt
     call fstr_prepare_dynamic_explicit( hecMESH, hecMAT, hecMATmpc, fstrSOLID, fstrEIG, fstrDYN, &
       & ndof, nnod, restrt_step_count )
 

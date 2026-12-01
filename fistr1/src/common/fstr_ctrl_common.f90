@@ -274,7 +274,7 @@ contains
   end function fstr_ctrl_get_STEP
 
   !> Read in !STEP and !ISTEP
-  logical function fstr_ctrl_get_ISTEP( ctrl, hecMESH, steps, tpname, apname, cpname )
+  logical function fstr_ctrl_get_ISTEP( ctrl, hecMESH, steps, tpname, apname, cpname, dtime_given )
     use fstr_setup_util
     use m_step
     integer(kind=kint), intent(in)        :: ctrl      !< ctrl file
@@ -283,6 +283,7 @@ contains
     character(len=*), intent(out)         :: tpname    !< name of timepoints
     character(len=*), intent(out)         :: apname    !< name of auto increment parameter
     character(len=*), intent(out)         :: cpname    !< name of convergence criteria
+    logical, intent(out), optional        :: dtime_given !< the second line (DTIME, ETIME, ...) is given
 
     character(len=HECMW_NAME_LEN) :: data_fmt,ss, data_fmt1
     character(len=HECMW_NAME_LEN) :: amp
@@ -293,6 +294,7 @@ contains
     real(kind=kreal) :: fn, f1, f2, f3
 
     fstr_ctrl_get_ISTEP = .false.
+    if( present(dtime_given) ) dtime_given = .false.
 
     write(ss,*)  HECMW_NAME_LEN
     write( data_fmt, '(a,a,a)') 'S', trim(adjustl(ss)), 'I '
@@ -348,6 +350,7 @@ contains
       steps%num_substep = max(int((f1+0.999999999d0*fn)/fn),steps%num_substep)
       !if( mod(f1,fn)/=0 ) steps%num_substep =steps%num_substep+1
       sn = 2
+      if( present(dtime_given) ) dtime_given = .true.
     endif
 
     bc_n = 0

@@ -1005,8 +1005,9 @@ contains
   end subroutine fstr_setup_step_convergence
 
   !> Links step_ctrl(istep), whose step is already read, to !TIME_POINTS, !AUTOINC_PARAM and
-  !> !CONVERG_PARAM given by name, and keeps the !DYNAMIC time increment for a fixed increment.
-  subroutine fstr_setup_step_links( fstrPARAM, fstrSOLID, fstrDYNAMIC, istep, tp_name, ainc_name, cnv_name )
+  !> !CONVERG_PARAM given by name, and keeps the !DYNAMIC time increment for a fixed increment without DTIME.
+  subroutine fstr_setup_step_links( fstrPARAM, fstrSOLID, fstrDYNAMIC, istep, tp_name, ainc_name, cnv_name, &
+      & dtime_given )
     implicit none
     type(fstr_param)               :: fstrPARAM
     type(fstr_solid)               :: fstrSOLID
@@ -1015,18 +1016,19 @@ contains
     character(len=*), intent(in)   :: tp_name        !< name of !TIME_POINTS
     character(len=*), intent(in)   :: ainc_name      !< name of !AUTOINC_PARAM
     character(len=*), intent(in)   :: cnv_name       !< name of !CONVERG_PARAM
+    logical, intent(in)            :: dtime_given    !< the second line of !STEP is given
 
     integer(kind=kint) :: i
 
     call fstr_setup_step_convergence( fstrSOLID%step_ctrl(istep), cnv_name, fstrPARAM%cnvparam, istep )
-    ! For DYNAMIC fixed-increment: keep the !DYNAMIC time increment while preserving !STEP duration.
-    ! fstr_ctrl_get_ISTEP unconditionally sets initdt=1/num_substep which is wrong for DYNAMIC.
+    ! For DYNAMIC fixed-increment: without DTIME, keep the !DYNAMIC time increment while preserving !STEP duration.
+    ! fstr_ctrl_get_ISTEP sets initdt=1/num_substep when DTIME is omitted, which is wrong for DYNAMIC.
     ! Only override initdt/mindt/maxdt; keep elapsetime and num_substep as-is.
     if( fstrPARAM%solution_type==kstDYNAMIC .and. &
       & fstrSOLID%step_ctrl(istep)%inc_type == stepFixedInc ) then
-      fstrSOLID%step_ctrl(istep)%initdt      = fstrDYNAMIC%t_delta
-      fstrSOLID%step_ctrl(istep)%mindt       = fstrDYNAMIC%t_delta
-      fstrSOLID%step_ctrl(istep)%maxdt       = fstrDYNAMIC%t_delta
+      if( .not. dtime_given ) fstrSOLID%step_ctrl(istep)%initdt = fstrDYNAMIC%t_delta
+      fstrSOLID%step_ctrl(istep)%mindt       = fstrSOLID%step_ctrl(istep)%initdt
+      fstrSOLID%step_ctrl(istep)%maxdt       = fstrSOLID%step_ctrl(istep)%initdt
     endif
     if( associated(fstrPARAM%timepoints) ) then
       do i=1,size(fstrPARAM%timepoints)
@@ -1686,6 +1688,7 @@ contains
     type(fstr_solid), pointer :: fstrSOLID
     type(fstr_dynamic), pointer :: fstrDYNAMIC
     character(len=HECMW_FILENAME_LEN) :: mName, mName2, mName3
+    logical :: dtime_given
     type(fstr_card_slot) :: slot
 
     slot = P%STATE%slot
@@ -1694,11 +1697,12 @@ contains
     fstrSOLID => P%SOLID
     fstrDYNAMIC => P%DYN
 
-    if( .not. fstr_ctrl_get_ISTEP( ctrl, hecMESH, fstrSOLID%step_ctrl(slot%first), mName, mName2, mName3 ) ) then
+    if( .not. fstr_ctrl_get_ISTEP( ctrl, hecMESH, fstrSOLID%step_ctrl(slot%first), mName, mName2, mName3, &
+      & dtime_given ) ) then
       write(*,*) '### Error: Fail in read in step definition : ' , slot%first
       call fstr_ctrl_err_stop
     endif
-    call fstr_setup_step_links( fstrPARAM, fstrSOLID, fstrDYNAMIC, slot%first, mName, mName2, mName3 )
+    call fstr_setup_step_links( fstrPARAM, fstrSOLID, fstrDYNAMIC, slot%first, mName, mName2, mName3, dtime_given )
   end subroutine fstr_setup_STEP_store
 
   !-----------------------------------------------------------------------------!
