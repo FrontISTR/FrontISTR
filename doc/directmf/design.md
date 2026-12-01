@@ -19,13 +19,13 @@ DIRECTmf を呼び出すモジュールを、本書では**接触ラッパ**と�
 （解析制御データ `!SOLVER` のキーワードリファレンスと機能リファレンスの直接法ソルバーの節）にあり、
 本書では繰り返さない。
 
-本書は 2026 年 11 月時点の master のソースに合わせて書いた。本書を直さないままソースが
+本書は 2026 年 12 月時点の master のソースに合わせて書いた。本書を直さないままソースが
 変わることがあるので、食い違ったときはソースを正とする。本書の最終更新より後のソースの変更は、
 次のように、本書を最後に変えたコミットからの履歴で確かめられる。
 
 ```sh
 c=$(git log -1 --format=%H -- doc/directmf/design.md)
-git log $c..HEAD -- hecmw1/src/solver/solver_direct_mf/ hecmw1/src/solver/contact/
+git log $c..HEAD -- hecmw1/src/solver/solver_direct_mf/ hecmw1/src/solver/contact/ hecmw1/src/solver/ordering/
 ```
 
 ソースは `hecmw1/src/solver/solver_direct_mf/` の 6 ファイルにまとまっている（「モジュール構成」参照）。
@@ -285,6 +285,9 @@ issue #910 に次のように記録してある。
 - ソルバー内部の改良（ピボット戦略、低ランク圧縮、分散方式など）を FrontISTR の中で
   完結して行える直接法の土台がない
 
+組込み DIRECT は、その後 issue #1054 で削除した。`METHOD=DIRECT` は DIRECTmf の別名として
+読まれ、DIRECTmf で解く（「HEC-MW ソルバー枠組みとの接続」参照）。
+
 同じ issue は、SA-AMG（smoothed aggregation 代数的マルチグリッド）前処理の最粗レベルの
 ソルバーとして使えることも要件に挙げている（「HEC-MW ソルバー枠組みとの接続」参照）。
 
@@ -397,7 +400,7 @@ BLR 圧縮は因子を近似で格納するので、分解だけでは解の精�
 
 外部に依存するのは、次に述べるオーダリングと密演算だけである。
 
-オーダリングは、組込み DIRECT と共通の `hecmw_ordering_gen` を借りる。実体は `hecmw1/src/solver/solver_direct/hecmw_ordering.F90` で、
+オーダリングは、HEC-MW の `hecmw_ordering_gen` を借りる。実体は `hecmw1/src/solver/ordering/hecmw_ordering.F90` で、
 METIS、QMD（quotient minimum degree）、RCM（reverse Cuthill–McKee）を選べる。
 密演算は BLAS/LAPACK に任せる。LAPACK なしのビルド（CMake の `WITH_LAPACK` を無効にした
 ビルドで、BLAS もリンクしない）では素朴なループ実装に落ち、BLR は無効になる（BLR が無効に
@@ -413,7 +416,7 @@ METIS、QMD（quotient minimum degree）、RCM（reverse Cuthill–McKee）を�
 | `hecmw_mf_numeric.f90` | `hecmw_mf_numeric` | 数値分解（タイル化 LDLᵀ/LU、遅延ピボット、extend-add）と前進後退代入。逐次・OpenMP・MPI の各駆動を含む |
 | `hecmw_mf_kernel.F90` | `hecmw_mf_kernel` | タイル・パネル単位の密カーネル（対称/非対称の 2 モード）と BLR 圧縮（打ち切り付き RRQR〔rank-revealing QR〕） |
 | `hecmw_mf_dist.f90` | `hecmw_mf_dist` | MPI 分散層: スーパーノード→ランク写像（subtree-to-subcube。「MPI 分散」参照）、symbolic 構造のブロードキャスト、全体行列の部分保持と値の配送、上位フロント内のデータ分散の規則（分散数値分解・分散求解の本体は `hecmw_mf_numeric`） |
-| `hecmw_solver_direct_mf.f90` | `hecmw_solver_direct_mf` | ドライバ: オプション解釈、symbolic 分解・数値分解・求解・反復改良の各段の呼び出し、ログ出力、組込み DIRECT との突き合わせ検査 |
+| `hecmw_solver_direct_mf.f90` | `hecmw_solver_direct_mf` | ドライバ: オプション解釈、symbolic 分解・数値分解・求解・反復改良の各段の呼び出し、ログ出力 |
 
 表の「上位フロント」は、MPI 分散で複数ランクが共同処理するフロントで、「MPI 分散」で述べる。
 下図の `Iarray(2)=106` は経路選択の番号で、次節で述べる。
@@ -447,7 +450,7 @@ flowchart TD
   saamg["hecmw_precond_SAAMG_coarse_mf<br>SA-AMG の最粗レベル（SA_CoarseSolver=4。後述）"] --> graphm
   saamg --> symbolic
   saamg --> numeric
-  drv --> ord["hecmw_ordering<br>（solver_direct/ と共通）"]
+  drv --> ord["hecmw_ordering<br>（ordering/）"]
 ```
 
 ### HEC-MW ソルバー枠組みとの接続
@@ -456,16 +459,19 @@ flowchart TD
 以下の `Iarray`・`Rarray` は、`hecMAT` が持つ整数・実数のオプション配列（ソルバーの
 選択・設定や再利用フラグを要素番号ごとに格納する）を指す。
 
-- 経路選択: `hecmw1/src/solver/main/hecmw_solver.f90` の `hecmw_solve` が
-  `hecMAT%Iarray(2) == 106` で `hecmw_solve_direct_mf` を呼ぶ
-- オプション伝達: fistr1 側の `fstr_ctrl_common.f90`（`fstr_ctrl_get_SOLVER`）が
-  `METHOD=DIRECTmf` のとき `!SOLVER` の 4 行目（整数 10 個）・5 行目（実数 8 個）を読む。
-  `fstr_setup.f90` がそれを `Iarray(41:50)`・`Rarray(41:50)` に格納する。ドライバは、
+- 経路選択: fistr1 側の `fstr_ctrl_common.f90`（`fstr_ctrl_get_SOLVER`）が `METHOD=DIRECTmf` と
+  その別名（`DIRECT`・`DIRECTlag`・`101`）を `Iarray(2)=106` にする。
+  `hecmw1/src/solver/main/hecmw_solver.f90` の `hecmw_solve` は、直接法のうち `Iarray(2)` が
+  102（DIRECTmkl）・104（MUMPS）以外のとき `hecmw_solve_direct_mf` を呼ぶ
+- オプション伝達: `fstr_ctrl_get_SOLVER` が
+  `Iarray(2)=106` のとき `!SOLVER` の 4 行目（整数 10 個）・5 行目（実数 8 個）を読む。
+  `fstr_param_setup.f90`（`fstr_setup_SOLVER`）がそれを `Iarray(41:50)`・`Rarray(41:50)` に格納する。ドライバは、
   オーダリング・緩和併合幅・タイルサイズ・早期スキップ距離・クラスタリングの有無を symbolic
   分解のときに、残りの数値オプションを毎回の数値分解の前に読んで `hecmwST_mf_factor` に
   展開し、反復改良の設定を毎回の求解のときに読む（欄と要素番号の対応と、内部での参照は
   「キーワードと内部動作の対応」参照）
-- 再利用フラグ: 組込み DIRECT と同じ約束で、`Iarray(98)=1` が symbolic 分解の（再）実行、
+- 再利用フラグ: DIRECTmkl（`mkl/hecmw_solver_direct_MKL.f90`・`clustermkl/hecmw_solver_direct_ClusterMKL.f90`）と
+  同じ約束で、`Iarray(98)=1` が symbolic 分解の（再）実行、
   `Iarray(97)=1` が数値分解の実行を要求する（「symbolic 段と数値段の分離」参照）
 - ログ: `ITERLOG`（`Iarray(21)`）が残差、`TIMELOG`（`Iarray(22)`）が段階ごとの時間、
   `LOGLEVEL`（`Iarray(24)`）が診断情報を、それぞれ独立に制御する（ログ出力の分担を整理した
@@ -486,9 +492,7 @@ flowchart TD
   （`SA_CoarseSolver=4`）が 3 モジュール（graph / symbolic / numeric）の API を直接使い、全ランクが
   同じ粗グリッド行列を重複して保持し、各自で分解する（冗長方式）
 - 自己検査: `LOGLEVEL>=2` では、symbolic 分解のたびに `hecmw_mf_symbolic_check` が symbolic
-  構造の整合を検査する（MPI ではランク 0）。逐次実行で BLR のクラスタリングをしていないときは、
-  さらに `hecmw_mf_compare_builtin` が同一オーダリングの下で消去木と column counts を組込み
-  DIRECT の symbolic 段と突き合わせる（組込み DIRECT を比較対象として使う）
+  構造の整合を検査する（MPI ではランク 0）
 
 ## 主要データ構造
 
@@ -666,7 +670,7 @@ symbolic 分解のときに作って以後の数値分解で使い回すもの�
 
 1. `hecmw_mf_graph_from_hecmat`: 非零パターンから節点グラフを構築
 2. `hecmw_ordering_gen`: オーダリング（`MF_Ordering`。選択肢は「キーワードと内部動作の対応」の
-   表参照。組込み DIRECT と共通実装）
+   表参照）
 3. `hecmw_mf_symbolic_build`: 次の順に処理する
    - 消去木（Liu のアルゴリズム [4]）
    - postorder と再ラベル
@@ -1178,7 +1182,7 @@ MPI 分散の**戦略**は 3 つの方針からなる。
    持ち、担当外の成分を 0 にする）である。ただし symbolic 分解（オーダリングを含む）は、
    全体行列の非零構造を全ランクに集めたうえでランク 0 だけで行い、その結果の symbolic 構造は
    全ランクにブロードキャストして、各ランクが全体を複製して持つ。オーダリング（`hecmw_ordering_gen`）が
-   組込み DIRECT と共通の逐次実装であることと、symbolic 分解のコストが数値分解より十分小さい
+   逐次実装であることと、symbolic 分解のコストが数値分解より十分小さい
    ことから、初期実装では分散しなかった。これは既知の制限である（「既知の制限と拡張余地」参照）
 
 MPI 分散のうち、写像の構築・symbolic 構造の配布・行列値の配送と、上位フロント内のデータ
@@ -1198,7 +1202,7 @@ MPI 分散のうち、写像の構築・symbolic 構造の配布・行列値の�
 ![MPI 分散の見取り図](mpi_overview.svg)
 
 この戦略の下で、MPI 実行は分散メッシュのまま次の流れで全体系を直接分解する。
-プロセス数に制約はない（組込み DIRECT 並列版の 2ⁿ+1 制約のようなものはない）。
+プロセス数に制約はない。
 
 1. 全体行列の構造の収集（`hecmw_mf_dist_gmat_build`）: 各ランクの内部節点の行を集めて
    全体番号を付ける。内部節点は、メッシュ分割でそのランクの領域に属する節点で、隣のランクの
@@ -1926,8 +1930,8 @@ mpi・hybrid）でも許容差比較（1e-4）である。単体テスト（「�
 原因（遅延の多発、悪条件など）を切り分けた記録はない。
 この「呼び出し側反復改良」は過渡的な配置で、HEC-MW のソルバーの引数形式が改まれば、
 ドライバ側の反復改良に一本化する見込みである（「既知の制限と拡張余地」参照）。
-求解後の最終の残差の行は、DIRECTmf を含むどの直接法（MUMPS・DIRECTmkl・逐次の組込み
-DIRECT）でも、消去なし経路では `solve_LINEQ_contact`（`hecmw_solver_contact.f90`）が同じ手続き
+求解後の最終の残差の行は、DIRECTmf を含むどの直接法（MUMPS・DIRECTmkl）でも、消去なし経路では
+`solve_LINEQ_contact`（`hecmw_solver_contact.f90`）が同じ手続き
 （private 関数 `rel_resid_lagrange`）で求めて出す。値は Lagrange 乗数の行を含む系の相対残差で、
 DIRECTmf では、合成行列 `mfMAT` ではなく、その元になる `hecMAT`（接触の寄与を含む）と
 `hecMAT%lagmat` から求める。接触ラッパが `ITERLOG` で
@@ -1935,8 +1939,8 @@ DIRECTmf では、合成行列 `mfMAT` ではなく、その元になる `hecMAT
 
 ## キーワードと内部動作の対応
 
-`!SOLVER METHOD=DIRECTmf` のオプション行（4 行目=整数、5 行目=実数）の各欄と内部動作の
-対応を示す。使い方・推奨値はマニュアルのキーワードリファレンスを参照。
+`!SOLVER METHOD=DIRECTmf`（別名の `DIRECT` などでも同じ）のオプション行（4 行目=整数、5 行目=実数）の
+各欄と内部動作の対応を示す。使い方・推奨値はマニュアルのキーワードリファレンスを参照。
 
 - 既定値: 0 は「既定値を使う」の意味で、既定値の定義はドライバと
   `hecmw_mf_numeric` の parameter 定数にある（例外は、消去なし接触の反復改良の既定
@@ -1953,7 +1957,7 @@ DIRECTmf では、合成行列 `mfMAT` ではなく、その元になる `hecMAT
 
 | キーワード | 格納先 | 内部での参照 | 既定値 |
 |:-----------|:-------|:-------------|:-------------|
-| MF_Ordering | Iarray(41) | `hecmw_ordering_gen` の方式選択（組込み DIRECT と共通。0=既定、1=QMD、2=METIS、3=RCM） | 0（METIS 有効ビルドは METIS、無効は QMD） |
+| MF_Ordering | Iarray(41) | `hecmw_ordering_gen` の方式選択（0=既定、1=QMD、2=METIS、3=RCM） | 0（METIS 有効ビルドは METIS、無効は QMD） |
 | MF_Mode | Iarray(42) | `FCT%mode`（0=symmetric フラグに従う、1=LDLᵀ 強制、2=LU 強制） | 0 |
 | MF_BLR | Iarray(43) | `FCT%blr`＋symbolic 段のクラスタリング有効化（クラスタリングは symbolic 分解のときの値で決まる。消去なし接触の経路では常に無効） | 0（無効） |
 | MF_MaxRefine | Iarray(44) | 反復改良の上限回数 irmax（負値=反復改良をしない。BLR 有効時の既定も、消去なし接触の接触ラッパの既定も使わない。接触ラッパはドライバに -1 を渡す） | BLR 有効時 5、無効時 0（消去なし接触は表の下の注記参照） |
@@ -2003,10 +2007,10 @@ MPC の消去/ペナルティ・接触の消去あり/なし系）。参照解�
 許容差比較（1e-4）である。スレッド数・プロセス数を振った結果の突き合わせ方（前者は
 ビット一致、後者は許容差）は「決定性」参照。スレッド数を振ったビット一致の確認は、下の
 単体テストを含めて自動化していない。
-`LOGLEVEL>=2` の自己検査（symbolic 構造の整合検査と組込み DIRECT との突き合わせ。条件は
-「HEC-MW ソルバー枠組みとの接続」参照）も検証手段である。回帰テスト basic のモデル A341 は
-このログ行（違反数・不一致数が 0 であること）を、A341_blr・A341_precond は BLR の圧縮と
-オプション行の読み込みのログ行を、contact_slag_mpc_pena のモデル 3box_hex_fric_mpc は
+`LOGLEVEL>=2` の自己検査（symbolic 構造の整合検査。「HEC-MW ソルバー枠組みとの接続」参照）も
+検証手段である。回帰テスト basic のモデル A341 はこのログ行（違反数が 0 であること）を、
+A341_blr・A341_precond は BLR の圧縮とオプション行の読み込みのログ行を、A341_direct は
+`METHOD=DIRECT` がオプション行の分解モードで DIRECTmf に解かれたことのログ行を、contact_slag_mpc_pena のモデル 3box_hex_fric_mpc は
 接触ラッパが出す反復改良の初回の残差の行と、`solve_LINEQ_contact` が出す最終の残差の行を
 検査しているので、ログの文言を変えるとテストが落ちる。
 SA-AMG の最粗レベルでの利用（`SA_CoarseSolver=4`）は、`tests/solver/saamg/`
@@ -2023,11 +2027,7 @@ DIRECTmf の呼び出しを、呼ぶと中止する手続きに置き換える�
 
 - `test_mf_symbolic`: symbolic 分解。`hecmw_mf_symbolic_check` で構造の整合を検査し、
   消去木と column counts を、テストの中に別に実装した symbolic 分解と突き合わせる。因子の
-  大きさは、緩和併合なしのケースでは一致を、ありのケースでは小さくならないことを確かめる。
-  節点あたりの自由度が一様なケースでは、さらに `hecmw_mf_compare_builtin`（「HEC-MW ソルバー
-  枠組みとの接続」の自己検査と同じ手続き）で、消去木と column counts を組込み DIRECT とも
-  突き合わせる。このときのオーダリングはケースのものでなく、組込み DIRECT が既定で選んだ
-  もので、緩和併合なしで作り直した構造と比べる
+  大きさは、緩和併合なしのケースでは一致を、ありのケースでは小さくならないことを確かめる
 - `test_mf_numeric`: 正定値行列の、対称モードの数値分解と求解。相対残差と、数値段の初期化が
   タイルの配置から数えた因子の成分の数が、symbolic 段の見積りと一致することを確かめる
 - `test_mf_pivot`: 対称モードのピボッティング。対角の符号を乱数で反転した行列、対角ブロックが
@@ -2291,7 +2291,7 @@ mpi では、4 プロセスで動かす mpi_np4 も登録する。fully summed �
 
 | 用語 | 意味 |
 |:-----|:-----|
-| 組込み DIRECT | HEC-MW に以前からある直接法（`METHOD=DIRECT`）。スーパーノードを持たず、因子 L を 1 行ずつ求める LDLᵀ。DIRECTmf とオーダリングを共有し、自己検査の比較対象にもなる |
+| 組込み DIRECT | HEC-MW に以前あった直接法（`METHOD=DIRECT`）。スーパーノードを持たず、因子 L を 1 行ずつ求める LDLᵀ。issue #1054 で削除し、`METHOD=DIRECT` は DIRECTmf の別名になった |
 | SA-AMG | smoothed aggregation 代数的マルチグリッド。HEC-MW の反復法の前処理の 1 つで、最粗レベルのソルバーに DIRECTmf を使える（`SA_CoarseSolver=4`） |
 | DDM / Krylov 部分空間反復 | 領域分割法（各部分領域を解き、部分領域どうしを外側の反復で結ぶ方式）/ CG などの反復法の総称 |
 | スーパーノーダル法 / left-looking 型 | マルチフロンタル法と対になる分解方式で、子の寄与をフロンタル行列に集める代わりに、因子の列ブロックをその格納場所で直接更新していく / その代表的な型で、ある列ブロックを計算する直前に、先に消去した列からの更新をまとめて取り込む |
@@ -2440,6 +2440,7 @@ mpi では、4 プロセスで動かす mpi_np4 も登録する。fully summed �
 | 番号 | 題名 | 本文での参照 |
 |:-----|:-----|:-------------|
 | issue #910 | 組み込みのマルチフロンタル直接法ソルバーがほしい（<https://gitlab.com/FrontISTR-Commons/FrontISTR/-/issues/910>） | DIRECTmf を自前で実装した動機と要件（「自前実装の動機と要件」） |
+| issue #1054 | 組み込みの直接法（METHOD=DIRECT）を DIRECTmf に置き換え、古い直接法のコードを消す（<https://gitlab.com/FrontISTR-Commons/FrontISTR/-/issues/1054>） | 組込み DIRECT の削除と、`METHOD=DIRECT` を DIRECTmf の別名にしたこと（「自前実装の動機と要件」「HEC-MW ソルバー枠組みとの接続」） |
 | issue #873 | ITERLOG or TIMELOG が YES で直接法のログが出力されること（<https://gitlab.com/FrontISTR-Commons/FrontISTR/-/issues/873>） | ログ出力の分担（「HEC-MW ソルバー枠組みとの接続」） |
 | issue #981 | DIRECTmf の BLR で、クラスタリングの後の symbolic 分解の作り直しが節点の並びを一部崩す（<https://gitlab.com/FrontISTR-Commons/FrontISTR/-/issues/981>） | クラスタリングの後の作り直しで並べた順の一部が崩れる件（「既知の制限と拡張余地」） |
 | MR !674 | Add METHOD=DIRECTmf running the multifrontal symbolic stage（<https://gitlab.com/FrontISTR-Commons/FrontISTR/-/merge_requests/674>） | DIRECTmf の FrontISTR への取り込み（題名は先頭コミットの名前のままで、内容は数値分解・MPI 分散・BLR まで含む）。3・4 プロセスでの丸め差の実測（「決定性」） |
