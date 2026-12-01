@@ -10,7 +10,6 @@ module m_solve_LINEQ_contact
 
   use hecmw_util
   use m_solve_LINEQ_MKL_contact
-  use m_solve_LINEQ_direct_serial_lag
   use m_solve_LINEQ_MUMPS_contact
   use m_solve_LINEQ_mf_contact
   use m_solve_LINEQ_contact_elim
@@ -67,8 +66,6 @@ contains
       if( solver_type==1 )then
         write(*,*) 'ERROR: iterative solver without elimination not available in contact analysis'
         call hecmw_abort(hecmw_comm_get_comm())
-      elseif( solver_type==2 )then
-        call solve_LINEQ_serial_lag_hecmw_init(hecMAT,is_sym)
       else if( solver_type==3 )then
         call solve_LINEQ_MKL_contact_init(hecMESH,is_sym)
       elseif( solver_type==5 ) then
@@ -129,14 +126,6 @@ contains
       if( solver_type==1 )then
         write(*,*) 'ERROR: iterative solver without elimination not available in contact analysis'
         call hecmw_abort(hecmw_comm_get_comm())
-      elseif( solver_type==2 )then
-        if( hecmw_comm_get_size() > 1) then
-          write(*,*) 'ERROR: !SOLVER,METHOD=DIRECT not available in parallel contact analysis;',&
-              ' please use MUMPS or DIRECTmkl instead'
-          call hecmw_abort(hecmw_comm_get_comm())
-        else
-          call solve_LINEQ_serial_lag_hecmw(hecMESH,hecMAT,hecEBC)
-        endif
       elseif( solver_type==3 )then
         call solve_LINEQ_MKL_contact(hecMESH,hecMAT,hecEBC,istat)
       elseif( solver_type==5 ) then
