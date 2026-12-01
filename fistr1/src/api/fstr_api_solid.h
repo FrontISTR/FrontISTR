@@ -15,4 +15,39 @@ void fstr_api_solid_init(fstr_solid_handle solid,void* mesh,void* param);
 int fstr_api_solid_nmaterial_tot(fstr_solid_handle solid);
 void fstr_api_solid_init_material(fstr_solid_handle solid,int n);
 
+int fstr_api_solid_boundary_ngrp_tot(fstr_solid_handle solid);
+void fstr_api_solid_init_boundary(fstr_solid_handle solid,int ngrp_tot);
+void fstr_api_solid_set_boundary(fstr_solid_handle solid,int i,int grpid,int id,int type,int amp,double val,int istot);
+void fstr_api_solid_get_boundary(fstr_solid_handle solid,int i,int* grpid,int* id,int* type,int* amp,double* val,int* istot);
+
+int fstr_api_solid_velocity_ngrp_tot(fstr_solid_handle solid);
+void fstr_api_solid_init_velocity(fstr_solid_handle solid,int ngrp_tot,int type);
+void fstr_api_solid_set_velocity(fstr_solid_handle solid,int i,int grpid,int id,int type,int amp,double val);
+void fstr_api_solid_get_velocity(fstr_solid_handle solid,int i,int* grpid,int* id,int* type,int* amp,double* val);
+
+int fstr_api_solid_acceleration_ngrp_tot(fstr_solid_handle solid);
+void fstr_api_solid_init_acceleration(fstr_solid_handle solid,int ngrp_tot,int type);
+void fstr_api_solid_set_acceleration(fstr_solid_handle solid,int i,int grpid,int id,int type,int amp,double val);
+void fstr_api_solid_get_acceleration(fstr_solid_handle solid,int i,int* grpid,int* id,int* type,int* amp,double* val);
+
+int fstr_api_solid_cload_ngrp_tot(fstr_solid_handle solid);
+void fstr_api_solid_init_cload(fstr_solid_handle solid,int ngrp_tot);
+void fstr_api_solid_set_cload(fstr_solid_handle solid,int i,int grpid,int id,int dof,int amp,double val);
+void fstr_api_solid_get_cload(fstr_solid_handle solid,int i,int* grpid,int* id,int* dof,int* amp,double* val);
+
+int fstr_api_solid_dload_ngrp_tot(fstr_solid_handle solid);
+void fstr_api_solid_init_dload(fstr_solid_handle solid,int ngrp_tot,int follow);
+void fstr_api_solid_set_dload(fstr_solid_handle solid,int i,int grpid,int id,int lid,int amp,double params);
+void fstr_api_solid_get_dload(fstr_solid_handle solid,int i,int* grpid,int* id,int* lid,int* amp,double* params);
+
+int fstr_api_solid_temp_ngrp_tot(fstr_solid_handle solid);
+void fstr_api_solid_init_temp(fstr_solid_handle solid,int ngrp_tot,int irres,int tstep,int interval,int rtype,double factor);
+void fstr_api_solid_set_temp(fstr_solid_handle solid,int i,int grpid,int id,double val);
+void fstr_api_solid_get_temp(fstr_solid_handle solid,int i,int* grpid,int* id,double* val);
+
+int fstr_api_solid_spring_ngrp_tot(fstr_solid_handle solid);
+void fstr_api_solid_init_spring(fstr_solid_handle solid,int ngrp_tot);
+void fstr_api_solid_set_spring(fstr_solid_handle solid,int i,int grpid,int id,int dof,int amp,double val,int incremental);
+void fstr_api_solid_get_spring(fstr_solid_handle solid,int i,int* grpid,int* id,int* dof,int* amp,double* val,int* incremental);
+
 #endif
