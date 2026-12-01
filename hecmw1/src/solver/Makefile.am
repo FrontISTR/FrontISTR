@@ -11,7 +11,7 @@ all: @build_target@
 	@cd mumps         && $(MAKE) @build_target@
 	@cd mkl           && $(MAKE) @build_target@
 	@cd clustermkl    && $(MAKE) @build_target@
-	@cd solver_direct && $(MAKE) @build_target@
+	@cd ordering      && $(MAKE) @build_target@
 	@cd solver_direct_mf && $(MAKE) @build_target@
 	@cd precond       && $(MAKE) @build_target@
 	@cd iterative     && $(MAKE) @build_target@
@@ -31,7 +31,7 @@ install:
 	@cd mumps         && $(MAKE) install
 	@cd mkl           && $(MAKE) install
 	@cd clustermkl    && $(MAKE) install
-	@cd solver_direct && $(MAKE) install
+	@cd ordering      && $(MAKE) install
 	@cd solver_direct_mf && $(MAKE) install
 	@cd precond       && $(MAKE) install
 	@cd iterative     && $(MAKE) install
@@ -48,7 +48,7 @@ clean:
 	@cd mumps         && $(MAKE) clean
 	@cd mkl           && $(MAKE) clean
 	@cd clustermkl    && $(MAKE) clean
-	@cd solver_direct && $(MAKE) clean
+	@cd ordering      && $(MAKE) clean
 	@cd solver_direct_mf && $(MAKE) clean
 	@cd precond       && $(MAKE) clean
 	@cd iterative     && $(MAKE) clean
@@ -65,7 +65,7 @@ distclean: clean
 	@cd mumps         && $(MAKE) distclean
 	@cd mkl           && $(MAKE) distclean
 	@cd clustermkl    && $(MAKE) distclean
-	@cd solver_direct && $(MAKE) distclean
+	@cd ordering      && $(MAKE) distclean
 	@cd solver_direct_mf && $(MAKE) distclean
 	@cd precond       && $(MAKE) distclean
 	@cd iterative     && $(MAKE) distclean
@@ -82,7 +82,7 @@ maintainer-clean:
 	@cd mumps         && $(MAKE) maintainer_clean
 	@cd mkl           && $(MAKE) maintainer_clean
 	@cd clustermkl    && $(MAKE) maintainer_clean
-	@cd solver_direct && $(MAKE) maintainer-clean
+	@cd ordering      && $(MAKE) maintainer-clean
 	@cd solver_direct_mf && $(MAKE) maintainer-clean
 	@cd precond       && $(MAKE) maintainer-clean
 	@cd iterative     && $(MAKE) maintainer-clean
@@ -99,7 +99,7 @@ depend:
 	@cd mumps         && $(MAKE) depend
 	@cd mkl           && $(MAKE) depend
 	@cd clustermkl    && $(MAKE) depend
-	@cd solver_direct && $(MAKE) depend
+	@cd ordering      && $(MAKE) depend
 	@cd solver_direct_mf && $(MAKE) depend
 	@cd precond       && $(MAKE) depend
 	@cd iterative     && $(MAKE) depend

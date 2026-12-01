@@ -84,7 +84,7 @@ LIBSRCDIRS="\
 	src/solver/precond/sainv \
 	src/solver/precond/ssor \
 	src/solver/precond \
-	src/solver/solver_direct \
+	src/solver/ordering \
 	src/solver/solver_direct_mf \
 	src/solver/sparse_matrix \
 	src/solver/mumps \
