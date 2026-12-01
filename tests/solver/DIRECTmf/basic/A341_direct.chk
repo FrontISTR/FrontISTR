@@ -1,0 +1,2 @@
+# METHOD=DIRECT must be solved by DIRECTmf, with the mode of its option line
+\[DIRECTmf\]: mode = LU \(forced by option\)

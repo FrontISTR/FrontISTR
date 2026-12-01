@@ -1,0 +1,17 @@
+!! METHOD=DIRECT, another name of the multifrontal direct solver (METHOD=DIRECTmf): solves the
+!! system of A341_lu with METHOD=DIRECT and the same option line (MF_Mode=2, forced LU), so the
+!! log check asserts that DIRECT is solved by DIRECTmf with its option lines read, and the
+!! solution must match the same reference.
+!BOUNDARY
+  FIX, 1, 3,   0.0
+!CLOAD
+  CL1,    3,  -1.0
+!!
+!! SOLVER CONTROL
+!!
+!SOLVER,METHOD=DIRECT,ITERLOG=YES,TIMELOG=YES,LOGLEVEL=1
+ 10000, 1
+ 1.0e-8, 1.0, 0.0
+ 0, 2
+!WRITE,RESULT
+!END
