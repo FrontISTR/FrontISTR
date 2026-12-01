@@ -106,9 +106,10 @@ contains
       fstr_ctrl_choice('CG', 1), fstr_ctrl_choice('BiCGSTAB', 2), fstr_ctrl_choice('GMRES', 3), &
       fstr_ctrl_choice('GPBiCG', 4), fstr_ctrl_choice('GMRESR', 5), fstr_ctrl_choice('GMRESREN', 6), &
       fstr_ctrl_choice('CR', 7), fstr_ctrl_choice('PipeCG', 8), fstr_ctrl_choice('GroppCG', 9) ]
+    ! DIRECT, DIRECTlag and 101 are other names of DIRECTmf, accepted for the control files written with them
     type(fstr_ctrl_choice), parameter :: DIRECT_METHODS(*) = [ &
-      fstr_ctrl_choice('101', 101), &
-      fstr_ctrl_choice('DIRECT', 101), fstr_ctrl_choice('DIRECTmkl', 102), fstr_ctrl_choice('DIRECTlag', 101), &
+      fstr_ctrl_choice('101', 106), &
+      fstr_ctrl_choice('DIRECT', 106), fstr_ctrl_choice('DIRECTmkl', 102), fstr_ctrl_choice('DIRECTlag', 106), &
       fstr_ctrl_choice('MUMPS', 104), fstr_ctrl_choice('MKL', 102), fstr_ctrl_choice('DIRECTmf', 106) ]
     character(24) :: dlist = '0,1,2,3,NONE,MM,CSR,BSR '
 
@@ -163,14 +164,11 @@ contains
     ! the direct methods own their data lines and come first: a direct solve never uses
     ! PRECOND, so a leftover PRECOND of an iterative control file must not route the
     ! option lines into a preconditioner branch (issue #930)
-    if( method == 101 ) then
-      if( fstr_ctrl_get_data_ex( ctrl, 3, 'i ', solver_opt(1) )/= 0) return
-    else if( method == 106 ) then
+    if( method == 106 ) then
       ! DIRECTmf options.  Two optional data lines; trailing entries may be omitted.
-      ! 0 = use the built-in default for each.  Integer slot 1 is the ordering, the
-      ! same as the single integer of the DIRECT (method=101) data line.
+      ! 0 = use the built-in default for each.
       !  line 3 (integers):
-      !    1 ordering (as DIRECT), 2 mode (0=auto/1=force LDLt/2=force LU),
+      !    1 ordering (1=QMD/2=METIS/3=RCM), 2 mode (0=auto/1=force LDLt/2=force LU),
       !    3 BLR (0=off/1=on), 4 max refinement steps, 5 tile size (DOFs),
       !    6 amalgamation width (columns), 7 BLR skip distance eta (-1=off),
       !    8 BLR rank reuse (0=off/1=on), 9-10 RESERVED
