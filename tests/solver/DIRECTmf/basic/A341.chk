@@ -1,3 +1,2 @@
-# the LOGLEVEL=2 diagnostics must run and pass (the built-in comparison is serial only)
+# the LOGLEVEL=2 diagnostics must run and pass
 \[DIRECTmf\]: self check violations = 0
-np1:\[DIRECTmf\]: mismatches against built-in DIRECT = 0

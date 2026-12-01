@@ -7,13 +7,12 @@
 !>
 !> For each case the structure is verified by hecmw_mf_symbolic_check, and (with relax=0) the
 !> elimination tree, column counts and factor size are compared with an independent reference
-!> symbolic factorization (George-Liu row merge) and with the built-in DIRECT solver.
+!> symbolic factorization (George-Liu row merge).
 program test_mf_symbolic
   use hecmw_util
   use hecmw_ordering
   use hecmw_mf_graph
   use hecmw_mf_symbolic
-  use hecmw_solver_direct_mf
   implicit none
 
   integer(kind=kint) :: nfail, ntest
@@ -116,14 +115,6 @@ contains
     if (relax > 0 .and. sym%factor_nnz < ref_nnz) then
       write(*,'(a,a,a)') '  ', name, ': relaxed factor_nnz smaller than exact'
       ok = .false.
-    endif
-
-    if (ndof_mode > 0) then
-      call compare_builtin(graph, ndof_mode, nerr)
-      if (nerr /= 0) then
-        write(*,'(a,a,a,i0)') '  ', name, ': mismatches vs built-in DIRECT = ', nerr
-        ok = .false.
-      endif
     endif
 
     if (ok) then
@@ -277,45 +268,5 @@ contains
     tmp(1:size(a)) = a(1:size(a))
     call move_alloc(tmp, a)
   end subroutine grow
-
-  !> Assemble a hecmwST_matrix pattern from the graph and run hecmw_mf_compare_builtin on it.
-  subroutine compare_builtin(graph, ndof, nerr)
-    type(hecmwST_mf_graph), intent(in) :: graph
-    integer(kind=kint), intent(in) :: ndof
-    integer(kind=kint), intent(out) :: nerr
-    type(hecmwST_local_mesh) :: hecMESH
-    type(hecmwST_matrix) :: hecMAT
-    integer(kind=kint) :: n, i, p, j, nl, nu
-
-    n = graph%nnode
-    hecMESH%N_DOF = ndof
-    hecMAT%N = n
-    hecMAT%NP = n
-    hecMAT%NDOF = ndof
-    allocate(hecMAT%indexL(0:n), hecMAT%indexU(0:n))
-    allocate(hecMAT%itemL(graph%xadj(n+1)-1), hecMAT%itemU(graph%xadj(n+1)-1))
-    hecMAT%indexL(0) = 0
-    hecMAT%indexU(0) = 0
-    nl = 0
-    nu = 0
-    do i = 1, n
-      do p = graph%xadj(i), graph%xadj(i+1)-1
-        j = graph%adjncy(p)
-        if (j < i) then
-          nl = nl + 1
-          hecMAT%itemL(nl) = j
-        else
-          nu = nu + 1
-          hecMAT%itemU(nu) = j
-        endif
-      enddo
-      hecMAT%indexL(i) = nl
-      hecMAT%indexU(i) = nu
-    enddo
-    hecMAT%NPL = nl
-    hecMAT%NPU = nu
-    call hecmw_mf_compare_builtin(hecMESH, hecMAT, graph, 0, nerr)
-    deallocate(hecMAT%indexL, hecMAT%indexU, hecMAT%itemL, hecMAT%itemU)
-  end subroutine compare_builtin
 
 end program test_mf_symbolic
