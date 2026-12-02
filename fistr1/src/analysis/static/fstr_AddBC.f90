@@ -49,7 +49,8 @@ contains
       factor_noamp = 0.d0
     else
       factor_noamp = fstrSOLID%FACTOR(2) - fstrSOLID%FACTOR(1)
-      if(fstrSOLID%step_ctrl(cstep)%amp_default_type==stepAmpStep)then
+      ! with temperatures read from results, the load factor is 1 from the first sub-step of the step
+      if( fstrSOLID%step_ctrl(cstep)%amp_default_type==stepAmpStep .or. fstrSOLID%TEMP_irres > 0 )then
         factor_noamp = 0.d0
         if( fstr_TimeInc_isStepStart( fstrSOLID%step_ctrl(cstep) ) ) factor_noamp = 1.d0
       endif

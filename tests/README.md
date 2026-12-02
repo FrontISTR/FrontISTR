@@ -205,6 +205,13 @@ and a frequency sweep of 5 points up to 250 Hz.
 The response is complex, so every item of the result file is written twice, with the
 label suffixed by `_real` and `_imag`.
 
+### Thermal stress analysis reading temperatures from results
+
+A static analysis with `!TEMPERATURE, READRESULT` reads the temperatures from the result of a heat analysis.
+When `<mesh>_heat.cnt` is placed beside `<mesh>.msh`, `test.sh` and `create_reference.sh` run the heat analysis first
+and register its result `<mesh>_heat.res` as `fstrTEMP` for the static analysis.
+Only the result of the static analysis `<mesh>.res.0.*` is compared with the reference.
+
 [cmake]: https://cmake.org/cmake/help/latest/manual/cmake.1.html
 [ctest]: https://cmake.org/cmake/help/latest/manual/ctest.1.html
 [docker]: https://www.docker.com/

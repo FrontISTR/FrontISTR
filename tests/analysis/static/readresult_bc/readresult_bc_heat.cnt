@@ -1,0 +1,13 @@
+#  Heat analysis whose result is read by readresult_bc.cnt.
+!SOLUTION, TYPE = HEAT
+!HEAT
+ 0.25, 1.0
+!INITIAL_CONDITION, TYPE = TEMPERATURE
+ ALL, 0.0
+!FIXTEMP
+ XMIN, 100.0
+!SOLVER, METHOD = CG, PRECOND = 1, ITERLOG = NO, TIMELOG = NO
+ 10000, 1
+ 1.0e-10, 1.0, 0.0
+!WRITE, RESULT, FREQUENCY = 1
+!END

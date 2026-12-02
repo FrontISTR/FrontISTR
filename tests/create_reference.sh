@@ -60,6 +60,12 @@ ${dres}
 ${eres}
 EOL
   fi
+  if [ -e $cnt_heat ]; then
+cat <<EOL >> hecmw_ctrl.dat
+!RESULT,NAME=fstrTEMP,IO=IN
+${hres}
+EOL
+  fi
 }
 
 for path in $(find . -not -path "./_archive/*" -type f \( -name "*.msh" -o -name "*.inp" \) ); do
@@ -67,9 +73,11 @@ for path in $(find . -not -path "./_archive/*" -type f \( -name "*.msh" -o -name
   mesh=$(basename $path)
   cnt=${mesh%.*}.cnt
   cnt_eig=${mesh%.*}_eigen.cnt
+  cnt_heat=${mesh%.*}_heat.cnt
   res=${mesh%.*}.res
   eres=${mesh%.*}_eigen.res
   dres=${mesh%.*}_dyna.res
+  hres=${mesh%.*}_heat.res
   [ "${mesh##*.}" = "inp" ] && MESHTYPE=INP || MESHTYPE=HECMW-ENTIRE
 
   if ls $dir/${res}.* > /dev/null 2>&1; then
@@ -100,9 +108,17 @@ for path in $(find . -not -path "./_archive/*" -type f \( -name "*.msh" -o -name
     $fistr1 -t 1
     mv 0.log eigen_0.log
   fi
+  #
+  # A thermal stress analysis reading temperatures by READRESULT reads the result
+  # of a preceding heat analysis, so run it first
+  #
+  if [ -e $cnt_heat ]; then
+    write_hecmw_ctrl $cnt_heat $hres
+    $fistr1 -t 1
+  fi
   write_hecmw_ctrl $cnt $res
   $fistr1 -t 1
   rm -f hecmw_ctrl.dat FSTR.msg 0.log eigen_0.log FSTR.sta FSTR.dbg.0 hecmw_vis.ini dyna*.txt
-  rm -f ${eres}.*
+  rm -f ${eres}.* ${hres}.*
   popd
 done
