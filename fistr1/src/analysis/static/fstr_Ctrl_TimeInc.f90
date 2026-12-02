@@ -128,6 +128,16 @@ contains
     fstr_TimeInc_isStepFinished = (endtime-current_time < tolerance)
   end function
 
+  !! true if current time is the start of step
+  logical function fstr_TimeInc_isStepStart( stepinfo )
+    type(step_info), intent(in)  :: stepinfo
+
+    real(kind=kreal) :: tolerance
+
+    tolerance = 1.d-12 * max(stepinfo%elapsetime, dabs(stepinfo%starttime))
+    fstr_TimeInc_isStepStart = (current_time-stepinfo%starttime < tolerance)
+  end function
+
   !! true if current time is time point
   logical function fstr_TimeInc_isTimePoint( stepinfo, fstrPARAM )
     type(step_info), intent(in)  :: stepinfo

@@ -51,7 +51,7 @@ contains
       factor_noamp = fstrSOLID%FACTOR(2) - fstrSOLID%FACTOR(1)
       if(fstrSOLID%step_ctrl(cstep)%amp_default_type==stepAmpStep)then
         factor_noamp = 0.d0
-        if(fstrSOLID%FACTOR(1) < 1.d-10) factor_noamp = 1.d0
+        if( fstr_TimeInc_isStepStart( fstrSOLID%step_ctrl(cstep) ) ) factor_noamp = 1.d0
       endif
     endif
 
@@ -70,10 +70,6 @@ contains
           factor = 1.d0
           call fstr_get_amplitude(hecMESH,fstrSOLID,cstep,jj_n_amp,fstr_get_time()+fstr_get_timeinc(),factor)
           factor = factor - factor0
-          if(fstrSOLID%step_ctrl(cstep)%amp_default_type==stepAmpStep)then
-            factor = 0.d0
-            if(factor0 < 1.d-10) factor = 1.d0
-          endif
         endif
       endif
 
