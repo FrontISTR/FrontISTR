@@ -140,7 +140,7 @@ contains
       cdiff0 = 0.d0
       cddisp = 0.d0
 
-      if( factor > 0.d0 ) then
+      if( iter<=1 ) then
         ig = rinfo%conds(rid)%center_ngrp_id
         do idof = 1, ntdof
           ccoord(idof) = hecmw_ngrp_get_totalvalue(hecMESH, ig, 3, idof, hecMESH%node)
@@ -155,7 +155,7 @@ contains
       iE0 = hecMESH%node_group%grp_index(ig  )
       do ik = iS0, iE0
         in = hecMESH%node_group%grp_item(ik)
-        if( factor > 0.d0 ) then
+        if( iter<=1 ) then
           cdiff0(1:ntdof) = hecMESH%node(3*(in-1)+1:3*(in-1)+ntdof) &
             + fstrSOLID%unode(ndof*(in-1)+1:ndof*(in-1)+ntdof) - ccoord(1:ntdof)
           cdiff(1:3) = cdiff0(1:3)
