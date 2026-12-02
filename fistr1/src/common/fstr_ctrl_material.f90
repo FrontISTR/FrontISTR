@@ -221,6 +221,7 @@ contains
   !----------------------------------------------------------------------
   !> Read in !HYPERELASTIC
   integer function fstr_ctrl_get_HYPERELASTIC( ctrl, mattype, nlgeom, matval, dict )
+    use fstr_setup_util, only: fstr_setup_util_err_stop
     integer(kind=kint), intent(in)    :: ctrl
     integer(kind=kint), intent(inout) :: mattype
     integer(kind=kint), intent(out)   :: nlgeom
@@ -238,8 +239,9 @@ contains
     rcode = fstr_ctrl_get_param_ex( ctrl, 'DEPENDENCIES ', '# ',           0,   'I',   depends )
     if( depends > 3 ) stop "We cannot read dependencies>3 right now"
     nlgeom = TOTALLAG   !default value
+    ! the updated Lagrangian formulation has no stress update of hyperelastic materials
     if( fstr_ctrl_get_param_ex( ctrl, 'CAUCHY ',  '# ',    0,   'E',   ipt )/= 0) return
-    if( ipt/=0 ) nlgeom = UPDATELAG
+    if( ipt/=0 ) call fstr_setup_util_err_stop( 'fstr control file error : !HYPERELASTIC : CAUCHY is not supported' )
 
     ipt=1
     s = 'NEOHOOKE,MOONEY-RIVLIN,ARRUDA-BOYCE,USER,MOONEY-RIVLIN-ANISO '
