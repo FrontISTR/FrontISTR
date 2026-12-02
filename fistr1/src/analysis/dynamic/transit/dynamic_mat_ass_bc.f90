@@ -247,13 +247,14 @@ contains
   end subroutine DYNAMIC_BC_INIT
 
   !>  This subroutine setup disp boundary condition
-  subroutine DYNAMIC_EXPLICIT_ASS_BC(hecMESH, hecMAT, fstrSOLID ,fstrDYNAMIC, t_curr)
+  subroutine DYNAMIC_EXPLICIT_ASS_BC(cstep, hecMESH, hecMAT, fstrSOLID ,fstrDYNAMIC, t_curr)
     use m_fstr
     use m_table_dyn
     use mContact
     use m_utilities
 
     implicit none
+    integer, intent(in)                  :: cstep !< current step
     type(hecmwST_matrix)                 :: hecMAT
     type(hecmwST_local_mesh)             :: hecMESH
     type(fstr_solid)                     :: fstrSOLID
@@ -262,7 +263,7 @@ contains
 
     integer(kind=kint) :: ig0, ig, ityp, NDOF, iS0, iE0, ik, in, idofS, idofE, idof
 
-    integer(kind=kint) :: flag_u
+    integer(kind=kint) :: flag_u, grpid
     real(kind=kreal)   :: RHS
 
     !for rotation
@@ -283,6 +284,8 @@ contains
       NDOF = hecMAT%NDOF
       do ig0 = 1, fstrSOLID%BOUNDARY_ngrp_tot
         ig   = fstrSOLID%BOUNDARY_ngrp_ID(ig0)
+        grpid = fstrSOLID%BOUNDARY_ngrp_GRPID(ig0)
+        if( .not. fstr_isBoundaryActive( fstrSOLID, grpid, cstep ) ) cycle
         RHS  = fstrSOLID%BOUNDARY_ngrp_val(ig0)
 
         call fstr_get_amplitude_dyn(hecMESH, fstrSOLID, fstrDYNAMIC, ig0, t_curr, RHS, flag_u)

@@ -254,10 +254,20 @@ contains
         fstrSOLID%step_ctrl(1)%mindt       = fstrDYNAMIC%t_delta
         fstrSOLID%step_ctrl(1)%maxdt       = fstrDYNAMIC%t_delta
       endif
-      n =  fstrSOLID%BOUNDARY_ngrp_tot
+      n = fstrSOLID%BOUNDARY_ngrp_tot + fstrSOLID%VELOCITY_ngrp_tot + fstrSOLID%ACCELERATION_ngrp_tot
       if( n>0 ) allocate( fstrSOLID%step_ctrl(1)%Boundary(n) )
-      do i = 1, n
-        fstrSOLID%step_ctrl(1)%Boundary(i) = fstrSOLID%BOUNDARY_ngrp_GRPID(i)
+      n = 0
+      do i = 1, fstrSOLID%BOUNDARY_ngrp_tot
+        n = n + 1
+        fstrSOLID%step_ctrl(1)%Boundary(n) = fstrSOLID%BOUNDARY_ngrp_GRPID(i)
+      enddo
+      do i = 1, fstrSOLID%VELOCITY_ngrp_tot
+        n = n + 1
+        fstrSOLID%step_ctrl(1)%Boundary(n) = fstrSOLID%VELOCITY_ngrp_GRPID(i)
+      enddo
+      do i = 1, fstrSOLID%ACCELERATION_ngrp_tot
+        n = n + 1
+        fstrSOLID%step_ctrl(1)%Boundary(n) = fstrSOLID%ACCELERATION_ngrp_GRPID(i)
       enddo
       n = fstrSOLID%CLOAD_ngrp_tot + fstrSOLID%DLOAD_ngrp_tot + fstrSOLID%TEMP_ngrp_tot + fstrSOLID%SPRING_ngrp_tot
       if( n>0 ) allocate( fstrSOLID%step_ctrl(1)%Load(n) )

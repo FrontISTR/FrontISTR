@@ -387,13 +387,14 @@ contains
     return
   end subroutine DYNAMIC_BC_INIT_VL
 
-  subroutine DYNAMIC_EXPLICIT_ASS_VL(hecMESH, hecMAT, fstrSOLID, fstrDYNAMIC, t_curr)
+  subroutine DYNAMIC_EXPLICIT_ASS_VL(cstep, hecMESH, hecMAT, fstrSOLID, fstrDYNAMIC, t_curr)
     use m_fstr
     use m_table_dyn
     use mContact
     use m_utilities
 
     implicit none
+    integer(kind=kint)                   :: cstep
     type(hecmwST_matrix)                 :: hecMAT
     type(hecmwST_local_mesh)             :: hecMESH
     type(fstr_solid)                     :: fstrSOLID
@@ -401,7 +402,7 @@ contains
     real(kind=kreal)                     :: t_curr
 
     integer(kind=kint) :: ig0, ig, ityp, NDOF, iS0, iE0, ik, in, idofS, idofE, idof, ntdof
-    integer(kind=kint) :: flag_u
+    integer(kind=kint) :: flag_u, grpid
     real(kind=kreal)   :: b2, b3, b4, c1
     real(kind=kreal)   :: RHS, RHS0
 
@@ -435,13 +436,15 @@ contains
     n_rot = fstrSOLID%VELOCITY_ngrp_rot
     if( n_rot > 0 ) then
       call fstr_RotInfo_init(n_rot, rinfo)
-      call gather_rotvel_info(hecMESH, fstrSOLID, fstrDYNAMIC, t_curr, NDOF, rinfo)
+      call gather_rotvel_info(hecMESH, fstrSOLID, fstrDYNAMIC, t_curr, NDOF, rinfo, cstep)
     endif
 
       !C
       do ig0 = 1, fstrSOLID%VELOCITY_ngrp_tot
         if( fstrSOLID%VELOCITY_ngrp_rotID(ig0) > 0 ) cycle
         ig   = fstrSOLID%VELOCITY_ngrp_ID(ig0)
+        grpid = fstrSOLID%VELOCITY_ngrp_GRPID(ig0)
+        if( .not. fstr_isBoundaryActive( fstrSOLID, grpid, cstep ) ) cycle
         RHS  = fstrSOLID%VELOCITY_ngrp_val(ig0)
 
         call fstr_get_amplitude_dyn(hecMESH, fstrSOLID, fstrDYNAMIC, ig0, t_curr, RHS, flag_u)
