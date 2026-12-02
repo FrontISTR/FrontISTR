@@ -1,0 +1,40 @@
+!HEADER
+ Two separate hexahedra, each with an inhomogeneous equation
+!NODE
+        1,   0., 0., 0.
+        2,   1., 0., 0.
+        3,   1., 1., 0.
+        4,   0., 1., 0.
+        5,   0., 0., 1.
+        6,   1., 0., 1.
+        7,   1., 1., 1.
+        8,   0., 1., 1.
+       11,   3., 0., 0.
+       12,   4., 0., 0.
+       13,   4., 1., 0.
+       14,   3., 1., 0.
+       15,   3., 0., 1.
+       16,   4., 0., 1.
+       17,   4., 1., 1.
+       18,   3., 1., 1.
+!ELEMENT, TYPE = 361, EGRP = P1
+        1,   1,  2,  3,  4,  5,  6,  7,  8
+        2,  11, 12, 13, 14, 15, 16, 17, 18
+!SECTION, TYPE = SOLID, EGRP = P1, MATERIAL = M1
+!MATERIAL, NAME = M1, ITEM = 1
+!ITEM = 1, SUBITEM = 2
+ 1.0E+04, 0.3
+!NGROUP, NGRP = BOTTOM
+ 1, 2, 3, 4, 11, 12, 13, 14
+!NGROUP, NGRP = CORNER
+ 5, 15
+!EQUATION
+ 2, 0.01
+ 6, 1, 1.0, 7, 2, 1.0
+ 2, 0.01
+ 16, 1, 1.0, 17, 2, 1.0
+!AMPLITUDE, NAME = DELAYED
+ 0.0, 0.0
+ 0.0, 0.5
+ 1.0, 1.0
+!END
