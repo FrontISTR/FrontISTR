@@ -469,12 +469,6 @@ module m_fstr
     real(kind=kreal), pointer :: CPfuncA(:,:)=>null(), CPfuncB(:,:)=>null()
     real(kind=kreal), pointer :: CONDfuncA(:,:)=>null(), CONDfuncB(:,:)=>null()
 
-    !> AMPLITUDE
-    integer(kind=kint) :: AMPLITUDEtot=0
-    integer(kind=kint), pointer :: AMPLtab(:)=>null()
-    real(kind=kreal), pointer :: AMPL(:,:)=>null(), AMPLtime (:,:)=>null()
-    real(kind=kreal), pointer :: AMPLfuncA(:,:)=>null(),  AMPLfuncB(:,:)=>null()
-
     !> VALUE
     real(kind=kreal), pointer :: TEMP0(:)=>null()
     real(kind=kreal), pointer :: TEMPC(:)=>null()
@@ -1020,11 +1014,6 @@ contains
     nullify( H%CPfuncB )
     nullify( H%CONDfuncA  )
     nullify( H%CONDfuncB )
-    nullify( H%AMPLtab )
-    nullify( H%AMPL )
-    nullify( H%AMPLtime  )
-    nullify( H%AMPLfuncA )
-    nullify( H%AMPLfuncB )
     nullify( H%TEMP0 )
     nullify( H%TEMPC )
     nullify( H%TEMP  )

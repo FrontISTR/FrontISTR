@@ -39,7 +39,6 @@ contains
 
     fstrHEAT%STEPtot     = 0
     fstrHEAT%MATERIALtot = 0
-    fstrHEAT%AMPLITUDEtot= 0
     fstrHEAT%T_FIX_tot   = 0
     fstrHEAT%Q_NOD_tot   = 0
     fstrHEAT%Q_VOL_tot   = 0
@@ -49,98 +48,6 @@ contains
     fstrHEAT%WL_tot      = 0
     fstrHEAT%beta        = -1.0d0
   end subroutine fstr_heat_init
-
-  !C***
-  !C*** INIT_AMPLITUDE
-  !C***
-  subroutine heat_init_amplitude (hecMESH, fstrHEAT)
-
-    use m_fstr
-
-    implicit none
-    integer(kind=kint) :: namax, i, nn, is, iE, icou, j, k
-    real(kind=kreal)   :: x1, y1, x2, y2
-    type(fstr_heat)    :: fstrHEAT
-    type(hecmwST_local_mesh) :: hecMESH
-    !C
-    !C===
-    namax = 0
-    do i = 1, hecMESH%amp%n_amp
-      nn = hecMESH%amp%amp_index(i) - hecMESH%amp%amp_index(i-1)
-      namax = max(nn,namax)
-    enddo
-
-    fstrHEAT%AMPLITUDEtot= hecMESH%amp%n_amp
-
-    if(associated(fstrHEAT%AMPLtab)) deallocate(fstrHEAT%AMPLtab)
-    if(associated(fstrHEAT%AMPL)) deallocate(fstrHEAT%AMPL)
-    if(associated(fstrHEAT%AMPLtime)) deallocate(fstrHEAT%AMPLtime)
-
-    allocate (fstrHEAT%AMPLtab (fstrHEAT%AMPLITUDEtot) )
-    allocate (fstrHEAT%AMPL    (fstrHEAT%AMPLITUDEtot,namax) )
-    allocate (fstrHEAT%AMPLtime(fstrHEAT%AMPLITUDEtot,namax) )
-
-    fstrHEAT%AMPLtab  = 0
-    fstrHEAT%AMPL     = 0.d0
-    fstrHEAT%AMPLtime = 0.d0
-
-    do i = 1, fstrHEAT%AMPLITUDEtot
-      is = hecMESH%amp%amp_index(i-1) + 1
-      iE = hecMESH%amp%amp_index(i)
-      nn = iE - is + 1
-
-      fstrHEAT%AMPLtab(i) = nn
-
-      icou = 0
-      do j = is, iE
-        icou = icou + 1
-        fstrHEAT%AMPL    (i,icou) = hecMESH%amp%amp_val  (j)
-        fstrHEAT%AMPLtime(i,icou) = hecMESH%amp%amp_table(j)
-      enddo
-    enddo
-    !C===
-
-    !C
-    !C +-----------+
-    !C | AMP-TABLE |
-    !C +-----------+
-    !C===
-    if(associated(fstrHEAT%AMPLfuncA)) deallocate(fstrHEAT%AMPLfuncA)
-    if(associated(fstrHEAT%AMPLfuncB)) deallocate(fstrHEAT%AMPLfuncB)
-
-    allocate ( fstrHEAT%AMPLfuncA( fstrHEAT%AMPLITUDEtot,namax+1 ) )
-    allocate ( fstrHEAT%AMPLfuncB( fstrHEAT%AMPLITUDEtot,namax+1 ) )
-
-    fstrHEAT%AMPLfuncA  = 0.d0
-    fstrHEAT%AMPLfuncB  = 0.d0
-    !C
-    !C--
-    do i = 1, fstrHEAT%AMPLITUDEtot
-
-      fstrHEAT%AMPLfuncA(i,1) = 0.d0
-      fstrHEAT%AMPLfuncB(i,1) = fstrHEAT%AMPL(i,1)
-
-      nn = fstrHEAT%AMPLtab(i)
-
-      do k = 2, nn
-
-        x1 = fstrHEAT%AMPLtime(i,k-1)
-        y1 = fstrHEAT%AMPL    (i,k-1)
-        x2 = fstrHEAT%AMPLtime(i,k)
-        y2 = fstrHEAT%AMPL    (i,k)
-
-        fstrHEAT%AMPLfuncA(i,k) =  (y2-y1)/(x2-x1)
-        fstrHEAT%AMPLfuncB(i,k) = -(y2-y1)/(x2-x1)*x1 + y1
-
-      enddo
-
-      fstrHEAT%AMPLfuncA(i,nn+1) = 0.d0
-      fstrHEAT%AMPLfuncB(i,nn+1) = fstrHEAT%AMPL(i,nn)
-
-    enddo
-
-    !C===
-  end subroutine heat_init_amplitude
 
   !C***
   !C*** INIT_MATERIAL

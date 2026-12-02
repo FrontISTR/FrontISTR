@@ -8,7 +8,7 @@ module m_heat_mat_ass_boundary
 contains
 
   subroutine heat_mat_ass_boundary(hecMESH, hecMAT, hecMESHmpc, hecMATmpc, &
-     & fstrSOLID, fstrHEAT, next_time, delta_time)
+     & fstrSOLID, fstrHEAT, ISTEP, next_time, delta_time)
     use m_fstr
     use m_heat_mat_ass_bc_CFLUX
     use m_heat_mat_ass_bc_DFLUX
@@ -24,23 +24,24 @@ contains
     type(hecmwST_local_mesh) :: hecMESH
     type(hecmwST_local_mesh), pointer :: hecMESHmpc
     type(hecmwST_ebc) :: hecEBC
+    integer(kind=kint) :: ISTEP
     real(kind=kreal) :: next_time, delta_time
 
     !> !CFLUX
-    call heat_mat_ass_bc_CFLUX(hecMAT, fstrHEAT, next_time)
+    call heat_mat_ass_bc_CFLUX(hecMESH, hecMAT, fstrHEAT, ISTEP, next_time)
 
     !> !DFLUX
-    call heat_mat_ass_bc_DFLUX(hecMESH, hecMAT, fstrSOLID, fstrHEAT, next_time, delta_time)
+    call heat_mat_ass_bc_DFLUX(hecMESH, hecMAT, fstrSOLID, fstrHEAT, ISTEP, next_time, delta_time)
 
     !> !FILM
-    call heat_mat_ass_bc_FILM(hecMESH, hecMAT, fstrSOLID, fstrHEAT, next_time)
+    call heat_mat_ass_bc_FILM(hecMESH, hecMAT, fstrSOLID, fstrHEAT, ISTEP, next_time)
 
     !> !RADIATE
-    call heat_mat_ass_bc_RADIATE(hecMESH, hecMAT, fstrHEAT, next_time)
+    call heat_mat_ass_bc_RADIATE(hecMESH, hecMAT, fstrHEAT, ISTEP, next_time)
 
     !> !BOUNDARY
     call hecmw_ebc_init(hecMAT, hecEBC)
-    call heat_mat_ass_bc_FIXT(hecEBC, fstrHEAT, next_time)
+    call heat_mat_ass_bc_FIXT(hecMESH, hecEBC, fstrHEAT, ISTEP, next_time)
 
     !> MPC
     call hecmw_mpc_mat_ass(hecMESH, hecMAT, hecMESHmpc, hecMATmpc)

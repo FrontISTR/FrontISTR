@@ -5,37 +5,35 @@
 !> \brief This module provide a function to get amplitude definition
 module m_heat_get_amplitude
 contains
-  !C***
-  !C*** GET_AMPLITUDE
-  !C***
-  subroutine heat_get_amplitude ( fstrHEAT,id,TT,QQ )
+  !> \brief Evaluate the amplitude-scaled value of a heat boundary condition.
+  !!
+  !! On entry `value` holds the nominal card value; on exit it holds the value
+  !! at the given time. The card time is resolved as STEP time by default
+  !! (TIME=TOTAL keeps the total time), and the evaluation is delegated to
+  !! hecmw_get_amplitude_value as in fstr_get_amplitude.
+  subroutine heat_get_amplitude( hecMESH, fstrHEAT, ISTEP, id, TT, value )
 
     use m_fstr
 
     implicit none
-    integer(kind=kint) :: id, nn, ii, ikk
-    real(kind=kreal)   :: TT, QQ
-    type(fstr_heat)    :: fstrHEAT
+    type(hecmwST_local_mesh), intent(in) :: hecMESH  !< hecmw mesh
+    type(fstr_heat), intent(in)          :: fstrHEAT !< fstr_heat
+    integer(kind=kint), intent(in)       :: ISTEP    !< current step
+    integer(kind=kint), intent(in)       :: id       !< amplitude id (<=0: none)
+    real(kind=kreal), intent(in)         :: TT       !< total time
+    real(kind=kreal), intent(inout)      :: value    !< in:nominal value, out:value at TT
 
-    QQ = 1.0
-    if( id>0 ) then
-      nn = fstrHEAT%AMPLtab(id)
-      if    ( TT < fstrHEAT%AMPLtime(id,1) ) then
-        ii = 1
-      elseif( TT >= fstrHEAT%AMPLtime(id,nn) ) then
-        ii = nn + 1
-      else
-        ii = 2
-        do ikk= 1, nn - 1
-          if(       TT .ge. fstrHEAT%AMPLtime(id,ikk)                        &
-              .and.  TT .lt. fstrHEAT%AMPLtime(id,ikk+1) ) then
-            ii = ikk + 1
-            exit
-          endif
-        enddo
-      endif
-      QQ = fstrHEAT%AMPLfuncA(id,ii) * TT + fstrHEAT%AMPLfuncB(id,ii)
+    real(kind=kreal) :: t_eval
+
+    if( id <= 0 ) return
+
+    if( hecMESH%amp%amp_type_time(id) == HECMW_AMP_TYPETIME_TOTAL ) then
+      t_eval = TT
+    else
+      t_eval = TT - sum( fstrHEAT%STEP_EETIME(1:ISTEP-1) )
     endif
+
+    call hecmw_get_amplitude_value(hecMESH%amp, id, t_eval, value)
 
   end subroutine heat_get_amplitude
 end module m_heat_get_amplitude

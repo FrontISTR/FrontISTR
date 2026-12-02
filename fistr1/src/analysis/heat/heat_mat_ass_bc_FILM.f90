@@ -11,7 +11,7 @@ contains
   !C*** MAT_ASS_FILM
   !C***
   !C
-  subroutine heat_mat_ass_bc_FILM( hecMESH, hecMAT, fstrSOLID, fstrHEAT, CTIME )
+  subroutine heat_mat_ass_bc_FILM( hecMESH, hecMAT, fstrSOLID, fstrHEAT, ISTEP, CTIME )
 
     use m_fstr
     use m_heat_get_amplitude
@@ -19,8 +19,8 @@ contains
 
     implicit none
     integer(kind=kint) :: k, icel, isuf, iam1, iam2, ic_type, isect, nn, is, j, mm, m, ic, ip
-    integer(kind=kint) :: inod, jp, jnod, isU, ieU, ik, isL, ieL
-    real(kind=kreal)   :: CTIME, QQ, HH, SINK, thick
+    integer(kind=kint) :: inod, jp, jnod, isU, ieU, ik, isL, ieL, ISTEP
+    real(kind=kreal)   :: CTIME, HH, SINK, thick
     type(fstr_solid)         :: fstrSOLID
     type(fstr_heat)          :: fstrHEAT
     type(hecmwST_matrix)     :: hecMAT
@@ -32,9 +32,9 @@ contains
 
 !C
     !$omp parallel default(none), &
-      !$omp&  private(k,icel,isuf,iam1,iam2,QQ,HH,SINK,ic_type,isect,nn,is,j,nodLocal, &
+      !$omp&  private(k,icel,isuf,iam1,iam2,HH,SINK,ic_type,isect,nn,is,j,nodLocal, &
       !$omp&  xx,yy,zz,thick,mm,term1,term2,stiff,nsuf,nodSurf,ip,inod,jnod,ic,isU,ieU,ik,jp,isL,ieL), &
-      !$omp&  shared(fstrSOLID,fstrHEAT,CTIME,hecMAT,hecMESH)
+      !$omp&  shared(fstrSOLID,fstrHEAT,ISTEP,CTIME,hecMAT,hecMESH)
     !$omp do
     do k = 1, fstrHEAT%H_SUF_tot
       icel    = fstrHEAT%H_SUF_elem(k)
@@ -43,11 +43,11 @@ contains
       isuf    = fstrHEAT%H_SUF_surf(k)
       iam1    = fstrHEAT%H_SUF_ampl(k,1)
       iam2    = fstrHEAT%H_SUF_ampl(k,2)
-      call heat_get_amplitude ( fstrHEAT, iam1, CTIME, QQ )
-      HH      = fstrHEAT%H_SUF_val (k,1) * QQ
+      HH      = fstrHEAT%H_SUF_val (k,1)
+      call heat_get_amplitude ( hecMESH, fstrHEAT, ISTEP, iam1, CTIME, HH )
       if( dabs(HH) < 1.d-16 ) cycle
-      call heat_get_amplitude ( fstrHEAT, iam2, CTIME, QQ )
-      SINK    = fstrHEAT%H_SUF_val (k,2) * QQ
+      SINK    = fstrHEAT%H_SUF_val (k,2)
+      call heat_get_amplitude ( hecMESH, fstrHEAT, ISTEP, iam2, CTIME, SINK )
       ic_type = hecMESH%elem_type(icel)
       if( ic_type == 761 ) ic_type = 731
       if( ic_type == 781 ) ic_type = 741
