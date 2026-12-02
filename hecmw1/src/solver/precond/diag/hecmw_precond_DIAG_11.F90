@@ -20,14 +20,12 @@ module hecmw_precond_DIAG_11
   integer(kind=kint) :: N
   real(kind=kreal), pointer :: ALU(:) => null()
 
-  logical, save :: INITIALIZED = .false.
-
 contains
 
   subroutine hecmw_precond_DIAG_11_setup(hecMAT)
     use hecmw_matrix_misc
     implicit none
-    type(hecmwST_matrix), intent(inout) :: hecMAT
+    type(hecmwST_matrix), intent(in) :: hecMAT
     integer(kind=kint ) :: NP
     real   (kind=kreal) :: SIGMA_DIAG
     real(kind=kreal), pointer:: D(:)
@@ -35,10 +33,7 @@ contains
     real   (kind=kreal):: ALUtmp(1,1), PW(1)
     integer(kind=kint ):: ii, i, j, k
 
-    if (INITIALIZED) then
-      if (hecMAT%Iarray(98) == 0 .and. hecMAT%Iarray(97) == 0) return
-      call hecmw_precond_DIAG_11_clear()
-    endif
+    call hecmw_precond_DIAG_11_clear()
 
     N = hecMAT%N
     NP = hecMAT%NP
@@ -61,10 +56,6 @@ contains
     enddo
     !$omp end do
     !$omp end parallel
-
-    INITIALIZED = .true.
-    hecMAT%Iarray(98) = 0 ! symbolic setup done
-    hecMAT%Iarray(97) = 0 ! numerical setup done
 
   end subroutine hecmw_precond_DIAG_11_setup
 
@@ -99,7 +90,6 @@ contains
     implicit none
     if (associated(ALU)) deallocate(ALU)
     nullify(ALU)
-    INITIALIZED = .false.
   end subroutine hecmw_precond_DIAG_11_clear
 
 end module     hecmw_precond_DIAG_11
