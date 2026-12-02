@@ -33,6 +33,8 @@ contains
     real   (kind=kreal):: ALUtmp(6,6), PW(6)
     integer(kind=kint ):: ii, i, j, k
 
+    call hecmw_precond_DIAG_66_clear()
+
     N = hecMAT%N
     NP = hecMAT%NP
     D => hecMAT%D
