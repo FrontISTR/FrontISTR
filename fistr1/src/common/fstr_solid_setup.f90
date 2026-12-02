@@ -2915,6 +2915,9 @@ contains
         write(*,*) '### Error: Inconsistence in contact and surface definition : ' , i+is
         write(ILOG,*) '### Error: Inconsistence in contact and surface definition : ', i+is
         stop HECMW_EXIT_MODEL
+      else if( fstrSOLID%contacts(is+i)%ctype == HECMW_CONTACT_TYPE_NODE_ELEM ) then
+        call fstr_setup_util_err_stop( '### Error: !CONTACT refers to the embed pair : '// &
+          trim(fstrSOLID%contacts(is+i)%pair_name) )
       else
         isOK = fstr_contact_init( fstrSOLID%contacts(is+i), hecMESH, fstrPARAM%contactparam(cparam_id))
         ! !CONTACT_ALGO, FRICTION_CONE=FOLLOW gives up the symmetry of the ALagrange
@@ -3042,6 +3045,9 @@ contains
         write(*,*) '### Error: Inconsistence in contact and surface definition : ' , i+is
         write(ILOG,*) '### Error: Inconsistence in contact and surface definition : ', i+is
         stop HECMW_EXIT_MODEL
+      else if( fstrSOLID%embeds(is+i)%ctype /= HECMW_CONTACT_TYPE_NODE_ELEM ) then
+        call fstr_setup_util_err_stop( '### Error: !EMBED refers to the contact pair : '// &
+          trim(fstrSOLID%embeds(is+i)%pair_name) )
       else
         isOK = fstr_embed_init( fstrSOLID%embeds(is+i), hecMESH, fstrPARAM%contactparam(cparam_id))
       endif
