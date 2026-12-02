@@ -114,9 +114,6 @@ contains
         ! Evaluate isTimePoint before time advance, then OR with isStepFinished after
         is_OutPoint = fstr_TimeInc_isTimePoint( fstrSOLID%step_ctrl(tot_step), fstrPARAM )
 
-          !C-- output result of monitoring node
-        call dynamic_output_monit(tot_step, sub_step, fstrDYN%t_curr, hecMESH, fstrDYN, fstrEIG, fstrSOLID)
-
         if( fstrDYN%restart_nout > 0 ) then
           if ( mod(step_count,fstrDYN%restart_nout).eq.0 ) then
             call fstr_write_restart_dyna_nl(tot_step,sub_step,hecMESH,fstrSOLID,fstrDYN,fstrPARAM,&
@@ -132,6 +129,9 @@ contains
 
           !C-- output new displacement, velocity and acceleration
         call fstr_dynamic_Output(tot_step, step_count, fstrDYN%t_curr, hecMESH, fstrSOLID, fstrDYN, fstrPARAM, is_OutPoint)
+
+          !C-- output result of monitoring node
+        call dynamic_output_monit(tot_step, sub_step, fstrDYN%t_curr, hecMESH, fstrDYN, fstrEIG, fstrSOLID)
 
         if( fstr_TimeInc_isStepFinished( fstrSOLID%step_ctrl(tot_step) ) ) exit
 
