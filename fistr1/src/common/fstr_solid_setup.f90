@@ -1060,7 +1060,7 @@ contains
     type(t_output_ctrl) :: outctrl
     integer(kind=kint) :: islog, result, visual, femap
 
-    call fstr_ctrl_get_output( ctrl, outctrl, islog, result, visual, femap )
+    if( fstr_ctrl_get_output( ctrl, outctrl, islog, result, visual, femap ) /= 0 ) call fstr_ctrl_err_stop
     if( visual==1 ) P%PARAM%fg_visual= 1
     if( result==1 ) P%PARAM%fg_result = 1
   end subroutine fstr_setup_WRITE_flags
@@ -1081,7 +1081,7 @@ contains
     fstrSOLID => P%SOLID
     write( logfileNAME, '(i5,''.log'')' ) myrank
 
-    call fstr_ctrl_get_output( ctrl, outctrl, islog, result, visual, femap )
+    if( fstr_ctrl_get_output( ctrl, outctrl, islog, result, visual, femap ) /= 0 ) call fstr_ctrl_err_stop
     if( islog == 1 ) then
       c_output=1
       outctrl%filename = trim(logfileNAME)
@@ -1165,6 +1165,7 @@ contains
 
     gid = 1
     rcode = fstr_ctrl_get_param_ex( ctrl, 'GRPID ',  '# ',            0, 'I', gid  )
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
 
     n = fstr_ctrl_get_data_line_n( ctrl )
     if( n == 0 ) return
@@ -1247,6 +1248,7 @@ contains
 
     gid = 1
     rcode = fstr_ctrl_get_param_ex( ctrl, 'GRPID ',  '# ',            0, 'I', gid  )
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
 
     istot = 0
     rcode = fstr_ctrl_get_param_ex( ctrl, 'TOTAL ', '# ', 0, 'E', istot )
@@ -1355,6 +1357,7 @@ contains
 
     gid = 1
     rcode = fstr_ctrl_get_param_ex( ctrl, 'GRPID ',  '# ',            0, 'I', gid  )
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
 
     n = fstr_ctrl_get_data_line_n( ctrl )
     if( n == 0 ) return
@@ -1398,6 +1401,7 @@ contains
 
     gid = 1
     rcode = fstr_ctrl_get_param_ex( ctrl, 'GRPID ',  '# ',            0, 'I', gid  )
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
 
     n = fstr_ctrl_get_data_line_n( ctrl )
     allocate( grp_id_name(n))
@@ -1443,6 +1447,7 @@ contains
     if( P%SOLID%file_type /= kbcfFSTR ) return
     gid = 1
     rcode = fstr_ctrl_get_param_ex( ctrl, 'GRPID ',  '# ',            0, 'I', gid  )
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
     n = fstr_ctrl_get_data_line_n( ctrl )
     if( n == 0 ) return
 
@@ -1488,6 +1493,7 @@ contains
 
     gid = 1
     rcode = fstr_ctrl_get_param_ex( ctrl, 'GRPID ',  '# ',  0, 'I', gid  )
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
 
     ! get center of rotation ( same syntax as !BOUNDARY,ROT_CENTER= )
     rotc_name = ' '
@@ -1544,6 +1550,7 @@ contains
 
     gid = 1
     rcode = fstr_ctrl_get_param_ex( ctrl, 'GRPID ',  '# ',  0, 'I', gid  )
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
 
     n = fstr_ctrl_get_data_line_n( ctrl )
     if( n == 0 ) return

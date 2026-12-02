@@ -36,6 +36,7 @@ contains
     ss='INITIAL,TRANSIT '
     fstr_ctrl_get_nval = -1
     rcode=fstr_ctrl_get_param_ex( ctrl, 'TYPE ',   ss,   0,   'P',   iType  )
+    if( rcode /= 0 ) return
 
     if( fstr_ctrl_get_param_ex( ctrl, 'AMP ',  '# ',  0, 'S', amp )/= 0) return
     fstr_ctrl_get_nval = &

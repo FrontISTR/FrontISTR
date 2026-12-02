@@ -66,6 +66,7 @@ contains
     fstr_ctrl_get_ELASTICITY = -1
     depends = 0
     rcode = fstr_ctrl_get_param_ex( ctrl, 'DEPENDENCIES ', '# ',           0,   'I',   depends )
+    if( rcode /= 0 ) return
     if( depends>1 ) depends=1   ! temperature depends only currently
     if( depends > 3 ) stop "We cannot read dependencies>3 right now"
     nlgeom = TOTALLAG   !default value
@@ -237,6 +238,7 @@ contains
     fstr_ctrl_get_HYPERELASTIC = -1
     depends = 0
     rcode = fstr_ctrl_get_param_ex( ctrl, 'DEPENDENCIES ', '# ',           0,   'I',   depends )
+    if( rcode /= 0 ) return
     if( depends > 3 ) stop "We cannot read dependencies>3 right now"
     nlgeom = TOTALLAG   !default value
     ! the updated Lagrangian formulation has no stress update of hyperelastic materials
@@ -388,6 +390,7 @@ contains
     fstr_ctrl_get_VISCOELASTICITY = -1
     depends = 0
     rcode = fstr_ctrl_get_param_ex( ctrl, 'DEPENDENCIES ', '# ',           0,   'I',   depends )
+    if( rcode /= 0 ) return
     if( depends>1 ) depends=1   ! temperature depends only currently
     !depends = 0
     nlgeom = TOTALLAG   !default value
@@ -499,6 +502,7 @@ contains
 
     depends = 0
     rcode = fstr_ctrl_get_param_ex( ctrl, 'DEPENDENCIES ', '# ',           0,   'I',   depends )
+    if( rcode /= 0 ) return
     if( depends>1 ) depends = 1 ! we consider temperature dependence only currently
     if( depends > 3 ) stop "We cannot read dependencies>3 right now"
     nlgeom = UPDATELAG   !default value
@@ -740,6 +744,7 @@ contains
     fstr_ctrl_get_VISCOPLASTICITY = -1
     depends = 0
     rcode = fstr_ctrl_get_param_ex( ctrl, 'DEPENDENCIES ', '# ',           0,   'I',   depends )
+    if( rcode /= 0 ) return
     if( depends>1 ) depends=1   ! temperature depends only currently
     nlgeom = UPDATELAG   !default value
     if( fstr_ctrl_get_param_ex( ctrl, 'KIRCHHOFF ',  '# ',    0,   'E',   ipt )/= 0) return
@@ -818,6 +823,7 @@ contains
 
     depends = 0
     rcode = fstr_ctrl_get_param_ex( ctrl, 'DEPENDENCIES ', '# ',           0,   'I',   depends )
+    if( rcode /= 0 ) return
     if( depends>1 ) depends = 1 ! we consider temperature dependence only currently
 
     allocate( fval(1,depends+1) )
@@ -860,6 +866,7 @@ contains
 
     depends = 0
     rcode = fstr_ctrl_get_param_ex( ctrl, 'DEPENDENCIES ', '# ',           0,   'I',   depends )
+    if( rcode /= 0 ) return
     if( depends>1 ) depends = 1 ! we consider temperature dependence only currently
 
     if( ipt==1 ) then
@@ -1035,6 +1042,7 @@ contains
     fstr_ctrl_get_FLUID = -1
     depends = 0
     rcode = fstr_ctrl_get_param_ex( ctrl, 'DEPENDENCIES ', '# ',           0,   'I',   depends )
+    if( rcode /= 0 ) return
     if( depends>1 ) depends=1   ! temperature depends only currently
     if( depends > 3 ) stop "We cannot read dependencies>3 right now"
     nlgeom = TOTALLAG   !default value

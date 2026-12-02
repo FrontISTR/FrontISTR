@@ -545,8 +545,10 @@ contains
 
     outinfo%grp_id_name = "ALL"
     rcode = fstr_ctrl_get_param_ex( ctrl, 'GROUP ', '# ', 0, 'S', outinfo%grp_id_name )
+    if( rcode /= 0 ) return
     ipos = 0
     rcode = fstr_ctrl_get_param_ex( ctrl, 'ACTION ', 'SUM ', 0, 'P', ipos )
+    if( rcode /= 0 ) return
     outinfo%actn = ipos
 
     n = fstr_ctrl_get_data_line_n( ctrl )
@@ -554,6 +556,7 @@ contains
     allocate( header_name(n), onoff(n), vtype(n) )
     header_name(:) = ""; vtype(:) = "";  onoff(:) = ""
     rcode = fstr_ctrl_get_data_array_ex( ctrl, data_fmt, header_name, onoff )
+    if( rcode /= 0 ) return
     !  rcode = fstr_ctrl_get_data_array_ex( ctrl, data_fmt, header_name, onoff, vtype )
 
     do i = 1, n
@@ -658,6 +661,7 @@ contains
     contact(1)%ctype = 1   ! pure slave-master contact; default value
     contact(1)%algtype = CONTACTSSLID ! small sliding contact; default value
     rcode = fstr_ctrl_get_param_ex( ctrl, 'INTERACTION ', s1, 0, 'P', contact(1)%algtype )
+    if( rcode /= 0 ) return
     if( contact(1)%algtype==CONTACTGLUED ) contact(1)%algtype=CONTACTFSLID  ! not complemented yet
     if( fstr_ctrl_get_param_ex( ctrl, 'GRPID ', '# ', 1, 'I', contact(1)%group )/=0) return
     smoothing = kcsNONE + 1
@@ -1288,6 +1292,7 @@ contains
       write( data_fmt, '(a,a)') 'S', trim(adjustl(s1))
       rcode = fstr_ctrl_get_data_array_ex( ctrl, data_fmt, element_id_p )
     endif
+    if( rcode /= 0 ) return
 
     fstr_ctrl_get_ELEMENT_ACTIVATION = 0
 

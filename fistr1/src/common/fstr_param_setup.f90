@@ -35,6 +35,7 @@ contains
     integer(kind=kint) :: rcode
 
     rcode = fstr_ctrl_get_data_ex( ctrl, 1, 'i ', P%STATE%version )
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
 
   end subroutine fstr_setup_VERSION
 
@@ -291,6 +292,7 @@ contains
 
     ss = 'TEMPERATURE,VELOCITY,ACCELERATION,CURE '
     rcode = fstr_ctrl_get_param_ex( ctrl, 'TYPE ', ss, 1, 'P', nid )
+    if( rcode /= 0 ) return
     if( nid==1 ) then
       cond%cond_name = "temperature"
       allocate( cond%intval(hecMESH%n_node) )
