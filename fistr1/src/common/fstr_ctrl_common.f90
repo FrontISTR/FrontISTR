@@ -742,9 +742,9 @@ contains
     integer(kind=kint), intent(in)    :: n             !< number of item defined in this section
     type(tContact), intent(out)       :: embed(n)      !< embed definition
     character(len=*), intent(out)     :: cpname         !< name of contact parameter
-    integer(kind=kint), intent(out)   :: smoothing     !< kcsNONE or kcsNAGATA
+    integer(kind=kint), intent(out)   :: smoothing     !< kcsNONE
 
-    integer           :: rcode
+    integer           :: rcode, is_smoothing
     character(len=HECMW_NAME_LEN) :: data_fmt,ss
     character(len=HECMW_NAME_LEN) :: cp_name(n)
     real(kind=kreal)  :: tPenalty(n)
@@ -757,9 +757,11 @@ contains
     embed(1)%ctype = 1   ! pure slave-master contact; default value
     embed(1)%algtype = CONTACTTIED ! small sliding contact; default value
     if( fstr_ctrl_get_param_ex( ctrl, 'GRPID ', '# ', 1, 'I', embed(1)%group )/=0) return
-    smoothing = kcsNONE + 1
-    if( fstr_ctrl_get_param_ex( ctrl, 'SMOOTHING ', 'NONE,NAGATA ', 0, 'P', smoothing ) /= 0 ) return
-    smoothing = smoothing - 1
+    ! the master of an embed is a group of solid elements, which has no surface to smooth
+    is_smoothing = 0
+    if( fstr_ctrl_get_param_ex( ctrl, 'SMOOTHING ', '# ', 0, 'E', is_smoothing ) /= 0 ) return
+    if( is_smoothing /= 0 ) call fstr_setup_util_err_stop( 'fstr control file error : !EMBED : SMOOTHING is not supported' )
+    smoothing = kcsNONE
     do rcode=2,n
       embed(rcode)%ctype = embed(1)%ctype
       embed(rcode)%group = embed(1)%group
