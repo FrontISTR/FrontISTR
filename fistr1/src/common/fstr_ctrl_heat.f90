@@ -91,6 +91,7 @@ contains
 
   !> Read in !DFLUX (heat)
   function fstr_ctrl_get_DFLUX( ctrl, amp, elem_grp_name, elem_grp_name_len, load_type, value )
+    use fstr_setup_util, only: fstr_setup_util_err_stop
     implicit none
     integer(kind=kint) :: ctrl
     character(len=HECMW_NAME_LEN) :: amp
@@ -138,9 +139,8 @@ contains
         else if( type_name_list(i) == 'S6'  ) then; lid = 6
         end if
         if( lid < 0 ) then
-          write(ILOG,*) 'Error : !DFLUX : Load  type ',type_name_list(i),' is unknown'
-          deallocate( type_name_list )
-          return
+          call fstr_setup_util_err_stop( 'fstr control file error : !DFLUX : Load type '// &
+            trim(type_name_list(i))//' is unknown' )
         end if
         load_type(i) = lid
       end do
@@ -181,6 +181,7 @@ contains
   !* ----------------------------------------------------------------------------------------------- *!
 
   function fstr_ctrl_get_FILM( ctrl, amp1, amp2, elem_grp_name, elem_grp_name_len, load_type, value, sink)
+    use fstr_setup_util, only: fstr_setup_util_err_stop
     implicit none
     integer(kind=kint) :: ctrl
     character(len=HECMW_NAME_LEN) :: amp1
@@ -230,9 +231,8 @@ contains
         else if( type_name_list(i) == 'F6'  ) then; lid = 6
         end if
         if( lid < 0 ) then
-          write(ILOG,*) 'Error : !FILM : Load  type ',type_name_list(i),' is unknown'
-          deallocate( type_name_list )
-          return
+          call fstr_setup_util_err_stop( 'fstr control file error : !FILM : Load type '// &
+            trim(type_name_list(i))//' is unknown' )
         end if
         load_type(i) = lid
       end do
@@ -277,6 +277,7 @@ contains
   !* ----------------------------------------------------------------------------------------------- *!
 
   function fstr_ctrl_get_RADIATE( ctrl, amp1, amp2, elem_grp_name, elem_grp_name_len, load_type, value, sink)
+    use fstr_setup_util, only: fstr_setup_util_err_stop
     implicit none
     integer(kind=kint) :: ctrl
     character(len=HECMW_NAME_LEN) :: amp1
@@ -326,9 +327,8 @@ contains
         else if( type_name_list(i) == 'R6'  ) then; lid = 6
         end if
         if( lid < 0 ) then
-          write(ILOG,*) 'Error : !RADIATE : Load  type ',type_name_list(i),' is unknown'
-          deallocate( type_name_list )
-          return
+          call fstr_setup_util_err_stop( 'fstr control file error : !RADIATE : Load type '// &
+            trim(type_name_list(i))//' is unknown' )
         end if
         load_type(i) = lid
       end do

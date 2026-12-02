@@ -103,6 +103,7 @@ contains
   !* ----------------------------------------------------------------------------------------------- *!
 
   function fstr_ctrl_get_DLOAD( ctrl, amp, follow, element_id, element_id_len, load_type, params )
+    use fstr_setup_util, only: fstr_setup_util_err_stop
     implicit none
     integer(kind=kint) :: ctrl
     character(len=HECMW_NAME_LEN) :: amp
@@ -181,9 +182,8 @@ contains
         else if( type_name_list(i) == 'P6'  ) then; lid = 60
         else if( type_name_list(i) == 'S'   ) then; lid = 100
         else
-          write(ILOG, *) 'Error : !DLOAD : Load  type ',type_name_list(i), ' is unknown'
-          deallocate( type_name_list )
-          return
+          call fstr_setup_util_err_stop( 'fstr control file error : !DLOAD : Load type '// &
+            trim(type_name_list(i))//' is unknown' )
         end if
         load_type(i) = lid
       end do

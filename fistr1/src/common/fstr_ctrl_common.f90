@@ -588,6 +588,7 @@ contains
 
   !> Read in !CONTACT
   function fstr_ctrl_get_CONTACTALGO( ctrl, algo, augiter, conefollow, eps_fric_band )
+    use fstr_setup_util, only: fstr_setup_util_err_stop
     integer(kind=kint) :: ctrl
     integer(kind=kint) :: algo
     integer(kind=kint) :: augiter
@@ -627,10 +628,7 @@ contains
       return
     endif
     if( eps_fric_band<0.d0 .or. 1.d0<=eps_fric_band ) then
-      write(*,*) 'fstr control file error : !CONTACT_ALGO : EPS_FRIC_BAND must be 0 <= EPS_FRIC_BAND < 1.'
-      write(ILOG,*) 'fstr control file error : !CONTACT_ALGO : EPS_FRIC_BAND must be 0 <= EPS_FRIC_BAND < 1.'
-      fstr_ctrl_get_CONTACTALGO = -1
-      return
+      call fstr_setup_util_err_stop( 'fstr control file error : !CONTACT_ALGO : EPS_FRIC_BAND must be 0 <= EPS_FRIC_BAND < 1.' )
     endif
     fstr_ctrl_get_CONTACTALGO = 0
   end function fstr_ctrl_get_CONTACTALGO
