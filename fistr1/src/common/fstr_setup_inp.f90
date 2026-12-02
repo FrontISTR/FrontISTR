@@ -466,8 +466,7 @@ contains
   end subroutine fstr_setup_inp_INITIAL_CONDITIONS
 
   !> Stops at the card of ctrl if a material constant read by hecmw1 has a table of temperatures, since FrontISTR
-  !> takes one value independent of the temperature from the materials of the mesh. The materials of no section are
-  !> checked too, since a table shifts the positions from which fstr_get_prop takes the constants of the materials after it.
+  !> takes one value independent of the temperature from the materials of the mesh.
   subroutine fstr_setup_inp_check_constant_materials( ctrl, P )
     implicit none
     integer(kind=kint) :: ctrl
