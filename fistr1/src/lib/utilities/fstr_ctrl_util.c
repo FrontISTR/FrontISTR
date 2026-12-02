@@ -1217,7 +1217,8 @@ int c_fstr_ctrl_get_data_v(fstr_ctrl_data *ctrl, int line_no,
   }
 
   for (; counter < len; counter++) {
-    if (isupper(format[counter])) {
+    if (isupper(format_c[counter])) {
+      error_pos = counter + 1;
       return FSTR_CTRL_RCODE_DATA_NOTHING;
     }
   }
