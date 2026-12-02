@@ -16,14 +16,11 @@ contains
     type(hecmwST_ebc)    :: hecEBC
     integer(kind=kint) :: ib, ii, id
     real(kind=kreal)   :: CTIME, QQ
-    logical :: OutOfRange
 
     do ib = 1, fstrHEAT%T_FIX_tot
       ii = fstrHEAT%T_FIX_node(ib)
       id = fstrHEAT%T_FIX_ampl(ib)
-      call heat_get_amplitude(fstrHEAT, id, CTIME, QQ, OutOfRange)
-
-      if(OutOfRange) cycle
+      call heat_get_amplitude(fstrHEAT, id, CTIME, QQ)
 
       call hecmw_ebc_set(hecEBC, ii, 1, fstrHEAT%T_FIX_VAL(ib)*QQ)
     enddo

@@ -1,0 +1,15 @@
+#  !FIXTEMP with AMP keeps the end values of the amplitude table outside its range.
+#  RISE is 0.5 at t=0.5 and 1.0 at t=1.0, so the temperature of XMIN must be
+#  50 at t=0.25 and 0.5, 75 at t=0.75, and 100 from t=1.0 to 2.0.
+!SOLUTION, TYPE = HEAT
+!HEAT
+ 0.25, 2.0
+!INITIAL_CONDITION, TYPE = TEMPERATURE
+ ALL, 0.0
+!FIXTEMP, AMP = RISE
+ XMIN, 100.0
+!SOLVER, METHOD = CG, PRECOND = 1, ITERLOG = NO, TIMELOG = NO
+ 10000, 1
+ 1.0e-10, 1.0, 0.0
+!WRITE, RESULT, FREQUENCY = 1
+!END
