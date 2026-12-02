@@ -611,10 +611,18 @@ contains
     endif
     conefollow = ( icone == 2 )
     rcode = fstr_ctrl_get_param_ex( ctrl, 'AUGITER ', '# ', 0, 'I', augiter )
+    if( rcode /= 0 ) then
+      fstr_ctrl_get_CONTACTALGO = rcode
+      return
+    endif
     ! Hysteresis half-band of the stick/slip state switch (0 = no band = legacy behavior).
     ! Read here, at the same level as AUGITER, because it controls the augmentation loop's
     ! state machine rather than the geometric tolerances of !CONTACT_PARAM.
     rcode = fstr_ctrl_get_param_ex( ctrl, 'EPS_FRIC_BAND ', '# ', 0, 'R', eps_fric_band )
+    if( rcode /= 0 ) then
+      fstr_ctrl_get_CONTACTALGO = rcode
+      return
+    endif
     if( eps_fric_band<0.d0 .or. 1.d0<=eps_fric_band ) then
       write(*,*) 'fstr control file error : !CONTACT_ALGO : EPS_FRIC_BAND must be 0 <= EPS_FRIC_BAND < 1.'
       write(ILOG,*) 'fstr control file error : !CONTACT_ALGO : EPS_FRIC_BAND must be 0 <= EPS_FRIC_BAND < 1.'
