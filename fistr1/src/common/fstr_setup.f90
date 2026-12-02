@@ -74,9 +74,7 @@ contains
 
     ctrl  = fstr_ctrl_open( cntl_filename )
     if( ctrl < 0 ) then
-      write(*,*) '### Error: Cannot open FSTR control file : ', cntl_filename
-      write(ILOG,*) '### Error: Cannot open FSTR control file : ', cntl_filename
-      stop HECMW_EXIT_INPUT
+      call fstr_setup_util_err_stop( '### Error: Cannot open FSTR control file : '//trim(cntl_filename) )
     end if
 
     call fstr_setup_read_cards( ctrl, T, 1, total, P )
@@ -258,9 +256,7 @@ contains
         ierror = fstr_ctrl_get_param_ex( ctrl, 'INPUT ', '# ', 0, 'F', input_filename )
         ctrl   = fstr_ctrl_open( input_filename )
         if( ctrl < 0 ) then
-          write(*,*) '### Error: Cannot open FSTR control file : ', input_filename
-          write(ILOG,*) '### Error: Cannot open FSTR control file : ', input_filename
-          stop HECMW_EXIT_INPUT
+          call fstr_setup_util_err_stop( '### Error: Cannot open FSTR control file : '//trim(input_filename) )
         end if
         ictrl = ictrl + 1
         cycle

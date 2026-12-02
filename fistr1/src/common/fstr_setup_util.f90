@@ -662,8 +662,7 @@ contains
 
     do i=1,amp%n_amp
       if( hecmw_streqr(amp%amp_name(i), name) ) then
-        write(*,*) 'Error: AMPLITUDE with NAME=',trim(name),' already exists'
-        call fstr_ctrl_err_stop
+        call fstr_setup_util_err_stop( 'Error: AMPLITUDE with NAME='//trim(name)//' already exists' )
       endif
     enddo
 

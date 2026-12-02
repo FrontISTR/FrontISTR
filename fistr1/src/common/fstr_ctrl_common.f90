@@ -418,7 +418,8 @@ contains
     fstr_ctrl_get_SECTION = -1
 
     if( fstr_ctrl_get_param_ex( ctrl, 'SECNUM ',  '# ',  1, 'I', sect_id )/= 0) return
-    if( sect_id < 1 .or. sect_id > hecMESH%section%n_sect ) return
+    if( sect_id < 1 .or. sect_id > hecMESH%section%n_sect ) &
+      call fstr_setup_util_err_stop( 'fstr control file error : !SECTION : SECNUM is out of range.' )
 
     elemopt = 0
     if( fstr_ctrl_get_param_ex( ctrl, 'FORM241 ',   form241list, 0, 'P', elemopt )/= 0) return
@@ -552,7 +553,7 @@ contains
     outinfo%actn = ipos
 
     n = fstr_ctrl_get_data_line_n( ctrl )
-    if( n == 0 ) return
+    if( n == 0 ) call fstr_setup_util_err_stop( 'fstr control file error : !OUTPUT_RES, !OUTPUT_VIS : data lines are required.' )
     allocate( header_name(n), onoff(n), vtype(n) )
     header_name(:) = ""; vtype(:) = "";  onoff(:) = ""
     rcode = fstr_ctrl_get_data_array_ex( ctrl, data_fmt, header_name, onoff )
@@ -791,6 +792,7 @@ contains
 
   !> Read in !CONTACT_PARAM                                                             !
   function fstr_ctrl_get_CONTACTPARAM( ctrl, contactparam )
+    use fstr_setup_util, only: fstr_setup_util_err_stop
     implicit none
     integer(kind=kint)    :: ctrl
     type( tContactParam ) :: contactparam !< contact parameter
@@ -879,11 +881,7 @@ contains
     else
       rcode =0
     end if
-    if( rcode /= 0 ) then
-      write(*,*) trim(msg)
-      write(ILOG,*) trim(msg)
-      return
-    endif
+    if( rcode /= 0 ) call fstr_setup_util_err_stop( trim(msg) )
 
     fstr_ctrl_get_CONTACTPARAM = 0
   end function fstr_ctrl_get_CONTACTPARAM
@@ -948,6 +946,7 @@ contains
 
   !> Read in !AUTOINC_PARAM                                                             !
   function fstr_get_AUTOINC( ctrl, aincparam )
+    use fstr_setup_util, only: fstr_setup_util_err_stop
     implicit none
     integer(kind=kint)    :: ctrl
     type( tParamAutoInc ) :: aincparam !< auto increment parameter
@@ -1015,17 +1014,14 @@ contains
     else
       rcode =0
     end if
-    if( rcode /= 0 ) then
-      write(*,*) trim(msg)
-      write(ILOG,*) trim(msg)
-      return
-    endif
+    if( rcode /= 0 ) call fstr_setup_util_err_stop( trim(msg) )
 
     fstr_get_AUTOINC = 0
   end function fstr_get_AUTOINC
 
   !> Read in !CONVERG_PARAM
   function fstr_ctrl_get_CONVERGPARAM( ctrl, cnvparam )
+    use fstr_setup_util, only: fstr_setup_util_err_stop
     implicit none
     integer(kind=kint)    :: ctrl
     type( tParamConverg ) :: cnvparam !< convergence criteria
@@ -1056,9 +1052,7 @@ contains
         if( fstr_ctrl_get_data_ex( ctrl, i, data_fmt_tol, quantity, norm, action, tol ) /= 0 ) then
           write(msg,*) 'fstr control file error : !CONVERG_PARAM : threshold of CHECK must be given : ', &
             & trim(quantity), ', ', trim(norm)
-          write(*,*) trim(msg)
-          write(ILOG,*) trim(msg)
-          return
+          call fstr_setup_util_err_stop( trim(msg) )
         endif
       endif
 
@@ -1104,11 +1098,7 @@ contains
       else
         rcode = 0
       end if
-      if( rcode /= 0 ) then
-        write(*,*) trim(msg)
-        write(ILOG,*) trim(msg)
-        return
-      endif
+      if( rcode /= 0 ) call fstr_setup_util_err_stop( trim(msg) )
 
       cnvparam%given(iq,ig1:ig2,inorm) = .true.
       cnvparam%check(iq,ig1:ig2,inorm) = ( action == 'CHECK' )
@@ -1120,6 +1110,7 @@ contains
 
   !> Read in !TIME_POINTS
   function fstr_ctrl_get_TIMEPOINTS( ctrl, tp )
+    use fstr_setup_util, only: fstr_setup_util_err_stop
     integer(kind=kint) :: ctrl
     type(time_points)  :: tp
     integer(kind=kint) :: fstr_ctrl_get_TIMEPOINTS
@@ -1147,14 +1138,13 @@ contains
       end do
     else
       n = fstr_ctrl_get_data_line_n( ctrl )
-      if( n == 0 ) return
+      if( n == 0 ) call fstr_setup_util_err_stop( 'fstr control file error : !TIME_POINTS : data lines are required.' )
       tp%n_points = n
       allocate(tp%points(tp%n_points))
       if( fstr_ctrl_get_data_array_ex( ctrl, 'r ', tp%points ) /= 0 ) return
       do i=1,tp%n_points-1
         if( tp%points(i) < tp%points(i+1) ) cycle
-        write(*,*) 'Error in reading !TIME_POINT: time points must be given in ascending order.'
-        return
+        call fstr_setup_util_err_stop( 'Error in reading !TIME_POINT: time points must be given in ascending order.' )
       end do
     end if
 

@@ -13,6 +13,7 @@ module m_fstr_param_setup
     : fstr_param_pack &
     , fstr_card_slot &
     , fstr_ctrl_err_stop &
+    , fstr_setup_util_err_stop &
     , append_new_amplitude
   use fstr_ctrl_common
   use fstr_ctrl_static
@@ -88,8 +89,7 @@ contains
     if( slot%first > 1 ) then
       rcode = fstr_ctrl_get_c_h_name( ctrl, header_name, HECMW_NAME_LEN )
       if( rcode /= 0 ) call fstr_ctrl_err_stop
-      write(ILOG,*) '### Error : '//trim(header_name)//' exists twice in FSTR control file.'
-      stop HECMW_EXIT_INPUT
+      call fstr_setup_util_err_stop( '### Error : '//trim(header_name)//' exists twice in FSTR control file.' )
     endif
 
     !   nier       => svIarray(1)
@@ -159,8 +159,7 @@ contains
     slot = P%STATE%slot
     if( fstr_get_ORIENTATION( ctrl, P%MESH, g_LocalCoordSys(slot%first) )/=0 ) then
       write(*,*) '### Error: Fail in read in ORIENTATION definition : ', slot%first
-      write(ILOG,*) '### Error: Fail in read in ORIENTATION definition : ', slot%first
-      stop HECMW_EXIT_INPUT
+      call fstr_ctrl_err_stop
     endif
   end subroutine fstr_setup_ORIENTATION
 
@@ -200,14 +199,16 @@ contains
       if( coordsys%sys_type==10 ) then
         ff1 = xyza-xyzc
         fdum = dsqrt( dot_product(ff1, ff1) )
-        if( fdum==0.d0 ) return
+        if( fdum==0.d0 ) call fstr_setup_util_err_stop( &
+          'fstr control file error : !ORIENTATION : the first point coincides with the origin.' )
         ff1 = ff1/fdum
         ff2 = xyzb-xyzc
         call cross_product(ff1,ff2,ff3)
         coordsys%CoordSys(1,:) = ff1
 
         fdum = dsqrt( dot_product(ff3, ff3) )
-        if( fdum==0.d0 ) return
+        if( fdum==0.d0 ) call fstr_setup_util_err_stop( &
+          'fstr control file error : !ORIENTATION : the three points are on a line.' )
         coordsys%CoordSys(3,:) = ff3/fdum
 
         call cross_product(coordsys%CoordSys(3,:), coordsys%CoordSys(1,:), coordsys%CoordSys(2,:) )
@@ -226,9 +227,7 @@ contains
       ! are mandatory here, unlike the third node of DEFINITION=NODES.
       if( dtype==2 ) then
         if( maxval(coordsys%node_ID(1:3)) > 10 .or. minval(coordsys%node_ID(1:3)) < 1 ) then
-          write(*,*) "!ORIENTATION, DEFINITION=LOCAL_NODES needs three local node numbers (1-10)!"
-          write(IDBG,*) "!ORIENTATION, DEFINITION=LOCAL_NODES needs three local node numbers (1-10)!"
-          return
+          call fstr_setup_util_err_stop( "!ORIENTATION, DEFINITION=LOCAL_NODES needs three local node numbers (1-10)!" )
         endif
         fstr_get_ORIENTATION = 0
         return
@@ -236,16 +235,12 @@ contains
       if( coordsys%node_ID(3) == 0 ) then
         nid = node_global_to_local( hecMESH, coordsys%node_ID(1:2), 2 )
         if( nid/=0 .and. nid/=2 ) then
-          write(*,*) "We cannot define coordinate system using nodes in other CPU!"
-          write(IDBG,*) "We cannot define coordinate system using nodes in other CPU!"
-          return
+          call fstr_setup_util_err_stop( "We cannot define coordinate system using nodes in other CPU!" )
         endif
       else
         nid = node_global_to_local( hecMESH, coordsys%node_ID, 3 )
         if( nid/=0 .and. nid/=3 ) then
-          write(*,*) "We cannot define coordinate system using nodes in other CPU!"
-          write(IDBG,*) "We cannot define coordinate system using nodes in other CPU!"
-          return
+          call fstr_setup_util_err_stop( "We cannot define coordinate system using nodes in other CPU!" )
         endif
       endif
     endif
@@ -264,14 +259,11 @@ contains
     slot = P%STATE%slot
     if( fstr_get_INITIAL_CONDITION( ctrl, g_InitialCnd(slot%first), P%MESH )/=0 ) then
        write(*,*) '### Error: Fail in read in INITIAL CONDITION definition : ' ,slot%first
-       write(ILOG,*) '### Error: Fail in read in INITIAL CONDITION definition : ', slot%first
-       stop HECMW_EXIT_INPUT
+       call fstr_ctrl_err_stop
     endif
     if( g_InitialCnd(slot%first)%cond_name == "cure" ) then
       if( any(g_InitialCnd(slot%first)%realval < 0.d0) .or. any(g_InitialCnd(slot%first)%realval > 1.d0) ) then
-        write(*,*) '### Error: !INITIAL_CONDITION, TYPE=CURE requires values in [0,1] : ', slot%first
-        write(ILOG,*) '### Error: !INITIAL_CONDITION, TYPE=CURE requires values in [0,1] : ', slot%first
-        stop HECMW_EXIT_INPUT
+        call fstr_setup_util_err_stop( '### Error: !INITIAL_CONDITION, TYPE=CURE requires values in [0,1]' )
       endif
     endif
   end subroutine fstr_setup_INITIAL_CONDITION
@@ -318,7 +310,7 @@ contains
     cond%realval = 0.d0
 
     n = fstr_ctrl_get_data_line_n( ctrl )
-    if( n<=0 ) return
+    if( n<=0 ) call fstr_setup_util_err_stop( 'fstr control file error : !INITIAL_CONDITION : data lines are required.' )
     allocate( temp(n), grp_id_name(n), grp_id(n), dof(n) )
     dof = 0
     write(ss,*)  HECMW_NAME_LEN
@@ -550,8 +542,7 @@ contains
 
     if( fstr_get_AUTOINC( ctrl, fstrPARAM%ainc(slot%first) ) /=0 ) then
       write(*,*) '### Error: Fail in read in AUTOINC_PARAM definition : ' , slot%first
-      write(ILOG,*) '### Error: Fail in read in AUTOINC_PARAM definition : ', slot%first
-      stop HECMW_EXIT_INPUT
+      call fstr_ctrl_err_stop
     endif
   end subroutine fstr_setup_AUTOINC_PARAM
 
@@ -571,8 +562,7 @@ contains
 
     if( fstr_ctrl_get_CONVERGPARAM( ctrl, fstrPARAM%cnvparam(slot%first) ) /=0 ) then
       write(*,*) '### Error: Fail in read in CONVERG_PARAM definition : ' , slot%first
-      write(ILOG,*) '### Error: Fail in read in CONVERG_PARAM definition : ', slot%first
-      stop HECMW_EXIT_INPUT
+      call fstr_ctrl_err_stop
     endif
   end subroutine fstr_setup_CONVERG_PARAM
 
@@ -592,8 +582,7 @@ contains
 
     if( fstr_ctrl_get_TIMEPOINTS( ctrl, fstrPARAM%timepoints(slot%first) )/=0 ) then
       write(*,*) '### Error: Fail in read in TIME_POINTS definition : ' , slot%first
-      write(ILOG,*) '### Error: Fail in read in TIME_POINTS definition : ', slot%first
-      stop HECMW_EXIT_INPUT
+      call fstr_ctrl_err_stop
     endif
   end subroutine fstr_setup_TIME_POINTS
 
@@ -613,8 +602,7 @@ contains
 
     if( fstr_ctrl_get_CONTACTPARAM( ctrl, fstrPARAM%contactparam(slot%first) ) /=0 ) then
       write(*,*) '### Error: Fail in read in CONTACT_PARAM definition : ' , slot%first
-      write(ILOG,*) '### Error: Fail in read in CONTACT_PARAM definition : ', slot%first
-      stop HECMW_EXIT_INPUT
+      call fstr_ctrl_err_stop
     endif
   end subroutine fstr_setup_CONTACT_PARAM
 
@@ -639,8 +627,7 @@ contains
     c_contact_if = slot%first - 1
     if( fstr_ctrl_get_CONTACT_IF( ctrl, n, fstrPARAM%contact_if(slot%first:slot%last) ) /= 0 ) then
       write(*,*) '### Error: Fail in read in CONTACT_INTERFERENCE definition : ' , c_contact_if
-      write(ILOG,*) '### Error: Fail in read in CONTACT_INTERFERENCE definition : ', c_contact_if
-      stop HECMW_EXIT_INPUT
+      call fstr_ctrl_err_stop
     endif
     do i=1, n
       if( check_apply_Contact_IF(fstrPARAM%contact_if(c_contact_if+i), fstrSOLID%contacts) /= 0) then

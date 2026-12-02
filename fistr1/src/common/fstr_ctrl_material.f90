@@ -483,6 +483,7 @@ contains
   !----------------------------------------------------------------------
   !> Read in !PLASTIC
   integer function fstr_ctrl_get_PLASTICITY( ctrl, mattype, nlgeom, matval, dict )
+    use fstr_setup_util, only: fstr_setup_util_err_stop
     integer(kind=kint), intent(in)    :: ctrl
     integer(kind=kint), intent(inout) :: mattype
     integer(kind=kint), intent(out)   :: nlgeom
@@ -537,8 +538,9 @@ contains
     call setDigit( 4, ipt-1, mattype )
 
     n = fstr_ctrl_get_data_line_n( ctrl )
-    if( n == 0 ) return               ! fail in reading plastic
-    if( hipt==2 .and. n<2 ) return    ! not enough data
+    if( n == 0 ) call fstr_setup_util_err_stop( 'fstr control file error : !PLASTIC : data lines are required.' )
+    if( hipt==2 .and. n<2 ) call fstr_setup_util_err_stop( &
+      'fstr control file error : !PLASTIC : HARDEN=MULTILINEAR requires two or more data lines.' )
     if( ( ipt==2 .or. ipt==3 ) .and. hipt>2 ) hipt = 1
 
     select case (ipt)
@@ -845,6 +847,7 @@ contains
   !----------------------------------------------------------------------
   !> Read in !EXPANSION_COEFF
   integer function fstr_ctrl_get_EXPANSION_COEFF( ctrl, matval, dict )
+    use fstr_setup_util, only: fstr_setup_util_err_stop
     integer(kind=kint), intent(in) :: ctrl
     real(kind=kreal),intent(inout) :: matval(:)
     type(DICT_STRUCT), pointer     :: dict
@@ -858,7 +861,7 @@ contains
 
     fstr_ctrl_get_EXPANSION_COEFF = -1
     n = fstr_ctrl_get_data_line_n( ctrl )
-    if( n == 0 ) return               ! fail in reading plastic
+    if( n == 0 ) call fstr_setup_util_err_stop( 'fstr control file error : !EXPANSION_COEF : data lines are required.' )
 
     ss = 'ISOTROPIC,ORTHOTROPIC '
     ipt = 1  !default

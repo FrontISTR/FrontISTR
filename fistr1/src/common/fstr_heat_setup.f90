@@ -694,8 +694,7 @@ contains
     fstrHEAT%WL_tot = slot%last
     if( fstr_ctrl_get_WELDLINE( ctrl, hecMESH, HECMW_NAME_LEN, fstrHEAT%weldline(fstrHEAT%WL_tot) )/=0 ) then
       write(*,*) '### Error: Fail in read in Weld Line definition : ' , fstrHEAT%WL_tot
-      write(ILOG,*) '### Error: Fail in read in Weld Line definition : ', fstrHEAT%WL_tot
-      stop HECMW_EXIT_INPUT
+      call fstr_ctrl_err_stop
     endif
   end subroutine fstr_setup_WELD_LINE
 

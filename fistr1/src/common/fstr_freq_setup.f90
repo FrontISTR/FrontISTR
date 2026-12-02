@@ -152,9 +152,7 @@ contains
     rcode = fstr_ctrl_get_param_ex( ctrl, 'LOAD CASE ', '# ', 0, 'I', loadcase)
     if( rcode /= 0 ) call fstr_ctrl_err_stop
     if( loadcase /= kFLOADCASE_RE .and. loadcase /= kFLOADCASE_IM ) then
-      write(*,*)    'fstr control file error : !FACCELERATION : LOAD CASE must be 1 or 2'
-      write(ilog,*) 'fstr control file error : !FACCELERATION : LOAD CASE must be 1 or 2'
-      stop HECMW_EXIT_INPUT
+      call fstr_setup_util_err_stop( 'fstr control file error : !FACCELERATION : LOAD CASE must be 1 or 2' )
     end if
 
     n = fstr_ctrl_get_data_line_n( ctrl )
