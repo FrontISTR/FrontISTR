@@ -1,0 +1,22 @@
+###############################################################################
+# Copyright (c) 2026 FrontISTR Commons
+# This software is released under the MIT License, see License.txt
+###############################################################################
+
+foreach(case embed_smoothing hyperelastic_cauchy contact_algo_augiter contact_algo_eps_fric_band
+    contact_algo_eps_fric_band_range contact_interaction elastic_dependencies plastic_no_data
+    dynamic_scheme step_no_grpid boundary_grpid write_frequency
+    contact_pair_node_elem embed_pair_node_surf embed_pair_node_elem
+    contact_on_embed_pair embed_on_contact_pair dload_type dload_type_dynamic dload_type_prefix
+    solver_twice unknown_card unknown_parameter card_after_visual
+    extra_value unread_data_line dflux_type film_type radiate_type dynamic_type)
+  add_test(NAME test_serial_unit/cnt/${case}
+    COMMAND ${CMAKE_COMMAND}
+      -DPROGRAM=$<TARGET_FILE:fistr1>
+      -DTESTS_DIR=${FrontISTR_SOURCE_DIR}/tests
+      -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/${case}
+      -DCASE=${case}
+      -P ${CMAKE_CURRENT_SOURCE_DIR}/check_cnt_input.cmake)
+  set_tests_properties(test_serial_unit/cnt/${case} PROPERTIES
+    LABELS unit/cnt,serial)
+endforeach()

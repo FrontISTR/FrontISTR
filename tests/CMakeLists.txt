@@ -112,4 +112,5 @@ add_subdirectory(unit/result)
 
 add_subdirectory(api)
 add_subdirectory(unit/input)
+add_subdirectory(unit/cnt)
 add_subdirectory(unit/curing)
