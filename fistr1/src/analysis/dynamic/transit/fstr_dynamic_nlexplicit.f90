@@ -71,6 +71,7 @@ contains
 
     fstrSOLID%dunode(:) =0.d0
 
+    ! VEC1 is built once from t_delta, so t_delta is kept in all the increments
     fstrDYN%t_delta = fstrSOLID%step_ctrl(1)%initdt
     call fstr_prepare_dynamic_explicit( hecMESH, hecMAT, hecMATmpc, fstrSOLID, fstrEIG, fstrDYN, &
       & ndof, nnod, restrt_step_count )
@@ -100,7 +101,6 @@ contains
         call fstr_TimeInc_SetTimeIncrement( fstrSOLID%step_ctrl(tot_step), fstrPARAM, sub_step, fstrSOLID )
 
         fstrDYN%t_curr = fstr_get_time()
-        fstrDYN%t_delta = fstr_get_timeinc()
 
         step_count = step_count + 1
 
