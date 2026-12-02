@@ -5,6 +5,7 @@
 
 # Runs PROGRAM on the mesh of INPUT followed by the analysis data of CASE, and checks
 # the exit status and the messages, which give the lines of the inp file.
+# With CNT, the analysis data are read from the cnt file CNT instead.
 cmake_policy(SET CMP0054 NEW)
 
 file(READ "${INPUT}" mesh)
@@ -68,6 +69,17 @@ elseif(CASE STREQUAL "frequency_zero")
   math(EXPR line "${n} + 4")
   set(status 2)
   set(found "*FREQUENCY (line:${line}) : the number of eigenfrequencies must be positive")
+elseif(CASE STREQUAL "heat_conductivity_only")
+  # MAT1 keeps *CONDUCTIVITY only, whose value would be read as the density
+  set(material "*CONDUCTIVITY\n 50.0\n*SPECIFIC HEAT\n 460.0\n*DENSITY\n 7800.0\n")
+  string(FIND "${mesh}" "${material}" position)
+  if(position EQUAL -1)
+    message(FATAL_ERROR "${CASE}: the material to change is not in ${INPUT}")
+  endif()
+  string(REPLACE "${material}" "*CONDUCTIVITY\n 50.0\n" mesh "${mesh}")
+  set(analysis "")
+  set(status 2)
+  set(found "### Error: material MAT1 : heat analysis needs the 3 items of density, specific heat and conductivity")
 else()
   message(FATAL_ERROR "Unknown case: ${CASE}")
 endif()
@@ -75,8 +87,13 @@ endif()
 file(REMOVE_RECURSE "${WORK_DIR}")
 file(MAKE_DIRECTORY "${WORK_DIR}")
 file(WRITE "${WORK_DIR}/model.inp" "${mesh}${analysis}")
+set(control "model.inp")
+if(DEFINED CNT)
+  set(control "model.cnt")
+  configure_file("${CNT}" "${WORK_DIR}/${control}" COPYONLY)
+endif()
 file(WRITE "${WORK_DIR}/hecmw_ctrl.dat"
-  "!MESH, NAME=fstrMSH, TYPE=INP\nmodel.inp\n!CONTROL, NAME=fstrCNT\nmodel.inp\n!RESULT, NAME=fstrRES, IO=OUT\nmodel.res\n")
+  "!MESH, NAME=fstrMSH, TYPE=INP\nmodel.inp\n!CONTROL, NAME=fstrCNT\n${control}\n!RESULT, NAME=fstrRES, IO=OUT\nmodel.res\n")
 execute_process(COMMAND "${PROGRAM}" -t 1 WORKING_DIRECTORY "${WORK_DIR}"
   RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE errors)
 set(log "${output}${errors}")
