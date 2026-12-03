@@ -241,10 +241,6 @@ contains
       endif
       if ( fstr_is_contact_active() ) then
         call fstr_mat_con_contact(cstep, ctAlgo, hecMAT, fstrSOLID, fstr_is_contact_active())
-      elseif( hecMAT%Iarray(99)==4 ) then
-        write(*, *) ' This type of direct solver is not yet available in such case ! '
-        write(*, *) ' Please change the solver type to intel MKL direct solver !'
-        call hecmw_abort(hecmw_comm_get_comm())
       endif
       ! the ALag contact terms are treated as symmetric here, unless a contact pair
       ! asks for the friction cone to follow the normal force, which adds the unsymmetric
@@ -461,12 +457,6 @@ contains
 
     ctAlgo = fstrPARAM%contact_algo
 
-    if( hecMAT%Iarray(99) == 4 .and. .not. fstr_is_matrixStruct_symmetric(fstrSOLID, hecMESH) ) then
-      write(*, *) ' This type of direct solver is not yet available in such case ! '
-      write(*, *) ' Please use intel MKL direct solver !'
-      call  hecmw_abort( hecmw_comm_get_comm() )
-    endif
-
     do i=1,fstrSOLID%n_contacts
       fstrSOLID%contacts(i)%ctime = ctime + dtime
     enddo
@@ -481,10 +471,6 @@ contains
       endif
       if ( fstr_is_contact_active() ) then
         call fstr_mat_con_contact(cstep, ctAlgo, hecMAT, fstrSOLID, fstr_is_contact_active())
-      elseif( hecMAT%Iarray(99)==4 ) then
-        write(*, *) ' This type of direct solver is not yet available in such case ! '
-        write(*, *) ' Please change the solver type to intel MKL direct solver !'
-        call hecmw_abort(hecmw_comm_get_comm())
       endif
       is_mat_symmetric = fstr_is_matrixStruct_symmetric(fstrSOLID, hecMESH)
       call solve_LINEQ_contact_init(hecMESH, hecMAT, is_mat_symmetric)
@@ -587,12 +573,6 @@ contains
       fstrSOLID%NRstat_i(knstSUMIT) = fstrSOLID%NRstat_i(knstSUMIT) + iter    ! logging newton iteration(sum of iter)
 
       call fstr_scan_contact_state( cstep, sub_step, count_step, ctAlgo, hecMESH, fstrSOLID, infoCTChange )
-
-      if( hecMAT%Iarray(99) == 4 .and. .not. fstr_is_contact_active() ) then
-        write(*, *) ' This type of direct solver is not yet available in such case ! '
-        write(*, *) ' Please use intel MKL direct solver !'
-        call  hecmw_abort( hecmw_comm_get_comm() )
-      endif
 
       is_mat_symmetric = fstr_is_matrixStruct_symmetric(fstrSOLID, hecMESH)
       contact_changed_global = 0

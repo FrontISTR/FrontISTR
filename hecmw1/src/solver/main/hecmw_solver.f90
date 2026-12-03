@@ -11,8 +11,6 @@ contains
     use hecmw_util
     use hecmw_solver_las
     use hecmw_solver_iterative
-    use hecmw_solver_direct
-    use hecmw_solver_direct_parallel
     use hecmw_solver_direct_MUMPS
     use hecmw_solver_direct_MKL
     use hecmw_solver_direct_clusterMKL
@@ -66,14 +64,8 @@ contains
           endif
         elseif (hecMAT%Iarray(2) .eq. 104) then
           call hecmw_solve_direct_MUMPS(hecMESH, hecMAT)
-        elseif (hecMAT%Iarray(2) .eq. 106) then
-          call hecmw_solve_direct_mf(hecMESH,hecMAT,imsg)
         else
-          if(hecMESH%PETOT.GT.1) then
-            call hecmw_solve_direct_parallel(hecMESH,hecMAT,imsg)
-          else
-            call hecmw_solve_direct(hecMESH,hecMAT,imsg)
-          endif
+          call hecmw_solve_direct_mf(hecMESH,hecMAT,imsg)
         endif
 
         resid=hecmw_rel_resid_L2(hecMESH,hecMAT)
@@ -101,8 +93,6 @@ contains
 
     use hecmw_util
     use hecmw_solver_iterative
-    use hecmw_solver_direct
-    use hecmw_solver_direct_parallel
     use hecmw_solver_direct_MUMPS
     use hecmw_solver_direct_clusterMKL
     type (hecmwST_local_mesh)     :: hecMESH
