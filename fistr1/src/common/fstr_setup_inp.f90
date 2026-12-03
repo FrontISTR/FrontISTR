@@ -556,15 +556,19 @@ contains
       ') is skipped. The results are written to the result file of FrontISTR'
   end subroutine fstr_setup_inp_output_request
 
-  !> Sets the formulation of 361 and 362 of the sections by the inp element names, which hecmw1 keeps in sect_opt:
-  !> C3D8 is computed with FBAR, C3D8I with IC, C3D20 with FI, and C3D8R and C3D20R with RI. Called after the
-  !> defaults by the analysis type are set and before *SECTION is read, which overrides it.
+  !> Sets the formulation of the sections by the inp element names, which hecmw1 keeps in sect_opt:
+  !> C3D8 is computed with FBAR, C3D8I with IC, C3D20 with FI, and C3D8R, C3D20R, CPS4R, CPE4R, CPS8R and CPE8R
+  !> with RI. CAX4R and CAX8R are computed with FI and a warning, since RI has no axisymmetric form. The sect_opt
+  !> of the 2D elements with R (10 to 12) is set to that of their plane (0 to 2), since the R is read here.
+  !> Called after the defaults by the analysis type are set and before *SECTION is read, which overrides it.
   subroutine fstr_setup_inp_formulation( P )
     implicit none
     type(fstr_param_pack) :: P
 
     integer(kind=kint) :: i
+    logical :: axisym_ri
 
+    axisym_ri = .false.
     do i = 1, P%MESH%section%n_sect
       select case( P%MESH%section%sect_opt(i) )
       case( HECMW_SECT_OPT_SOLID_FI )
@@ -577,8 +581,17 @@ contains
         P%SOLID%sections(i)%elemopt362 = kel362RI
       case( HECMW_SECT_OPT_SOLID_FBAR )
         P%SOLID%sections(i)%elemopt361 = kel361FBAR
+      case( HECMW_SECT_OPT_PSTRESS_RI, HECMW_SECT_OPT_PSTRAIN_RI )
+        P%SOLID%sections(i)%elemopt241 = kel241RI
+        P%SOLID%sections(i)%elemopt242 = kel242RI
+        P%MESH%section%sect_opt(i) = P%MESH%section%sect_opt(i) - HECMW_SECT_OPT_PSTRESS_RI
+      case( HECMW_SECT_OPT_ASYMMETRY_RI )
+        P%MESH%section%sect_opt(i) = HECMW_SECT_OPT_ASYMMETRY
+        axisym_ri = .true.
       end select
     enddo
+    if( axisym_ri .and. P%MESH%my_rank == 0 ) write(*,'(a)') ' Warning: CAX4R and CAX8R are solved with full'// &
+      ' integration, since the reduced integration is not supported for axisymmetric sections'
   end subroutine fstr_setup_inp_formulation
 
 end module m_fstr_setup_inp

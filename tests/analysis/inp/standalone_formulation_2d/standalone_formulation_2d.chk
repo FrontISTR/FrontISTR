@@ -1,0 +1,4 @@
+# CAX4R and CAX8R are computed with full integration and a warning. The R of the plane elements is read
+# from their names, so the warning that SECOPT does not select the reduced integration is not written
+Warning: CAX4R and CAX8R are solved with full integration
+no:SECOPT does not select
