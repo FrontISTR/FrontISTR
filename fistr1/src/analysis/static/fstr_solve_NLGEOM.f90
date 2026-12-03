@@ -17,6 +17,7 @@ module m_fstr_solve_NLGEOM
   use m_fstr_Cutback
   use mContact
   use m_solve_LINEQ_contact
+  use m_fstr_elemact
 
   implicit none
 
@@ -99,6 +100,8 @@ contains
       call fstr_set_timeinc_base( dtime )
       fstrSOLID%restart_nout = - fstrSOLID%restart_nout
     else
+      if( fstrSOLID%elemact%ELEMACT_egrp_tot > 0 ) &
+        &  call fstr_update_elemact_solid( hecMESH, fstrSOLID, 1, 0.d0 )
       call fstr_static_Output( 1, 0, 0.d0, hecMESH, fstrSOLID, fstrPARAM, fstrPARAM%solution_type, .true., 0.d0 )
     endif
 
