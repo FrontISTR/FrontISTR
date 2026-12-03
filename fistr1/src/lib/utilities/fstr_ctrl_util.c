@@ -214,8 +214,10 @@ static int create_fstr_ctrl_data(const char *fname, fstr_ctrl_data *ctrl) {
   ctrl->rec   = (ctrl_rec *)HECMW_malloc(sizeof(ctrl_rec) * line_n);
 
   for (i = 0; i < line_n; i++) {
-    ctrl->rec[i].line    = NULL;
-    ctrl->rec[i].line_no = 0;
+    ctrl->rec[i].line       = NULL;
+    ctrl->rec[i].line_no    = 0;
+    ctrl->rec[i].data_read  = 0;
+    ctrl->rec[i].data_extra = 0;
   }
 
   ctrl->header_n    = header_n;
@@ -547,8 +549,10 @@ static int create_fstr_ctrl_data_inp(const char *fname, fstr_ctrl_data *ctrl) {
   }
 
   for (i = 0; i < ctrl->rec_n; i++) {
-    ctrl->rec[i].line    = NULL;
-    ctrl->rec[i].line_no = 0;
+    ctrl->rec[i].line       = NULL;
+    ctrl->rec[i].line_no    = 0;
+    ctrl->rec[i].data_read  = 0;
+    ctrl->rec[i].data_extra = 0;
   }
 
   if (scan_inp_file(fname, ctrl, TRUE)) {
@@ -1054,6 +1058,35 @@ int c_fstr_ctrl_get_unread_param(fstr_ctrl_data *ctrl, char *param_name, size_t 
   return -1;
 }
 
+/* Gives in line_no the line in the file of a data line of the current header that c_fstr_ctrl_get_data_v has not
+   read (kind 1) or has read with more values than its format (kind 2), and marks it, so that the next call gives the
+   next one. Returns -1 when there is none. */
+int c_fstr_ctrl_get_unread_data_line(fstr_ctrl_data *ctrl, int *line_no, int *kind) {
+  int i;
+  int n;
+  ctrl_rec *rec;
+
+  if (!ctrl || ctrl->current_header_index < 0) {
+    return -1;
+  }
+
+  n = c_fstr_ctrl_get_data_line_n(ctrl);
+
+  for (i = 1; i <= n; i++) {
+    rec = &ctrl->rec[ctrl->header_pos[ctrl->current_header_index] + i];
+
+    if (!rec->data_read || rec->data_extra) {
+      *kind            = rec->data_read ? 2 : 1;
+      *line_no         = rec->line_no;
+      rec->data_read   = 1;
+      rec->data_extra  = 0;
+      return 0;
+    }
+  }
+
+  return -1;
+}
+
 /*-----------------------------------------------------------------------------------*/
 /* JP-12 */
 
@@ -1180,6 +1213,7 @@ int c_fstr_ctrl_get_data_v(fstr_ctrl_data *ctrl, int line_no,
   char format_c[buffsize]  = { '\0' };
   int array_size[buffsize] = { '\0' };
   char buff[buffsize * 2]  = { '\0' };
+  ctrl_rec *rec;
   format_conv(format, format_c, array_size);
   error_pos = -1;
   error_line = line_no;
@@ -1213,7 +1247,9 @@ int c_fstr_ctrl_get_data_v(fstr_ctrl_data *ctrl, int line_no,
     return 0;
   }
 
-  token = gettoken(data_line);
+  rec = &ctrl->rec[ctrl->header_pos[ctrl->current_header_index] + line_no];
+  rec->data_read = 1;
+  token          = gettoken(data_line);
 
   while (token && counter < len) {
     error_pos = counter + 1;
@@ -1268,6 +1304,13 @@ int c_fstr_ctrl_get_data_v(fstr_ctrl_data *ctrl, int line_no,
     token = gettoken(NULL);
     counter++;
   }
+
+  while (token && token[0] == 0) {
+    token = gettoken(NULL);
+  }
+
+  /* a reader may read a line again with more values, e.g. !CONVERG_PARAM */
+  rec->data_extra = (token != NULL);
 
   for (; counter < len; counter++) {
     if (isupper(format_c[counter])) {
@@ -1572,6 +1615,10 @@ int fstr_ctrl_get_unread_param(int *ctrl, char *param_name, int *buff_size) {
 
   strcpy_c2f(param_name, *buff_size, c_buff);
   return 0;
+}
+
+int fstr_ctrl_get_unread_data_line(int *ctrl, int *line_no, int *kind) {
+  return c_fstr_ctrl_get_unread_data_line(ctrl_list[*ctrl], line_no, kind);
 }
 
 int fstr_ctrl_get_c_h_name_inp(int *ctrl, char *header_name, int *buff_size) {

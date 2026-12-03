@@ -298,7 +298,8 @@ contains
     if( ipass == 1 ) total(:) = pos(:)
   end subroutine fstr_setup_read_cards
 
-  !> Warns about the parameters of the card at the current header of ctrl that its readers did not read
+  !> Warns about the parameters and the data lines of the card at the current header of ctrl that its readers did not
+  !> read, and about the values of a data line beyond what its reader read
   subroutine fstr_setup_warn_unread( ctrl, P, header_name )
     implicit none
     integer(kind=kint) :: ctrl
@@ -306,10 +307,20 @@ contains
     character(len=*), intent(in) :: header_name
 
     character(len=HECMW_NAME_LEN) :: param
+    integer(kind=kint) :: line_no, kind
 
     do while( fstr_ctrl_get_unread_param( ctrl, param, HECMW_NAME_LEN ) == 0 )
       if( P%MESH%my_rank == 0 ) write(*,'(a,a,a,i0,a,a,a)') ' Warning: ', trim(header_name), ' (line:', &
         fstr_ctrl_get_c_h_line_no( ctrl ), ') : unsupported parameter ', trim(param), ' is skipped'
+    end do
+    do while( fstr_ctrl_get_unread_data_line( ctrl, line_no, kind ) == 0 )
+      if( P%MESH%my_rank /= 0 ) cycle
+      if( kind == 1 ) then
+        write(*,'(a,a,a,i0,a)') ' Warning: ', trim(header_name), ' (line:', line_no, ') : the data line is skipped'
+      else
+        write(*,'(a,a,a,i0,a)') ' Warning: ', trim(header_name), ' (line:', line_no, &
+          ') : the values beyond those read are skipped'
+      endif
     end do
   end subroutine fstr_setup_warn_unread
 

@@ -100,6 +100,18 @@ module fstr_ctrl_util_f
       integer(c_int) :: buf_size
     end function fstr_ctrl_get_unread_param_c
 
+    !> Get the line in the file of a data line of the current header that no reader has read (kind 1) or that has
+    !> more values than the reader read (kind 2), and mark it so that the next call gives the next one.
+    !> Returns 0 if there is one and -1 if not.
+    function fstr_ctrl_get_unread_data_line( ctrl, line_no, kind ) &
+        bind(c,name='fstr_ctrl_get_unread_data_line')
+      use iso_c_binding
+      integer(c_int) :: fstr_ctrl_get_unread_data_line
+      integer(c_int) :: ctrl
+      integer(c_int) :: line_no
+      integer(c_int) :: kind
+    end function fstr_ctrl_get_unread_data_line
+
     !!! not used
     function fstr_ctrl_get_c_h_line_no( ctrl ) &
         bind(c,name='fstr_ctrl_get_c_h_line_no')
