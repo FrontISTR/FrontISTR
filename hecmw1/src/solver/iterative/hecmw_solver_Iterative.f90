@@ -47,6 +47,14 @@ contains
     integer(kind=kint) :: auto_sigma_diag
     real(kind=kreal), allocatable :: X0(:)
 
+    ! a solve with a reused preconditioner is cut off after this many times the iterations of the solve
+    ! that set it up. It must exceed the growth without a stale preconditioner: up to 2.7 times in a
+    ! frictional contact (tutorial/10_contact_2tubes), as the first Newton iteration converges faster
+    integer(kind=kint), parameter :: CUTOFF_FACTOR = 4
+    integer(kind=kint) :: nrecycle0, maxit0, maxit_first, niter_setup
+    logical :: reused, setup_now
+    character(len=64) :: reason
+
     !C PARAMETERs
     ITER      = hecmw_mat_get_iter(hecMAT)
     METHOD    = hecmw_mat_get_method(hecMAT)
@@ -80,7 +88,16 @@ contains
     call hecmw_solve_check_zerodiag(hecMESH, hecMAT) !C-- ZERO DIAGONAL component
 
     !C-- RECYCLE SETTING OF PRECONDITIONER
+    nrecycle0 = hecmw_mat_get_nrecycle_precond(hecMAT)
     call hecmw_mat_recycle_precond_setting(hecMAT)
+    ! a preconditioner built at every solve never lowers Iarray(98), so no reuse is counted for it
+    reused = hecmw_mat_get_nrecycle_precond(hecMAT) > nrecycle0
+    setup_now = hecmw_mat_get_flag_numfact(hecMAT) >= 1 .or. hecmw_mat_get_flag_symbfact(hecMAT) >= 1
+    maxit0 = hecmw_mat_get_iter(hecMAT)
+    maxit_first = maxit0
+    niter_setup = hecmw_mat_get_niter_precond_setup(hecMAT)
+    if (reused .and. niter_setup > 0) maxit_first = min(maxit0, CUTOFF_FACTOR*niter_setup)
+    call hecmw_mat_set_iter(hecMAT, maxit_first)
 
     !C ITERATIVE solver
     error=0
@@ -129,6 +146,31 @@ contains
           error = HECMW_SOLVER_ERROR_INCONS_PC  !!未定義なMETHOD!!
           call hecmw_solve_error (hecMESH, error)
       end select
+      call hecmw_mat_set_iter(hecMAT, maxit0)
+
+      ! a reused preconditioner that did not bring convergence is set up again from the current matrix, once,
+      ! before the remedies below. ITER and error are the same on all ranks, and so is the decision
+      if (reused .and. (error==HECMW_SOLVER_ERROR_NOCONV_MAXIT .or. error==HECMW_SOLVER_ERROR_DIVERGE_PC &
+           .or. error==HECMW_SOLVER_ERROR_DIVERGE_NAN)) then
+        if (error==HECMW_SOLVER_ERROR_NOCONV_MAXIT .and. maxit_first < maxit0) then
+          write(reason,'(a,i0,a)') 'more than ', CUTOFF_FACTOR, ' times the iterations when it was set up'
+        elseif (error==HECMW_SOLVER_ERROR_NOCONV_MAXIT) then
+          reason = 'maximum number of iterations'
+        elseif (error==HECMW_SOLVER_ERROR_DIVERGE_PC) then
+          reason = 'indefinite preconditioner'
+        else
+          reason = 'NaN'
+        endif
+        ! a solver that ran through its loop reports one more than the iterations done
+        if (hecMESH%my_rank.eq.0) write(*,'(a,i0,3a)') '### reused preconditioner set up again after ', &
+             min(ITER, maxit_first), ' iterations (', trim(reason), ') and solved again'
+        reused = .false.
+        setup_now = .true.
+        call hecmw_mat_set_flag_numfact(hecMAT, 1)
+        call hecmw_mat_reset_nrecycle_precond(hecMAT)
+        hecMAT%X(:) = X0(:)
+        cycle
+      endif
 
       if (error==HECMW_SOLVER_ERROR_DIVERGE_PC .or. error==HECMW_SOLVER_ERROR_DIVERGE_MAT &
            .or. error==HECMW_SOLVER_ERROR_DIVERGE_NAN) then
@@ -157,6 +199,7 @@ contains
       exit
     enddo
     deallocate(X0)
+    if (setup_now) call hecmw_mat_set_niter_precond_setup(hecMAT, ITER)
 
     if (error.ne.0) then
       call hecmw_solve_error (hecMESH, error)

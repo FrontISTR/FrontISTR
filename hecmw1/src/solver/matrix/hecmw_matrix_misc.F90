@@ -68,6 +68,8 @@ module hecmw_matrix_misc
   public :: hecmw_mat_get_nrecycle_precond
   public :: hecmw_mat_reset_nrecycle_precond
   public :: hecmw_mat_incr_nrecycle_precond
+  public :: hecmw_mat_set_niter_precond_setup
+  public :: hecmw_mat_get_niter_precond_setup
   public :: hecmw_mat_set_flag_numfact
   public :: hecmw_mat_get_flag_numfact
   public :: hecmw_mat_set_flag_symbfact
@@ -144,6 +146,7 @@ module hecmw_matrix_misc
   integer, parameter :: IDX_I_MAXRECYCLE_PRECOND = 35
   integer, parameter :: IDX_I_MATVEC_IMPL        = 36
   integer, parameter :: IDX_I_PRECOND_IMPL       = 37
+  integer, parameter :: IDX_I_NITER_PRECOND_SETUP = 95  ! iterations of the solve that set up the preconditioner
   integer, parameter :: IDX_I_NRECYCLE_PRECOND   = 96
   integer, parameter :: IDX_I_FLAG_NUMFACT       = 97
   integer, parameter :: IDX_I_FLAG_SYMBFACT      = 98
@@ -681,6 +684,18 @@ contains
     type(hecmwST_matrix) :: hecMAT
     hecMAT%Iarray(IDX_I_NRECYCLE_PRECOND) = hecMAT%Iarray(IDX_I_NRECYCLE_PRECOND) + 1
   end subroutine hecmw_mat_incr_nrecycle_precond
+
+  function hecmw_mat_get_niter_precond_setup( hecMAT )
+    integer(kind=kint) :: hecmw_mat_get_niter_precond_setup
+    type(hecmwST_matrix) :: hecMAT
+    hecmw_mat_get_niter_precond_setup = hecMAT%Iarray(IDX_I_NITER_PRECOND_SETUP)
+  end function hecmw_mat_get_niter_precond_setup
+
+  subroutine hecmw_mat_set_niter_precond_setup( hecMAT, niter )
+    type(hecmwST_matrix) :: hecMAT
+    integer(kind=kint) :: niter
+    hecMAT%Iarray(IDX_I_NITER_PRECOND_SETUP) = niter
+  end subroutine hecmw_mat_set_niter_precond_setup
 
   function hecmw_mat_get_flag_numfact( hecMAT )
     integer(kind=kint) :: hecmw_mat_get_flag_numfact
