@@ -77,7 +77,9 @@ contains
       A => hecMAT%A
 
       ! added for tuning >>>
-#ifndef _OPENACC
+#ifdef _OPENACC
+      if (.not. associated(indexA)) then
+#endif
       if (.not. isFirst) then
         numOfBlock = numOfThread * numOfBlockPerThread
         if (endPos(numOfBlock-1) .ne. N-1) then
@@ -123,6 +125,8 @@ contains
 
         isFirst = .false.
       endif
+#ifdef _OPENACC
+      endif
 #endif
       ! <<< added for tuning
 
@@ -137,6 +141,9 @@ contains
       START_TIME = hecmw_Wtime()
 
 #ifdef _OPENACC
+      ! the merged arrays exist only while an iterative solver runs (hecmw_mat_integrate builds them,
+      ! hecmw_solve_iterative frees them); products requested elsewhere are computed on the host
+      if (associated(indexA)) then
       !$acc kernels
       !$acc loop independent
       do i = 1, N
@@ -167,7 +174,8 @@ contains
         Y(4*i  )= YV4
       enddo
       !$acc end kernels
-#else
+      else
+#endif
       !call fapp_start("loopInMatvec44", 1, 0)
       !call start_collection("loopInMatvec44")
 
@@ -230,6 +238,8 @@ contains
 
       !call stop_collection("loopInMatvec44")
       !call fapp_stop("loopInMatvec44", 1, 0)
+#ifdef _OPENACC
+      endif
 #endif
 
       END_TIME = hecmw_Wtime()
