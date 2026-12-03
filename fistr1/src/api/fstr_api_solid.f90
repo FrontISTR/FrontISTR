@@ -389,6 +389,8 @@ contains
     allocate( fstrSOLID%CLOAD_ngrp_DOF(ngrp_tot) )
     allocate( fstrSOLID%CLOAD_ngrp_amp(ngrp_tot) )
     allocate( fstrSOLID%CLOAD_ngrp_val(ngrp_tot) )
+    allocate( fstrSOLID%CLOAD_ngrp_rotID(ngrp_tot) )
+    allocate( fstrSOLID%CLOAD_ngrp_centerID(ngrp_tot) )
   end subroutine
 
   !> @brief Set cload conditions
@@ -416,6 +418,8 @@ contains
     fstrSOLID%CLOAD_ngrp_DOF(i) = dof
     fstrSOLID%CLOAD_ngrp_amp(i) = amp
     fstrSOLID%CLOAD_ngrp_val(i) = val
+    fstrSOLID%CLOAD_ngrp_rotID(i) = 0
+    fstrSOLID%CLOAD_ngrp_centerID(i) = 0
   end subroutine
 
   !> @brief Get cload conditions
