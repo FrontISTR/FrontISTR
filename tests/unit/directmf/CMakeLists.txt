@@ -11,7 +11,9 @@ endif()
 foreach(name IN LISTS directmf_unit_names)
   set(exe directmf_unit_${name})
   add_executable(${exe} test_mf_${name}.f90)
-  set_target_properties(${exe} PROPERTIES LINKER_LANGUAGE "CXX")
+  # ifx and nvfortran add the C main of a Fortran program only when they link it, and without
+  # this a C++ library that hecmw links (Trilinos ML) makes CMake link with the C++ compiler.
+  set_target_properties(${exe} PROPERTIES LINKER_LANGUAGE "Fortran")
   target_link_libraries(${exe} PRIVATE hecmw)
   target_include_directories(${exe} PRIVATE ${FrontISTR_INCLUDE_DIRS} ${hecmw_BINARY_DIR})
   target_compile_definitions(${exe} PRIVATE ${FrontISTR_DEFINITIONS})
