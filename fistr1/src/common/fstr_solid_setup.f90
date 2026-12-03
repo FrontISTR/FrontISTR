@@ -980,6 +980,7 @@ contains
     integer(kind=kint), intent(in)    :: istep          !< step number
 
     integer(kind=kint) :: i, id
+    character(len=128) :: msg
 
     id = 0
     if( len_trim(cpname) > 0 ) then
@@ -989,18 +990,16 @@ contains
         endif
       enddo
       if( id == 0 ) then
-        write(*,*) '### Error: CONVERG_PARAM referred to by STEP is not defined before it : ', trim(cpname)
-        write(ILOG,*) '### Error: CONVERG_PARAM referred to by STEP is not defined before it : ', trim(cpname)
-        stop HECMW_EXIT_INPUT
+        call fstr_setup_util_err_stop( &
+          '### Error: CONVERG_PARAM referred to by STEP is not defined before it : '//trim(cpname) )
       endif
     endif
 
     call setup_stepInfo_converg( stepinfo, cnvparam(id) )
 
     if( .not. any( stepinfo%cnv_check(kcnvResidual:kcnvCorrection, kcnvTranslation:kcnvRotation, :) ) ) then
-      write(*,*) '### Error: RESIDUAL and CORRECTION are all SKIP in step : ', istep
-      write(ILOG,*) '### Error: RESIDUAL and CORRECTION are all SKIP in step : ', istep
-      stop HECMW_EXIT_INPUT
+      write(msg,'(a,i0)') '### Error: RESIDUAL and CORRECTION are all SKIP in step : ', istep
+      call fstr_setup_util_err_stop( trim(msg) )
     endif
 
   end subroutine fstr_setup_step_convergence
@@ -1054,7 +1053,7 @@ contains
     type(t_output_ctrl) :: outctrl
     integer(kind=kint) :: islog, result, visual, femap
 
-    call fstr_ctrl_get_output( ctrl, outctrl, islog, result, visual, femap )
+    if( fstr_ctrl_get_output( ctrl, outctrl, islog, result, visual, femap ) /= 0 ) call fstr_ctrl_err_stop
     if( visual==1 ) P%PARAM%fg_visual= 1
     if( result==1 ) P%PARAM%fg_result = 1
   end subroutine fstr_setup_WRITE_flags
@@ -1075,7 +1074,7 @@ contains
     fstrSOLID => P%SOLID
     write( logfileNAME, '(i5,''.log'')' ) myrank
 
-    call fstr_ctrl_get_output( ctrl, outctrl, islog, result, visual, femap )
+    if( fstr_ctrl_get_output( ctrl, outctrl, islog, result, visual, femap ) /= 0 ) call fstr_ctrl_err_stop
     if( islog == 1 ) then
       c_output=1
       outctrl%filename = trim(logfileNAME)
@@ -1159,6 +1158,7 @@ contains
 
     gid = 1
     rcode = fstr_ctrl_get_param_ex( ctrl, 'GRPID ',  '# ',            0, 'I', gid  )
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
 
     n = fstr_ctrl_get_data_line_n( ctrl )
     if( n == 0 ) return
@@ -1241,6 +1241,7 @@ contains
 
     gid = 1
     rcode = fstr_ctrl_get_param_ex( ctrl, 'GRPID ',  '# ',            0, 'I', gid  )
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
 
     istot = 0
     rcode = fstr_ctrl_get_param_ex( ctrl, 'TOTAL ', '# ', 0, 'E', istot )
@@ -1349,6 +1350,7 @@ contains
 
     gid = 1
     rcode = fstr_ctrl_get_param_ex( ctrl, 'GRPID ',  '# ',            0, 'I', gid  )
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
 
     n = fstr_ctrl_get_data_line_n( ctrl )
     if( n == 0 ) return
@@ -1392,6 +1394,7 @@ contains
 
     gid = 1
     rcode = fstr_ctrl_get_param_ex( ctrl, 'GRPID ',  '# ',            0, 'I', gid  )
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
 
     n = fstr_ctrl_get_data_line_n( ctrl )
     allocate( grp_id_name(n))
@@ -1437,6 +1440,7 @@ contains
     if( P%SOLID%file_type /= kbcfFSTR ) return
     gid = 1
     rcode = fstr_ctrl_get_param_ex( ctrl, 'GRPID ',  '# ',            0, 'I', gid  )
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
     n = fstr_ctrl_get_data_line_n( ctrl )
     if( n == 0 ) return
 
@@ -1482,6 +1486,7 @@ contains
 
     gid = 1
     rcode = fstr_ctrl_get_param_ex( ctrl, 'GRPID ',  '# ',  0, 'I', gid  )
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
 
     ! get center of rotation ( same syntax as !BOUNDARY,ROT_CENTER= )
     rotc_name = ' '
@@ -1538,6 +1543,7 @@ contains
 
     gid = 1
     rcode = fstr_ctrl_get_param_ex( ctrl, 'GRPID ',  '# ',  0, 'I', gid  )
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
 
     n = fstr_ctrl_get_data_line_n( ctrl )
     if( n == 0 ) return
@@ -1590,8 +1596,7 @@ contains
     if( .not. fstr_ctrl_get_CONTACT( ctrl, n, fstrSOLID%contacts(slot%first:slot%last)   &
         ,ee, pp, rho, alpha, mName, k ) ) then
       write(*,*) '### Error: Fail in read in contact condition : ', c_contact
-      write(ILOG,*) '### Error: Fail in read in contact condition : ', c_contact
-      stop HECMW_EXIT_INPUT
+      call fstr_ctrl_err_stop
     endif
     ! initialize contact condition (cdotp and mut are now obsolete - penalty is in tContact)
     if( rho>0.d0 ) cgn = rho
@@ -1621,8 +1626,7 @@ contains
     c_embed = slot%first - 1
     if( .not. fstr_ctrl_get_EMBED( ctrl, n, fstrSOLID%embeds(slot%first:slot%last), mName, k ) ) then
       write(*,*) '### Error: Fail in read in embed condition : ', c_embed
-      write(ILOG,*) '### Error: Fail in read in embed condition : ', c_embed
-      stop HECMW_EXIT_INPUT
+      call fstr_ctrl_err_stop
     endif
     call fstr_solid_init_embeds( P%MESH, fstrSOLID, fstrPARAM, c_embed, n, mName, k )
   end subroutine fstr_setup_EMBED
@@ -1649,8 +1653,7 @@ contains
 
     if( .not. fstr_ctrl_get_ISTEP( ctrl, hecMESH, fstrSOLID%step_ctrl(slot%first), mName, mName2, mName3 ) ) then
       write(*,*) '### Error: Fail in read in step definition : ' , slot%first
-      write(ILOG,*) '### Error: Fail in read in step definition : ', slot%first
-      stop HECMW_EXIT_INPUT
+      call fstr_ctrl_err_stop
     endif
     call fstr_setup_step_convergence( fstrSOLID%step_ctrl(slot%first), mName3, fstrPARAM%cnvparam, slot%first )
     if( associated(fstrPARAM%timepoints) ) then
@@ -1693,8 +1696,7 @@ contains
 
     if( .not. fstr_ctrl_get_ISTEP( ctrl, hecMESH, fstrSOLID%step_ctrl(slot%first), mName, mName2, mName3 ) ) then
       write(*,*) '### Error: Fail in read in step definition : ' , slot%first
-      write(ILOG,*) '### Error: Fail in read in step definition : ', slot%first
-      stop HECMW_EXIT_INPUT
+      call fstr_ctrl_err_stop
     endif
     call fstr_setup_step_links( fstrPARAM, fstrSOLID, fstrDYNAMIC, slot%first, mName, mName2, mName3 )
   end subroutine fstr_setup_STEP_store
@@ -1717,8 +1719,7 @@ contains
 
     if( fstr_ctrl_get_SECTION( ctrl, hecMESH, fstrSOLID%sections )/=0 ) then
       write(*,*) '### Error: Fail in read in SECTION definition : ' , slot%first
-      write(ILOG,*) '### Error: Fail in read in SECTION definition : ', slot%first
-      stop HECMW_EXIT_INPUT
+      call fstr_ctrl_err_stop
     endif
   end subroutine fstr_setup_SECTION
 
@@ -1738,8 +1739,7 @@ contains
 
     if( fstr_ctrl_get_ELEMOPT( ctrl, fstrSOLID%elemopt361 )/=0 ) then
       write(*,*) '### Error: Fail in read in ELEMOPT definition : ' , slot%first
-      write(ILOG,*) '### Error: Fail in read in ELEMOPT definition : ', slot%first
-      stop HECMW_EXIT_INPUT
+      call fstr_ctrl_err_stop
     endif
   end subroutine fstr_setup_ELEMOPT
 
@@ -1766,8 +1766,7 @@ contains
 
     if( fstr_ctrl_get_MATERIAL( ctrl, mName )/=0 ) then
       write(*,*) '### Error: Fail in read in material definition : ' , slot%first
-      write(ILOG,*) '### Error: Fail in read in material definition : ', slot%first
-      stop HECMW_EXIT_INPUT
+      call fstr_ctrl_err_stop
     endif
     cid = 0
     if(cache < hecMESH%material%n_mat) then
@@ -1787,8 +1786,7 @@ contains
     endif
     if(cid == 0)then
       write(*,*) '### Error: Fail in read in material definition : ' , slot%first
-      write(ILOG,*) '### Error: Fail in read in material definition : ', slot%first
-      stop HECMW_EXIT_INPUT
+      call fstr_ctrl_err_stop
     endif
     fstrSOLID%materials(cid)%name = hecMESH%material%mat_name(cid)
     if(slot%first>hecMESH%material%n_mat) call initMaterial( fstrSOLID%materials(cid) )
@@ -1833,8 +1831,7 @@ contains
         fstrSOLID%materials(cid)%variables,   &
         fstrSOLID%materials(cid)%dict)/=0 ) then
       write(*,*) '### Error: Fail in read in elasticity definition : ' , cid
-      write(ILOG,*) '### Error: Fail in read in elasticity definition : ', cid
-      stop HECMW_EXIT_INPUT
+      call fstr_ctrl_err_stop
     endif
   end subroutine fstr_setup_ELASTIC
 
@@ -1858,8 +1855,7 @@ contains
         fstrSOLID%materials(cid)%variables,   &
         fstrSOLID%materials(cid)%dict)/=0 ) then
       write(*,*) '### Error: Fail in read in plasticity definition : ' , cid
-      write(ILOG,*) '### Error: Fail in read in plasticity definition : ', cid
-      stop HECMW_EXIT_INPUT
+      call fstr_ctrl_err_stop
     endif
   end subroutine fstr_setup_PLASTIC
 
@@ -1883,8 +1879,7 @@ contains
         fstrSOLID%materials(cid)%variables,   &
         fstrSOLID%materials(cid)%dict)/=0 ) then
       write(*,*) '### Error: Fail in read in elasticity definition : ' , cid
-      write(ILOG,*) '### Error: Fail in read in elasticity definition : ', cid
-      stop HECMW_EXIT_INPUT
+      call fstr_ctrl_err_stop
     endif
   end subroutine fstr_setup_HYPERELASTIC
 
@@ -1907,8 +1902,7 @@ contains
         fstrSOLID%materials(cid)%nlgeom_flag, &
         fstrSOLID%materials(cid)%dict)/=0 ) then
       write(*,*) '### Error: Fail in read in plasticity definition : ' , cid
-      write(ILOG,*) '### Error: Fail in read in plasticity definition : ', cid
-      stop HECMW_EXIT_INPUT
+      call fstr_ctrl_err_stop
     endif
   end subroutine fstr_setup_VISCOELASTIC
 
@@ -1933,8 +1927,7 @@ contains
     else
       if( fstr_ctrl_get_TRS( ctrl, fstrSOLID%materials(cid)%mtype, fstrSOLID%materials(cid)%variables)/=0 ) then
         write(*,*) '### Error: Fail in read in TRS definition : ' , cid
-        write(ILOG,*) '### Error: Fail in read in TRS definition : ', cid
-        stop HECMW_EXIT_INPUT
+        call fstr_ctrl_err_stop
       endif
     endif
   end subroutine fstr_setup_TRS
@@ -1958,8 +1951,7 @@ contains
         fstrSOLID%materials(cid)%nlgeom_flag, &
         fstrSOLID%materials(cid)%dict)/=0 ) then
       write(*,*) '### Error: Fail in read in plasticity definition : ' , cid
-      write(ILOG,*) '### Error: Fail in read in plasticity definition : ', cid
-      stop HECMW_EXIT_INPUT
+      call fstr_ctrl_err_stop
     endif
   end subroutine fstr_setup_CREEP
 
@@ -1979,8 +1971,7 @@ contains
 
     if( fstr_ctrl_get_DENSITY( ctrl, fstrSOLID%materials(cid)%variables )/=0 ) then
       write(*,*) '### Error: Fail in read in density definition : ' , cid
-      write(ILOG,*) '### Error: Fail in read in density definition : ', cid
-      stop HECMW_EXIT_INPUT
+      call fstr_ctrl_err_stop
     endif
   end subroutine fstr_setup_DENSITY
 
@@ -2001,8 +1992,7 @@ contains
     if( fstr_ctrl_get_EXPANSION_COEFF( ctrl, fstrSOLID%materials(cid)%variables, &
         fstrSOLID%materials(cid)%dict)/=0 )  then
       write(*,*) '### Error: Fail in read in expansion coefficient definition : ' , cid
-      write(ILOG,*) '### Error: Fail in read in expansion coefficient definition : ', cid
-      stop HECMW_EXIT_INPUT
+      call fstr_ctrl_err_stop
     endif
   end subroutine fstr_setup_EXPANSION_COEFF
 
@@ -2023,8 +2013,7 @@ contains
     if( fstr_ctrl_get_RAYLEIGH_DAMPING( ctrl, fstrSOLID%materials(cid)%variables, &
         fstrSOLID%materials(cid)%is_elem_Rayleigh_damping)/=0 )  then
       write(*,*) '### Error: Fail in read in damping definition : ' , cid
-      write(ILOG,*) '### Error: Fail in read in damping definition : ', cid
-      stop HECMW_EXIT_INPUT
+      call fstr_ctrl_err_stop
     endif
   end subroutine fstr_setup_DAMPING
 
@@ -2048,8 +2037,7 @@ contains
         fstrSOLID%materials(cid)%variables,   &
         fstrSOLID%materials(cid)%dict)/=0 ) then
       write(*,*) '### Error: Fail in read in fluid definition : ' , cid
-      write(ILOG,*) '### Error: Fail in read in fluid definition : ', cid
-      stop HECMW_EXIT_INPUT
+      call fstr_ctrl_err_stop
     endif
   end subroutine fstr_setup_FLUID
 
@@ -2069,20 +2057,15 @@ contains
     fstrSOLID => P%SOLID
 
     if( fstrSOLID%materials(cid)%mtype /= ELASTIC ) then
-      write(*,*) '### Error: !CURE_KINETICS must follow isotropic !ELASTIC : ', cid
-      write(ILOG,*) '### Error: !CURE_KINETICS must follow isotropic !ELASTIC : ', cid
-      stop HECMW_EXIT_INPUT
+      call fstr_setup_util_err_stop( '### Error: !CURE_KINETICS must follow isotropic !ELASTIC' )
     endif
     if( fstr_ctrl_get_CURE_KINETICS( ctrl, -P%MESH%zero_temp, kinetics, fstrSOLID%materials(cid)%dict )/=0 ) then
       write(*,*) '### Error: Fail in read in cure kinetics definition : ' , cid
-      write(ILOG,*) '### Error: Fail in read in cure kinetics definition : ', cid
-      stop HECMW_EXIT_INPUT
+      call fstr_ctrl_err_stop
     endif
     ! the backward Euler equation brackets its root only with n>0 and m>=0
     if( any(kinetics(1:4) < 0.d0) .or. kinetics(5) < 0.d0 .or. kinetics(6) <= 0.d0 ) then
-      write(*,*) '### Error: !CURE_KINETICS requires A1, E1/R, A2, E2/R, m >= 0 and n > 0 : ', cid
-      write(ILOG,*) '### Error: !CURE_KINETICS requires A1, E1/R, A2, E2/R, m >= 0 and n > 0 : ', cid
-      stop HECMW_EXIT_INPUT
+      call fstr_setup_util_err_stop( '### Error: !CURE_KINETICS requires A1, E1/R, A2, E2/R, m >= 0 and n > 0' )
     endif
     fstrSOLID%materials(cid)%is_curing = .true.
   end subroutine fstr_setup_CURE_KINETICS
@@ -2107,8 +2090,7 @@ contains
         fstrSOLID%materials(cid)%variables_i,  &
         fstrSOLID%materials(cid)%dict)/=0 ) then
       write(*,*) '### Error: Fail in read in spring_d definition : ' , cid
-      write(ILOG,*) '### Error: Fail in read in spring_d definition : ', cid
-      stop HECMW_EXIT_INPUT
+      call fstr_ctrl_err_stop
     endif
   end subroutine fstr_setup_SPRING_D
 
@@ -2132,8 +2114,7 @@ contains
         fstrSOLID%materials(cid)%variables_i,  &
         fstrSOLID%materials(cid)%dict)/=0 ) then
       write(*,*) '### Error: Fail in read in spring_a definition : ' , cid
-      write(ILOG,*) '### Error: Fail in read in spring_a definition : ', cid
-      stop HECMW_EXIT_INPUT
+      call fstr_ctrl_err_stop
     endif
   end subroutine fstr_setup_SPRING_A
 
@@ -2157,8 +2138,7 @@ contains
         fstrSOLID%materials(cid)%variables_i,  &
         fstrSOLID%materials(cid)%dict)/=0 ) then
       write(*,*) '### Error: Fail in read in spring_d definition : ' , cid
-      write(ILOG,*) '### Error: Fail in read in spring_d definition : ', cid
-      stop HECMW_EXIT_INPUT
+      call fstr_ctrl_err_stop
     endif
   end subroutine fstr_setup_DASHPOT_D
 
@@ -2182,8 +2162,7 @@ contains
         fstrSOLID%materials(cid)%variables_i,  &
         fstrSOLID%materials(cid)%dict)/=0 ) then
       write(*,*) '### Error: Fail in read in spring_a definition : ' , cid
-      write(ILOG,*) '### Error: Fail in read in spring_a definition : ', cid
-      stop HECMW_EXIT_INPUT
+      call fstr_ctrl_err_stop
     endif
   end subroutine fstr_setup_DASHPOT_A
 
@@ -2205,8 +2184,7 @@ contains
         fstrSOLID%materials(cid)%nlgeom_flag, fstrSOLID%materials(cid)%nfstatus, &
         fstrSOLID%materials(cid)%variables(101:) )/=0 ) then
       write(*,*) '### Error: Fail in read in user defined material : ' , cid
-      write(ILOG,*) '### Error: Fail in read in user defined material : ', cid
-      stop HECMW_EXIT_INPUT
+      call fstr_ctrl_err_stop
     endif
   end subroutine fstr_setup_USER_MATERIAL
 
@@ -2228,8 +2206,7 @@ contains
     c_output=3
     if( .not. fstr_ctrl_get_outitem( ctrl, fstrSOLID%output_ctrl(c_output)%outinfo ) ) then
       write(*,*) '### Error: Fail in read in node output definition : ' , c_output
-      write(ILOG,*) '### Error: Fail in read in node output definition : ', c_output
-      stop HECMW_EXIT_INPUT
+      call fstr_ctrl_err_stop
     endif
     call fstr_setup_output_group( hecMESH, 'OUTPUT_RES', fstrSOLID%output_ctrl(c_output)%outinfo )
   end subroutine fstr_setup_OUTPUT_RES
@@ -2252,8 +2229,7 @@ contains
     c_output=4
     if( .not. fstr_ctrl_get_outitem( ctrl, fstrSOLID%output_ctrl(c_output)%outinfo ) ) then
       write(*,*) '### Error: Fail in read in element output definition : ' , c_output
-      write(ILOG,*) '### Error: Fail in read in element output definition : ', c_output
-      stop HECMW_EXIT_INPUT
+      call fstr_ctrl_err_stop
     endif
     call fstr_setup_output_group( hecMESH, 'OUTPUT_VIS', fstrSOLID%output_ctrl(c_output)%outinfo )
   end subroutine fstr_setup_OUTPUT_VIS
@@ -2299,8 +2275,7 @@ contains
 
     if( fstr_ctrl_get_USERLOAD( ctrl )/=0 ) then
       write(*,*) '### Error: Fail in read in ULOAD definition : '
-      write(ILOG,*) '### Error: Fail in read in ULOAD definition : '
-      stop HECMW_EXIT_INPUT
+      call fstr_ctrl_err_stop
     endif
   end subroutine fstr_setup_ULOAD
 
@@ -2902,6 +2877,9 @@ contains
         write(*,*) '### Error: Inconsistence in contact and surface definition : ' , i+is
         write(ILOG,*) '### Error: Inconsistence in contact and surface definition : ', i+is
         stop HECMW_EXIT_MODEL
+      else if( fstrSOLID%contacts(is+i)%ctype == HECMW_CONTACT_TYPE_NODE_ELEM ) then
+        call fstr_setup_util_err_stop( '### Error: !CONTACT refers to the embed pair : '// &
+          trim(fstrSOLID%contacts(is+i)%pair_name) )
       else
         isOK = fstr_contact_init( fstrSOLID%contacts(is+i), hecMESH, fstrPARAM%contactparam(cparam_id))
         ! !CONTACT_ALGO, FRICTION_CONE=FOLLOW gives up the symmetry of the ALagrange
@@ -3029,6 +3007,9 @@ contains
         write(*,*) '### Error: Inconsistence in contact and surface definition : ' , i+is
         write(ILOG,*) '### Error: Inconsistence in contact and surface definition : ', i+is
         stop HECMW_EXIT_MODEL
+      else if( fstrSOLID%embeds(is+i)%ctype /= HECMW_CONTACT_TYPE_NODE_ELEM ) then
+        call fstr_setup_util_err_stop( '### Error: !EMBED refers to the contact pair : '// &
+          trim(fstrSOLID%embeds(is+i)%pair_name) )
       else
         isOK = fstr_embed_init( fstrSOLID%embeds(is+i), hecMESH, fstrPARAM%contactparam(cparam_id))
       endif

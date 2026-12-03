@@ -5,6 +5,7 @@
 
 #define fstr_ctrl_util_MAIN
 
+#include <limits.h>
 #include "fstr_ctrl_util.h"
 #include "hecmw_config.h"
 #include "hecmw_malloc.h"
@@ -58,6 +59,7 @@ static void fstr_ctrl_data_init(fstr_ctrl_data *ctrl) {
   ctrl->header_n             = 0;
   ctrl->data_line_n          = NULL;
   ctrl->current_header_index = 0;
+  ctrl->param_read           = NULL;
   err_msg[0]                 = 0;
 }
 
@@ -71,6 +73,7 @@ static void fstr_ctrl_data_finalize(fstr_ctrl_data *ctrl) {
   HECMW_free(ctrl->rec);
   HECMW_free(ctrl->header_pos);
   HECMW_free(ctrl->data_line_n);
+  HECMW_free(ctrl->param_read);
 }
 
 int fstr_ctrl_tmp_rewind(fstr_ctrl_data *ctrl) {
@@ -211,13 +214,16 @@ static int create_fstr_ctrl_data(const char *fname, fstr_ctrl_data *ctrl) {
   ctrl->rec   = (ctrl_rec *)HECMW_malloc(sizeof(ctrl_rec) * line_n);
 
   for (i = 0; i < line_n; i++) {
-    ctrl->rec[i].line    = NULL;
-    ctrl->rec[i].line_no = 0;
+    ctrl->rec[i].line       = NULL;
+    ctrl->rec[i].line_no    = 0;
+    ctrl->rec[i].data_read  = 0;
+    ctrl->rec[i].data_extra = 0;
   }
 
   ctrl->header_n    = header_n;
   ctrl->header_pos  = (int *)HECMW_malloc(sizeof(int) * header_n);
   ctrl->data_line_n = (int *)HECMW_malloc(sizeof(int) * header_n);
+  ctrl->param_read  = (unsigned int *)HECMW_calloc(header_n, sizeof(unsigned int));
 
   for (i = 0; i < header_n; i++) {
     ctrl->header_pos[i]  = 0;
@@ -535,15 +541,18 @@ static int create_fstr_ctrl_data_inp(const char *fname, fstr_ctrl_data *ctrl) {
   ctrl->rec         = (ctrl_rec *)HECMW_malloc(sizeof(ctrl_rec) * ctrl->rec_n);
   ctrl->header_pos  = (int *)HECMW_malloc(sizeof(int) * ctrl->header_n);
   ctrl->data_line_n = (int *)HECMW_malloc(sizeof(int) * ctrl->header_n);
+  ctrl->param_read  = (unsigned int *)HECMW_calloc(ctrl->header_n, sizeof(unsigned int));
 
-  if (!ctrl->rec || !ctrl->header_pos || !ctrl->data_line_n) {
+  if (!ctrl->rec || !ctrl->header_pos || !ctrl->data_line_n || !ctrl->param_read) {
     printf("Not enough memory\n");
     exit(HECMW_EXIT_INTERNAL);
   }
 
   for (i = 0; i < ctrl->rec_n; i++) {
-    ctrl->rec[i].line    = NULL;
-    ctrl->rec[i].line_no = 0;
+    ctrl->rec[i].line       = NULL;
+    ctrl->rec[i].line_no    = 0;
+    ctrl->rec[i].data_read  = 0;
+    ctrl->rec[i].data_extra = 0;
   }
 
   if (scan_inp_file(fname, ctrl, TRUE)) {
@@ -890,6 +899,7 @@ int c_fstr_ctrl_get_param(fstr_ctrl_data *ctrl, const char *param_name,
     int param_len;
     int r;
     int index;
+    int k = 0;
     param_name_len = strlen(param_name);
     strtok(header, ",\n"); /* remove !header name  */
     token = strtok(NULL, ",\n");
@@ -899,6 +909,10 @@ int c_fstr_ctrl_get_param(fstr_ctrl_data *ctrl, const char *param_name,
       param_len = param_length_count(param_pos);
 
       if (param_len == param_name_len && Strncmpi(param_pos, param_name, param_name_len) == 0) {
+        if (ctrl->param_read && k < (int)(sizeof(unsigned int) * CHAR_BIT)) {
+          ctrl->param_read[h_index] |= 1u << k;
+        }
+
         if (type == 'E' || type == 'e') {
           *((int *)val) = 1;
           return FSTR_CTRL_RCODE_PARAM_VALUE_NOTHING;
@@ -939,6 +953,7 @@ int c_fstr_ctrl_get_param(fstr_ctrl_data *ctrl, const char *param_name,
       }
 
       token = strtok(NULL, ",\n");
+      k++;
     }
   }
 
@@ -999,6 +1014,77 @@ int c_fstr_ctrl_get_param_ex(fstr_ctrl_data *ctrl, const char *param_name,
   }
 
   return rcode;
+}
+
+/* Copies to param_name the name of a parameter of the current header that c_fstr_ctrl_get_param has not been asked
+   for, and marks it, so that the next call gives the next one. Returns -1 when there is none. */
+int c_fstr_ctrl_get_unread_param(fstr_ctrl_data *ctrl, char *param_name, size_t size) {
+  int h_index;
+  int k;
+  int len;
+  char header[buffsize];
+  char *token;
+  char *param_pos;
+
+  if (!ctrl || !ctrl->param_read) {
+    return -1;
+  }
+
+  h_index = ctrl->current_header_index;
+
+  if (h_index < 0) {
+    return -1;
+  }
+
+  snprintf(header, sizeof(header), "%s", ctrl->rec[ctrl->header_pos[h_index]].line);
+  strtok(header, ",\n"); /* remove !header name  */
+  token = strtok(NULL, ",\n");
+  k     = 0;
+
+  while (token && k < (int)(sizeof(unsigned int) * CHAR_BIT)) {
+    param_pos = remove_header_space(token);
+    len       = param_length_count(param_pos);
+
+    if (len > 0 && !(ctrl->param_read[h_index] & (1u << k))) {
+      ctrl->param_read[h_index] |= 1u << k;
+      snprintf(param_name, size, "%.*s", len, param_pos);
+      return 0;
+    }
+
+    token = strtok(NULL, ",\n");
+    k++;
+  }
+
+  return -1;
+}
+
+/* Gives in line_no the line in the file of a data line of the current header that c_fstr_ctrl_get_data_v has not
+   read (kind 1) or has read with more values than its format (kind 2), and marks it, so that the next call gives the
+   next one. Returns -1 when there is none. */
+int c_fstr_ctrl_get_unread_data_line(fstr_ctrl_data *ctrl, int *line_no, int *kind) {
+  int i;
+  int n;
+  ctrl_rec *rec;
+
+  if (!ctrl || ctrl->current_header_index < 0) {
+    return -1;
+  }
+
+  n = c_fstr_ctrl_get_data_line_n(ctrl);
+
+  for (i = 1; i <= n; i++) {
+    rec = &ctrl->rec[ctrl->header_pos[ctrl->current_header_index] + i];
+
+    if (!rec->data_read || rec->data_extra) {
+      *kind            = rec->data_read ? 2 : 1;
+      *line_no         = rec->line_no;
+      rec->data_read   = 1;
+      rec->data_extra  = 0;
+      return 0;
+    }
+  }
+
+  return -1;
 }
 
 /*-----------------------------------------------------------------------------------*/
@@ -1127,6 +1213,7 @@ int c_fstr_ctrl_get_data_v(fstr_ctrl_data *ctrl, int line_no,
   char format_c[buffsize]  = { '\0' };
   int array_size[buffsize] = { '\0' };
   char buff[buffsize * 2]  = { '\0' };
+  ctrl_rec *rec;
   format_conv(format, format_c, array_size);
   error_pos = -1;
   error_line = line_no;
@@ -1160,7 +1247,9 @@ int c_fstr_ctrl_get_data_v(fstr_ctrl_data *ctrl, int line_no,
     return 0;
   }
 
-  token = gettoken(data_line);
+  rec = &ctrl->rec[ctrl->header_pos[ctrl->current_header_index] + line_no];
+  rec->data_read = 1;
+  token          = gettoken(data_line);
 
   while (token && counter < len) {
     error_pos = counter + 1;
@@ -1216,8 +1305,16 @@ int c_fstr_ctrl_get_data_v(fstr_ctrl_data *ctrl, int line_no,
     counter++;
   }
 
+  while (token && token[0] == 0) {
+    token = gettoken(NULL);
+  }
+
+  /* a reader may read a line again with more values, e.g. !CONVERG_PARAM */
+  rec->data_extra = (token != NULL);
+
   for (; counter < len; counter++) {
-    if (isupper(format[counter])) {
+    if (isupper(format_c[counter])) {
+      error_pos = counter + 1;
       return FSTR_CTRL_RCODE_DATA_NOTHING;
     }
   }
@@ -1507,6 +1604,21 @@ int fstr_ctrl_get_c_h_name(int *ctrl, char *header_name, int *buff_size) {
 
   strcpy_c2f(header_name, *buff_size, c_buff);
   return 0;
+}
+
+int fstr_ctrl_get_unread_param(int *ctrl, char *param_name, int *buff_size) {
+  char c_buff[STR_SIZE] = { '\0' };
+
+  if (c_fstr_ctrl_get_unread_param(ctrl_list[*ctrl], c_buff, sizeof(c_buff))) {
+    return -1;
+  }
+
+  strcpy_c2f(param_name, *buff_size, c_buff);
+  return 0;
+}
+
+int fstr_ctrl_get_unread_data_line(int *ctrl, int *line_no, int *kind) {
+  return c_fstr_ctrl_get_unread_data_line(ctrl_list[*ctrl], line_no, kind);
 }
 
 int fstr_ctrl_get_c_h_name_inp(int *ctrl, char *header_name, int *buff_size) {

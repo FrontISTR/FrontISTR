@@ -287,7 +287,7 @@ contains
     enddo
     if( .not. isfind ) return;
     if( contact%fcoeff<=0.d0 ) contact%fcoeff=0.d0
-    if( contact%ctype < 1 .and. contact%ctype > 3 ) return
+    if( contact%ctype < 1 .or. contact%ctype > 3 ) return
     if( contact%group<=0 ) return
 
     fstr_contact_check = .true.

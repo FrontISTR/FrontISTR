@@ -74,9 +74,7 @@ contains
 
     ctrl  = fstr_ctrl_open( cntl_filename )
     if( ctrl < 0 ) then
-      write(*,*) '### Error: Cannot open FSTR control file : ', cntl_filename
-      write(ILOG,*) '### Error: Cannot open FSTR control file : ', cntl_filename
-      stop HECMW_EXIT_INPUT
+      call fstr_setup_util_err_stop( '### Error: Cannot open FSTR control file : '//trim(cntl_filename) )
     end if
 
     call fstr_setup_read_cards( ctrl, T, 1, total, P )
@@ -243,10 +241,13 @@ contains
     integer(kind=kint) :: pos(size(total))
     character(len=HECMW_NAME_LEN) :: header_name
     character(len=HECMW_FILENAME_LEN) :: input_filename
+    character(len=HECMW_MSG_LEN) :: msg
+    logical :: in_visual
 
     pos(:) = 0
     ctrl_list = 0
     ictrl = 1
+    in_visual = .false.
     do
       rcode = fstr_ctrl_get_c_h_name( ctrl, header_name, HECMW_NAME_LEN )
       if( header_name == '!INCLUDE' ) then
@@ -255,18 +256,28 @@ contains
         ierror = fstr_ctrl_get_param_ex( ctrl, 'INPUT ', '# ', 0, 'F', input_filename )
         ctrl   = fstr_ctrl_open( input_filename )
         if( ctrl < 0 ) then
-          write(*,*) '### Error: Cannot open FSTR control file : ', input_filename
-          write(ILOG,*) '### Error: Cannot open FSTR control file : ', input_filename
-          stop HECMW_EXIT_INPUT
+          call fstr_setup_util_err_stop( '### Error: Cannot open FSTR control file : '//trim(input_filename) )
         end if
         ictrl = ictrl + 1
         cycle
       else if( header_name == '!END' ) then
         exit
       end if
+      ! the settings of the visualizer from !VISUAL on, read by fstr_setup_visualize, are not cards of the table
+      if( header_name == '!VISUAL' ) in_visual = .true.
 
       k = fstr_card_find( T, header_name(2:), P%STATE%version )
-      if( k > 0 ) call fstr_card_read( ctrl, T, k, ipass, header_name, pos, total, P )
+      if( k > 0 ) then
+        call fstr_card_read( ctrl, T, k, ipass, header_name, pos, total, P )
+        ! after the last reader of the card, since an included file is opened again in each reading
+        if( ( ipass == 2 .and. associated(T%card(k)%second) ) .or. &
+            ( ipass == 1 .and. associated(T%card(k)%first) .and. .not. associated(T%card(k)%second) ) ) &
+          call fstr_setup_warn_unread( ctrl, P, header_name )
+      else if( ipass == 1 .and. .not. in_visual ) then
+        write( msg, '(a,a,a,i0,a)' ) '### Error: ', trim(header_name), ' (line:', fstr_ctrl_get_c_h_line_no( ctrl ), &
+          ') : unknown card'
+        call fstr_setup_util_err_stop( trim(msg) )
+      end if
 
       ! next
       if( fstr_ctrl_seek_next_header(ctrl) == 0 )then
@@ -282,6 +293,32 @@ contains
     end do
     if( ipass == 1 ) total(:) = pos(:)
   end subroutine fstr_setup_read_cards
+
+  !> Warns about the parameters and the data lines of the card at the current header of ctrl that its readers did not
+  !> read, and about the values of a data line beyond what its reader read
+  subroutine fstr_setup_warn_unread( ctrl, P, header_name )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+    character(len=*), intent(in) :: header_name
+
+    character(len=HECMW_NAME_LEN) :: param
+    integer(kind=kint) :: line_no, kind
+
+    do while( fstr_ctrl_get_unread_param( ctrl, param, HECMW_NAME_LEN ) == 0 )
+      if( P%MESH%my_rank == 0 ) write(*,'(a,a,a,i0,a,a,a)') ' Warning: ', trim(header_name), ' (line:', &
+        fstr_ctrl_get_c_h_line_no( ctrl ), ') : unsupported parameter ', trim(param), ' is skipped'
+    end do
+    do while( fstr_ctrl_get_unread_data_line( ctrl, line_no, kind ) == 0 )
+      if( P%MESH%my_rank /= 0 ) cycle
+      if( kind == 1 ) then
+        write(*,'(a,a,a,i0,a)') ' Warning: ', trim(header_name), ' (line:', line_no, ') : the data line is skipped'
+      else
+        write(*,'(a,a,a,i0,a)') ' Warning: ', trim(header_name), ' (line:', line_no, &
+          ') : the values beyond those read are skipped'
+      endif
+    end do
+  end subroutine fstr_setup_warn_unread
 
   subroutine fstr_couple_finalize( C )
     implicit none

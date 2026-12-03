@@ -67,9 +67,11 @@ contains
     !read grpid
     gid = 1
     rcode = fstr_ctrl_get_param_ex( ctrl, 'GRPID ',  '# ',  0, 'I', gid )
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
     !read loadcase (real=1:default, img=2)
     loadcase = kFLOADCASE_RE
     rcode = fstr_ctrl_get_param_ex( ctrl, 'LOAD CASE ', '# ', 0, 'I', loadcase)
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
     !write(*,*) "loadcase=", loadcase
     !pause
 
@@ -148,10 +150,9 @@ contains
     !read loadcase (real=1:default, img=2)
     loadcase = kFLOADCASE_RE
     rcode = fstr_ctrl_get_param_ex( ctrl, 'LOAD CASE ', '# ', 0, 'I', loadcase)
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
     if( loadcase /= kFLOADCASE_RE .and. loadcase /= kFLOADCASE_IM ) then
-      write(*,*)    'fstr control file error : !FACCELERATION : LOAD CASE must be 1 or 2'
-      write(ilog,*) 'fstr control file error : !FACCELERATION : LOAD CASE must be 1 or 2'
-      stop HECMW_EXIT_INPUT
+      call fstr_setup_util_err_stop( 'fstr control file error : !FACCELERATION : LOAD CASE must be 1 or 2' )
     end if
 
     n = fstr_ctrl_get_data_line_n( ctrl )

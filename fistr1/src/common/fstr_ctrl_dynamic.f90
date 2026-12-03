@@ -36,6 +36,7 @@ contains
     ss='INITIAL,TRANSIT '
     fstr_ctrl_get_nval = -1
     rcode=fstr_ctrl_get_param_ex( ctrl, 'TYPE ',   ss,   0,   'P',   iType  )
+    if( rcode /= 0 ) return
 
     if( fstr_ctrl_get_param_ex( ctrl, 'AMP ',  '# ',  0, 'S', amp )/= 0) return
     fstr_ctrl_get_nval = &
@@ -132,7 +133,8 @@ contains
 
     s = 'LINEAR,NONLINEAR '
     nlflag=0
-    rcode = fstr_ctrl_get_param_ex( ctrl, 'TYPE ', s, 1, 'P', nlflag )
+    rcode = fstr_ctrl_get_param_ex( ctrl, 'TYPE ', s, 0, 'P', nlflag )
+    if( rcode /= 0 ) return
     if( nlflag/=0 ) nlgeom = (nlflag==2)
 
     if( fstr_ctrl_get_data_ex( ctrl, 1, 'ii ',   idx_eqa, idx_resp )/=0 ) return
