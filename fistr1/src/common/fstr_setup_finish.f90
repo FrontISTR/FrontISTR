@@ -293,6 +293,7 @@ contains
     call fstr_check_reduced_inputs(hecMESH, fstrSOLID)
     call fstr_check_ndof4_inputs(hecMESH, p%PARAM%solution_type)
     call fstr_check_shell_gauss_output(hecMESH, fstrSOLID)
+    call fstr_check_secopt_inputs(hecMESH, p%PARAM%solution_type)
     if( p%PARAM%solution_type==kstSTATIC .or. p%PARAM%solution_type==kstDYNAMIC .or.   &
       p%PARAM%solution_type==kstEIGEN  .or. p%PARAM%solution_type==kstSTATICEIGEN )  &
       call fstr_solid_alloc( hecMESH, fstrSOLID )
@@ -491,6 +492,27 @@ contains
       call hecmw_abort(hecmw_comm_get_comm())
     enddo
   end subroutine fstr_check_shell_gauss_output
+
+  subroutine fstr_check_secopt_inputs(hecMESH, solution_type)
+    type(hecmwST_local_mesh), intent(in) :: hecMESH
+    integer(kind=kint), intent(in) :: solution_type
+    integer(kind=kint) :: i, id
+    character(len=160) :: msg(2)
+
+    if( hecMESH%my_rank /= 0 ) return
+    if( solution_type /= kstSTATIC .and. solution_type /= kstDYNAMIC .and.  &
+      solution_type /= kstEIGEN .and. solution_type /= kstSTATICEIGEN ) return
+    do i = 1, hecMESH%section%n_sect
+      id = hecMESH%section%sect_opt(i)
+      if( id /= HECMW_SECT_OPT_PSTRESS_RI .and. id /= HECMW_SECT_OPT_PSTRAIN_RI .and.  &
+        id /= HECMW_SECT_OPT_ASYMMETRY_RI ) cycle
+      write(msg(1),'(a,i0,a,i0)') ' ### Warning: !SECTION ', i, ' : SECOPT=', id
+      write(msg(2),'(a,i0)') '   SECOPT does not select the reduced integration of 2D elements; solved as SECOPT=', &
+        id - HECMW_SECT_OPT_PSTRESS_RI
+      write(*,'(/a/a/)') trim(msg(1)), trim(msg(2))
+      write(ILOG,'(/a/a/)') trim(msg(1)), trim(msg(2))
+    enddo
+  end subroutine fstr_check_secopt_inputs
 
   subroutine fstr_check_shell_j2_inputs(hecMESH, fstrSOLID, fstrPARAM)
     use m_ElastoPlastic, only: checkPlaneStressJ2Material, PlaneStressJ2ErrorMessage

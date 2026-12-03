@@ -281,6 +281,22 @@ contains
     mtype = cdum1
   end subroutine
 
+  !> Get section type of 2D elements from SECOPT of !SECTION
+  !> SECOPT=10, 11 and 12 give the same section type as 0, 1 and 2
+  integer function getSectType( sect_opt )
+    integer, intent(in) :: sect_opt
+    select case( sect_opt )
+      case( HECMW_SECT_OPT_PSTRESS, HECMW_SECT_OPT_PSTRESS_RI )
+        getSectType = PlaneStress
+      case( HECMW_SECT_OPT_PSTRAIN, HECMW_SECT_OPT_PSTRAIN_RI )
+        getSectType = PlaneStrain
+      case( HECMW_SECT_OPT_ASYMMETRY, HECMW_SECT_OPT_ASYMMETRY_RI )
+        getSectType = AxisSymetric
+      case default
+        stop "Section type not defined"
+    end select
+  end function
+
   !> Get elastic type
   integer function getElasticType( mtype )
     integer, intent(in) :: mtype

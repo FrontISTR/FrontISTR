@@ -1,0 +1,18 @@
+#
+# An axisymmetric tube (SECOPT=2) of E = 1000, nu = 0 and density 1, fixed
+# axially at z = 0. With nu = 0 the axial vibration does not couple with the
+# radial one, so the eigenvalues approach those of a bar fixed at one end:
+#   ((2n-1) pi / (2 L))^2 E / rho = 24.674, 222.07, 616.85  (L = 10)
+# The mass is integrated over the whole circumference, as the stiffness is,
+# and the total mass is rho pi (1.2^2 - 1.0^2) L = 13.823.
+#
+!SOLUTION, TYPE=EIGEN
+!EIGEN
+ 3, 1.0E-10, 200
+!BOUNDARY
+ BOTTOM, 2, 2, 0.0
+!SOLVER, METHOD=CG, PRECOND=1, ITERLOG=NO, TIMELOG=NO
+ 10000, 1
+ 1.0e-10, 1.0, 0.0
+!WRITE, RESULT
+!END

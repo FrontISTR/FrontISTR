@@ -21,9 +21,9 @@ struct hecmwST_section {
 #define HECMW_SECT_OPT_PSTRESS 0       /* plane stress */
 #define HECMW_SECT_OPT_PSTRAIN 1       /* plane strain */
 #define HECMW_SECT_OPT_ASYMMETRY 2     /* axial symmetry */
-#define HECMW_SECT_OPT_PSTRESS_RI 10   /* plane stress & reduced integral */
-#define HECMW_SECT_OPT_PSTRAIN_RI 11   /* plane strain & reduced integral */
-#define HECMW_SECT_OPT_ASYMMETRY_RI 12 /* axial symmetry & reduced integral */
+#define HECMW_SECT_OPT_PSTRESS_RI 10   /* plane stress, the same as 0 */
+#define HECMW_SECT_OPT_PSTRAIN_RI 11   /* plane strain, the same as 1 */
+#define HECMW_SECT_OPT_ASYMMETRY_RI 12 /* axial symmetry, the same as 2 */
   int *sect_mat_ID_index;
   int *sect_mat_ID_item;
   int *sect_I_index;

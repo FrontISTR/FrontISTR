@@ -1,0 +1,30 @@
+#
+# Three strips of length 2, height 1 and thickness 1 (E = 1000, nu = 0.3) of
+# CPS4R, CPE4R and CAX4R, which become SECOPT=10, 11 and 12. SECOPT does not
+# select the reduced integration of 2D elements, so they are solved as CPS4,
+# CPE4 and CAX4 with a warning, and the results are the same as those of
+# CPS4, CPE4 and CAX4. Each strip is pulled by 1 at its right end, so the
+# right end moves by 2.0E-03 in PSTRESS (CPS4R) and by
+# 2.0E-03*(1 - nu^2) = 1.82E-03 in PSTRAIN (CPE4R).
+#
+!VERSION
+ 3
+!SOLUTION, TYPE=STATIC
+!BOUNDARY
+ LEFT, 1, 1, 0.0
+ BOTTOM, 2, 2, 0.0
+!CLOAD
+ 5, 1, 0.25
+ 10, 1, 0.5
+ 15, 1, 0.25
+ 105, 1, 0.25
+ 110, 1, 0.5
+ 115, 1, 0.25
+ 205, 1, 0.25
+ 210, 1, 0.5
+ 215, 1, 0.25
+!SOLVER, METHOD=CG, PRECOND=1, ITERLOG=NO, TIMELOG=NO
+ 10000, 1
+ 1.0e-10, 1.0, 0.0
+!WRITE, RESULT
+!END

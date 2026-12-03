@@ -38,7 +38,7 @@ contains
     parameter(NDOF=2)
     real(kind=kreal) D(4,4),B(4,NDOF*NN),DB(4,NDOF*NN)
     real(kind=kreal) H(NN),stress(4)
-    real(kind=kreal) THICK,PAI
+    real(kind=kreal) THICK,PI
     real(kind=kreal) DET,RR,WG
     real(kind=kreal) localcoord(2)
     real(kind=kreal) gderiv(NN,2), cdsys(3,3)
@@ -55,7 +55,7 @@ contains
     !  FOR AX-SYM. ANALYSIS
     if(ISET==2) then
       THICK=1.d0
-      PAI=4.d0*atan(1.d0)
+      PI=4.d0*atan(1.d0)
     endif
     !* LOOP OVER ALL INTEGRATION POINTS
     call fstr_get_solid_quad( ETYPE, size(gausses, kind=kint), quad )
@@ -76,7 +76,7 @@ contains
       if(ISET==2) then
         call getShapeFunc( ETYPE, localcoord, H(:) )
         RR=dot_product( H(1:NN), ecoord(1,1:NN) )
-        WG=quad%weights(LX)*DET*RR*2.d0*PAI
+        WG=quad%weights(LX)*DET*RR*2.d0*PI
       else
         RR=THICK
         H(:)=0.d0
@@ -170,7 +170,7 @@ contains
     real(kind=kreal) H(NN)
     real(kind=kreal) PLX(NN),PLY(NN)
     real(kind=kreal) XJ(2,2),DET,RR,WG
-    real(kind=kreal) PAI,val,THICK
+    real(kind=kreal) PI,val,THICK
     integer(kind=kint) IVOL,ISUF
     real(kind=kreal) AX,AY,RX,RY
     real(kind=kreal) normal(2)
@@ -183,7 +183,7 @@ contains
     ay = 0.0d0; ax = 0.0d0
 
     !  CONSTANT
-    PAI=4.d0*atan(1.d0)
+    PI=4.d0*atan(1.d0)
     ! SET VALUE
     val=PARAMS(0)
     ! THICKNESS
@@ -226,7 +226,7 @@ contains
           do I=1,NSUR
             RR=RR+H(I)*XX(NOD(I))
           enddo
-          WG=WG*RR*2.d0*PAI
+          WG=WG*RR*2.d0*PI
         else
           WG=WG*THICK
         endif
@@ -252,7 +252,7 @@ contains
         WG = getWeight( ETYPE, LX )
         if(ISET==2) then
           RR=dot_product( H(1:NN),XX(1:NN) )
-          WG=WG*DET*RR*2.d0*PAI
+          WG=WG*DET*RR*2.d0*PI
         else
           RR=THICK
           WG=WG*DET*RR
@@ -329,13 +329,13 @@ contains
     real(kind=kreal) deriv(NN,2),DNDE(2,NN)
     real(kind=kreal) XJ(2,2),DET,RR,DUM
     real(kind=kreal) XJI(2,2)
-    real(kind=kreal) PAI,THICK,WG
+    real(kind=kreal) PI,THICK,WG
     integer(kind=kint) J,LX
     real(kind=kreal) TEMPC,TEMP0,THERMAL_EPS
     !*************************
     !  CONSTANT
     !*************************
-    PAI=4.d0*atan(1.d0)
+    PI=4.d0*atan(1.d0)
     ! CLEAR VECT
     VECT(1:NN*NDOF)=0.d0
     ! THICKNESS
@@ -361,7 +361,7 @@ contains
       TEMP0=dot_product(H(1:NN),T0(1:NN))
       if(ISET==2) then
         RR=dot_product(H(1:NN),XX(1:NN))
-        WG=quad%weights(LX)*DET*RR*2.d0*PAI
+        WG=quad%weights(LX)*DET*RR*2.d0*PI
       else
         RR=THICK
         WG=quad%weights(LX)*DET*RR
@@ -405,6 +405,8 @@ contains
         EPS(2)=THERMAL_EPS
         EPS(3)=0.d0
         EPS(4)=0.d0
+      else
+        stop "Section type not defined"
       endif
       !**
       !** SET SGM  {s}=[D]{e}
@@ -445,7 +447,7 @@ contains
     integer(kind=kint), parameter :: ndof=2
     real(kind=kreal)   :: D(4,4), B(4,ndof*nn)
     real(kind=kreal)   :: H(nn)
-    real(kind=kreal)   :: thick,pai,rr
+    real(kind=kreal)   :: thick,pi,rr
     real(kind=kreal)   :: det, WG
     real(kind=kreal)   :: localCoord(2)
     real(kind=kreal)   :: gderiv(nn,2), ttc, tt0, ttn
@@ -466,7 +468,7 @@ contains
     !  FOR AX-SYM. ANALYSIS
     if(ISET==2) then
       THICK=1.d0
-      PAI=4.d0*atan(1.d0)
+      PI=4.d0*atan(1.d0)
     endif
     !* LOOP OVER ALL INTEGRATION POINTS
     call fstr_get_solid_quad( etype, size(gausses, kind=kint), quad )
@@ -497,7 +499,7 @@ contains
       if(ISET==2) then
         call getShapeFunc( ETYPE, localcoord, H(:) )
         RR=dot_product( H(1:NN), ecoord(1,1:NN) )
-        WG=WG*RR*2.d0*PAI
+        WG=WG*RR*2.d0*PI
       else
         RR=THICK
         H(:)=0.d0
