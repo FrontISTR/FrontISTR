@@ -49,6 +49,7 @@ typedef struct st_fstr_ctrl_data {
   int header_n;
   int* data_line_n;
   int current_header_index;
+  unsigned int* param_read; /* bits of the parameters of each header asked for by c_fstr_ctrl_get_param */
 } fstr_ctrl_data;
 
 /* ctrl list for fortran interface  */
@@ -237,6 +238,8 @@ int c_fstr_ctrl_get_param(fstr_ctrl_data* ctrl, const char* param_name,
 int c_fstr_ctrl_get_param_ex(fstr_ctrl_data* ctrl, const char* param_name,
                              const char* value_list, int necessity, char type,
                              void* val);
+
+int c_fstr_ctrl_get_unread_param(fstr_ctrl_data* ctrl, char* param_name, size_t size);
 
 /* =================================================================================
  */

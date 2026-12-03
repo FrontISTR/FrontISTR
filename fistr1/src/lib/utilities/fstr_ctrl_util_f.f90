@@ -91,6 +91,15 @@ module fstr_ctrl_util_f
       integer(c_int) :: buf_size
     end function fstr_ctrl_get_c_h_name_c
 
+    function fstr_ctrl_get_unread_param_c( ctrl, param_name, buf_size ) &
+        bind(c,name='fstr_ctrl_get_unread_param')
+      use iso_c_binding
+      integer(c_int) :: fstr_ctrl_get_unread_param_c
+      integer(c_int) :: ctrl
+      type(c_ptr),value :: param_name
+      integer(c_int) :: buf_size
+    end function fstr_ctrl_get_unread_param_c
+
     !!! not used
     function fstr_ctrl_get_c_h_line_no( ctrl ) &
         bind(c,name='fstr_ctrl_get_c_h_line_no')
@@ -270,6 +279,17 @@ contains
     integer(c_int) :: buf_size
     fstr_ctrl_get_c_h_name = fstr_ctrl_get_c_h_name_c( ctrl, c_loc(header_name), buf_size )
   end function fstr_ctrl_get_c_h_name
+
+  !> Get a parameter of the current header that no reader has asked for, and mark it so that the next call gives the
+  !> next one. Returns 0 if there is one and -1 if not.
+  function fstr_ctrl_get_unread_param( ctrl, param_name, buf_size )
+    use iso_c_binding
+    integer(c_int) :: fstr_ctrl_get_unread_param
+    integer(c_int) :: ctrl
+    character(len=*),target :: param_name
+    integer(c_int) :: buf_size
+    fstr_ctrl_get_unread_param = fstr_ctrl_get_unread_param_c( ctrl, c_loc(param_name), buf_size )
+  end function fstr_ctrl_get_unread_param
 
   function fstr_ctrl_get_param( ctrl, param_name, value_list, type, val )
     use iso_c_binding
