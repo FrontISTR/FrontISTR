@@ -5,7 +5,7 @@
 
 foreach(case data_line solver_twice parameters unknown_card static_frequency frequency_static
     frequency_matrixstorage frequency_no_data frequency_zero node_fifth_value nset_undefined_set
-    elset_undefined_set)
+    elset_undefined_set offset_nonzero)
   add_test(NAME test_serial_unit/input/${case}
     COMMAND ${CMAKE_COMMAND}
       -DPROGRAM=$<TARGET_FILE:fistr1>

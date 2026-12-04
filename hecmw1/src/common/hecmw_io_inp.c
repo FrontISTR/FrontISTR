@@ -3652,6 +3652,26 @@ static int read_solidsect_param_orientation(char *orientation, size_t orientatio
   return 0;
 }
 
+static int read_solidsect_param_offset(void) {
+  int token;
+
+  token = HECMW_inplex_next_token();
+  if (token != '=') {
+    set_err_token(token, HECMW_IO_INP_E2100, "'=' required after OFFSET");
+    return -1;
+  }
+  token = HECMW_inplex_next_token();
+  if (token != HECMW_INPLEX_DOUBLE && token != HECMW_INPLEX_INT) {
+    set_err_token(token, HECMW_IO_INP_E2100, "Invalid OFFSET");
+    return -1;
+  }
+  if (HECMW_inplex_get_number() != 0.0) {
+    set_err_token(token, HECMW_IO_INP_E2100, "OFFSET other than 0 is not supported");
+    return -1;
+  }
+  return 0;
+}
+
 static int read_solidsect_data(double *thickness) {
   int token;
 
@@ -3710,6 +3730,16 @@ static int read_solid_section(void) {
         flag_material = 1;
       } else if (token == HECMW_INPLEX_K_ORIENTATION) {
         if (read_solidsect_param_orientation(orientation, sizeof(orientation))) return -1;
+      } else if (token == HECMW_INPLEX_NAME) {
+        /* OFFSET is not a keyword token, so that sets can be named OFFSET */
+        char param[HECMW_NAME_LEN + 1];
+        snprintf(param, sizeof(param), "%s", HECMW_inplex_get_text());
+        HECMW_toupper(param);
+        if (strcmp(param, "OFFSET") != 0) {
+          set_err_token(token, HECMW_IO_INP_E2100, "Unknown parameter");
+          return -1;
+        }
+        if (read_solidsect_param_offset()) return -1;
       } else {
         set_err_token(token, HECMW_IO_INP_E2100, "Unknown parameter");
         return -1;
