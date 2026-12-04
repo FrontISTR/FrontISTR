@@ -1,0 +1,2 @@
+# the time period of the linear step and the amplitudes at its end are read with no warning
+no:^ Warning:
