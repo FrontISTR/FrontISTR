@@ -384,7 +384,9 @@ contains
     integer(c_int) :: fstr_ctrl_get_data_array_ex
     integer(c_int) :: ctrl
     character(len=*),target :: format
-    type(*),dimension(*),target,optional :: v1,v2,v3,v4,v5,v6,v7,v8,v9,v10
+    ! dimension(*) would let nvfortran 26.5 set an element length of 8 in the descriptor of an integer pointer passed in,
+    ! and the caller would read the array with it. contiguous, as the C side writes the values of the lines one after another.
+    type(*),dimension(..),contiguous,target,optional :: v1,v2,v3,v4,v5,v6,v7,v8,v9,v10
     type(c_ptr) :: pv(10)
     pv(:) = C_NULL_PTR
     if( present(v1) ) pv(1) = c_loc(v1)
