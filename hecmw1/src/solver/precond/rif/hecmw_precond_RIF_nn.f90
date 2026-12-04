@@ -37,6 +37,8 @@ module hecmw_precond_RIF_nn
   real(kind=krealp), pointer :: RIFL(:)   => null()
   real(kind=krealp), pointer :: RIFD(:)   => null()
 
+  logical, save :: INITIALIZED = .false.
+
 contains
 
   !C***
@@ -49,6 +51,11 @@ contains
     integer(kind=kint ) :: PRECOND, NDOF, NDOF2
 
     real(kind=krealp) :: FILTER
+
+    if (INITIALIZED) then
+      if (hecMAT%Iarray(98) == 0 .and. hecMAT%Iarray(97) == 0) return
+      call hecmw_precond_RIF_nn_clear()
+    endif
 
     N = hecMAT%N
     NDOF  = hecMAT%NDOF
@@ -84,6 +91,10 @@ contains
     RIFL  = 0.0d0
 
     call hecmw_rif_make_u_nn(hecMAT)
+
+    INITIALIZED = .true.
+    hecMAT%Iarray(98) = 0 ! symbolic setup done
+    hecMAT%Iarray(97) = 0 ! numerical setup done
 
   end subroutine hecmw_precond_RIF_nn_setup
 
@@ -711,6 +722,7 @@ contains
     nullify(indexU)
     nullify(itemL)
     nullify(itemU)
+    INITIALIZED = .false.
 
   end subroutine hecmw_precond_RIF_nn_clear
 end module hecmw_precond_RIF_nn
