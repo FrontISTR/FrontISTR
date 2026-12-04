@@ -3,8 +3,8 @@
 # This software is released under the MIT License, see License.txt
 ###############################################################################
 
-# Runs PROGRAM on the mesh of INPUT followed by the analysis data of CASE, and checks
-# the exit status and the messages, which give the lines of the inp file.
+# Runs PROGRAM on the mesh of INPUT followed by the mesh cards and the analysis data of CASE,
+# and checks the exit status and the messages, which give the lines of the inp file.
 # With CNT, the analysis data are read from the cnt file CNT instead.
 cmake_policy(SET CMP0054 NEW)
 
@@ -14,7 +14,7 @@ string(SUBSTRING "${mesh}" 0 ${mesh_end} mesh)
 string(REGEX MATCHALL "\n" lines "${mesh}")
 list(LENGTH lines n)
 
-# The k-th line of the analysis data is the line n+k of the inp file.
+# The k-th line after the mesh of INPUT is the line n+k of the inp file.
 set(analysis "*BOUNDARY\nFIX, 1, 3\n*STEP\n*STATIC\n*CLOAD\nTIP, 3, -1\n*END STEP\n")
 set(status 0)
 set(found "FrontISTR Completed !!")
@@ -80,6 +80,11 @@ elseif(CASE STREQUAL "heat_conductivity_only")
   set(analysis "")
   set(status 2)
   set(found "### Error: material MAT1 : heat analysis needs the 3 items of density, specific heat and conductivity")
+elseif(CASE STREQUAL "node_fifth_value")
+  string(APPEND mesh "*NODE\n500, 0., 0., , 1.\n")
+  math(EXPR line "${n} + 2")
+  set(status 2)
+  set(found "model.inp:${line}: NL required after Z")
 else()
   message(FATAL_ERROR "Unknown case: ${CASE}")
 endif()

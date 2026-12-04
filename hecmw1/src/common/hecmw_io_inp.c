@@ -3052,14 +3052,16 @@ static int read_node_data(int *id, double *x, double *y, double *z) {
     return -1;
   }
 
-  /* ',' */
+  *x = *y = *z = 0.0;
+
+  /* ',' or NL */
   token = HECMW_inplex_next_token();
+  if (token == HECMW_INPLEX_NL) return 0;
   if (token != ',') {
     set_err_token(token, HECMW_IO_INP_E1600, "',' required after nood ID");
     return -1;
   }
 
-  *x = *y = *z = 0.0;
   while (1) {
     /* X */
     token = HECMW_inplex_next_token();
@@ -3104,7 +3106,9 @@ static int read_node_data(int *id, double *x, double *y, double *z) {
     /* Z */
     token = HECMW_inplex_next_token();
     if (token == HECMW_INPLEX_NL) break;
-    if (token == HECMW_INPLEX_DOUBLE || token == HECMW_INPLEX_INT) {
+    if (token == ',') {
+      HECMW_inplex_unput_token();
+    } else if (token == HECMW_INPLEX_DOUBLE || token == HECMW_INPLEX_INT) {
       *z = HECMW_inplex_get_number();
     } else {
       set_err_token(token, HECMW_IO_INP_E1600, "Z required");
