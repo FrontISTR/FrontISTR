@@ -6,8 +6,9 @@
 !
 ! Builds a hierarchy on A, then on a matrix A2 with the SAME sparsity but
 ! different values: refresh(hier, A2) must reproduce a full rebuild on A2 (same
-! aggregation + P-hat are reused, only numeric values recomputed) and still
-! precondition A2.
+! aggregation is reused, only numeric values recomputed) and still precondition
+! A2.  A refresh with a different near-kernel (the geometry moved) must reproduce a
+! full rebuild with that near-kernel, i.e. P-hat follows the near-kernel.
 !-------------------------------------------------------------------------------
 program test_step9
   use hecmw_precond_SAAMG_util
@@ -22,8 +23,8 @@ program test_step9
   type(hecmwST_saamg_params) :: prm
   type(hecmwST_saamg_hier) :: dh, dhfull
   type(hecmwST_saamg_comm) :: cmt, cmtfull
-  real(kind=kreal), allocatable :: bfine(:,:), r(:), z_ref(:), z_rf(:), x(:)
-  integer(kind=kint) :: n, npass, nfail, iter
+  real(kind=kreal), allocatable :: bfine(:,:), bfine2(:,:), r(:), z_ref(:), z_rf(:), x(:)
+  integer(kind=kint) :: n, npass, nfail, iter, i
   real(kind=kreal) :: relres
   logical :: conv
 
@@ -37,7 +38,7 @@ program test_step9
   call hecmw_saamg_comm_init_serial(cmt, A%nbrow, A%nb)
   call hecmw_saamg_bcsr_copy(A, Awork)
   call hecmw_saamg_setup(Awork, cmt, bfine, 1, prm, dh, move_in=.true.)
-  call hecmw_saamg_refresh(dh, A2)
+  call hecmw_saamg_refresh(dh, A2, bfine)
 
   ! full rebuild on A2
   call hecmw_saamg_comm_init_serial(cmtfull, A2%nbrow, A2%nb)
@@ -58,10 +59,26 @@ program test_step9
   call check('refreshed PCG converges on A2', conv, npass, nfail)
   write(*,'(a,i0)') '   refreshed PCG iters on A2 = ', iter
 
+  ! a different near-kernel (smooth, non-constant): refresh vs full rebuild with it
+  allocate(bfine2(n,1))
+  do i = 1, n
+    bfine2(i,1) = 1.0d0 + 0.5d0*sin(0.3d0*real(i,kreal))
+  end do
+  call hecmw_saamg_refresh(dh, A2, bfine2)
+  call hecmw_saamg_free(dhfull); call hecmw_saamg_comm_free(cmtfull)
+  call hecmw_saamg_comm_init_serial(cmtfull, A2%nbrow, A2%nb)
+  call hecmw_saamg_bcsr_copy(A2, Awork)
+  call hecmw_saamg_setup(Awork, cmtfull, bfine2, 1, prm, dhfull, move_in=.true.)
+  z_rf = 0.0d0;  call hecmw_saamg_apply(dh,     r, z_rf)
+  z_ref = 0.0d0; call hecmw_saamg_apply(dhfull, r, z_ref)
+  call check('refresh with a new near-kernel == full rebuild with it', &
+       maxval(abs(z_rf - z_ref)) < 1.0d-12, npass, nfail)
+  write(*,'(a,es10.3)') '   max|z_refresh - z_full| = ', maxval(abs(z_rf - z_ref))
+
   call hecmw_saamg_free(dh);  call hecmw_saamg_comm_free(cmt)
   call hecmw_saamg_free(dhfull); call hecmw_saamg_comm_free(cmtfull)
   call hecmw_saamg_bcsr_free(A); call hecmw_saamg_bcsr_free(A2)
-  deallocate(bfine, r, z_ref, z_rf, x)
+  deallocate(bfine, bfine2, r, z_ref, z_rf, x)
 
   write(*,'(/,a,i0,a,i0,a)') '=== F5res: ', npass, ' passed, ', nfail, ' failed ==='
   if (nfail > 0) stop 1

@@ -31,7 +31,7 @@ contains
 
   !> Verify the distributed numeric refresh: refreshing with the SAME operator A
   !! must reproduce the freshly-built preconditioner (refresh reuses aggregation /
-  !! coarse comm table / tentative P-hat, recomputes the value-dependent parts).
+  !! coarse comm table, recomputes P-hat from the near-kernel and the value-dependent parts).
   !! Applies M^{-1} to a partition-invariant seed before and after refresh and
   !! reports the global relative difference, which must be ~machine precision.
   subroutine hecmw_saamg_verify_refresh(dh, A, cmt, B, m, prm, n)
@@ -66,7 +66,7 @@ contains
 
     ! (a) same A: refresh must reproduce the full build, bit-for-bit
     call hecmw_saamg_apply(dh, r, z1)
-    call hecmw_saamg_refresh(dh, A)
+    call hecmw_saamg_refresh(dh, A, B)
     call hecmw_saamg_apply(dh, r, z2)
     d2 = 0.0d0; n2 = 0.0d0
     do i = 1, n; d2 = d2 + (z1(i)-z2(i))**2; n2 = n2 + z1(i)**2; end do
@@ -91,7 +91,7 @@ contains
       end do
     end do
     call hecmw_saamg_setup(Ap, cmt, B, m, prm, dh2)   ! fresh reference build
-    call hecmw_saamg_refresh(dh, Ap)                  ! refresh existing hierarchy
+    call hecmw_saamg_refresh(dh, Ap, B)               ! refresh existing hierarchy
     call hecmw_saamg_apply(dh2, r, z1)
     call hecmw_saamg_apply(dh,  r, z2)
     d2 = 0.0d0; n2 = 0.0d0
@@ -100,7 +100,7 @@ contains
     call hecmw_saamg_comm_allreduce_sum_r(cmt, n2)
     rel_pert = sqrt(d2/max(n2,1.0d-300))
     call hecmw_saamg_free(dh2)
-    call hecmw_saamg_refresh(dh, A)   ! restore the hierarchy to the real A
+    call hecmw_saamg_refresh(dh, A, B)   ! restore the hierarchy to the real A
     dh%hook_disabled = .false.             ! re-enable the finest-level matvec hook
 
     if (cmt%my_rank == 0) then
