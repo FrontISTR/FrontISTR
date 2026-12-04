@@ -29,6 +29,7 @@ nl			\r?\n
 
 int 		[+-]?[0-9]+
 double		[+-]?([0-9]+\.?|\.?[0-9]+)([0-9]*([eE][+-]?[0-9]+)?)?
+double_d	[+-]?([0-9]+\.?|\.?[0-9]+)[0-9]*[dD][+-]?[0-9]+
 name		[a-zA-Z][_a-zA-Z0-9-]*
 file		([a-zA-Z]:)*[\\/._a-zA-Z0-9-]+
 
@@ -227,6 +228,15 @@ R			{ set_flag_header(0); return 'R'; }
 			}
 {double}	{
 				yylval.dval = atof(yytext);
+				set_flag_header(0);
+				return HECMW_INPLEX_DOUBLE;
+			}
+{double_d}	{
+				char *p = strpbrk(yytext, "dD");
+				char d = *p;
+				*p = 'E';
+				yylval.dval = atof(yytext);
+				*p = d;
 				set_flag_header(0);
 				return HECMW_INPLEX_DOUBLE;
 			}
