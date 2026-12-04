@@ -413,7 +413,7 @@ contains
   !> Read in *STATIC after fstr_setup_prepare and store its time increments in the step. The data line is the initial
   !> increment, the time period of the step, and the minimum and the maximum increments, used in a geometrically
   !> nonlinear analysis: DIRECT fixes the increment to the initial one, and the increments are automatic without it.
-  !> A step of a linear analysis is solved at once over the time period 1, whatever the data line is.
+  !> A step of a linear analysis is solved at once over its time period, at whose end the amplitudes are taken.
   subroutine fstr_setup_inp_STATIC_store( ctrl, P )
     implicit none
     integer(kind=kint) :: ctrl
@@ -423,7 +423,7 @@ contains
     real(kind=kreal) :: dt, period, dtmin, dtmax
 
     k = P%STATE%step
-    if( k == 0 .or. .not. P%PARAM%nlgeom ) return
+    if( k == 0 ) return
     is_direct = 0
     rcode = fstr_ctrl_get_param_ex( ctrl, 'DIRECT ', '# ', 0, 'E', is_direct )
     dt = 1.0d0
@@ -438,8 +438,12 @@ contains
       call fstr_setup_inp_err_stop( ctrl, 'the time increment and the time period must be positive' )
     if( dtmin < 0.0d0 ) dtmin = min( dt, 1.0d-5*period )
 
-    P%SOLID%step_ctrl(k)%initdt = dt
     P%SOLID%step_ctrl(k)%elapsetime = period
+    if( .not. P%PARAM%nlgeom ) then
+      P%SOLID%step_ctrl(k)%initdt = period
+      return
+    endif
+    P%SOLID%step_ctrl(k)%initdt = dt
     if( is_direct == 1 ) then
       P%SOLID%step_ctrl(k)%inc_type = stepFixedInc
       P%SOLID%step_ctrl(k)%num_substep = max( int( (period + 0.999999999d0*dt)/dt ), 1 )
