@@ -925,6 +925,7 @@ contains
 
   !> Read in !FRICTION of an interaction property: a friction coefficient independent of the contact state
   function fstr_ctrl_get_FRICTION( ctrl, fcoeff )
+    use fstr_setup_util, only: fstr_setup_util_err_stop
     implicit none
     integer(kind=kint) :: ctrl
     real(kind=kreal)   :: fcoeff !< friction coefficient
@@ -954,11 +955,7 @@ contains
     else if( fcoeff < 0.d0 ) then
       msg = 'fstr control file error : !FRICTION : the friction coefficient must be >= 0.'
     endif
-    if( msg /= '' ) then
-      write(*,*) trim(msg)
-      write(ILOG,*) trim(msg)
-      return
-    endif
+    if( msg /= '' ) call fstr_setup_util_err_stop( trim(msg) )
     fstr_ctrl_get_FRICTION = 0
   end function fstr_ctrl_get_FRICTION
 
@@ -976,29 +973,20 @@ contains
 
     type(fstr_ctrl_choice), parameter :: PENALTY_TYPES(*) = [ &
       fstr_ctrl_choice('FACTOR', kcpFACTOR), fstr_ctrl_choice('ABSOLUTE', kcpABSOLUTE) ]
-    character(len=128) :: msg
 
     fstr_ctrl_get_PENALTY = -1
     penalty_type = kcpFACTOR
     if( fstr_ctrl_get_param_choice( ctrl, 'TYPE ', PENALTY_TYPES, 0, penalty_type ) /= 0 ) return
 
-    if( fstr_ctrl_get_data_line_n( ctrl ) /= 1 ) then
-      msg = 'fstr control file error : !PENALTY : give one data line with the normal and the tangential penalty.'
-      write(*,*) trim(msg)
-      write(ILOG,*) trim(msg)
-      return
-    endif
+    if( fstr_ctrl_get_data_line_n( ctrl ) /= 1 ) call fstr_setup_util_err_stop( &
+      'fstr control file error : !PENALTY : give one data line with the normal and the tangential penalty.' )
     if( penalty_type == kcpABSOLUTE ) then
       if( fstr_ctrl_get_data_ex( ctrl, 1, 'RR ', nPenalty, tPenalty ) /= 0 ) return
     else
       if( fstr_ctrl_get_data_ex( ctrl, 1, 'rr ', nPenalty, tPenalty ) /= 0 ) return
     endif
-    if( nPenalty <= 0.d0 .or. tPenalty <= 0.d0 ) then
-      msg = 'fstr control file error : !PENALTY : the penalties must be > 0.'
-      write(*,*) trim(msg)
-      write(ILOG,*) trim(msg)
-      return
-    endif
+    if( nPenalty <= 0.d0 .or. tPenalty <= 0.d0 ) call fstr_setup_util_err_stop( &
+      'fstr control file error : !PENALTY : the penalties must be > 0.' )
     fstr_ctrl_get_PENALTY = 0
   end function fstr_ctrl_get_PENALTY
 

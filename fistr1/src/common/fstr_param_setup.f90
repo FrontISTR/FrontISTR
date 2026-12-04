@@ -625,8 +625,7 @@ contains
 
     if( fstr_ctrl_get_INTERACTION_PROPERTY( ctrl, fstrPARAM%intprop(slot%first) ) /= 0 ) then
       write(*,*) '### Error: Fail in read in INTERACTION_PROPERTY definition : ' , slot%first
-      write(ILOG,*) '### Error: Fail in read in INTERACTION_PROPERTY definition : ', slot%first
-      stop HECMW_EXIT_INPUT
+      call fstr_ctrl_err_stop
     endif
     do i=1,slot%first-1
       if( hecmw_streqr( fstrPARAM%intprop(i)%name, fstrPARAM%intprop(slot%first)%name ) ) &
@@ -667,8 +666,7 @@ contains
     ipid = fstr_setup_current_intprop( ctrl, P )
     if( fstr_ctrl_get_FRICTION( ctrl, P%PARAM%intprop(ipid)%fcoeff ) /= 0 ) then
       write(*,*) '### Error: Fail in read in FRICTION definition : ' , ipid
-      write(ILOG,*) '### Error: Fail in read in FRICTION definition : ', ipid
-      stop HECMW_EXIT_INPUT
+      call fstr_ctrl_err_stop
     endif
   end subroutine fstr_setup_FRICTION
 
@@ -686,8 +684,7 @@ contains
     if( fstr_ctrl_get_PENALTY( ctrl, P%PARAM%intprop(ipid)%penalty_type, &
         P%PARAM%intprop(ipid)%nPenalty, P%PARAM%intprop(ipid)%tPenalty ) /= 0 ) then
       write(*,*) '### Error: Fail in read in PENALTY definition : ' , ipid
-      write(ILOG,*) '### Error: Fail in read in PENALTY definition : ', ipid
-      stop HECMW_EXIT_INPUT
+      call fstr_ctrl_err_stop
     endif
   end subroutine fstr_setup_PENALTY
 
