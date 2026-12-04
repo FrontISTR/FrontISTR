@@ -305,6 +305,7 @@ contains
     call fstr_check_ndof4_inputs(hecMESH, p%PARAM%solution_type)
     call fstr_check_shell_gauss_output(hecMESH, fstrSOLID)
     call fstr_check_secopt_inputs(hecMESH, p%PARAM%solution_type)
+    call fstr_mat_resolve_recyclepre( hecMESH, P%MAT, fstrPARAM, fstrDYNAMIC )
     if( p%PARAM%solution_type==kstSTATIC .or. p%PARAM%solution_type==kstDYNAMIC .or.   &
       p%PARAM%solution_type==kstEIGEN  .or. p%PARAM%solution_type==kstSTATICEIGEN )  &
       call fstr_solid_alloc( hecMESH, fstrSOLID )
@@ -544,6 +545,40 @@ contains
       write(ILOG,'(/a/a/)') trim(msg(1)), trim(msg(2))
     enddo
   end subroutine fstr_check_secopt_inputs
+
+  !> Default of RECYCLEPRE when !SOLVER does not give it: 0 for a nonlinear static or dynamic analysis of
+  !> a model with shell elements, where a preconditioner reused after the shells have turned no longer fits
+  !> the matrix (issue #1057), and 3 otherwise
+  subroutine fstr_mat_resolve_recyclepre( hecMESH, hecMAT, fstrPARAM, fstrDYNAMIC )
+    implicit none
+    type(hecmwST_local_mesh), intent(in) :: hecMESH
+    type(hecmwST_matrix), intent(inout)  :: hecMAT
+    type(fstr_param), intent(in)         :: fstrPARAM
+    type(fstr_dynamic), intent(in)       :: fstrDYNAMIC
+    integer(kind=kint) :: itype
+    logical :: has_shell
+
+    if( hecMAT%Iarray(35) >= 0 ) return
+    hecMAT%Iarray(35) = 3
+    if( .not. fstrPARAM%nlgeom ) return
+    if( fstrPARAM%solution_type /= kstSTATIC .and. fstrPARAM%solution_type /= kstDYNAMIC .and. &
+        fstrPARAM%solution_type /= kstSTATICEIGEN ) return
+    has_shell = .false.
+    do itype = 1, hecMESH%n_elem_type
+      if( hecmw_is_etype_shell( hecMESH%elem_type_item(itype) ) ) has_shell = .true.
+    end do
+    ! the ranks without a shell element take the same value
+    call hecmw_allreduce_L1( hecMESH, has_shell, HECMW_LOR )
+    if( .not. has_shell ) return
+    hecMAT%Iarray(35) = 0
+    ! said only where an iterative solver uses it: not for a direct solver nor for an explicit dynamic analysis
+    if( hecMAT%Iarray(99) /= 1 ) return
+    if( fstrPARAM%solution_type == kstDYNAMIC .and. fstrDYNAMIC%idx_eqa == 11 ) return
+    if( hecMESH%my_rank == 0 ) then
+      write(*,'(a)') ' RECYCLEPRE is 0 by default for a nonlinear analysis with shell elements'
+      write(ILOG,'(a)') ' RECYCLEPRE is 0 by default for a nonlinear analysis with shell elements'
+    endif
+  end subroutine fstr_mat_resolve_recyclepre
 
   subroutine fstr_check_shell_j2_inputs(hecMESH, fstrSOLID, fstrPARAM)
     use m_ElastoPlastic, only: checkPlaneStressJ2Material, PlaneStressJ2ErrorMessage

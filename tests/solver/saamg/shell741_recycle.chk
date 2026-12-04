@@ -1,0 +1,4 @@
+# the reused preconditioner is cut off or fails, and is set up again from the current matrix
+reused preconditioner set up again after [0-9]+ iterations
+# no solve is left unconverged
+no:HEC-MW-SOLVER-W-300[134]

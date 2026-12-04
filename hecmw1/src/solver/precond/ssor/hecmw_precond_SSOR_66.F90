@@ -408,7 +408,7 @@ contains
           X6= SW6
           X2= X2 -ALU(36*i-29)*X1
           X3= X3 -ALU(36*i-23)*X1 -ALU(36*i-22)*X2
-          X4= X4 -ALU(36*i-17)*X1 -ALU(36*i-16)*X2 -ALU(36*i-5)*X3
+          X4= X4 -ALU(36*i-17)*X1 -ALU(36*i-16)*X2 -ALU(36*i-15)*X3
           X5= X5 -ALU(36*i-11)*X1 -ALU(36*i-10)*X2 -ALU(36*i-9)*X3 -ALU(36*i-8)*X4
           X6= X6 -ALU(36*i-5 )*X1 -ALU(36*i-4 )*X2 -ALU(36*i-3)*X3 -ALU(36*i-2)*X4 -ALU(36*i-1)*X5
           X6= ALU(36*i   )*  X6
@@ -482,7 +482,7 @@ contains
           X6= SW6
           X2= X2 -ALU(36*i-29)*X1
           X3= X3 -ALU(36*i-23)*X1 -ALU(36*i-22)*X2
-          X4= X4 -ALU(36*i-17)*X1 -ALU(36*i-16)*X2 -ALU(36*i-5)*X3
+          X4= X4 -ALU(36*i-17)*X1 -ALU(36*i-16)*X2 -ALU(36*i-15)*X3
           X5= X5 -ALU(36*i-11)*X1 -ALU(36*i-10)*X2 -ALU(36*i-9)*X3 -ALU(36*i-8)*X4
           X6= X6 -ALU(36*i-5 )*X1 -ALU(36*i-4 )*X2 -ALU(36*i-3)*X3 -ALU(36*i-2)*X4 -ALU(36*i-1)*X5
           X6= ALU(36*i   )*  X6
