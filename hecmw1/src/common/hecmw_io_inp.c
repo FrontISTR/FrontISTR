@@ -1087,38 +1087,72 @@ static int read_elset_param_elset(char *elset, size_t elset_len, int *isAll) {
 
 static int read_elset_data(int *nelem, int **elem_array) {
   int token, i, n, *elem;
+  char elset[HECMW_NAME_LEN + 1];
   struct hecmw_io_id *head, *prev, *p, *q;
+  struct hecmw_io_id_array *ids;
 
   n    = 0;
   prev = NULL;
   head = NULL;
   elem = NULL;
+  ids  = NULL;
   while (1) {
     struct hecmw_io_id *id;
 
     token = HECMW_inplex_next_token();
     if (n != 0 && token == HECMW_INPLEX_NL) break;
 
-    id = HECMW_malloc(sizeof(*id));
-    if (id == NULL) {
-      set_err(errno, "");
-      goto error;
-    }
-
-    /* elemX */
-    if (token != HECMW_INPLEX_INT) {
+    /* elemX or element set */
+    if (token == HECMW_INPLEX_NAME) {
+      if (strlen(HECMW_inplex_get_text()) > HECMW_NAME_LEN) {
+        set_err(HECMW_IO_E0001, "");
+        goto error;
+      }
+      snprintf(elset, sizeof(elset), "%s", HECMW_inplex_get_text());
+      HECMW_toupper(elset);
+      ids = HECMW_io_get_elem_in_egrp(elset);
+      if (ids == NULL) {
+        set_err(HECMW_IO_INP_E0500, "element set %s is not defined", elset);
+        goto error;
+      }
+      for (i = 0; i < ids->n; i++) {
+        id = HECMW_malloc(sizeof(*id));
+        if (id == NULL) {
+          set_err(errno, "");
+          goto error;
+        }
+        id->id   = ids->id[i];
+        id->next = NULL;
+        if (head == NULL) {
+          head = id;
+        } else {
+          prev->next = id;
+        }
+        prev = id;
+        n++;
+      }
+      HECMW_free(ids->id);
+      HECMW_free(ids);
+      ids = NULL;
+    } else if (token == HECMW_INPLEX_INT) {
+      id = HECMW_malloc(sizeof(*id));
+      if (id == NULL) {
+        set_err(errno, "");
+        goto error;
+      }
+      id->id   = HECMW_inplex_get_number();
+      id->next = NULL;
+      if (head == NULL) {
+        head = id;
+      } else {
+        prev->next = id;
+      }
+      prev = id;
+      n++;
+    } else {
       set_err_token(token, HECMW_IO_INP_E0500, "Element ID required");
       goto error;
     }
-    id->id   = HECMW_inplex_get_number();
-    id->next = NULL;
-    if (head == NULL) {
-      head = id;
-    } else {
-      prev->next = id;
-    }
-    prev = id;
-    n++;
 
     /* ',' or NL */
     token = HECMW_inplex_next_token();
@@ -1155,6 +1189,10 @@ error:
     HECMW_free(p);
   }
   HECMW_free(elem);
+  if (ids) {
+    HECMW_free(ids->id);
+    HECMW_free(ids);
+  }
   return -1;
 }
 
@@ -1317,7 +1355,7 @@ static int read_elset(void) {
 
       /* check next state */
       token = HECMW_inplex_next_token();
-      if (token != HECMW_INPLEX_INT) {
+      if (token != HECMW_INPLEX_INT && token != HECMW_INPLEX_NAME) {
         state = ST_FINISHED;
       } else {
         state = ST_DATA_LINE;
@@ -2689,42 +2727,76 @@ static int read_nset_param_instance() {
 
 static int read_nset_data(int *nnode, int **node_array) {
   int i, n, *node, token;
+  char nset[HECMW_NAME_LEN + 1];
   struct hecmw_io_id *head, *prev, *p, *q;
+  struct hecmw_io_id_array *ids;
 
   n    = 0;
   head = NULL;
   node = NULL;
+  ids  = NULL;
   while (1) {
     struct hecmw_io_id *id;
 
     token = HECMW_inplex_next_token();
     if (n != 0 && token == HECMW_INPLEX_NL) break;
 
-    id = HECMW_malloc(sizeof(*id));
-    if (id == NULL) {
-      set_err(errno, "");
-      goto error;
-    }
-
-    /* nodX */
-    if (token != HECMW_INPLEX_INT && token != ',') {
+    /* nodX or node set */
+    if (token == HECMW_INPLEX_NAME) {
+      if (strlen(HECMW_inplex_get_text()) > HECMW_NAME_LEN) {
+        set_err(HECMW_IO_E0001, "");
+        goto error;
+      }
+      snprintf(nset, sizeof(nset), "%s", HECMW_inplex_get_text());
+      HECMW_toupper(nset);
+      ids = HECMW_io_get_node_in_ngrp(nset);
+      if (ids == NULL) {
+        set_err(HECMW_IO_INP_E1500, "node set %s is not defined", nset);
+        goto error;
+      }
+      for (i = 0; i < ids->n; i++) {
+        id = HECMW_malloc(sizeof(*id));
+        if (id == NULL) {
+          set_err(errno, "");
+          goto error;
+        }
+        id->id   = ids->id[i];
+        id->next = NULL;
+        if (head == NULL) {
+          head = id;
+        } else {
+          prev->next = id;
+        }
+        prev = id;
+        n++;
+      }
+      HECMW_free(ids->id);
+      HECMW_free(ids);
+      ids = NULL;
+    } else if (token == HECMW_INPLEX_INT || token == ',') {
+      id = HECMW_malloc(sizeof(*id));
+      if (id == NULL) {
+        set_err(errno, "");
+        goto error;
+      }
+      if (token == ',') {
+        id->id = 0;
+        HECMW_inplex_unput_token();
+      } else {
+        id->id = HECMW_inplex_get_number();
+      }
+      id->next = NULL;
+      if (head == NULL) {
+        head = id;
+      } else {
+        prev->next = id;
+      }
+      prev = id;
+      n++;
+    } else {
       set_err_token(token, HECMW_IO_INP_E1500, "Node ID required");
       goto error;
     }
-    if (token == ',') {
-      id->id = 0;
-      HECMW_inplex_unput_token();
-    } else {
-      id->id = HECMW_inplex_get_number();
-    }
-    id->next = NULL;
-    if (head == NULL) {
-      head = id;
-    } else {
-      prev->next = id;
-    }
-    prev = id;
-    n++;
 
     /* ',' or NL */
     token = HECMW_inplex_next_token();
@@ -2761,6 +2833,10 @@ error:
     HECMW_free(p);
   }
   HECMW_free(node);
+  if (ids) {
+    HECMW_free(ids->id);
+    HECMW_free(ids);
+  }
   return -1;
 }
 
@@ -2931,7 +3007,7 @@ static int read_nset(void) {
 
       /* check next state */
       token = HECMW_inplex_next_token();
-      if (token != HECMW_INPLEX_INT) {
+      if (token != HECMW_INPLEX_INT && token != HECMW_INPLEX_NAME) {
         state = ST_FINISHED;
       } else {
         state = ST_DATA_LINE;
