@@ -457,6 +457,32 @@ contains
     infoCTChange%active = active
   end subroutine
 
+  !> Recompute the NAGATA vertex normals and intermediate points at the current configuration.
+  !! The restart file does not hold them, and on restart the first contact scan, which sets them, is skipped.
+  subroutine fstr_update_contact_smoothing( cstep, hecMESH, fstrSOLID )
+    integer(kind=kint), intent(in)         :: cstep       !< current step number
+    type( hecmwST_local_mesh ), intent(in) :: hecMESH     !< type mesh
+    type(fstr_solid), intent(inout)        :: fstrSOLID   !< type fstr_solid
+    integer(kind=kint) :: i, j, k, ndof, grpid
+
+    ndof = hecMESH%n_dof
+    do i = 1, hecMESH%n_node
+      do j = 1, min(ndof,3)
+        k = ndof*(i-1)+j
+        fstrSOLID%ddunode(k) = hecMESH%node(3*(i-1)+j) + fstrSOLID%unode(k) + fstrSOLID%dunode(k)
+      enddo
+    enddo
+
+    do i = 1, fstrSOLID%n_contacts
+      if( fstrSOLID%contacts(i)%method == CONTACTS2S ) cycle
+      if( fstrSOLID%contacts(i)%smoothing /= kcsNAGATA ) cycle
+      grpid = fstrSOLID%contacts(i)%group
+      if( .not. fstr_isContactActive( fstrSOLID, grpid, cstep ) ) cycle
+      call update_surface_normal( fstrSOLID%contacts(i)%master, fstrSOLID%ddunode(:), hecMESH )
+      call create_intermediate_points( fstrSOLID%contacts(i)%master, fstrSOLID%ddunode(:), fstrSOLID%contacts(i)%pair_name )
+    enddo
+  end subroutine
+
   logical function fstr_is_contact_conv(infoCTChange,hecMESH)
     type (fstr_info_contactChange), intent(in) :: infoCTChange   !< fstr_contactChange
     type (hecmwST_local_mesh), intent(in) :: hecMESH

@@ -95,6 +95,7 @@ contains
     if( fstrSOLID%restart_nout < 0 ) then
       call fstr_read_restart(restart_step_num,restart_substep_num,step_count,ctime,dtime,hecMESH,fstrSOLID, &
         fstrPARAM,infoCTChange%contactNode_previous)
+      if( associated( fstrSOLID%contacts ) ) call fstr_update_contact_smoothing( 1, hecMESH, fstrSOLID )
       hecMAT%Iarray(98) = 1
       call fstr_set_time( ctime )
       call fstr_set_timeinc_base( dtime )
