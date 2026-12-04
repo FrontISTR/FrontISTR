@@ -1,0 +1,52 @@
+** A strip of 4 x 1 CPS4 elements read from this inp file alone, written in the short forms of the inp
+** format. The results are the same as those of the same model written in full:
+**   numbers with the exponent D        1.0d3, 3.D-1 and 5.d-1 are 1000, 0.3 and 0.5
+**   a node line of the ID only         node 1 is at the origin
+**   empty coordinates                  the empty X, Y and Z of nodes 4, 5, 6 and 8 are 0
+**   space before a comma               node 3
+**   sets in the data lines             FIX, TIP and STRIP have the members of the sets named in them
+** The strip is 4 long, 1 high and 0.5 thick with E = 1000 and nu = 0.3, fixed at x = 0 and pulled by 1
+** at x = 4, so the right end moves by about 1 x 4 / (1000 x 1 x 0.5) = 8.0E-03.
+*HEADING
+ A strip of 4 x 1 plane stress elements in the short forms of the inp format
+*NODE, NSET=NALL
+1
+2, 1.0d0, 0.0, 0.0
+3 , 2.D0 , 0. , 0.
+4, 3.0, , 0.0
+5, 4.0, 0.0, ,
+6, , 1.0, 0.0
+7, 1.0, 1.0
+8, 2.0, 1.0, ,
+9, 3.0, 1.0d0
+10, 4.0, 1.0
+*ELEMENT, TYPE=CPS4, ELSET=EA
+1, 1, 2, 7, 6
+2, 2, 3, 8, 7
+*ELEMENT, TYPE=CPS4, ELSET=EB
+3, 3, 4, 9, 8
+4, 4, 5, 10, 9
+*ELSET, ELSET=STRIP
+EA
+EB
+*NSET, NSET=LEFT
+1
+*NSET, NSET=FIX
+LEFT, 6
+*NSET, NSET=RIGHT
+5
+*NSET, NSET=TIP
+10
+RIGHT
+*MATERIAL, NAME=M
+*ELASTIC
+1.0d3, 3.D-1
+*SOLID SECTION, ELSET=STRIP, MATERIAL=M
+5.d-1
+*BOUNDARY
+FIX, 1, 2
+*STEP
+*STATIC
+*CLOAD
+TIP, 1, 0.5
+*END STEP
