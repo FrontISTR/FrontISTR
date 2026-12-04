@@ -1,0 +1,56 @@
+###############################################
+## Dynamic explicit contact analysis: boundary groups switched by !STEP
+##   Step 1 activates BOUNDARY 1 to 4, step 2 drops BOUNDARY 1
+##   (x=0 plane, including contact nodes of the upper box).
+##   In step 2 the contact correction must act on the x DOF of those
+##   nodes, since they are no longer constrained.
+###############################################
+!VERSION
+ 3
+!SOLUTION, TYPE=DYNAMIC, NONLINEAR
+!CONTACT_ALGO,TYPE=SLAGRANGE
+!DYNAMIC, TYPE=NONLINEAR
+ 11, 1
+ 0.0, 0.2, 40, 0.005
+ 0.5, 0.25
+ 1, 1, 0.0, 0.0
+ 1, 1, 100
+ 1, 1, 1, 1, 1, 1
+!WRITE,RESULT,FREQUENCY=20
+!OUTPUT_RES
+DISP,ON
+CONTACT_NFORCE,ON
+CONTACT_FRICTION,ON
+!SOLVER,METHOD=GMRES,PRECOND=1,NSET=0,ITERLOG=NO,TIMELOG=NO
+ 5000, 1
+ 1.0e-08, 1.00, 0.0
+ 0.100, 0.100
+!BOUNDARY, GRPID=1
+ SET_1,1,1
+!BOUNDARY, GRPID=2
+ SET_2,2,2
+!BOUNDARY, GRPID=3
+ SET_3,3,3
+!BOUNDARY, GRPID=4, AMP=RAMP
+ SET_4,3,3,-0.1
+!CONTACT, INTERACTION=FSLID, GRPID=1
+CP1,0.3,5.0E+2
+!MATERIAL, NAME=MATERIAL_1
+!ELASTIC
+ 1.00000000E+03, 3.00000000E-01
+!DENSITY
+ 1.00000000E+00
+!STEP, SUBSTEPS=20, CONVERG=1.0e-6
+ 0.005, 0.1
+BOUNDARY,1
+BOUNDARY,2
+BOUNDARY,3
+BOUNDARY,4
+CONTACT,1
+!STEP, SUBSTEPS=20, CONVERG=1.0e-6
+ 0.005, 0.1
+BOUNDARY,2
+BOUNDARY,3
+BOUNDARY,4
+CONTACT,1
+!END

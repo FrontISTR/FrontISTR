@@ -254,10 +254,20 @@ contains
         fstrSOLID%step_ctrl(1)%mindt       = fstrDYNAMIC%t_delta
         fstrSOLID%step_ctrl(1)%maxdt       = fstrDYNAMIC%t_delta
       endif
-      n =  fstrSOLID%BOUNDARY_ngrp_tot
+      n = fstrSOLID%BOUNDARY_ngrp_tot + fstrSOLID%VELOCITY_ngrp_tot + fstrSOLID%ACCELERATION_ngrp_tot
       if( n>0 ) allocate( fstrSOLID%step_ctrl(1)%Boundary(n) )
-      do i = 1, n
-        fstrSOLID%step_ctrl(1)%Boundary(i) = fstrSOLID%BOUNDARY_ngrp_GRPID(i)
+      n = 0
+      do i = 1, fstrSOLID%BOUNDARY_ngrp_tot
+        n = n + 1
+        fstrSOLID%step_ctrl(1)%Boundary(n) = fstrSOLID%BOUNDARY_ngrp_GRPID(i)
+      enddo
+      do i = 1, fstrSOLID%VELOCITY_ngrp_tot
+        n = n + 1
+        fstrSOLID%step_ctrl(1)%Boundary(n) = fstrSOLID%VELOCITY_ngrp_GRPID(i)
+      enddo
+      do i = 1, fstrSOLID%ACCELERATION_ngrp_tot
+        n = n + 1
+        fstrSOLID%step_ctrl(1)%Boundary(n) = fstrSOLID%ACCELERATION_ngrp_GRPID(i)
       enddo
       n = fstrSOLID%CLOAD_ngrp_tot + fstrSOLID%DLOAD_ngrp_tot + fstrSOLID%TEMP_ngrp_tot + fstrSOLID%SPRING_ngrp_tot
       if( n>0 ) allocate( fstrSOLID%step_ctrl(1)%Load(n) )
@@ -285,6 +295,7 @@ contains
       enddo
     endif
 
+    call fstr_check_explicit_step_inputs(fstrSOLID, fstrDYNAMIC, p%PARAM%solution_type)
     call fstr_check_curing_inputs(hecMESH, fstrSOLID, fstrPARAM)
     call fstr_element_init( hecMESH, fstrSOLID, p%PARAM%solution_type )
     call fstr_init_cure_degree( hecMESH, fstrSOLID )
@@ -334,6 +345,26 @@ contains
       call hecmw_abort(hecmw_comm_get_comm())
     enddo
   end subroutine fstr_check_up_inputs
+
+  !> The explicit dynamic analysis builds the effective mass once from the time increment, and its
+  !> central difference assumes the same time increment throughout the analysis.
+  subroutine fstr_check_explicit_step_inputs(fstrSOLID, fstrDYNAMIC, solution_type)
+    type(fstr_solid), intent(in) :: fstrSOLID
+    type(fstr_dynamic), intent(in) :: fstrDYNAMIC
+    integer(kind=kint), intent(in) :: solution_type
+    integer(kind=kint) :: i
+    real(kind=kreal) :: dt1
+
+    if( solution_type /= kstDYNAMIC ) return
+    if( fstrDYNAMIC%idx_eqa /= 11 .or. fstrDYNAMIC%idx_resp /= 1 ) return
+    dt1 = fstrSOLID%step_ctrl(1)%initdt
+    do i = 2, fstrSOLID%nstep_tot
+      if( dabs(fstrSOLID%step_ctrl(i)%initdt - dt1) <= 1.d-12*dabs(dt1) ) cycle
+      write(*,*) '###ERROR### : Explicit dynamic analysis requires the same time increment in all steps'
+      write(ILOG,*) '###ERROR### : Explicit dynamic analysis requires the same time increment in all steps'
+      call hecmw_abort(hecmw_comm_get_comm())
+    enddo
+  end subroutine fstr_check_explicit_step_inputs
 
   !> Curing materials are supported by 3D solid elements in the nonlinear static analysis whose steps are
   !> all TYPE=VISCO, since the cure advances with the time increment, which is 0 in TYPE=STATIC

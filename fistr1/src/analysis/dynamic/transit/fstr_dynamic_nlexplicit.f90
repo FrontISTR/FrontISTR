@@ -71,6 +71,8 @@ contains
 
     fstrSOLID%dunode(:) =0.d0
 
+    ! VEC1 is built once from t_delta, so t_delta is kept in all the increments
+    fstrDYN%t_delta = fstrSOLID%step_ctrl(1)%initdt
     call fstr_prepare_dynamic_explicit( hecMESH, hecMAT, hecMATmpc, fstrSOLID, fstrEIG, fstrDYN, &
       & ndof, nnod, restrt_step_count )
 
@@ -99,7 +101,6 @@ contains
         call fstr_TimeInc_SetTimeIncrement( fstrSOLID%step_ctrl(tot_step), fstrPARAM, sub_step, fstrSOLID )
 
         fstrDYN%t_curr = fstr_get_time()
-        fstrDYN%t_delta = fstr_get_timeinc()
 
         step_count = step_count + 1
 
@@ -112,9 +113,6 @@ contains
         ! ----- Result output (include visualize output)
         ! Evaluate isTimePoint before time advance, then OR with isStepFinished after
         is_OutPoint = fstr_TimeInc_isTimePoint( fstrSOLID%step_ctrl(tot_step), fstrPARAM )
-
-          !C-- output result of monitoring node
-        call dynamic_output_monit(tot_step, sub_step, fstrDYN%t_curr, hecMESH, fstrDYN, fstrEIG, fstrSOLID)
 
         if( fstrDYN%restart_nout > 0 ) then
           if ( mod(step_count,fstrDYN%restart_nout).eq.0 ) then
@@ -131,6 +129,9 @@ contains
 
           !C-- output new displacement, velocity and acceleration
         call fstr_dynamic_Output(tot_step, step_count, fstrDYN%t_curr, hecMESH, fstrSOLID, fstrDYN, fstrPARAM, is_OutPoint)
+
+          !C-- output result of monitoring node
+        call dynamic_output_monit(tot_step, sub_step, fstrDYN%t_curr, hecMESH, fstrDYN, fstrEIG, fstrSOLID)
 
         if( fstr_TimeInc_isStepFinished( fstrSOLID%step_ctrl(tot_step) ) ) exit
 
@@ -319,9 +320,9 @@ contains
       !C
       !C-- geometrical boundary condition
 
-      call dynamic_explicit_ass_bc(hecMESH, hecMATmpc, fstrSOLID, fstrDYN, fstrDYN%t_curr)
-      call dynamic_explicit_ass_vl(hecMESH, hecMATmpc, fstrSOLID, fstrDYN, fstrDYN%t_curr)
-      call dynamic_explicit_ass_ac(hecMESH, hecMATmpc, fstrSOLID, fstrDYN, fstrDYN%t_curr)
+      call dynamic_explicit_ass_bc(cstep, hecMESH, hecMATmpc, fstrSOLID, fstrDYN, fstrDYN%t_curr)
+      call dynamic_explicit_ass_vl(cstep, hecMESH, hecMATmpc, fstrSOLID, fstrDYN, fstrDYN%t_curr)
+      call dynamic_explicit_ass_ac(cstep, hecMESH, hecMATmpc, fstrSOLID, fstrDYN, fstrDYN%t_curr)
 
       ! Finish the calculation
       do j = 1 ,ndof*nnod
@@ -475,7 +476,7 @@ contains
     allocate(contact_force(hecMESH%n_node*ndof), friction_force(hecMESH%n_node*ndof), &
       compliance(hecMESH%n_node*ndof))
     compliance = 1.d0/mmat
-    call mask_explicit_contact_constraints(ndof, hecMESH, fstrSOLID, compliance)
+    call mask_explicit_contact_constraints(cstep, ndof, hecMESH, fstrSOLID, compliance)
 
     do i=1,fstrSOLID%n_contacts
       do j=1,size(fstrSOLID%contacts(i)%slave)
@@ -658,7 +659,8 @@ contains
     deallocate(contact_force, friction_force, compliance)
   end subroutine forward_increment_Lagrange
 
-  subroutine mask_explicit_contact_constraints(ndof, hecMESH, fstrSOLID, compliance)
+  subroutine mask_explicit_contact_constraints(cstep, ndof, hecMESH, fstrSOLID, compliance)
+    integer(kind=kint), intent(in)          :: cstep
     integer(kind=kint), intent(in)          :: ndof
     type(hecmwST_local_mesh), intent(in)    :: hecMESH
     type(fstr_solid), intent(in)            :: fstrSOLID
@@ -666,6 +668,7 @@ contains
     integer(kind=kint) :: ig0, ig, ityp, idofS, idofE, iS0, iE0, ik, node, idof
 
     do ig0=1,fstrSOLID%BOUNDARY_ngrp_tot
+      if( .not. fstr_isBoundaryActive( fstrSOLID, fstrSOLID%BOUNDARY_ngrp_GRPID(ig0), cstep ) ) cycle
       ig = fstrSOLID%BOUNDARY_ngrp_ID(ig0)
       ityp = fstrSOLID%BOUNDARY_ngrp_type(ig0)
       idofS = ityp/10
@@ -686,6 +689,7 @@ contains
 
     if( fstrSOLID%VELOCITY_type /= kbcInitial ) then
       do ig0=1,fstrSOLID%VELOCITY_ngrp_tot
+        if( .not. fstr_isBoundaryActive( fstrSOLID, fstrSOLID%VELOCITY_ngrp_GRPID(ig0), cstep ) ) cycle
         ig = fstrSOLID%VELOCITY_ngrp_ID(ig0)
         ityp = fstrSOLID%VELOCITY_ngrp_type(ig0)
         idofS = ityp/10
@@ -707,6 +711,7 @@ contains
 
     if( fstrSOLID%ACCELERATION_type /= kbcInitial ) then
       do ig0=1,fstrSOLID%ACCELERATION_ngrp_tot
+        if( .not. fstr_isBoundaryActive( fstrSOLID, fstrSOLID%ACCELERATION_ngrp_GRPID(ig0), cstep ) ) cycle
         ig = fstrSOLID%ACCELERATION_ngrp_ID(ig0)
         ityp = fstrSOLID%ACCELERATION_ngrp_type(ig0)
         idofS = ityp/10

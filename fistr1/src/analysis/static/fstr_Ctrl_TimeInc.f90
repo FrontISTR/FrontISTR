@@ -213,6 +213,11 @@ contains
 
     endtime = stepinfo%starttime + stepinfo%elapsetime
     time_inc_base = dmin1(timeinc0,endtime-current_time)
+    ! The roundoff accumulated in current_time grows with the number of increments and can exceed any
+    ! tolerance of fstr_TimeInc_isStepFinished, so the last fixed increment is fitted to the end time.
+    if( stepinfo%inc_type == stepFixedInc .and. stepinfo%timepoint_id == 0 ) then
+      if( substep == ceiling(stepinfo%elapsetime/stepinfo%initdt - 1.d-6) ) time_inc_base = endtime-current_time
+    end if
     if( stepinfo%timepoint_id > 0 ) then
       remain = get_remain_to_next_timepoints(current_time,stepinfo%starttime,fstrPARAM%timepoints(stepinfo%timepoint_id))
       time_inc = dmin1(time_inc_base,remain)
