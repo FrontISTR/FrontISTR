@@ -70,9 +70,10 @@ module hecmw_precond_SAAMG_core
   end interface
 
   !> Cached routing for numeric-only Galerkin refresh.  The coarse operator's
-  !! SPARSITY is fixed across a Newton refresh (aggregation / P-hat / A pattern all
-  !! reused), so only the values move.  This records the structural maps so a refresh
-  !! skips the operator-comm-table handshake, column localization and triplet sort:
+  !! SPARSITY is fixed across a Newton refresh (the aggregation fixes the P-hat block
+  !! pattern, and the A pattern is reused), so only the values move.  This records the
+  !! structural maps so a refresh skips the operator-comm-table handshake, column
+  !! localization and triplet sort:
   !!   scnt(nprocs)  send counts per destination rank (same as the build)
   !!   sperm(nt)     triplet t -> its slot in the send buffer (bucket-by-owner order)
   !!   acc_map(nrecv) received triplet k -> its slot in A_next%bval (accumulate)
@@ -92,10 +93,10 @@ module hecmw_precond_SAAMG_core
     type(hecmwST_saamg_chebyshev) :: cheb
     type(hecmwST_saamg_bcsr)      :: P       !< prolongator to the next level
     type(hecmwST_saamg_bcsr)      :: Pt      !< P^T
-    type(hecmwST_saamg_bcsr)      :: phat_ext!< tentative prolongator (kept for refresh)
     type(hecmwST_saamg_gplan)     :: gplan   !< cached Galerkin routing for numeric refresh
     integer(kind=kint) :: nb_l = 0, naggr_local = 0, ncnode = 0, my_off = 0
     integer(kind=kint), allocatable :: chalo_gid(:)  !< global id per P halo coarse node
+    integer(kind=kint), allocatable :: aggr(:), agg_loc(:)  !< aggregation (kept to rebuild P-hat on refresh)
     real(kind=kreal),   allocatable :: x(:), rhs(:), res(:), tmp(:), rc(:)  !< V-cycle work
     real(kind=kreal),   allocatable :: cheb_r(:), cheb_p(:), cheb_dr(:), cheb_ap(:)  !< Chebyshev scratch (hoisted, allocated once)
     logical :: is_coarsest = .false.
@@ -1276,6 +1277,7 @@ contains
     integer(kind=kint) :: na_glob, nf_glob, i, nint, lmax_size, my_off
     real(kind=kreal) :: ts
     type(hecmwST_saamg_comm) :: cmt_c
+    type(hecmwST_saamg_bcsr) :: phat_ext
     ts = saamg_wtime()
     my_off = dh%lev(l)%my_off
     ! Coarsening taper (levels >= 2): cap the effective max_size so each level
@@ -1324,11 +1326,12 @@ contains
     if (dh%prm%timelog >= 2) call report_time(dh%lev(l)%cmt, l, 'coarsen_struct', saamg_wtime()-ts)
     ts = saamg_wtime()
     call hecmw_saamg_tentative_ext(dh%lev(l)%cmt, dh%lev(l)%A%nb, m, B, aggr, &
-         dh%lev(l)%naggr_local, agg_loc, dh%lev(l)%ncnode, dh%lev(l)%phat_ext, bcoarse)
+         dh%lev(l)%naggr_local, agg_loc, dh%lev(l)%ncnode, phat_ext, bcoarse)
     if (dh%prm%loglevel >= 2) call report_mem(dh%lev(l)%cmt, 'L  after tentative_ext ')
     if (dh%prm%timelog >= 2) call report_time(dh%lev(l)%cmt, l, 'tentative_ext ', saamg_wtime()-ts)
     ts = saamg_wtime()
-    call hecmw_saamg_smooth_prolongator(dh%lev(l)%A, dh%lev(l)%D, omega, dh%lev(l)%phat_ext, dh%lev(l)%P)
+    call hecmw_saamg_smooth_prolongator(dh%lev(l)%A, dh%lev(l)%D, omega, phat_ext, dh%lev(l)%P)
+    call hecmw_saamg_bcsr_free(phat_ext)
     if (dh%prm%loglevel >= 2) call report_mem(dh%lev(l)%cmt, 'L  after smooth_prolong')
     if (dh%prm%timelog >= 2) call report_time(dh%lev(l)%cmt, l, 'smooth_prolong', saamg_wtime()-ts)
     ! Galerkin first (it builds its own internal P^T); defer dh%Pt (only the V-cycle
@@ -1346,7 +1349,8 @@ contains
     dh%lev(l+1)%nb_l   = m
     dh%lev(l+1)%my_off = dh%lev(l)%my_off    ! owned coarse global offset for level l+1
     call move_alloc(bcoarse, Bnext)
-    deallocate(aggr, agg_loc)
+    call move_alloc(aggr, dh%lev(l)%aggr)
+    call move_alloc(agg_loc, dh%lev(l)%agg_loc)
   end subroutine build_coarse_level
 
   !> Mark level l the coarsest and factor its operator.  With MUMPS the distributed
@@ -1444,18 +1448,24 @@ contains
     deallocate(gti, gtj, gtv, agti, agtj, agtv)
   end subroutine gather_level_operator
 
-  !> Numeric-only refresh (Newton): reuse each level's aggregation / comm table /
-  !! tentative P-hat AND the cached Galerkin routing plan, recompute only
-  !! D / lambda / smoothed P / coarse operator VALUES.  No comm-table rebuild:
-  !! the coarse operator pattern and every level's cmt are untouched, so only the
-  !! values move (SpGEMM + values-only Alltoallv).
-  subroutine hecmw_saamg_refresh(dh, A_new)
+  !> Numeric-only refresh (Newton): reuse each level's aggregation / comm table AND
+  !! the cached Galerkin routing plan, recompute the tentative P-hat and the coarse
+  !! near-kernels from bfine_int (the near-kernel moves with the geometry, e.g. the
+  !! rigid-body rotations of a deformed body) and D / lambda / smoothed P / coarse
+  !! operator VALUES.  No comm-table rebuild: the aggregation fixes the block pattern
+  !! of P-hat, so the coarse operator pattern and every level's cmt are untouched and
+  !! only the values move (SpGEMM + values-only Alltoallv).
+  subroutine hecmw_saamg_refresh(dh, A_new, bfine_int)
     type(hecmwST_saamg_hier), intent(inout) :: dh
     type(hecmwST_saamg_bcsr), intent(in)    :: A_new
-    type(hecmwST_saamg_bcsr) :: Ac
+    real(kind=kreal),         intent(in)    :: bfine_int(:,:)
+    type(hecmwST_saamg_bcsr) :: Ac, phat_ext
+    real(kind=kreal), allocatable :: B(:,:), bcoarse(:,:)
     real(kind=kreal) :: omega
-    integer(kind=kint) :: l, nglob_dof
+    integer(kind=kint) :: l, nglob_dof, astat
     call hecmw_saamg_bcsr_copy(A_new, dh%lev(1)%A)
+    allocate(B(dh%lev(1)%A%n, dh%m), stat=astat); call hecmw_saamg_check_alloc(astat, 'refresh near-kernel B   ')
+    B = bfine_int(1:dh%lev(1)%A%n, 1:dh%m)
     do l = 1, dh%nlevel
       if (dh%lev(l)%is_coarsest) then
         if (dh%coarse_is_smoother) then
@@ -1476,8 +1486,12 @@ contains
         exit
       end if
       call level_smoother(dh%lev(l), dh%prm, omega)
+      call hecmw_saamg_tentative_ext(dh%lev(l)%cmt, dh%lev(l)%A%nb, dh%m, B, dh%lev(l)%aggr, &
+           dh%lev(l)%naggr_local, dh%lev(l)%agg_loc, dh%lev(l)%ncnode, phat_ext, bcoarse)
+      call move_alloc(bcoarse, B)
       call hecmw_saamg_bcsr_free(dh%lev(l)%P)
-      call hecmw_saamg_smooth_prolongator(dh%lev(l)%A, dh%lev(l)%D, omega, dh%lev(l)%phat_ext, dh%lev(l)%P)
+      call hecmw_saamg_smooth_prolongator(dh%lev(l)%A, dh%lev(l)%D, omega, phat_ext, dh%lev(l)%P)
+      call hecmw_saamg_bcsr_free(phat_ext)
       call hecmw_saamg_bcsr_free(dh%lev(l)%Pt)
       call hecmw_saamg_bcsr_transpose(dh%lev(l)%P, dh%lev(l)%Pt)
       ! recompute A_{l+1} values into its existing pattern via the cached plan
@@ -1486,6 +1500,7 @@ contains
            dh%lev(l)%gplan, dh%lev(l+1)%A, &
            fuse_this_level=(dh%prm%galerkin_lowmem .and. l == 1))
     end do
+    deallocate(B)
     call warn_if_indefinite(dh)
   end subroutine hecmw_saamg_refresh
 
@@ -1633,9 +1648,10 @@ contains
         call hecmw_saamg_blockdiag_free(dh%lev(l)%D)
         call hecmw_saamg_bcsr_free(dh%lev(l)%P)
         call hecmw_saamg_bcsr_free(dh%lev(l)%Pt)
-        call hecmw_saamg_bcsr_free(dh%lev(l)%phat_ext)
         call hecmw_saamg_gplan_free(dh%lev(l)%gplan)
         if (allocated(dh%lev(l)%chalo_gid)) deallocate(dh%lev(l)%chalo_gid)
+        if (allocated(dh%lev(l)%aggr))    deallocate(dh%lev(l)%aggr)
+        if (allocated(dh%lev(l)%agg_loc)) deallocate(dh%lev(l)%agg_loc)
         if (allocated(dh%lev(l)%x))   deallocate(dh%lev(l)%x)
         if (allocated(dh%lev(l)%rhs)) deallocate(dh%lev(l)%rhs)
         if (allocated(dh%lev(l)%res)) deallocate(dh%lev(l)%res)

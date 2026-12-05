@@ -96,11 +96,18 @@ contains
         return
       else
         ! structure unchanged, values changed -> numeric-only refresh (Newton reuse):
-        ! reuse aggregation / coarse comm table / tentative P-hat, recompute the rest.
+        ! reuse aggregation / coarse comm table, recompute the rest.  The rigid-body
+        ! modes are rebuilt too: nonlinear callers put the current (deformed)
+        ! coordinates in hecMESH%node, and modes of the initial geometry no longer
+        ! span the near-kernel once the body has rotated.
         call saamg_register_mat(hecMAT, hecMESH)   ! refresh the fine-level matvec hook to the new values
         call hecmw_saamg_from_hecmat(hecMAT, A, include_halo=.true.)
-        call hecmw_saamg_refresh(g_dh, A)
+        allocate(B(hecMAT%N*hecMAT%NDOF, g_dh%m), stat=astat)
+        call hecmw_saamg_check_alloc(astat, 'near-kernel B (rigid-body modes)')
+        call hecmw_precond_rbm_from_mesh(hecMESH, hecMAT%NDOF, B)
+        call hecmw_saamg_refresh(g_dh, A, B)
         call hecmw_saamg_bcsr_free(A)
+        deallocate(B)
         hecMAT%Iarray(97) = 0
         return
       end if
