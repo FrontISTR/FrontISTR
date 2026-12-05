@@ -303,7 +303,7 @@ contains
     call fstr_setup_inp_err_stop( ctrl, what//' with more than one step is not supported yet' )
   end subroutine fstr_setup_inp_steps_err_stop
 
-  !> OP=NEW of a *BOUNDARY or a *CLOAD in a later step is used only on the first card of the name in the step, as in
+  !> OP=NEW of a *BOUNDARY or a *CLOAD in a step is used only on the first card of the name in the step, as in
   !> the inp format. The card is not the first if the groups grpid(1:n) of the conditions read so far have the step.
   subroutine fstr_setup_inp_first_op( ctrl, P, header_name, grpid, n, step, op )
     implicit none
@@ -509,10 +509,11 @@ contains
   !> and the value (0 if omitted). The value is the total displacement, which TYPE=TOTAL of !BOUNDARY takes
   !> from the displacement at the start of the step, and FIXED holds the displacement at the end of the
   !> previous step, as an incremental displacement of 0.
-  !> Each dof is an entry of its own, whose group (GRPID) is the step it starts in until fstr_setup_inp_groups.
-  !> The entries of the earlier steps stop at the nodes and dof of the entries of a step, at the end of the step
-  !> (fstr_setup_inp_replace_boundary), and all of them with OP=NEW of the first *BOUNDARY in the step
-  !> (fstr_setup_inp_first_op). P%STATE%boundary_end keeps the step each entry stops in.
+  !> Each dof is an entry of its own, whose group (GRPID) is the step it starts in, 0 in the model data,
+  !> until fstr_setup_inp_groups. The entries of the earlier steps and the model data stop at the nodes and dof of
+  !> the entries of a step, at the end of the step (fstr_setup_inp_replace_boundary), and all of them with OP=NEW
+  !> of the first *BOUNDARY in the step (fstr_setup_inp_first_op), in the first step as well.
+  !> P%STATE%boundary_end keeps the step each entry stops in.
   subroutine fstr_setup_inp_BOUNDARY( ctrl, P )
     implicit none
     integer(kind=kint) :: ctrl
@@ -563,11 +564,11 @@ contains
       enddo
     enddo
 
-    step = max( P%STATE%step, 1 )
+    step = P%STATE%step
     old_size = P%SOLID%BOUNDARY_ngrp_tot
-    if( op == 2 .and. P%STATE%step > 1 ) &
+    if( op == 2 .and. step > 0 ) &
       call fstr_setup_inp_first_op( ctrl, P, '*BOUNDARY', P%SOLID%BOUNDARY_ngrp_GRPID, old_size, step, op )
-    if( op == 2 .and. P%STATE%step > 1 ) then
+    if( op == 2 .and. step > 0 ) then
       do f = 1, old_size
         if( P%STATE%boundary_end(f) == 0 .and. P%SOLID%BOUNDARY_ngrp_GRPID(f) < step ) P%STATE%boundary_end(f) = step
       enddo
@@ -788,7 +789,8 @@ contains
 
   !> After the first reading of an inp file of nstep steps, makes the conditions of the last step replace those of
   !> the earlier steps (fstr_setup_inp_replace), and sets the group (GRPID) of each !BOUNDARY entry to the pair of
-  !> the step it starts in and the step it stops in, which fstr_setup_inp_steps takes back.
+  !> the step it starts in and the step it stops in, which fstr_setup_inp_steps takes back. The entries of the model
+  !> data start in the first step, and are in the group 1 without *STEP.
   subroutine fstr_setup_inp_groups( P, nstep )
     implicit none
     type(fstr_param_pack) :: P
@@ -797,13 +799,16 @@ contains
     integer(kind=kint) :: e, s, last
 
     if( nstep == 0 ) then
+      do e = 1, P%SOLID%BOUNDARY_ngrp_tot
+        P%SOLID%BOUNDARY_ngrp_GRPID(e) = max( P%SOLID%BOUNDARY_ngrp_GRPID(e), 1 )
+      enddo
       if( associated(P%STATE%boundary_end) ) deallocate( P%STATE%boundary_end )
       return
     endif
     call fstr_setup_inp_replace( P )
 
     do e = 1, P%SOLID%BOUNDARY_ngrp_tot
-      s = P%SOLID%BOUNDARY_ngrp_GRPID(e)
+      s = max( P%SOLID%BOUNDARY_ngrp_GRPID(e), 1 )
       last = P%STATE%boundary_end(e)
       if( last == 0 ) last = nstep + 1
       P%SOLID%BOUNDARY_ngrp_GRPID(e) = fstr_setup_inp_group_id( s, last, nstep )
