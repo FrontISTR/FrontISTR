@@ -21,6 +21,7 @@ module m_fstr_heat_setup
     : fstr_param_pack &
     , fstr_card_slot &
     , fstr_ctrl_err_stop &
+    , fstr_setup_util_err_stop &
     , reallocate_integer &
     , reallocate_real &
     , amp_name_to_id &
@@ -57,8 +58,9 @@ contains
     use m_fstr
 
     implicit none
-    integer(kind=kint) :: m1max, m2max, m3max, icou, im, jm, nn, ic, jS, jE, kc, km, k
+    integer(kind=kint) :: m1max, m2max, m3max, icou, im, jm, nn, ic, jS, jE, kc, km, k, ihead
     real(kind=kreal)   :: aa, bb
+    logical :: valid
     type(fstr_heat)    :: fstrHEAT
     type(hecmwST_local_mesh) :: hecMESH
 
@@ -78,10 +80,17 @@ contains
     m1max = 0
     m2max = 0
     m3max = 0
-    icou  = 0
+    do im = 1, hecMESH%material%n_mat
+      ihead = hecMESH%material%mat_ITEM_index(im-1)
+      valid = hecMESH%material%mat_ITEM_index(im) - ihead == 3
+      if( valid ) valid = all( hecMESH%material%mat_subITEM_index(ihead+1:ihead+3) &
+        - hecMESH%material%mat_subITEM_index(ihead:ihead+2) == 1 )
+      if( .not. valid ) call fstr_setup_util_err_stop( '### Error: material '//trim(hecMESH%material%mat_name(im))// &
+        ' : heat analysis needs the 3 items of density, specific heat and conductivity, each with one value' )
+    enddo
     do im = 1, hecMESH%material%n_mat
       do jm = 1, 3
-        icou = icou + 1
+        icou = hecMESH%material%mat_subITEM_index(hecMESH%material%mat_ITEM_index(im-1)+jm)
         nn = hecMESH%material%mat_TABLE_index(icou) - hecMESH%material%mat_TABLE_index(icou-1)
         if( jm.eq.1 ) m1max = max(nn,m1max)
         if( jm.eq.2 ) m2max = max(nn,m2max)
@@ -126,10 +135,9 @@ contains
     fstrHEAT%CPtab    = 0
     fstrHEAT%CONDtab  = 0
 
-    ic = 0
     do im = 1, fstrHEAT%MATERIALtot
       do jm = 1, 3
-        ic = ic + 1
+        ic = hecMESH%material%mat_subITEM_index(hecMESH%material%mat_ITEM_index(im-1)+jm)
         jS = hecMESH%material%mat_TABLE_index(ic-1) + 1
         jE = hecMESH%material%mat_TABLE_index(ic  )
         nn = jE - jS + 1

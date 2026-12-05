@@ -117,12 +117,11 @@ contains
     write(ILOG,*)
     write(ILOG,*) '### Material'
 
-    ic = 0
     do im = 1, hecMESH%material%n_mat
       write(ILOG,*)
       write(ILOG,*) '  Material No. =', im
       do jm = 1, 3
-        ic = ic  + 1
+        ic = hecMESH%material%mat_subITEM_index(hecMESH%material%mat_ITEM_index(im-1)+jm)
         jS= hecMESH%material%mat_TABLE_index(ic-1) + 1
         jE= hecMESH%material%mat_TABLE_index(ic  )
         nn= jE - jS + 1
