@@ -28,7 +28,7 @@ contains
     real(kind=kreal), optional           :: RHSvector(:) !< only Right Hand Side vector
 
     integer(kind=kint) :: ig0, ig, ityp, idofS, idofE, idof, iS0, iE0, ik, in
-    real(kind=kreal)   :: RHS0, RHS, factor, factor0
+    real(kind=kreal)   :: RHS0, RHS, factor, factor0, factor_noamp
     integer(kind=kint) :: ndof, grpid, istot
 
     !for rotation
@@ -44,6 +44,18 @@ contains
     n_rot = fstrSOLID%BOUNDARY_ngrp_rot
     if( n_rot > 0 ) call fstr_RotInfo_init(n_rot, rinfo)
 
+    !   ----- factor of prescribed values without amplitude
+    if( iter>1 ) then
+      factor_noamp = 0.d0
+    else
+      factor_noamp = fstrSOLID%FACTOR(2) - fstrSOLID%FACTOR(1)
+      ! with temperatures read from results, the load factor is 1 from the first sub-step of the step
+      if( fstrSOLID%step_ctrl(cstep)%amp_default_type==stepAmpStep .or. fstrSOLID%TEMP_irres > 0 )then
+        factor_noamp = 0.d0
+        if( fstr_TimeInc_isStepStart( fstrSOLID%step_ctrl(cstep) ) ) factor_noamp = 1.d0
+      endif
+    endif
+
     !   ----- Prescibed displacement Boundary Conditions
     do ig0 = 1, fstrSOLID%BOUNDARY_ngrp_tot
       grpid = fstrSOLID%BOUNDARY_ngrp_GRPID(ig0)
@@ -52,18 +64,13 @@ contains
       else
         jj_n_amp = fstrSOLID%BOUNDARY_ngrp_amp(ig0)
         if( jj_n_amp <= 0 ) then  ! Amplitude not defined
-          factor0 = fstrSOLID%FACTOR(1)
-          factor = fstrSOLID%FACTOR(2)
+          factor = factor_noamp
         else
           factor0 = 1.d0
           call fstr_get_amplitude(hecMESH,fstrSOLID,cstep,jj_n_amp,fstr_get_time(),factor0)
           factor = 1.d0
           call fstr_get_amplitude(hecMESH,fstrSOLID,cstep,jj_n_amp,fstr_get_time()+fstr_get_timeinc(),factor)
-        endif
-        factor = factor - factor0
-        if(fstrSOLID%step_ctrl(cstep)%amp_default_type==stepAmpStep)then
-          factor = 0.d0
-          if(factor0 < 1.d-10) factor = 1.d0
+          factor = factor - factor0
         endif
       endif
 
@@ -133,7 +140,7 @@ contains
       cdiff0 = 0.d0
       cddisp = 0.d0
 
-      if( factor > 0.d0 ) then
+      if( iter<=1 ) then
         ig = rinfo%conds(rid)%center_ngrp_id
         do idof = 1, ntdof
           ccoord(idof) = hecmw_ngrp_get_totalvalue(hecMESH, ig, 3, idof, hecMESH%node)
@@ -148,7 +155,7 @@ contains
       iE0 = hecMESH%node_group%grp_index(ig  )
       do ik = iS0, iE0
         in = hecMESH%node_group%grp_item(ik)
-        if( factor > 0.d0 ) then
+        if( iter<=1 ) then
           cdiff0(1:ntdof) = hecMESH%node(3*(in-1)+1:3*(in-1)+ntdof) &
             + fstrSOLID%unode(ndof*(in-1)+1:ndof*(in-1)+ntdof) - ccoord(1:ntdof)
           cdiff(1:3) = cdiff0(1:3)
@@ -180,7 +187,7 @@ contains
     do ig0=1,fstrSOLID%n_fix_mpc
       if( fstrSOLID%mpc_const(ig0) == 0.d0 ) cycle
       ! we need to confirm if it is active in curr step here
-      RHS = fstrSOLID%mpc_const(ig0)*factor
+      RHS = fstrSOLID%mpc_const(ig0)*factor_noamp
       hecMESH%mpc%mpc_const(ig0) = RHS
     enddo
 

@@ -21,6 +21,7 @@ module fstr_dynamic_nlexplicit
   use mContact
   use m_fstr_contact_elem_common, only: computeTm_Tt
   use m_fstr_TimeInc
+  use m_fstr_elemact
 
 contains
 
@@ -88,6 +89,8 @@ contains
     endif
 
     if( restrt_step_count == 0 ) then
+      if( fstrSOLID%elemact%ELEMACT_egrp_tot > 0 ) &
+        &  call fstr_update_elemact_solid( hecMESH, fstrSOLID, 1, 0.d0 )
       call fstr_dynamic_Output(1, 0, 0.d0, hecMESH, fstrSOLID, fstrDYN, fstrPARAM, .true.)
       call dynamic_output_monit(1, 0, 0.d0, hecMESH, fstrDYN, fstrEIG, fstrSOLID)
     end if

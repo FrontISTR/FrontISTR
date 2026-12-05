@@ -1,0 +1,21 @@
+#  Heat boundary conditions follow TIME and VALUE of !AMPLITUDE as in structural analyses.
+#  Two steps of duration 1.0.
+#  XMIN1: ABSSTEP is ABSOLUTE and evaluated at the step time (default), so the
+#         temperature is 42.5, 55, 67.5, 80 in each step, not 100 times the table.
+#  XMIN2: RELTOTAL is evaluated at the total time, so the temperature rises
+#         from 12.5 to 100 over the two steps.
+!SOLUTION, TYPE = HEAT
+!HEAT
+ 0.25, 1.0
+ 0.25, 1.0
+!INITIAL_CONDITION, TYPE = TEMPERATURE
+ ALL, 0.0
+!FIXTEMP, AMP = ABSSTEP
+ XMIN1, 100.0
+!FIXTEMP, AMP = RELTOTAL
+ XMIN2, 100.0
+!SOLVER, METHOD = CG, PRECOND = 1, ITERLOG = NO, TIMELOG = NO
+ 10000, 1
+ 1.0e-10, 1.0, 0.0
+!WRITE, RESULT, FREQUENCY = 1
+!END

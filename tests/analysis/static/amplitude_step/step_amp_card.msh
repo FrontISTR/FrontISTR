@@ -1,0 +1,39 @@
+!HEADER
+ Two separate hexahedra for AMPLITUDE=STEP with and without a card AMP
+!NODE
+        1,   0., 0., 0.
+        2,   1., 0., 0.
+        3,   1., 1., 0.
+        4,   0., 1., 0.
+        5,   0., 0., 1.
+        6,   1., 0., 1.
+        7,   1., 1., 1.
+        8,   0., 1., 1.
+       11,   3., 0., 0.
+       12,   4., 0., 0.
+       13,   4., 1., 0.
+       14,   3., 1., 0.
+       15,   3., 0., 1.
+       16,   4., 0., 1.
+       17,   4., 1., 1.
+       18,   3., 1., 1.
+!ELEMENT, TYPE = 361, EGRP = P1
+        1,   1,  2,  3,  4,  5,  6,  7,  8
+        2,  11, 12, 13, 14, 15, 16, 17, 18
+!SECTION, TYPE = SOLID, EGRP = P1, MATERIAL = M1
+!MATERIAL, NAME = M1, ITEM = 1
+!ITEM = 1, SUBITEM = 2
+ 1.0E+04, 0.3
+!NGROUP, NGRP = BOTTOM
+ 1, 2, 3, 4, 11, 12, 13, 14
+!NGROUP, NGRP = TOP
+ 5, 6, 7, 8, 15, 16, 17, 18
+!NGROUP, NGRP = TOP1
+ 5, 6, 7, 8
+!NGROUP, NGRP = TOP2
+ 15, 16, 17, 18
+!AMPLITUDE, NAME = DELAYED
+ 0.0, 0.0
+ 0.0, 0.5
+ 1.0, 1.0
+!END

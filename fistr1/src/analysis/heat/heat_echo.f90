@@ -19,7 +19,7 @@ contains
 
     !** Local variables
     integer(kind=kint) :: i, j, itype, is, iE, ic_type, nn, icel, isect, mid, ic, im, jm, jS, jE, kc, km
-    real(kind=kreal)   :: val, temp, aa, bb, time, x, y, z
+    real(kind=kreal)   :: val, temp, aa, bb, x, y, z
     integer(kind=kint) :: ig1, iS0, iE0, ik, in, inod, nid
     integer(kind=kint) :: nids(20)
 
@@ -253,21 +253,15 @@ contains
     write(ILOG,*)
     write(ILOG,*) '### Amplitude'
 
-    write(ILOG,*) ' AMPLITUDEtot  :', fstrHEAT%AMPLITUDEtot
-    do i = 1, fstrHEAT%AMPLITUDEtot
-      nn = fstrHEAT%AMPLtab(i)
-      write(ILOG,'(2i5,a,a10)') i, nn,' : name=', hecMESH%amp%amp_name(i)
+    write(ILOG,*) ' AMPLITUDEtot  :', hecMESH%amp%n_amp
+    do i = 1, hecMESH%amp%n_amp
+      is = hecMESH%amp%amp_index(i-1) + 1
+      iE = hecMESH%amp%amp_index(i)
+      write(ILOG,'(2i5,a,a10)') i, iE-is+1,' : name=', hecMESH%amp%amp_name(i)
 
-      do j = 1, nn
-        time = fstrHEAT%AMPLtime(i,j)
-        val  = fstrHEAT%AMPL    (i,j)
-        aa   = fstrHEAT%AMPLfuncA(i,j)
-        bb   = fstrHEAT%AMPLfuncB(i,j)
-        write(ILOG,'(i5,1p4e12.4)') j,time,val,aa,bb
+      do j = is, iE
+        write(ILOG,'(i5,1p2e12.4)') j-is+1, hecMESH%amp%amp_table(j), hecMESH%amp%amp_val(j)
       enddo
-      aa   = fstrHEAT%AMPLfuncA(i,nn+1)
-      bb   = fstrHEAT%AMPLfuncB(i,nn+1)
-      write(ILOG,'(i5,1p4e12.4)') nn+1,time,val,aa,bb
 
     enddo
 
