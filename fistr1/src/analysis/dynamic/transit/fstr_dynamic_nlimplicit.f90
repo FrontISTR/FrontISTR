@@ -136,11 +136,18 @@ contains
     hecMAT%X(:) =0.d0
 
     call fstr_save_originalMatrixStructure(hecMAT)
-    call fstr_scan_contact_state(restart_step_num, restart_step_num, 0, &
-          ctAlgo, hecMESH, fstrSOLID, infoCTChange)
+    ! the step loop starts at 1 also on restart: restart_step_num is the step of the run that wrote the restart file
+    if( restart_step_num > 1 .or. restart_substep_num > 1 ) then
+      call fstr_update_contact_smoothing( 1, hecMESH, fstrSOLID )
+      call fstr_set_contact_active_restart( 1, fstrSOLID, infoCTChange )
+      infoCTChange%contactNode_current = infoCTChange%contactNode_previous
+    else
+      call fstr_scan_contact_state(restart_step_num, restart_step_num, 0, &
+            ctAlgo, hecMESH, fstrSOLID, infoCTChange)
+    endif
 
     if ( fstr_is_contact_active() ) then
-      call fstr_mat_con_contact( restart_step_num, ctAlgo, hecMAT, fstrSOLID, &
+      call fstr_mat_con_contact( 1, ctAlgo, hecMAT, fstrSOLID, &
           fstr_is_contact_active())
     endif
     is_mat_symmetric = fstr_is_matrixStruct_symmetric(fstrSOLID,hecMESH)
