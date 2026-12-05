@@ -25,7 +25,11 @@
 !>
 !> Loop parallelism is written as explicit tasks in a taskgroup, never as a taskloop construct:
 !> nvfortran rejects taskloop outright, and ifx (2026.1) miscompiles the reference-argument
-!> temporaries of procedure calls in the outlined body of a taskloop.
+!> temporaries of procedure calls in the outlined body of a taskloop. A procedure that has
+!> internal procedures creates its tasks in one of them, never in its own body, and a recursive
+!> procedure that creates tasks is a module procedure: nvfortran (26.5) lays out the data of a
+!> task in such a body, and from -O2 on in a recursive internal procedure, with a firstprivate
+!> variable over the reference to a shared one.
 module hecmw_mf_numeric
   use hecmw_util
   use m_hecmw_comm_f
@@ -5353,8 +5357,8 @@ contains
     integer(kind=8), intent(out) :: rsum
     integer(kind=kint), allocatable :: perm(:), itmp(:), ip(:), jp(:)
     integer(kind=kint) :: npiv, nfs, k, p0, pa, pb, w, m, jj, np, nsw, n22, info, x, i, j, hi, wj, pk, pt
-    integer(kind=kint) :: np2, l2, mn, r, ra, rb, rcp
-    integer(kind=8) :: oik, ojk, oij, okk, btop, ob, oa, oav, ob2, obv, iw
+    integer(kind=kint) :: r
+    integer(kind=8) :: oik, ojk, oij, okk, btop, ob
     real(kind=kreal) :: d11, d21, d22, det
     logical, allocatable :: skp(:)
     logical :: par
@@ -5461,21 +5465,7 @@ contains
           btop = btop + int(hi, 8)*pk + 2_8*int(pk, 8)*min(hi, pk)
         enddo
         call mf_grow_r(bval, btop)
-        !$omp taskgroup
-        do i = g%ntc+1, g%nt
-          if (skp(i)) cycle
-          !$omp task default(shared) firstprivate(i) private(hi, ob, oik, r, rcp) if(par)
-          hi = g%tb(i) - g%tb(i-1)
-          ob = boff(mf_bidx(g%nt, k, i))
-          oik = mf_off(g, i, k)
-          bval(ob+1:ob+int(hi, 8)*pk) = fval(oik+1:oik+int(hi, 8)*pk)
-          rcp = int(fct%blr_beta*real((hi*pk - 1)/(hi + pk), kind=kreal))
-          call hecmw_mf_kernel_compress(hi, pk, hi, bval(ob+1), eps, pk, bval(ob+int(hi, 8)*pk+1), &
-            r, rcp)
-          brk(mf_bidx(g%nt, k, i)) = r
-          !$omp end task
-        enddo
-        !$omp end taskgroup
+        call compress_tiles()
         do i = g%ntc+1, g%nt
           if (skp(i)) then
             nsk = nsk + 1
@@ -5496,97 +5486,10 @@ contains
           ! scaled panels: L*D of the full rank row tiles into wval, D*V of the compressed
           ! ones into their slot, then the (i,j) tile updates in full/low rank combinations
           call mf_grow_r(wval, int(g%nrow - g%tb(k), 8)*pk)
-          !$omp taskgroup
-          do i = k+1, g%nt
-            !$omp task default(shared) firstprivate(i) private(hi, mn, ob, oik, r) if(par)
-            hi = g%tb(i) - g%tb(i-1)
-            oik = mf_off(g, i, k)
-            r = -1
-            if (i > g%ntc) r = brk(mf_bidx(g%nt, k, i))
-            if (r < 0) then
-              call hecmw_mf_kernel_scale(hi, pk, g%tb(k) - g%tb(k-1), fval(okk+1), sn%ptype(p0+1:npiv), &
-                sn%dsub(p0+1:npiv), hi, fval(oik+1), wval(int(g%tb(i-1) - g%tb(k), 8)*pk + 1))
-            else if (r > 0) then
-              mn = min(hi, pk)
-              ob = boff(mf_bidx(g%nt, k, i))
-              call hecmw_mf_kernel_scale_rows(pk, r, g%tb(k) - g%tb(k-1), fval(okk+1), sn%ptype(p0+1:npiv), &
-                sn%dsub(p0+1:npiv), pk, bval(ob+int(hi, 8)*pk+1), pk, bval(ob+int(hi, 8)*pk+int(pk, 8)*mn+1))
-            endif
-            !$omp end task
-          enddo
-          !$omp end taskgroup
-          np2 = 0
-          do i = k+1, g%nt
-            do j = k+1, i
-              np2 = np2 + 1
-              ip(np2) = i
-              jp(np2) = j
-            enddo
-          enddo
-          !$omp taskgroup
-          do l2 = 1, np2
-            !$omp task default(shared) firstprivate(l2) private(i, j, hi, wj, ra, rb, oa, oav, ob2, obv, oij, iw) if(par)
-            i = ip(l2)
-            j = jp(l2)
-            hi = g%tb(i) - g%tb(i-1)
-            wj = g%tb(j) - g%tb(j-1)
-            oij = mf_off(g, i, j)
-            iw = int(g%tb(i-1) - g%tb(k), 8)*pk
-            ra = -1
-            oa = 0
-            oav = 0
-            if (i > g%ntc) ra = brk(mf_bidx(g%nt, k, i))
-            if (ra >= 0) then
-              oa = boff(mf_bidx(g%nt, k, i))
-              oav = oa + int(hi, 8)*pk + int(pk, 8)*min(hi, pk)
-            endif
-            rb = -1
-            ob2 = 0
-            obv = 0
-            if (j > g%ntc) rb = brk(mf_bidx(g%nt, k, j))
-            if (rb >= 0) then
-              ob2 = boff(mf_bidx(g%nt, k, j))
-              obv = ob2 + int(wj, 8)*pk
-            endif
-            call mf_update_ab(hi, wj, pk, ra, wval(iw+1), bval(oa+1), bval(oav+1), &
-              rb, fval(mf_off(g, j, k)+1), bval(ob2+1), bval(obv+1), fval(oij+1))
-            !$omp end task
-          enddo
-          !$omp end taskgroup
+          call update_tiles_blr()
         else if (par) then
           call mf_grow_r(wval, int(g%nrow - g%tb(k), 8)*pk)
-          !$omp taskgroup
-          do i = k+1, g%nt
-            !$omp task default(shared) firstprivate(i) private(hi, oik)
-            hi = g%tb(i) - g%tb(i-1)
-            oik = mf_off(g, i, k)
-            call hecmw_mf_kernel_scale(hi, pk, g%tb(k) - g%tb(k-1), fval(okk+1), sn%ptype(p0+1:npiv), &
-              sn%dsub(p0+1:npiv), hi, fval(oik+1), wval(int(g%tb(i-1) - g%tb(k), 8)*pk + 1))
-            !$omp end task
-          enddo
-          !$omp end taskgroup
-          np2 = 0
-          do i = k+1, g%nt
-            do j = k+1, i
-              np2 = np2 + 1
-              ip(np2) = i
-              jp(np2) = j
-            enddo
-          enddo
-          !$omp taskgroup
-          do l2 = 1, np2
-            !$omp task default(shared) firstprivate(l2) private(i, j, hi, wj, ojk, oij)
-            i = ip(l2)
-            j = jp(l2)
-            hi = g%tb(i) - g%tb(i-1)
-            wj = g%tb(j) - g%tb(j-1)
-            ojk = mf_off(g, j, k)
-            oij = mf_off(g, i, j)
-            call hecmw_mf_kernel_gemm(hi, wj, pk, hi, wval(int(g%tb(i-1) - g%tb(k), 8)*pk + 1), wj, &
-              fval(ojk+1), hi, fval(oij+1))
-            !$omp end task
-          enddo
-          !$omp end taskgroup
+          call update_tiles_full()
         else
           do i = k+1, g%nt
             hi = g%tb(i) - g%tb(i-1)
@@ -5666,6 +5569,131 @@ contains
 
   contains
 
+    !> compress the contribution-row tiles of tile column k that are not skipped into their slots
+    subroutine compress_tiles()
+      integer(kind=kint) :: i, hi, r, rcp
+      integer(kind=8) :: ob, oik
+
+      !$omp taskgroup
+      do i = g%ntc+1, g%nt
+        if (skp(i)) cycle
+        !$omp task default(shared) firstprivate(i) private(hi, ob, oik, r, rcp) if(par)
+        hi = g%tb(i) - g%tb(i-1)
+        ob = boff(mf_bidx(g%nt, k, i))
+        oik = mf_off(g, i, k)
+        bval(ob+1:ob+int(hi, 8)*pk) = fval(oik+1:oik+int(hi, 8)*pk)
+        rcp = int(fct%blr_beta*real((hi*pk - 1)/(hi + pk), kind=kreal))
+        call hecmw_mf_kernel_compress(hi, pk, hi, bval(ob+1), eps, pk, bval(ob+int(hi, 8)*pk+1), &
+          r, rcp)
+        brk(mf_bidx(g%nt, k, i)) = r
+        !$omp end task
+      enddo
+      !$omp end taskgroup
+    end subroutine compress_tiles
+
+    !> the scaled panels of tile column k and the (i,j) tile updates in full/low rank combinations
+    subroutine update_tiles_blr()
+      integer(kind=kint) :: i, j, np2, l2, hi, wj, mn, r, ra, rb
+      integer(kind=8) :: ob, oik, oij, oa, oav, ob2, obv, iw
+
+      !$omp taskgroup
+      do i = k+1, g%nt
+        !$omp task default(shared) firstprivate(i) private(hi, mn, ob, oik, r) if(par)
+        hi = g%tb(i) - g%tb(i-1)
+        oik = mf_off(g, i, k)
+        r = -1
+        if (i > g%ntc) r = brk(mf_bidx(g%nt, k, i))
+        if (r < 0) then
+          call hecmw_mf_kernel_scale(hi, pk, g%tb(k) - g%tb(k-1), fval(okk+1), sn%ptype(p0+1:npiv), &
+            sn%dsub(p0+1:npiv), hi, fval(oik+1), wval(int(g%tb(i-1) - g%tb(k), 8)*pk + 1))
+        else if (r > 0) then
+          mn = min(hi, pk)
+          ob = boff(mf_bidx(g%nt, k, i))
+          call hecmw_mf_kernel_scale_rows(pk, r, g%tb(k) - g%tb(k-1), fval(okk+1), sn%ptype(p0+1:npiv), &
+            sn%dsub(p0+1:npiv), pk, bval(ob+int(hi, 8)*pk+1), pk, bval(ob+int(hi, 8)*pk+int(pk, 8)*mn+1))
+        endif
+        !$omp end task
+      enddo
+      !$omp end taskgroup
+      np2 = 0
+      do i = k+1, g%nt
+        do j = k+1, i
+          np2 = np2 + 1
+          ip(np2) = i
+          jp(np2) = j
+        enddo
+      enddo
+      !$omp taskgroup
+      do l2 = 1, np2
+        !$omp task default(shared) firstprivate(l2) private(i, j, hi, wj, ra, rb, oa, oav, ob2, obv, oij, iw) if(par)
+        i = ip(l2)
+        j = jp(l2)
+        hi = g%tb(i) - g%tb(i-1)
+        wj = g%tb(j) - g%tb(j-1)
+        oij = mf_off(g, i, j)
+        iw = int(g%tb(i-1) - g%tb(k), 8)*pk
+        ra = -1
+        oa = 0
+        oav = 0
+        if (i > g%ntc) ra = brk(mf_bidx(g%nt, k, i))
+        if (ra >= 0) then
+          oa = boff(mf_bidx(g%nt, k, i))
+          oav = oa + int(hi, 8)*pk + int(pk, 8)*min(hi, pk)
+        endif
+        rb = -1
+        ob2 = 0
+        obv = 0
+        if (j > g%ntc) rb = brk(mf_bidx(g%nt, k, j))
+        if (rb >= 0) then
+          ob2 = boff(mf_bidx(g%nt, k, j))
+          obv = ob2 + int(wj, 8)*pk
+        endif
+        call mf_update_ab(hi, wj, pk, ra, wval(iw+1), bval(oa+1), bval(oav+1), &
+          rb, fval(mf_off(g, j, k)+1), bval(ob2+1), bval(obv+1), fval(oij+1))
+        !$omp end task
+      enddo
+      !$omp end taskgroup
+    end subroutine update_tiles_blr
+
+    !> the scaled panel of tile column k and the (i,j) tile updates of a parallel front in full rank
+    subroutine update_tiles_full()
+      integer(kind=kint) :: i, j, np2, l2, hi, wj
+      integer(kind=8) :: oik, ojk, oij
+
+      !$omp taskgroup
+      do i = k+1, g%nt
+        !$omp task default(shared) firstprivate(i) private(hi, oik)
+        hi = g%tb(i) - g%tb(i-1)
+        oik = mf_off(g, i, k)
+        call hecmw_mf_kernel_scale(hi, pk, g%tb(k) - g%tb(k-1), fval(okk+1), sn%ptype(p0+1:npiv), &
+          sn%dsub(p0+1:npiv), hi, fval(oik+1), wval(int(g%tb(i-1) - g%tb(k), 8)*pk + 1))
+        !$omp end task
+      enddo
+      !$omp end taskgroup
+      np2 = 0
+      do i = k+1, g%nt
+        do j = k+1, i
+          np2 = np2 + 1
+          ip(np2) = i
+          jp(np2) = j
+        enddo
+      enddo
+      !$omp taskgroup
+      do l2 = 1, np2
+        !$omp task default(shared) firstprivate(l2) private(i, j, hi, wj, ojk, oij)
+        i = ip(l2)
+        j = jp(l2)
+        hi = g%tb(i) - g%tb(i-1)
+        wj = g%tb(j) - g%tb(j-1)
+        ojk = mf_off(g, j, k)
+        oij = mf_off(g, i, j)
+        call hecmw_mf_kernel_gemm(hi, wj, pk, hi, wval(int(g%tb(i-1) - g%tb(k), 8)*pk + 1), wj, &
+          fval(ojk+1), hi, fval(oij+1))
+        !$omp end task
+      enddo
+      !$omp end taskgroup
+    end subroutine update_tiles_full
+
     !> pval(m,w) <- the columns pa..pb of the front (rows pa..nrow); with upd they receive the
     !> pivots p0+1..npiv of the current tile column, which the front does not carry yet
     subroutine fill_panel(upd)
@@ -5742,9 +5770,9 @@ contains
     integer(kind=kint), intent(out) :: nswap, ntl, nlr, nsk, rmax, ierr
     integer(kind=8), intent(out) :: rsum
     integer(kind=kint), allocatable :: permc(:), permr(:), itmp(:), ip(:), jp(:)
-    integer(kind=kint) :: npiv, nfs, k, p0, pa, pb, w, m, np, nsw, info, x, i, j, hi, wj, pk
-    integer(kind=kint) :: np2, l2, r, rla, rlb, rua, rub, rcp
-    integer(kind=8) :: oik, ojk, oij, btop, btopu, ob, ola, olav, olb, olbv, oua, ouav, oub, oubv
+    integer(kind=kint) :: npiv, nfs, k, p0, pa, pb, w, m, np, nsw, info, x, i, j, hi, pk
+    integer(kind=kint) :: np2, r
+    integer(kind=8) :: btop, btopu, ob
     logical, allocatable :: skpl(:), skpu(:)
     logical :: par
 
@@ -5853,30 +5881,7 @@ contains
         enddo
         call mf_grow_r(bval, btop)
         call mf_grow_r(bvalu, btopu)
-        !$omp taskgroup
-        do i = g%ntc+1, g%nt
-          if (skpl(i) .and. skpu(i)) cycle
-          !$omp task default(shared) firstprivate(i) private(hi, ob, oik, r, rcp) if(par)
-          hi = g%tb(i) - g%tb(i-1)
-          oik = mf_off(g, i, k)
-          rcp = int(fct%blr_beta*real((hi*pk - 1)/(hi + pk), kind=kreal))
-          if (.not. skpl(i)) then
-            ob = boff(mf_bidx(g%nt, k, i))
-            bval(ob+1:ob+int(hi, 8)*pk) = fval(oik+1:oik+int(hi, 8)*pk)
-            call hecmw_mf_kernel_compress(hi, pk, hi, bval(ob+1), eps, pk, bval(ob+int(hi, 8)*pk+1), &
-              r, rcp)
-            brk(mf_bidx(g%nt, k, i)) = r
-          endif
-          if (.not. skpu(i)) then
-            ob = boffu(mf_bidx(g%nt, k, i))
-            bvalu(ob+1:ob+int(hi, 8)*pk) = fvalu(oik+1:oik+int(hi, 8)*pk)
-            call hecmw_mf_kernel_compress(hi, pk, hi, bvalu(ob+1), eps, pk, bvalu(ob+int(hi, 8)*pk+1), &
-              r, rcp)
-            brku(mf_bidx(g%nt, k, i)) = r
-          endif
-          !$omp end task
-        enddo
-        !$omp end taskgroup
+        call compress_tiles()
         do i = g%ntc+1, g%nt
           if (skpl(i)) then
             nsk = nsk + 1
@@ -5912,76 +5917,9 @@ contains
           enddo
         enddo
         if (blr) then
-          !$omp taskgroup
-          do l2 = 1, np2
-            !$omp task default(shared) firstprivate(l2) private(i, j, hi, wj, oik, ojk, oij, rla, rlb, rua, rub, &
-            !$omp&  ola, olav, olb, olbv, oua, ouav, oub, oubv) if(par)
-            i = ip(l2)
-            j = jp(l2)
-            hi = g%tb(i) - g%tb(i-1)
-            wj = g%tb(j) - g%tb(j-1)
-            oik = mf_off(g, i, k)
-            ojk = mf_off(g, j, k)
-            oij = mf_off(g, i, j)
-            rla = -1
-            ola = 0
-            olav = 0
-            rua = -1
-            oua = 0
-            ouav = 0
-            if (i > g%ntc) then
-              rla = brk(mf_bidx(g%nt, k, i))
-              rua = brku(mf_bidx(g%nt, k, i))
-              if (rla >= 0) then
-                ola = boff(mf_bidx(g%nt, k, i))
-                olav = ola + int(hi, 8)*pk
-              endif
-              if (rua >= 0) then
-                oua = boffu(mf_bidx(g%nt, k, i))
-                ouav = oua + int(hi, 8)*pk
-              endif
-            endif
-            rlb = -1
-            olb = 0
-            olbv = 0
-            rub = -1
-            oub = 0
-            oubv = 0
-            if (j > g%ntc) then
-              rlb = brk(mf_bidx(g%nt, k, j))
-              rub = brku(mf_bidx(g%nt, k, j))
-              if (rlb >= 0) then
-                olb = boff(mf_bidx(g%nt, k, j))
-                olbv = olb + int(wj, 8)*pk
-              endif
-              if (rub >= 0) then
-                oub = boffu(mf_bidx(g%nt, k, j))
-                oubv = oub + int(wj, 8)*pk
-              endif
-            endif
-            call mf_update_ab(hi, wj, pk, rla, fval(oik+1), bval(ola+1), bval(olav+1), &
-              rub, fvalu(ojk+1), bvalu(oub+1), bvalu(oubv+1), fval(oij+1))
-            call mf_update_ab(hi, wj, pk, rua, fvalu(oik+1), bvalu(oua+1), bvalu(ouav+1), &
-              rlb, fval(ojk+1), bval(olb+1), bval(olbv+1), fvalu(oij+1))
-            !$omp end task
-          enddo
-          !$omp end taskgroup
+          call update_tiles_blr()
         else
-          !$omp taskgroup
-          do l2 = 1, np2
-            !$omp task default(shared) firstprivate(l2) private(i, j, hi, wj, oik, ojk, oij) if(par)
-            i = ip(l2)
-            j = jp(l2)
-            hi = g%tb(i) - g%tb(i-1)
-            wj = g%tb(j) - g%tb(j-1)
-            oik = mf_off(g, i, k)
-            ojk = mf_off(g, j, k)
-            oij = mf_off(g, i, j)
-            call hecmw_mf_kernel_gemm(hi, wj, pk, hi, fval(oik+1), wj, fvalu(ojk+1), hi, fval(oij+1))
-            call hecmw_mf_kernel_gemm(hi, wj, pk, hi, fvalu(oik+1), wj, fval(ojk+1), hi, fvalu(oij+1))
-            !$omp end task
-          enddo
-          !$omp end taskgroup
+          call update_tiles_full()
         endif
         do x = npiv + 1, g%tb(k)
           call update_pos(x, p0 + 1, npiv)
@@ -6014,6 +5952,121 @@ contains
     deallocate(permc, permr, itmp, ip, jp)
 
   contains
+
+    !> compress the contribution-row tiles of tile column k on both grids, each face that is not skipped
+    !> into its slot
+    subroutine compress_tiles()
+      integer(kind=kint) :: i, hi, r, rcp
+      integer(kind=8) :: ob, oik
+
+      !$omp taskgroup
+      do i = g%ntc+1, g%nt
+        if (skpl(i) .and. skpu(i)) cycle
+        !$omp task default(shared) firstprivate(i) private(hi, ob, oik, r, rcp) if(par)
+        hi = g%tb(i) - g%tb(i-1)
+        oik = mf_off(g, i, k)
+        rcp = int(fct%blr_beta*real((hi*pk - 1)/(hi + pk), kind=kreal))
+        if (.not. skpl(i)) then
+          ob = boff(mf_bidx(g%nt, k, i))
+          bval(ob+1:ob+int(hi, 8)*pk) = fval(oik+1:oik+int(hi, 8)*pk)
+          call hecmw_mf_kernel_compress(hi, pk, hi, bval(ob+1), eps, pk, bval(ob+int(hi, 8)*pk+1), &
+            r, rcp)
+          brk(mf_bidx(g%nt, k, i)) = r
+        endif
+        if (.not. skpu(i)) then
+          ob = boffu(mf_bidx(g%nt, k, i))
+          bvalu(ob+1:ob+int(hi, 8)*pk) = fvalu(oik+1:oik+int(hi, 8)*pk)
+          call hecmw_mf_kernel_compress(hi, pk, hi, bvalu(ob+1), eps, pk, bvalu(ob+int(hi, 8)*pk+1), &
+            r, rcp)
+          brku(mf_bidx(g%nt, k, i)) = r
+        endif
+        !$omp end task
+      enddo
+      !$omp end taskgroup
+    end subroutine compress_tiles
+
+    !> the tile updates (ip(1:np2), jp(1:np2)) of both grids by tile column k in full/low rank combinations
+    subroutine update_tiles_blr()
+      integer(kind=kint) :: i, j, l2, hi, wj, rla, rlb, rua, rub
+      integer(kind=8) :: oik, ojk, oij, ola, olav, olb, olbv, oua, ouav, oub, oubv
+
+      !$omp taskgroup
+      do l2 = 1, np2
+        !$omp task default(shared) firstprivate(l2) private(i, j, hi, wj, oik, ojk, oij, rla, rlb, rua, rub, &
+        !$omp&  ola, olav, olb, olbv, oua, ouav, oub, oubv) if(par)
+        i = ip(l2)
+        j = jp(l2)
+        hi = g%tb(i) - g%tb(i-1)
+        wj = g%tb(j) - g%tb(j-1)
+        oik = mf_off(g, i, k)
+        ojk = mf_off(g, j, k)
+        oij = mf_off(g, i, j)
+        rla = -1
+        ola = 0
+        olav = 0
+        rua = -1
+        oua = 0
+        ouav = 0
+        if (i > g%ntc) then
+          rla = brk(mf_bidx(g%nt, k, i))
+          rua = brku(mf_bidx(g%nt, k, i))
+          if (rla >= 0) then
+            ola = boff(mf_bidx(g%nt, k, i))
+            olav = ola + int(hi, 8)*pk
+          endif
+          if (rua >= 0) then
+            oua = boffu(mf_bidx(g%nt, k, i))
+            ouav = oua + int(hi, 8)*pk
+          endif
+        endif
+        rlb = -1
+        olb = 0
+        olbv = 0
+        rub = -1
+        oub = 0
+        oubv = 0
+        if (j > g%ntc) then
+          rlb = brk(mf_bidx(g%nt, k, j))
+          rub = brku(mf_bidx(g%nt, k, j))
+          if (rlb >= 0) then
+            olb = boff(mf_bidx(g%nt, k, j))
+            olbv = olb + int(wj, 8)*pk
+          endif
+          if (rub >= 0) then
+            oub = boffu(mf_bidx(g%nt, k, j))
+            oubv = oub + int(wj, 8)*pk
+          endif
+        endif
+        call mf_update_ab(hi, wj, pk, rla, fval(oik+1), bval(ola+1), bval(olav+1), &
+          rub, fvalu(ojk+1), bvalu(oub+1), bvalu(oubv+1), fval(oij+1))
+        call mf_update_ab(hi, wj, pk, rua, fvalu(oik+1), bvalu(oua+1), bvalu(ouav+1), &
+          rlb, fval(ojk+1), bval(olb+1), bval(olbv+1), fvalu(oij+1))
+        !$omp end task
+      enddo
+      !$omp end taskgroup
+    end subroutine update_tiles_blr
+
+    !> the tile updates (ip(1:np2), jp(1:np2)) of both grids by tile column k in full rank
+    subroutine update_tiles_full()
+      integer(kind=kint) :: i, j, l2, hi, wj
+      integer(kind=8) :: oik, ojk, oij
+
+      !$omp taskgroup
+      do l2 = 1, np2
+        !$omp task default(shared) firstprivate(l2) private(i, j, hi, wj, oik, ojk, oij) if(par)
+        i = ip(l2)
+        j = jp(l2)
+        hi = g%tb(i) - g%tb(i-1)
+        wj = g%tb(j) - g%tb(j-1)
+        oik = mf_off(g, i, k)
+        ojk = mf_off(g, j, k)
+        oij = mf_off(g, i, j)
+        call hecmw_mf_kernel_gemm(hi, wj, pk, hi, fval(oik+1), wj, fvalu(ojk+1), hi, fval(oij+1))
+        call hecmw_mf_kernel_gemm(hi, wj, pk, hi, fvalu(oik+1), wj, fval(ojk+1), hi, fvalu(oij+1))
+        !$omp end task
+      enddo
+      !$omp end taskgroup
+    end subroutine update_tiles_full
 
     !> pval(m,w) <- the columns pa..pb of the front (rows pa..nrow), pvalu(m,w) <- the rows
     !> pa..pb (columns beyond the diagonal), transposed; with upd they receive the pivots
@@ -6193,7 +6246,7 @@ contains
     do s = 1, ns
       if (sym%sparent(s) == 0) then
         !$omp task default(shared) firstprivate(s)
-        call bwd_task(s)
+        call mf_bwd_task(sym, fct, s, z, xx)
         !$omp end task
       endif
     enddo
@@ -6206,25 +6259,6 @@ contains
     enddo
     !$omp end parallel do
     deallocate(z, xx, map, left)
-
-  contains
-
-    !> backward-solve task of one supernode: solve the front, then spawn the children, which
-    !> depend on their parent alone; host association keeps every reference alive until the
-    !> parallel region ends
-    recursive subroutine bwd_task(s0)
-      integer(kind=kint), intent(in) :: s0
-      integer(kind=kint) :: j, c
-
-      call mf_super_bwd(sym, fct, fct%sn(s0), s0, z, xx)
-      do j = fct%cptr(s0), fct%cptr(s0+1) - 1
-        c = fct%clist(j)
-        !$omp task default(shared) firstprivate(c)
-        call bwd_task(c)
-        !$omp end task
-      enddo
-    end subroutine bwd_task
-
   end subroutine hecmw_mf_numeric_solve
 
   !> Forward-solve task starting at leaf s, climbing to released parents the way the
@@ -6254,6 +6288,27 @@ contains
       ss = p
     enddo
   end subroutine mf_fwd_task
+
+  !> Backward-solve task of supernode s: solve the front, then a task per child, which depends
+  !> on its parent alone. The children use the arguments of this call, so it waits for them.
+  recursive subroutine mf_bwd_task(sym, fct, s, z, xx)
+    implicit none
+    type(hecmwST_mf_symbolic), intent(in) :: sym
+    type(hecmwST_mf_factor), intent(in) :: fct
+    integer(kind=kint), intent(in) :: s
+    real(kind=kreal), intent(in) :: z(:)
+    real(kind=kreal), intent(inout) :: xx(:)
+    integer(kind=kint) :: j, c
+
+    call mf_super_bwd(sym, fct, fct%sn(s), s, z, xx)
+    do j = fct%cptr(s), fct%cptr(s+1) - 1
+      c = fct%clist(j)
+      !$omp task default(shared) firstprivate(c)
+      call mf_bwd_task(sym, fct, c, z, xx)
+      !$omp end task
+    enddo
+    !$omp taskwait
+  end subroutine mf_bwd_task
 
   !> x = A^-1 b on the supernodes distributed by map; b and x are the replicated global
   !> vectors in the original DOF numbering. The solves of the upper fronts follow the tile
@@ -6297,17 +6352,7 @@ contains
     do s = 1, ns
       left(s) = fct%cptr(s+1) - fct%cptr(s)
     enddo
-    !$omp parallel default(shared)
-    !$omp single
-    do s = 1, ns
-      if (fct%cptr(s+1) == fct%cptr(s) .and. map%owner(s) == map%myrank .and. .not. map%upper(s)) then
-        !$omp task default(shared) firstprivate(s)
-        call mf_fwd_task_mpi(sym, map, fct, left, s, z, dmap)
-        !$omp end task
-      endif
-    enddo
-    !$omp end single
-    !$omp end parallel
+    call fwd_leaves()
 
     do iu = 1, map%nupper
       s = map%uplist(iu)
@@ -6322,20 +6367,7 @@ contains
       if (map%owner(s) /= map%myrank .or. map%upper(s) .or. sym%sparent(s) == 0) cycle
       if (map%upper(sym%sparent(s)) .and. map%owner(sym%sparent(s)) /= map%myrank) call recv_xx(s)
     enddo
-    !$omp parallel default(shared)
-    !$omp single
-    do s = 1, ns
-      if (map%owner(s) /= map%myrank .or. map%upper(s)) cycle
-      p = sym%sparent(s)
-      if (p /= 0) then
-        if (.not. map%upper(p)) cycle
-      endif
-      !$omp task default(shared) firstprivate(s)
-      call bwd_task_mpi(s)
-      !$omp end task
-    enddo
-    !$omp end single
-    !$omp end parallel
+    call bwd_roots()
     call mf_pool_wait(gpool)
 
     z(1:fct%ndof_tot) = 0.0d0
@@ -6350,6 +6382,45 @@ contains
     deallocate(z, xx, dmap, left)
 
   contains
+
+    !> forward solve of the lower supernodes of this rank: a task per leaf, which climbs to the
+    !> parents it releases
+    subroutine fwd_leaves()
+      integer(kind=kint) :: s
+
+      !$omp parallel default(shared)
+      !$omp single
+      do s = 1, ns
+        if (fct%cptr(s+1) == fct%cptr(s) .and. map%owner(s) == map%myrank .and. .not. map%upper(s)) then
+          !$omp task default(shared) firstprivate(s)
+          call mf_fwd_task_mpi(sym, map, fct, left, s, z, dmap)
+          !$omp end task
+        endif
+      enddo
+      !$omp end single
+      !$omp end parallel
+    end subroutine fwd_leaves
+
+    !> backward solve of the lower supernodes of this rank: a task per owned subtree under an
+    !> upper front (or a root), every descendant local by construction
+    subroutine bwd_roots()
+      integer(kind=kint) :: s, p
+
+      !$omp parallel default(shared)
+      !$omp single
+      do s = 1, ns
+        if (map%owner(s) /= map%myrank .or. map%upper(s)) cycle
+        p = sym%sparent(s)
+        if (p /= 0) then
+          if (.not. map%upper(p)) cycle
+        endif
+        !$omp task default(shared) firstprivate(s)
+        call mf_bwd_task(sym, fct, s, z, xx)
+        !$omp end task
+      enddo
+      !$omp end single
+      !$omp end parallel
+    end subroutine bwd_roots
 
     !> row geometry of the upper front s from its stored metadata and the mapping
     subroutine geo_1d(s0)
@@ -7298,20 +7369,6 @@ contains
       enddo
       deallocate(rv, list)
     end subroutine recv_xx
-
-    !> backward-solve task over an owned subtree, every descendant local by construction
-    recursive subroutine bwd_task_mpi(s0)
-      integer(kind=kint), intent(in) :: s0
-      integer(kind=kint) :: jj, cc
-
-      call mf_super_bwd(sym, fct, fct%sn(s0), s0, z, xx)
-      do jj = fct%cptr(s0), fct%cptr(s0+1) - 1
-        cc = fct%clist(jj)
-        !$omp task default(shared) firstprivate(cc)
-        call bwd_task_mpi(cc)
-        !$omp end task
-      enddo
-    end subroutine bwd_task_mpi
 
   end subroutine hecmw_mf_numeric_solve_mpi
 
