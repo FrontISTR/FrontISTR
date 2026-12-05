@@ -205,6 +205,7 @@ module hecmw_mf_numeric
     real(kind=kreal), allocatable :: bvalu(:)       !< BLR: the same for the upper grid (LU mode)
     integer(kind=8), allocatable :: boffu(:)
     integer(kind=kint), allocatable :: brku(:)
+    logical :: busy = .false.                       !< a front of a task on this thread uses it
   end type mf_work
 
   !> send buffers of one fan-in message that must outlive the isend until the waitall
@@ -1198,9 +1199,12 @@ contains
   !> release the parent, and continue with the parent in the same task when this was its last
   !> unfinished child. The dependences are counted explicitly (left) because the
   !> depend(iterator(...)) form does not order the tasks with gfortran 13, and the climb stays
-  !> within one task so that no reference outlives its scope. A small front may use the work
-  !> space of the executing thread because its tasks are undeferred (if(par) false), so the
-  !> thread does not leave the front for another task; a large front takes its own.
+  !> within one task so that no reference outlives its scope. A small front uses the work space
+  !> of the executing thread unless a suspended front of the thread holds it: its tasks are
+  !> undeferred (if(par) false), so by the scheduling constraint of tied tasks no other front
+  !> starts on the thread at their task scheduling points, but the OpenMP runtime of the NVIDIA
+  !> HPC SDK (26.5) does not keep that constraint. A large front, whose tasks suspend it, takes
+  !> its own.
   subroutine mf_super_task(hecMAT, sym, fct, wrks, left, s, zero, gierr)
     implicit none
     type(hecmwST_matrix), intent(in) :: hecMAT
@@ -1231,15 +1235,18 @@ contains
         do l = sym%rptr(ss), sym%rptr(ss+1) - 1
           nr = nr + sym%ndof(sym%rlist(l))
         enddo
-        if (nr >= MF_PAR_ROWS .and. nteam > 1) then
+        if ((nr >= MF_PAR_ROWS .and. nteam > 1) .or. wrks(tid)%busy) then
           ! a large front suspends at its task loops, so it may not borrow the thread's work
-          ! space, which another task on this thread could then reuse
+          ! space, which another task on this thread could then reuse; nor may a front that
+          ! this thread started while it holds a suspended front
           block
             type(mf_work) :: lwrk
             call mf_super_factor(hecMAT, sym, fct, fct%sn(ss), lwrk, ss, zero, ierr)
           end block
         else
+          wrks(tid)%busy = .true.
           call mf_super_factor(hecMAT, sym, fct, fct%sn(ss), wrks(tid), ss, zero, ierr)
+          wrks(tid)%busy = .false.
         endif
         if (ierr /= 0) then
           !$omp atomic write
@@ -4823,15 +4830,18 @@ contains
         do l = sym%rptr(ss), sym%rptr(ss+1) - 1
           nr = nr + sym%ndof(sym%rlist(l))
         enddo
-        if (nr >= MF_PAR_ROWS .and. nteam > 1) then
+        if ((nr >= MF_PAR_ROWS .and. nteam > 1) .or. wrks(tid)%busy) then
           ! a large front suspends at its task loops, so it may not borrow the thread's work
-          ! space, which another task on this thread could then reuse
+          ! space, which another task on this thread could then reuse; nor may a front that
+          ! this thread started while it holds a suspended front
           block
             type(mf_work) :: lwrk
             call mf_super_factor(hecMAT, sym, fct, fct%sn(ss), lwrk, ss, zero, ierr)
           end block
         else
+          wrks(tid)%busy = .true.
           call mf_super_factor(hecMAT, sym, fct, fct%sn(ss), wrks(tid), ss, zero, ierr)
+          wrks(tid)%busy = .false.
         endif
         if (ierr /= 0) then
           !$omp atomic write
