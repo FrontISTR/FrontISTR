@@ -170,9 +170,11 @@ contains
       db(1:6, 1:3*nn) = matmul( d(1:6, 1:6), b(1:6, 1:3*nn) )
 
       ! [ Kuu ] matrix
-      forall( isize = 1:3*nn, jsize = 1:3*nn )
-        stiff(isize, jsize) = stiff(isize, jsize)+wg*dot_product( b(:, isize), db(:, jsize) )
-      end forall
+      do jsize = 1, 3*nn
+        do isize = 1, 3*nn
+          stiff(isize, jsize) = stiff(isize, jsize)+wg*dot_product( b(:, isize), db(:, jsize) )
+        end do
+      end do
 
       ! calculate the initial stress matrix (Total/Updated Lagrangian)
       if( flag == TOTALLAG .or. flag == UPDATELAG ) then
@@ -226,9 +228,11 @@ contains
 
         sbn(1:9, 1:3*nn) = matmul( smat(1:9, 1:9), bn(1:9, 1:3*nn) )
 
-        forall( isize = 1:3*nn, jsize = 1:3*nn )
-          stiff(isize, jsize) = stiff(isize, jsize)+wg*dot_product( bn(:, isize), sbn(:, jsize) )
-        end forall
+        do jsize = 1, 3*nn
+          do isize = 1, 3*nn
+            stiff(isize, jsize) = stiff(isize, jsize)+wg*dot_product( bn(:, isize), sbn(:, jsize) )
+          end do
+        end do
       end if
 
       do isize = 1, 3*nn
@@ -236,14 +240,18 @@ contains
       end do
 
       ! [ Kup ] matrix
-      forall( isize = 1:3*nn, nb_p = 1:nn_p )
-        stiff_up(isize, nb_p) = stiff_up(isize, nb_p)+wg*bd2(isize)*spfunc_p(nb_p)
-      end forall
+      do nb_p = 1, nn_p
+        do isize = 1, 3*nn
+          stiff_up(isize, nb_p) = stiff_up(isize, nb_p)+wg*bd2(isize)*spfunc_p(nb_p)
+        end do
+      end do
 
       ! [ Kpp ] matrix
-      forall( na_p = 1:nn_p, nb_p = 1:nn_p )
-        stiff_pp(na_p, nb_p) = stiff_pp(na_p, nb_p)-wg*alpha_inv*spfunc_p(na_p)*spfunc_p(nb_p)
-      end forall
+      do nb_p = 1, nn_p
+        do na_p = 1, nn_p
+          stiff_pp(na_p, nb_p) = stiff_pp(na_p, nb_p)-wg*alpha_inv*spfunc_p(na_p)*spfunc_p(nb_p)
+        end do
+      end do
 
     end do ! gauss loop
 
@@ -260,14 +268,18 @@ contains
     stiff_up_stiff_pp_inv(1:3*nn, 1:nn_p) = matmul( stiff_up(1:3*nn, 1:nn_p), stiff_pp_inv(1:nn_p, 1:nn_p) )
 
     ! [ Kup ] [ Kpp ]^-1 [ Kup ]^T matrix
-    forall( isize = 1:3*nn, jsize = 1:3*nn )
-      stiff_up_stiff_pp_inv_stiff_up(isize, jsize) = dot_product( stiff_up_stiff_pp_inv(isize, :), stiff_up(jsize, :) )
-    end forall
+    do jsize = 1, 3*nn
+      do isize = 1, 3*nn
+        stiff_up_stiff_pp_inv_stiff_up(isize, jsize) = dot_product( stiff_up_stiff_pp_inv(isize, :), stiff_up(jsize, :) )
+      end do
+    end do
 
     ! static condensation : [ Kuu ] - [ Kup ] [ Kpp ]^-1 [ Kup ]^T
-    forall( isize = 1:3*nn, jsize = 1:3*nn )
-      stiff(isize, jsize) = stiff(isize, jsize)-stiff_up_stiff_pp_inv_stiff_up(isize, jsize)
-    end forall
+    do jsize = 1, 3*nn
+      do isize = 1, 3*nn
+        stiff(isize, jsize) = stiff(isize, jsize)-stiff_up_stiff_pp_inv_stiff_up(isize, jsize)
+      end do
+    end do
 
   end subroutine STF_C3_up
 
@@ -459,14 +471,18 @@ contains
       end do
 
       ! [ Kup ] matrix
-      forall( isize = 1:3*nn, nb_p = 1:nn_p )
-        stiff_up(isize, nb_p) = stiff_up(isize, nb_p)+wg*bd2(isize)*spfunc_p(nb_p)
-      end forall
+      do nb_p = 1, nn_p
+        do isize = 1, 3*nn
+          stiff_up(isize, nb_p) = stiff_up(isize, nb_p)+wg*bd2(isize)*spfunc_p(nb_p)
+        end do
+      end do
 
       ! [ Kpp ] matrix
-      forall( na_p = 1:nn_p, nb_p = 1:nn_p )
-        stiff_pp(na_p, nb_p) = stiff_pp(na_p, nb_p)-wg*alpha_inv*spfunc_p(na_p)*spfunc_p(nb_p)
-      end forall
+      do nb_p = 1, nn_p
+        do na_p = 1, nn_p
+          stiff_pp(na_p, nb_p) = stiff_pp(na_p, nb_p)-wg*alpha_inv*spfunc_p(na_p)*spfunc_p(nb_p)
+        end do
+      end do
 
       qf_p(1:nn_p) = qf_p(1:nn_p)+wg*spfunc_p(1:nn_p)*( g-alpha_inv*lambda_lx )
 
@@ -694,14 +710,18 @@ contains
       end do
 
       ! [ Kup ] matrix
-      forall( isize = 1:3*nn, nb_p = 1:nn_p )
-        stiff_up(isize, nb_p) = stiff_up(isize, nb_p)+wg*bd2(isize)*spfunc_p(nb_p)
-      end forall
+      do nb_p = 1, nn_p
+        do isize = 1, 3*nn
+          stiff_up(isize, nb_p) = stiff_up(isize, nb_p)+wg*bd2(isize)*spfunc_p(nb_p)
+        end do
+      end do
 
       ! [ Kpp ] matrix
-      forall( na_p = 1:nn_p, nb_p = 1:nn_p )
-        stiff_pp(na_p, nb_p) = stiff_pp(na_p, nb_p)-wg*alpha_inv*spfunc_p(na_p)*spfunc_p(nb_p)
-      end forall
+      do nb_p = 1, nn_p
+        do na_p = 1, nn_p
+          stiff_pp(na_p, nb_p) = stiff_pp(na_p, nb_p)-wg*alpha_inv*spfunc_p(na_p)*spfunc_p(nb_p)
+        end do
+      end do
 
       ! calculate the Internal Force
       qf(1:3*nn) = qf(1:3*nn)+wg*matmul( gausses(lx)%stress(1:6), b(1:6, 1:3*nn) )
