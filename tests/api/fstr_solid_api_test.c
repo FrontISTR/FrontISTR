@@ -38,7 +38,7 @@ void* create_mesh_361(){
 
 int boundary_test(void)
 {
-    printf("FrontISTR API Test : boundary\n");
+    printf("FrontISTR API Test : boundary, velocity, acceleration\n");
     void* mesh = create_mesh_361();
     int ngrp1[] = {
         1,2,3,4,
@@ -106,7 +106,7 @@ int boundary_test(void)
 
 int load_test(void)
 {
-    printf("FrontISTR API Test : dload\n");
+    printf("FrontISTR API Test : cload, dload, temp, spring\n");
     void* mesh = create_mesh_361();
     int sgrp1[] = {
         1,1,
