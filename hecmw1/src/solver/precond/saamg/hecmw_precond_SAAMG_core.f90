@@ -1682,8 +1682,11 @@ contains
   !! row arrives padded to maxe entries per fine row.  This routine VERIFIES the
   !! row exchange by a round-trip checksum: the owner also sends, as a per-node
   !! scalar, sum(P_row^2); the importer compares it to the checksum of the row it
-  !! received.  mism (global max) must be ~0.  The Galerkin (ac_global_triplets)
-  !! exchanges the same rows with per-node counts instead of the padding.
+  !! received.  mism is the largest difference relative to the owner's checksum
+  !! (global max); the two sums add the same values in different orders (the
+  !! compiler may vectorize either), so mism is ~0 up to rounding, not exactly 0.
+  !! The Galerkin (ac_global_triplets) exchanges the same rows with per-node
+  !! counts instead of the padding.
   subroutine hecmw_saamg_verify_prows(cmt, m, P, naggr_local, my_off, chalo_gid, mism)
     type(hecmwST_saamg_comm), intent(in)  :: cmt
     integer(kind=kint),     intent(in)  :: m, naggr_local, my_off
@@ -1735,7 +1738,7 @@ contains
       do e = 1, maxe*bs
         crowsum = crowsum + gvalbuf(voff+e)**2
       end do
-      mism = max(mism, abs(crowsum - csum(i)))
+      mism = max(mism, abs(crowsum - csum(i))/max(csum(i), tiny(csum(i))))
     end do
     call hecmw_saamg_comm_allreduce_max_r(cmt, mism)
     deallocate(gcolbuf, gvalbuf, csum)
