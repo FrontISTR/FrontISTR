@@ -466,14 +466,19 @@ contains
 
     integer :: ipt
     character(len=256) :: s
+    real(kind=kreal) :: fval(3)
 
     fstr_ctrl_get_TRS = -1
     ipt=1
     s = 'WLF,ARRHENIUS '
     if( fstr_ctrl_get_param_ex( ctrl, 'DEFINITION ',  s, 0, 'P',   ipt    ) /= 0 ) return
 
+    ! read through a local array: nvfortran 26.5 computes wrong addresses for the elements of the assumed-shape
+    ! matval in a procedure that passes them to the assumed-rank values of fstr_ctrl_get_data_ex
+    fval(1:3) = matval(1:3)
     fstr_ctrl_get_TRS                                                           &
-      = fstr_ctrl_get_data_ex( ctrl, 1, "RRR ", matval(1), matval(2), matval(3) )
+      = fstr_ctrl_get_data_ex( ctrl, 1, "RRR ", fval(1), fval(2), fval(3) )
+    matval(1:3) = fval(1:3)
     if( fstr_ctrl_get_TRS/=0 ) return
     mattype = mattype+ipt
 
