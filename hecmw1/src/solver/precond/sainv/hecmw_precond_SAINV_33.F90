@@ -39,6 +39,8 @@ module hecmw_precond_SAINV_33
   real(kind=krealp), pointer :: SAINVD(:) => null()
   real(kind=kreal),  pointer :: T(:) => null()
 
+  logical, save :: INITIALIZED = .false.
+
 contains
 
   !C***
@@ -51,6 +53,11 @@ contains
     integer(kind=kint ) :: PRECOND
 
     real(kind=krealp) :: FILTER
+
+    if (INITIALIZED) then
+      if (hecMAT%Iarray(98) == 0 .and. hecMAT%Iarray(97) == 0) return
+      call hecmw_precond_SAINV_33_clear()
+    endif
 
     N = hecMAT%N
     PRECOND = hecmw_mat_get_precond(hecMAT)
@@ -82,6 +89,10 @@ contains
     SAINVU  = 0.0d0
 
     call hecmw_sainv_make_u_33(hecMAT)
+
+    INITIALIZED = .true.
+    hecMAT%Iarray(98) = 0 ! symbolic setup done
+    hecMAT%Iarray(97) = 0 ! numerical setup done
 
   end subroutine hecmw_precond_SAINV_33_setup
 
@@ -1041,6 +1052,7 @@ contains
     if (associated(SAINVD)) deallocate(SAINVD)
     if (associated(SAINVL)) deallocate(SAINVL)
     if (associated(SAINVU)) deallocate(SAINVU)
+    if (associated(T)) deallocate(T)
     if (associated(inumFI1L)) deallocate(inumFI1L)
     if (associated(inumFI1U)) deallocate(inumFI1U)
     if (associated(FI1L)) deallocate(FI1L)
@@ -1056,6 +1068,7 @@ contains
     nullify(indexU)
     nullify(itemL)
     nullify(itemU)
+    INITIALIZED = .false.
 
   end subroutine hecmw_precond_SAINV_33_clear
 end module hecmw_precond_SAINV_33

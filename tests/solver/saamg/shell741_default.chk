@@ -1,0 +1,4 @@
+# RECYCLEPRE is not given and the model has shell elements: the preconditioner is not reused
+RECYCLEPRE is 0 by default for a nonlinear analysis with shell elements
+no:reused preconditioner set up again
+no:HEC-MW-SOLVER-W-300[134]

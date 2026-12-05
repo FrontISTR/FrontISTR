@@ -469,12 +469,6 @@ module m_fstr
     real(kind=kreal), pointer :: CPfuncA(:,:)=>null(), CPfuncB(:,:)=>null()
     real(kind=kreal), pointer :: CONDfuncA(:,:)=>null(), CONDfuncB(:,:)=>null()
 
-    !> AMPLITUDE
-    integer(kind=kint) :: AMPLITUDEtot=0
-    integer(kind=kint), pointer :: AMPLtab(:)=>null()
-    real(kind=kreal), pointer :: AMPL(:,:)=>null(), AMPLtime (:,:)=>null()
-    real(kind=kreal), pointer :: AMPLfuncA(:,:)=>null(),  AMPLfuncB(:,:)=>null()
-
     !> VALUE
     real(kind=kreal), pointer :: TEMP0(:)=>null()
     real(kind=kreal), pointer :: TEMPC(:)=>null()
@@ -1020,11 +1014,6 @@ contains
     nullify( H%CPfuncB )
     nullify( H%CONDfuncA  )
     nullify( H%CONDfuncB )
-    nullify( H%AMPLtab )
-    nullify( H%AMPL )
-    nullify( H%AMPLtime  )
-    nullify( H%AMPLfuncA )
-    nullify( H%AMPLfuncB )
     nullify( H%TEMP0 )
     nullify( H%TEMPC )
     nullify( H%TEMP  )
@@ -1136,7 +1125,7 @@ contains
     hecMAT%Iarray(13)=    0    ! = mpc_method
     hecMAT%Iarray(14)=    0    ! = estcond
     hecMAT%Iarray(16)=    0    ! = recompute_residual
-    hecMAT%Iarray(35)=    3    ! = maxrecycle_precond
+    hecMAT%Iarray(35)=   -1    ! = maxrecycle_precond, not given; fstr_mat_resolve_recyclepre sets the default
     hecMAT%Iarray(36)= HECMW_MATVEC_IMPL_DEFAULT   ! = matvec_impl
     hecMAT%Iarray(37)= HECMW_PRECOND_IMPL_DEFAULT  ! = precond_impl
     hecMAT%Iarray(41)=    0    ! = solver_opt1

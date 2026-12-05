@@ -57,6 +57,12 @@ ${dres}
 ${eres}
 EOL
   fi
+  if [ -e $ref_dir/$cnt_heat ]; then
+cat <<EOL >> hecmw_ctrl.dat
+!RESULT,NAME=fstrTEMP,IO=IN
+${hres}
+EOL
+  fi
   if [ -e $ref_dir/is_tet_tet2.txt ]; then
     echo "!TET_TET2, ON" >> hecmw_ctrl.dat
   fi
@@ -372,9 +378,11 @@ for mesh_path in $(find $target -type f \( -name "*.msh" -o -name "*.inp" \)); d
   cnt_half=${mesh%.*}_half.cnt
   cnt_rst=${mesh%.*}_restart.cnt
   cnt_eig=${mesh%.*}_eigen.cnt
+  cnt_heat=${mesh%.*}_heat.cnt
   res=${mesh%.*}.res
   eres=${mesh%.*}_eigen.res
   dres=${mesh%.*}_dyna.res
+  hres=${mesh%.*}_heat.res
   rst=${mesh%.*}.restart
 
   # an inp file without a cnt file of the same name has the analysis data in itself
@@ -409,6 +417,9 @@ for mesh_path in $(find $target -type f \( -name "*.msh" -o -name "*.inp" \)); d
   if [ -e $ref_dir/$cnt_eig ]; then
     cp -r $ref_dir/$cnt_eig $test_dir
     write_hecmw_ctrl $cnt_eig $eres
+  elif [ -e $ref_dir/$cnt_heat ]; then
+    cp -r $ref_dir/$cnt_heat $test_dir
+    write_hecmw_ctrl $cnt_heat $hres
   else
     write_hecmw_ctrl $cnt $res
   fi
@@ -448,6 +459,20 @@ for mesh_path in $(find $target -type f \( -name "*.msh" -o -name "*.inp" \)); d
       continue
     fi
     mv 0.log eigen_0.log
+    write_hecmw_ctrl $cnt $res
+  fi
+
+  #
+  # A thermal stress analysis reading temperatures by READRESULT reads the result
+  # of a preceding heat analysis, so run it first
+  #
+  if [ -e $ref_dir/$cnt_heat ]; then
+    if ! run_fistr1 "(heat)"; then
+      echo "  time: ${SECONDS}s"
+      popd > /dev/null
+      continue
+    fi
+    mv 0.log heat_0.log
     write_hecmw_ctrl $cnt $res
   fi
 

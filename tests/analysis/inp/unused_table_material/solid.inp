@@ -1,0 +1,65 @@
+** A linear static analysis read from this inp file alone, without a cnt file.
+** MC, used by no section, has a table of two temperatures and is placed before MA and MB.
+** Each material takes its own constants, so the results equal those of the same input without MC:
+** the middle nodes 5 and 105 of bars A and B move by 1.7455E-3 and 5.2365E-3 in y.
+*HEADING
+two bars of 2 C3D8 elements with the materials after a table
+*NODE, NSET=NALL
+1, 0, 0, 0
+2, 1, 0, 0
+3, 2, 0, 0
+4, 0, 1, 0
+5, 1, 1, 0
+6, 2, 1, 0
+7, 0, 0, 1
+8, 1, 0, 1
+9, 2, 0, 1
+10, 0, 1, 1
+11, 1, 1, 1
+12, 2, 1, 1
+101, 0, 2, 0
+102, 1, 2, 0
+103, 2, 2, 0
+104, 0, 3, 0
+105, 1, 3, 0
+106, 2, 3, 0
+107, 0, 2, 1
+108, 1, 2, 1
+109, 2, 2, 1
+110, 0, 3, 1
+111, 1, 3, 1
+112, 2, 3, 1
+*ELEMENT, TYPE=C3D8, ELSET=BARA
+1, 1, 2, 5, 4, 7, 8, 11, 10
+2, 2, 3, 6, 5, 8, 9, 12, 11
+*ELEMENT, TYPE=C3D8, ELSET=BARB
+3, 101, 102, 105, 104, 107, 108, 111, 110
+4, 102, 103, 106, 105, 108, 109, 112, 111
+*NSET, NSET=XFIX
+1, 3, 4, 6, 7, 9, 10, 12, 101, 103, 104, 106, 107, 109, 110, 112
+*NSET, NSET=YFIX
+1, 2, 3, 7, 8, 9, 101, 102, 103, 107, 108, 109
+*NSET, NSET=ZFIX
+1, 2, 3, 4, 5, 6, 101, 102, 103, 104, 105, 106
+*MATERIAL, NAME=MC
+*ELASTIC
+210000., 0.3, 0.
+200000., 0.3, 200.
+*MATERIAL, NAME=MA
+*ELASTIC
+210000., 0.3
+*MATERIAL, NAME=MB
+*ELASTIC
+70000., 0.3
+*SOLID SECTION, ELSET=BARA, MATERIAL=MA
+*SOLID SECTION, ELSET=BARB, MATERIAL=MB
+*BOUNDARY
+XFIX, 1
+YFIX, 2
+ZFIX, 3
+*STEP
+*STATIC
+*CLOAD
+5, 2, 100.
+105, 2, 100.
+*END STEP

@@ -77,7 +77,9 @@ contains
       A => hecMAT%A
 
       ! added for tuning >>>
-#ifndef _OPENACC
+#ifdef _OPENACC
+      if (.not. associated(indexA)) then
+#endif
       if (.not. isFirst) then
         numOfBlock = numOfThread * numOfBlockPerThread
         if (endPos(numOfBlock-1) .ne. N-1) then
@@ -117,6 +119,8 @@ contains
 
         isFirst = .false.
       endif
+#ifdef _OPENACC
+      endif
 #endif
       ! <<< added for tuning
 
@@ -128,6 +132,9 @@ contains
       START_TIME = hecmw_Wtime()
 
 #ifdef _OPENACC
+      ! the merged arrays exist only while an iterative solver runs (hecmw_mat_integrate builds them,
+      ! hecmw_solve_iterative frees them); products requested elsewhere are computed on the host
+      if (associated(indexA)) then
       !$acc kernels
       !$acc loop independent
       do i = 1, N
@@ -141,7 +148,8 @@ contains
         Y(i)= YV
       enddo
       !$acc end kernels
-#else
+      else
+#endif
       !OCL CACHE_SECTOR_SIZE(sectorCacheSize0,sectorCacheSize1)
       !OCL CACHE_SUBSECTOR_ASSIGN(X)
 
@@ -174,6 +182,8 @@ contains
 
       !OCL END_CACHE_SUBSECTOR
       !OCL END_CACHE_SECTOR_SIZE
+#ifdef _OPENACC
+      endif
 #endif
 
       END_TIME = hecmw_Wtime()

@@ -257,11 +257,12 @@ contains
     if( mod( cstep, outctrl%frequency )==0 ) fstr_output_active=.true.
   end function
 
-  subroutine fstr_ctrl_get_output( ctrl, outctrl, islog, res, visual, femap )
+  integer(kind=kint) function fstr_ctrl_get_output( ctrl, outctrl, islog, res, visual, femap )
     integer(kind=kint), intent(in)     :: ctrl
     type(t_output_ctrl), intent(inout) :: outctrl
     integer(kind=kint), intent(out)    :: islog, res, visual, femap
     integer(kind=kint) :: rcode, n
+    fstr_ctrl_get_output = -1
     islog=0; res=0; visual=0; femap=0
     if( fstr_ctrl_get_param_ex( ctrl, 'LOG ', '# ', 0, 'E', islog )/= 0 ) return
     if( fstr_ctrl_get_param_ex( ctrl, 'RESULT ', '# ', 0, 'E', res )/= 0 ) return
@@ -272,9 +273,12 @@ contains
     outctrl%frequency = 1
     n = 0
     rcode = fstr_ctrl_get_param_ex( ctrl, 'FREQUENCY ', '# ', 0, 'I', n )
+    if( rcode /= 0 ) return
     if( n>0 ) outctrl%frequency = n
     ! GROUP selects the node group of UTABLE
     rcode = fstr_ctrl_get_param_ex( ctrl, 'GROUP ', '# ', 0, 'S', outctrl%outinfo%grp_id_name )
-  end subroutine
+    if( rcode /= 0 ) return
+    fstr_ctrl_get_output = 0
+  end function
 
 end module m_out

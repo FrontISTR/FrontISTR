@@ -10,7 +10,8 @@ module m_fstr_dynamic_setup
     : node_grp_name_to_id_ex
   use fstr_setup_util, only &
     : fstr_param_pack &
-    , fstr_ctrl_err_stop
+    , fstr_ctrl_err_stop &
+    , fstr_setup_util_err_stop
   use fstr_ctrl_dynamic
   implicit none
 
@@ -233,18 +234,11 @@ contains
     if( rcode /= 0) call fstr_ctrl_err_stop
 
     if( P%DYN%idx_eqa /= 1 .and. P%DYN%idx_eqa /= 2 .and. P%DYN%idx_eqa /= 11 ) then
-      write(*,*) '### Error: !DYNAMIC time integration type must be 1 (Newmark-beta), 2 (HHT) or 11 (explicit)'
-      write(ILOG,*) '### Error: !DYNAMIC time integration type must be 1 (Newmark-beta), 2 (HHT) or 11 (explicit)'
-      call flush(6)
-      call flush(ILOG)
-      call fstr_ctrl_err_stop
+      call fstr_setup_util_err_stop( &
+        '### Error: !DYNAMIC time integration type must be 1 (Newmark-beta), 2 (HHT) or 11 (explicit)' )
     endif
     if( P%DYN%idx_eqa == 2 .and. P%DYN%idx_resp /= 1 ) then
-      write(*,*) '### Error: HHT method is available only for time history analysis'
-      write(ILOG,*) '### Error: HHT method is available only for time history analysis'
-      call flush(6)
-      call flush(ILOG)
-      call fstr_ctrl_err_stop
+      call fstr_setup_util_err_stop( '### Error: HHT method is available only for time history analysis' )
     endif
 
     is_alpha_given = ( P%DYN%alpha < huge(0.0d0) )
@@ -275,19 +269,11 @@ contains
     endif
 
     if( P%DYN%idx_mas /= kMassLumped .and. P%DYN%idx_mas /= kMassConsistent ) then
-      write(*,*) '### Error: !DYNAMIC mass matrix type must be 1 (lumped) or 2 (consistent)'
-      write(ILOG,*) '### Error: !DYNAMIC mass matrix type must be 1 (lumped) or 2 (consistent)'
-      call flush(6)
-      call flush(ILOG)
-      call fstr_ctrl_err_stop
+      call fstr_setup_util_err_stop( '### Error: !DYNAMIC mass matrix type must be 1 (lumped) or 2 (consistent)' )
     endif
     if( P%DYN%idx_mas == kMassConsistent .and. &
         (P%DYN%idx_eqa == 11 .or. P%DYN%idx_resp /= 1) ) then
-      write(*,*) '### Error: consistent mass matrix is available only for implicit transient analysis'
-      write(ILOG,*) '### Error: consistent mass matrix is available only for implicit transient analysis'
-      call flush(6)
-      call flush(ILOG)
-      call fstr_ctrl_err_stop
+      call fstr_setup_util_err_stop( '### Error: consistent mass matrix is available only for implicit transient analysis' )
     endif
 
     if (P%DYN%idx_resp == 1) then

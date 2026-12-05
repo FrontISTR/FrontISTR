@@ -136,7 +136,12 @@ if(CMAKE_C_COMPILER_ID MATCHES "NVHPC" OR CMAKE_C_COMPILER_ID MATCHES "PGI")
   endif()
   # Remove libnvc to prevent GPU detection issues with OpenACC
   # See: https://forums.developer.nvidia.com/t/failed-cuda-device-detection-when-explicitly-linking-libnvc/203225
-  list(REMOVE_ITEM CMAKE_Fortran_IMPLICIT_LINK_LIBRARIES nvc)
+  # CMake links the implicit libraries of the other languages of a target explicitly, so libnvc
+  # is removed from those of every language; linked explicitly, its OpenMP entry points also take
+  # the place of those of libnvomp, and parallel regions do not run.
+  foreach(lang C CXX Fortran)
+    list(REMOVE_ITEM CMAKE_${lang}_IMPLICIT_LINK_LIBRARIES nvc)
+  endforeach()
 endif()
 ###############################################################
 # Options

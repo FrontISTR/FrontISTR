@@ -274,7 +274,7 @@ contains
   end function fstr_ctrl_get_STEP
 
   !> Read in !STEP and !ISTEP
-  logical function fstr_ctrl_get_ISTEP( ctrl, hecMESH, steps, tpname, apname, cpname )
+  logical function fstr_ctrl_get_ISTEP( ctrl, hecMESH, steps, tpname, apname, cpname, dtime_given )
     use fstr_setup_util
     use m_step
     integer(kind=kint), intent(in)        :: ctrl      !< ctrl file
@@ -283,6 +283,7 @@ contains
     character(len=*), intent(out)         :: tpname    !< name of timepoints
     character(len=*), intent(out)         :: apname    !< name of auto increment parameter
     character(len=*), intent(out)         :: cpname    !< name of convergence criteria
+    logical, intent(out), optional        :: dtime_given !< the second line (DTIME, ETIME, ...) is given
 
     character(len=HECMW_NAME_LEN) :: data_fmt,ss, data_fmt1
     character(len=HECMW_NAME_LEN) :: amp
@@ -293,6 +294,7 @@ contains
     real(kind=kreal) :: fn, f1, f2, f3
 
     fstr_ctrl_get_ISTEP = .false.
+    if( present(dtime_given) ) dtime_given = .false.
 
     write(ss,*)  HECMW_NAME_LEN
     write( data_fmt, '(a,a,a)') 'S', trim(adjustl(ss)), 'I '
@@ -348,6 +350,7 @@ contains
       steps%num_substep = max(int((f1+0.999999999d0*fn)/fn),steps%num_substep)
       !if( mod(f1,fn)/=0 ) steps%num_substep =steps%num_substep+1
       sn = 2
+      if( present(dtime_given) ) dtime_given = .true.
     endif
 
     bc_n = 0
@@ -399,13 +402,15 @@ contains
   end function fstr_ctrl_get_ISTEP
 
   !> Read in !SECTION
+  !> The options are also given to the sections that hecmw1 split from the section SECNUM.
   integer function fstr_ctrl_get_SECTION( ctrl, hecMESH, sections )
     use fstr_setup_util
     integer(kind=kint), intent(in)           :: ctrl
     type (hecmwST_local_mesh), intent(inout) :: hecMESH   !< mesh information
     type (tSection), pointer, intent(inout)  :: sections(:)
 
-    integer(kind=kint)            :: j, k, sect_id, elemopt
+    integer(kind=kint)            :: i, j, k, sect_id, orien_id
+    integer(kind=kint)            :: elemopt241, elemopt242, elemopt341, elemopt361, elemopt362, elemopt611
     integer(kind=kint),save       :: cache = 1
     character(len=HECMW_NAME_LEN) :: sect_orien
     character(19) :: form241list = 'FI,RI '
@@ -418,34 +423,29 @@ contains
     fstr_ctrl_get_SECTION = -1
 
     if( fstr_ctrl_get_param_ex( ctrl, 'SECNUM ',  '# ',  1, 'I', sect_id )/= 0) return
-    if( sect_id < 1 .or. sect_id > hecMESH%section%n_sect ) return
+    if( sect_id < 1 .or. sect_id > hecMESH%section%n_sect ) &
+      call fstr_setup_util_err_stop( 'fstr control file error : !SECTION : SECNUM is out of range.' )
 
-    elemopt = 0
-    if( fstr_ctrl_get_param_ex( ctrl, 'FORM241 ',   form241list, 0, 'P', elemopt )/= 0) return
-    if( elemopt > 0 ) sections(sect_id)%elemopt241 = elemopt
+    elemopt241 = 0
+    if( fstr_ctrl_get_param_ex( ctrl, 'FORM241 ',   form241list, 0, 'P', elemopt241 )/= 0) return
 
-    elemopt = 0
-    if( fstr_ctrl_get_param_ex( ctrl, 'FORM242 ',   form242list, 0, 'P', elemopt )/= 0) return
-    if( elemopt > 0 ) sections(sect_id)%elemopt242 = elemopt
+    elemopt242 = 0
+    if( fstr_ctrl_get_param_ex( ctrl, 'FORM242 ',   form242list, 0, 'P', elemopt242 )/= 0) return
 
-    elemopt = 0
-    if( fstr_ctrl_get_param_ex( ctrl, 'FORM341 ',   form341list, 0, 'P', elemopt )/= 0) return
-    if( elemopt > 0 ) sections(sect_id)%elemopt341 = elemopt
+    elemopt341 = 0
+    if( fstr_ctrl_get_param_ex( ctrl, 'FORM341 ',   form341list, 0, 'P', elemopt341 )/= 0) return
 
-    elemopt = 0
-    if( fstr_ctrl_get_param_ex( ctrl, 'FORM361 ',   form361list, 0, 'P', elemopt )/= 0) return
-    if( elemopt > 0 ) sections(sect_id)%elemopt361 = elemopt
+    elemopt361 = 0
+    if( fstr_ctrl_get_param_ex( ctrl, 'FORM361 ',   form361list, 0, 'P', elemopt361 )/= 0) return
 
-    elemopt = 0
-    if( fstr_ctrl_get_param_ex( ctrl, 'FORM362 ',   form362list, 0, 'P', elemopt )/= 0) return
-    if( elemopt > 0 ) sections(sect_id)%elemopt362 = elemopt
+    elemopt362 = 0
+    if( fstr_ctrl_get_param_ex( ctrl, 'FORM362 ',   form362list, 0, 'P', elemopt362 )/= 0) return
 
-    elemopt = 0
-    if( fstr_ctrl_get_param_ex( ctrl, 'FORM611 ', form611list, 0, 'P', elemopt )/= 0) return
-    if( elemopt > 0 ) sections(sect_id)%elemopt611 = elemopt
+    elemopt611 = 0
+    if( fstr_ctrl_get_param_ex( ctrl, 'FORM611 ', form611list, 0, 'P', elemopt611 )/= 0) return
 
     ! sectional orientation ID
-    hecMESH%section%sect_orien_ID(sect_id) = -1
+    orien_id = -1
     if( fstr_ctrl_get_param_ex( ctrl, 'ORIENTATION ',  '# ',  0, 'S', sect_orien )/= 0) return
 
     if( associated(g_LocalCoordSys) ) then
@@ -453,21 +453,32 @@ contains
 
       if(cache < k)then
         if( sect_orien == g_LocalCoordSys(cache)%sys_name ) then
-          hecMESH%section%sect_orien_ID(sect_id) = cache
+          orien_id = cache
           cache = cache + 1
-          fstr_ctrl_get_SECTION = 0
-          return
         endif
       endif
 
-      do j=1, k
-        if( sect_orien == g_LocalCoordSys(j)%sys_name ) then
-          hecMESH%section%sect_orien_ID(sect_id) = j
-          cache = j + 1
-          exit
-        endif
-      enddo
+      if( orien_id == -1 ) then
+        do j=1, k
+          if( sect_orien == g_LocalCoordSys(j)%sys_name ) then
+            orien_id = j
+            cache = j + 1
+            exit
+          endif
+        enddo
+      endif
     endif
+
+    do i = 1, hecMESH%section%n_sect
+      if( i /= sect_id .and. get_original_section( hecMESH, i ) /= sect_id ) cycle
+      if( elemopt241 > 0 ) sections(i)%elemopt241 = elemopt241
+      if( elemopt242 > 0 ) sections(i)%elemopt242 = elemopt242
+      if( elemopt341 > 0 ) sections(i)%elemopt341 = elemopt341
+      if( elemopt361 > 0 ) sections(i)%elemopt361 = elemopt361
+      if( elemopt362 > 0 ) sections(i)%elemopt362 = elemopt362
+      if( elemopt611 > 0 ) sections(i)%elemopt611 = elemopt611
+      hecMESH%section%sect_orien_ID(i) = orien_id
+    enddo
 
     fstr_ctrl_get_SECTION = 0
 
@@ -545,15 +556,18 @@ contains
 
     outinfo%grp_id_name = "ALL"
     rcode = fstr_ctrl_get_param_ex( ctrl, 'GROUP ', '# ', 0, 'S', outinfo%grp_id_name )
+    if( rcode /= 0 ) return
     ipos = 0
     rcode = fstr_ctrl_get_param_ex( ctrl, 'ACTION ', 'SUM ', 0, 'P', ipos )
+    if( rcode /= 0 ) return
     outinfo%actn = ipos
 
     n = fstr_ctrl_get_data_line_n( ctrl )
-    if( n == 0 ) return
+    if( n == 0 ) call fstr_setup_util_err_stop( 'fstr control file error : !OUTPUT_RES, !OUTPUT_VIS : data lines are required.' )
     allocate( header_name(n), onoff(n), vtype(n) )
     header_name(:) = ""; vtype(:) = "";  onoff(:) = ""
     rcode = fstr_ctrl_get_data_array_ex( ctrl, data_fmt, header_name, onoff )
+    if( rcode /= 0 ) return
     !  rcode = fstr_ctrl_get_data_array_ex( ctrl, data_fmt, header_name, onoff, vtype )
 
     do i = 1, n
@@ -585,6 +599,7 @@ contains
 
   !> Read in !CONTACT
   function fstr_ctrl_get_CONTACTALGO( ctrl, algo, augiter, conefollow, eps_fric_band )
+    use fstr_setup_util, only: fstr_setup_util_err_stop
     integer(kind=kint) :: ctrl
     integer(kind=kint) :: algo
     integer(kind=kint) :: augiter
@@ -611,15 +626,20 @@ contains
     endif
     conefollow = ( icone == 2 )
     rcode = fstr_ctrl_get_param_ex( ctrl, 'AUGITER ', '# ', 0, 'I', augiter )
+    if( rcode /= 0 ) then
+      fstr_ctrl_get_CONTACTALGO = rcode
+      return
+    endif
     ! Hysteresis half-band of the stick/slip state switch (0 = no band = legacy behavior).
     ! Read here, at the same level as AUGITER, because it controls the augmentation loop's
     ! state machine rather than the geometric tolerances of !CONTACT_PARAM.
     rcode = fstr_ctrl_get_param_ex( ctrl, 'EPS_FRIC_BAND ', '# ', 0, 'R', eps_fric_band )
-    if( eps_fric_band<0.d0 .or. 1.d0<=eps_fric_band ) then
-      write(*,*) 'fstr control file error : !CONTACT_ALGO : EPS_FRIC_BAND must be 0 <= EPS_FRIC_BAND < 1.'
-      write(ILOG,*) 'fstr control file error : !CONTACT_ALGO : EPS_FRIC_BAND must be 0 <= EPS_FRIC_BAND < 1.'
-      fstr_ctrl_get_CONTACTALGO = -1
+    if( rcode /= 0 ) then
+      fstr_ctrl_get_CONTACTALGO = rcode
       return
+    endif
+    if( eps_fric_band<0.d0 .or. 1.d0<=eps_fric_band ) then
+      call fstr_setup_util_err_stop( 'fstr control file error : !CONTACT_ALGO : EPS_FRIC_BAND must be 0 <= EPS_FRIC_BAND < 1.' )
     endif
     fstr_ctrl_get_CONTACTALGO = 0
   end function fstr_ctrl_get_CONTACTALGO
@@ -650,6 +670,7 @@ contains
     contact(1)%ctype = 1   ! pure slave-master contact; default value
     contact(1)%algtype = CONTACTSSLID ! small sliding contact; default value
     rcode = fstr_ctrl_get_param_ex( ctrl, 'INTERACTION ', s1, 0, 'P', contact(1)%algtype )
+    if( rcode /= 0 ) return
     if( contact(1)%algtype==CONTACTGLUED ) contact(1)%algtype=CONTACTFSLID  ! not complemented yet
     if( fstr_ctrl_get_param_ex( ctrl, 'GRPID ', '# ', 1, 'I', contact(1)%group )/=0) return
     smoothing = kcsNONE + 1
@@ -742,9 +763,9 @@ contains
     integer(kind=kint), intent(in)    :: n             !< number of item defined in this section
     type(tContact), intent(out)       :: embed(n)      !< embed definition
     character(len=*), intent(out)     :: cpname         !< name of contact parameter
-    integer(kind=kint), intent(out)   :: smoothing     !< kcsNONE or kcsNAGATA
+    integer(kind=kint), intent(out)   :: smoothing     !< kcsNONE
 
-    integer           :: rcode
+    integer           :: rcode, is_smoothing
     character(len=HECMW_NAME_LEN) :: data_fmt,ss
     character(len=HECMW_NAME_LEN) :: cp_name(n)
     real(kind=kreal)  :: tPenalty(n)
@@ -757,9 +778,11 @@ contains
     embed(1)%ctype = 1   ! pure slave-master contact; default value
     embed(1)%algtype = CONTACTTIED ! small sliding contact; default value
     if( fstr_ctrl_get_param_ex( ctrl, 'GRPID ', '# ', 1, 'I', embed(1)%group )/=0) return
-    smoothing = kcsNONE + 1
-    if( fstr_ctrl_get_param_ex( ctrl, 'SMOOTHING ', 'NONE,NAGATA ', 0, 'P', smoothing ) /= 0 ) return
-    smoothing = smoothing - 1
+    ! the master of an embed is a group of solid elements, which has no surface to smooth
+    is_smoothing = 0
+    if( fstr_ctrl_get_param_ex( ctrl, 'SMOOTHING ', '# ', 0, 'E', is_smoothing ) /= 0 ) return
+    if( is_smoothing /= 0 ) call fstr_setup_util_err_stop( 'fstr control file error : !EMBED : SMOOTHING is not supported' )
+    smoothing = kcsNONE
     do rcode=2,n
       embed(rcode)%ctype = embed(1)%ctype
       embed(rcode)%group = embed(1)%group
@@ -779,6 +802,7 @@ contains
 
   !> Read in !CONTACT_PARAM                                                             !
   function fstr_ctrl_get_CONTACTPARAM( ctrl, contactparam )
+    use fstr_setup_util, only: fstr_setup_util_err_stop
     implicit none
     integer(kind=kint)    :: ctrl
     type( tContactParam ) :: contactparam !< contact parameter
@@ -867,11 +891,7 @@ contains
     else
       rcode =0
     end if
-    if( rcode /= 0 ) then
-      write(*,*) trim(msg)
-      write(ILOG,*) trim(msg)
-      return
-    endif
+    if( rcode /= 0 ) call fstr_setup_util_err_stop( trim(msg) )
 
     fstr_ctrl_get_CONTACTPARAM = 0
   end function fstr_ctrl_get_CONTACTPARAM
@@ -936,6 +956,7 @@ contains
 
   !> Read in !AUTOINC_PARAM                                                             !
   function fstr_get_AUTOINC( ctrl, aincparam )
+    use fstr_setup_util, only: fstr_setup_util_err_stop
     implicit none
     integer(kind=kint)    :: ctrl
     type( tParamAutoInc ) :: aincparam !< auto increment parameter
@@ -1003,17 +1024,14 @@ contains
     else
       rcode =0
     end if
-    if( rcode /= 0 ) then
-      write(*,*) trim(msg)
-      write(ILOG,*) trim(msg)
-      return
-    endif
+    if( rcode /= 0 ) call fstr_setup_util_err_stop( trim(msg) )
 
     fstr_get_AUTOINC = 0
   end function fstr_get_AUTOINC
 
   !> Read in !CONVERG_PARAM
   function fstr_ctrl_get_CONVERGPARAM( ctrl, cnvparam )
+    use fstr_setup_util, only: fstr_setup_util_err_stop
     implicit none
     integer(kind=kint)    :: ctrl
     type( tParamConverg ) :: cnvparam !< convergence criteria
@@ -1044,9 +1062,7 @@ contains
         if( fstr_ctrl_get_data_ex( ctrl, i, data_fmt_tol, quantity, norm, action, tol ) /= 0 ) then
           write(msg,*) 'fstr control file error : !CONVERG_PARAM : threshold of CHECK must be given : ', &
             & trim(quantity), ', ', trim(norm)
-          write(*,*) trim(msg)
-          write(ILOG,*) trim(msg)
-          return
+          call fstr_setup_util_err_stop( trim(msg) )
         endif
       endif
 
@@ -1092,11 +1108,7 @@ contains
       else
         rcode = 0
       end if
-      if( rcode /= 0 ) then
-        write(*,*) trim(msg)
-        write(ILOG,*) trim(msg)
-        return
-      endif
+      if( rcode /= 0 ) call fstr_setup_util_err_stop( trim(msg) )
 
       cnvparam%given(iq,ig1:ig2,inorm) = .true.
       cnvparam%check(iq,ig1:ig2,inorm) = ( action == 'CHECK' )
@@ -1108,6 +1120,7 @@ contains
 
   !> Read in !TIME_POINTS
   function fstr_ctrl_get_TIMEPOINTS( ctrl, tp )
+    use fstr_setup_util, only: fstr_setup_util_err_stop
     integer(kind=kint) :: ctrl
     type(time_points)  :: tp
     integer(kind=kint) :: fstr_ctrl_get_TIMEPOINTS
@@ -1135,14 +1148,13 @@ contains
       end do
     else
       n = fstr_ctrl_get_data_line_n( ctrl )
-      if( n == 0 ) return
+      if( n == 0 ) call fstr_setup_util_err_stop( 'fstr control file error : !TIME_POINTS : data lines are required.' )
       tp%n_points = n
       allocate(tp%points(tp%n_points))
       if( fstr_ctrl_get_data_array_ex( ctrl, 'r ', tp%points ) /= 0 ) return
       do i=1,tp%n_points-1
         if( tp%points(i) < tp%points(i+1) ) cycle
-        write(*,*) 'Error in reading !TIME_POINT: time points must be given in ascending order.'
-        return
+        call fstr_setup_util_err_stop( 'Error in reading !TIME_POINT: time points must be given in ascending order.' )
       end do
     end if
 
@@ -1278,6 +1290,7 @@ contains
       write( data_fmt, '(a,a)') 'S', trim(adjustl(s1))
       rcode = fstr_ctrl_get_data_array_ex( ctrl, data_fmt, element_id_p )
     endif
+    if( rcode /= 0 ) return
 
     fstr_ctrl_get_ELEMENT_ACTIVATION = 0
 

@@ -5,7 +5,9 @@
 
 # The test uses the modules of fistr, which are written to its binary directory.
 add_executable(curing_unit test_curing.f90)
-set_target_properties(curing_unit PROPERTIES LINKER_LANGUAGE "CXX")
+# ifx and nvfortran add the C main of a Fortran program only when they link it, and without
+# this a C++ library that hecmw links (Trilinos ML) makes CMake link with the C++ compiler.
+set_target_properties(curing_unit PROPERTIES LINKER_LANGUAGE "Fortran")
 target_link_libraries(curing_unit PRIVATE fistr)
 target_include_directories(curing_unit PRIVATE ${fistr_BINARY_DIR})
 

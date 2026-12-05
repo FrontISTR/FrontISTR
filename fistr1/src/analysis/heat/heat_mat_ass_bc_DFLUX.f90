@@ -14,12 +14,12 @@ contains
   !C*** MAT_ASS_DFLUX
   !C***
   !C
-  subroutine heat_mat_ass_bc_DFLUX( hecMESH, hecMAT, fstrSOLID, fstrHEAT, CTIME, DTIME )
+  subroutine heat_mat_ass_bc_DFLUX( hecMESH, hecMAT, fstrSOLID, fstrHEAT, ISTEP, CTIME, DTIME )
     use m_heat_get_amplitude
     use m_heat_LIB_DFLUX
     use m_static_LIB_3d
-    integer(kind=kint) :: k, icel, ic_type, isect, isuf, iamp, nn, is, j
-    real(kind=kreal)   :: CTIME, DTIME, QQ, val, asect, thick, vol
+    integer(kind=kint) :: k, icel, ic_type, isect, isuf, iamp, nn, is, j, ISTEP
+    real(kind=kreal)   :: CTIME, DTIME, val, asect, thick, vol
     type(fstr_solid)         :: fstrSOLID
     type(fstr_heat)          :: fstrHEAT
     type(hecmwST_matrix)     :: hecMAT
@@ -31,8 +31,8 @@ contains
 
     !C
     !$omp parallel default(none), &
-      !$omp&  private(k,icel,ic_type,isect,isuf,iamp,QQ,val,nn,is,j,nodLOCAL,xx,yy,zz,asect,vect,thick), &
-      !$omp&  shared(fstrSOLID,fstrHEAT,CTIME,hecMAT,hecMESH)
+      !$omp&  private(k,icel,ic_type,isect,isuf,iamp,val,nn,is,j,nodLOCAL,xx,yy,zz,asect,vect,thick), &
+      !$omp&  shared(fstrSOLID,fstrHEAT,ISTEP,CTIME,hecMAT,hecMESH)
     !$omp do
     do k = 1, fstrHEAT%Q_SUF_tot
 
@@ -46,8 +46,8 @@ contains
 
       if( fstrSOLID%elements(icel)%elemact_flag == kELACT_INACTIVE ) cycle
 
-      call heat_get_amplitude( fstrHEAT,iamp,CTIME,QQ )
-      val     = fstrHEAT%Q_SUF_val (k) * QQ
+      val     = fstrHEAT%Q_SUF_val (k)
+      call heat_get_amplitude( hecMESH, fstrHEAT, ISTEP, iamp, CTIME, val )
       if( dabs(val) < 1.d-16 ) cycle
       !C**
       nn = hecmw_get_max_node(ic_type)

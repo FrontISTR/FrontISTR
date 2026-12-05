@@ -37,6 +37,8 @@ module hecmw_precond_RIF_33
   real(kind=krealp), pointer :: RIFL(:)   => null()
   real(kind=krealp), pointer :: RIFD(:)   => null()
 
+  logical, save :: INITIALIZED = .false.
+
 contains
 
   !C***
@@ -49,6 +51,11 @@ contains
     integer(kind=kint ) :: PRECOND
 
     real(kind=krealp) :: FILTER
+
+    if (INITIALIZED) then
+      if (hecMAT%Iarray(98) == 0 .and. hecMAT%Iarray(97) == 0) return
+      call hecmw_precond_RIF_33_clear()
+    endif
 
     N = hecMAT%N
     PRECOND = hecmw_mat_get_precond(hecMAT)
@@ -82,6 +89,10 @@ contains
     RIFL  = 0.0d0
 
     call hecmw_rif_make_u_33(hecMAT)
+
+    INITIALIZED = .true.
+    hecMAT%Iarray(98) = 0 ! symbolic setup done
+    hecMAT%Iarray(97) = 0 ! numerical setup done
 
   end subroutine hecmw_precond_RIF_33_setup
 
@@ -997,6 +1008,7 @@ contains
     nullify(indexU)
     nullify(itemL)
     nullify(itemU)
+    INITIALIZED = .false.
 
   end subroutine hecmw_precond_RIF_33_clear
 end module hecmw_precond_RIF_33

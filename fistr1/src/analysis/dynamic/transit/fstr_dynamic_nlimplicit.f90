@@ -25,6 +25,7 @@ module fstr_dynamic_nlimplicit
   use m_fstr_TimeInc
   use m_fstr_Cutback
   use m_fstr_spring
+  use m_fstr_elemact
 
   !-------- for couple -------
   use m_dynamic_mat_ass_couple
@@ -125,6 +126,8 @@ contains
     if( restart_step_num == 1 ) then
       fstrDYNAMIC%kineticEnergy = fstr_calc_kinetic_energy( &
         hecMESH, fstrSOLID, fstrDYNAMIC, fstrDYNAMIC%VEL(:,1))
+      if( fstrSOLID%elemact%ELEMACT_egrp_tot > 0 ) &
+        &  call fstr_update_elemact_solid( hecMESH, fstrSOLID, 1, 0.d0 )
       call fstr_dynamic_Output(1, 0, 0.d0, hecMESH, fstrSOLID, fstrDYNAMIC, fstrPARAM, .true.)
       call dynamic_output_monit(1, 0, 0.d0, hecMESH, fstrDYNAMIC, fstrEIG, fstrSOLID)
     endif

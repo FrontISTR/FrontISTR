@@ -40,6 +40,8 @@
 typedef struct st_ctrl_rec {
   int line_no;
   char* line;
+  int data_read;  /* the data line is read by c_fstr_ctrl_get_data_v */
+  int data_extra; /* the data line has more values than the format of the reading */
 } ctrl_rec;
 
 typedef struct st_fstr_ctrl_data {
@@ -49,6 +51,7 @@ typedef struct st_fstr_ctrl_data {
   int header_n;
   int* data_line_n;
   int current_header_index;
+  unsigned int* param_read; /* bits of the parameters of each header asked for by c_fstr_ctrl_get_param */
 } fstr_ctrl_data;
 
 /* ctrl list for fortran interface  */
@@ -237,6 +240,10 @@ int c_fstr_ctrl_get_param(fstr_ctrl_data* ctrl, const char* param_name,
 int c_fstr_ctrl_get_param_ex(fstr_ctrl_data* ctrl, const char* param_name,
                              const char* value_list, int necessity, char type,
                              void* val);
+
+int c_fstr_ctrl_get_unread_param(fstr_ctrl_data* ctrl, char* param_name, size_t size);
+
+int c_fstr_ctrl_get_unread_data_line(fstr_ctrl_data* ctrl, int* line_no, int* kind);
 
 /* =================================================================================
  */

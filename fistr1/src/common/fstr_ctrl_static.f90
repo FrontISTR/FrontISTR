@@ -103,6 +103,7 @@ contains
   !* ----------------------------------------------------------------------------------------------- *!
 
   function fstr_ctrl_get_DLOAD( ctrl, amp, follow, element_id, element_id_len, load_type, params )
+    use fstr_setup_util, only: fstr_setup_util_err_stop
     implicit none
     integer(kind=kint) :: ctrl
     character(len=HECMW_NAME_LEN) :: amp
@@ -160,30 +161,29 @@ contains
 
       do i=1, n
         lid = -1;
-        if(      type_name_list(i)(1:2) == 'BX'  ) then; lid = 1
-        else if( type_name_list(i)(1:2) == 'BY'  ) then; lid = 2
-        else if( type_name_list(i)(1:2) == 'BZ'  ) then; lid = 3
-        else if( type_name_list(i)(1:4) == 'GRAV') then; lid = 4
-        else if( type_name_list(i)(1:4) == 'CENT') then; lid = 5
-        else if( type_name_list(i)(1:2) == 'PP'  ) then; lid = 10
-        else if( type_name_list(i)(1:2) == 'P0'  ) then; lid = 10
-        else if( type_name_list(i)(1:2) == 'PX'  ) then
+        if(      type_name_list(i) == 'BX'  ) then; lid = 1
+        else if( type_name_list(i) == 'BY'  ) then; lid = 2
+        else if( type_name_list(i) == 'BZ'  ) then; lid = 3
+        else if( type_name_list(i) == 'GRAV') then; lid = 4
+        else if( type_name_list(i) == 'CENT') then; lid = 5
+        else if( type_name_list(i) == 'PP'  ) then; lid = 10
+        else if( type_name_list(i) == 'P0'  ) then; lid = 10
+        else if( type_name_list(i) == 'PX'  ) then
           lid = 10; params(1,i)=1.d0; params(2,i)=0.d0; params(3,i)=0.d0
-        else if( type_name_list(i)(1:2) == 'PY'  ) then
+        else if( type_name_list(i) == 'PY'  ) then
           lid = 10; params(1,i)=0.d0; params(2,i)=1.d0; params(3,i)=0.d0
-        else if( type_name_list(i)(1:2) == 'PZ'  ) then
+        else if( type_name_list(i) == 'PZ'  ) then
           lid = 10; params(1,i)=0.d0; params(2,i)=0.d0; params(3,i)=1.d0
-        else if( type_name_list(i)(1:2) == 'P1'  ) then; lid = 10
-        else if( type_name_list(i)(1:2) == 'P2'  ) then; lid = 20
-        else if( type_name_list(i)(1:2) == 'P3'  ) then; lid = 30
-        else if( type_name_list(i)(1:2) == 'P4'  ) then; lid = 40
-        else if( type_name_list(i)(1:2) == 'P5'  ) then; lid = 50
-        else if( type_name_list(i)(1:2) == 'P6'  ) then; lid = 60
-        else if( type_name_list(i)(1:1) == 'S'   ) then; lid = 100
+        else if( type_name_list(i) == 'P1'  ) then; lid = 10
+        else if( type_name_list(i) == 'P2'  ) then; lid = 20
+        else if( type_name_list(i) == 'P3'  ) then; lid = 30
+        else if( type_name_list(i) == 'P4'  ) then; lid = 40
+        else if( type_name_list(i) == 'P5'  ) then; lid = 50
+        else if( type_name_list(i) == 'P6'  ) then; lid = 60
+        else if( type_name_list(i) == 'S'   ) then; lid = 100
         else
-          write(ILOG, *) 'Error : !DLOAD : Load  type ',type_name_list(i), ' is unknown'
-          deallocate( type_name_list )
-          return
+          call fstr_setup_util_err_stop( 'fstr control file error : !DLOAD : Load type '// &
+            trim(type_name_list(i))//' is unknown' )
         end if
         load_type(i) = lid
       end do
@@ -281,6 +281,7 @@ contains
   !> Read in !ULOAD
   integer function fstr_ctrl_get_USERLOAD( ctrl )
     use mULoad
+    use fstr_setup_util, only: fstr_setup_util_err_stop
     integer(kind=kint), intent(in)    :: ctrl
 
     character(len=256) :: fname
@@ -288,7 +289,7 @@ contains
     fstr_ctrl_get_USERLOAD = -1
     if( fstr_ctrl_get_param_ex( ctrl, 'FILE ', '# ',           0,   'F',   fname )/=0 ) return
     if( fname=="" ) stop "You must define a file name before read in user-defined material"
-    if( ureadload(fname)/=0 ) return
+    if( ureadload(fname)/=0 ) call fstr_setup_util_err_stop( 'fstr control file error : !ULOAD : ureadload failed.' )
 
     fstr_ctrl_get_USERLOAD = 0
   end function fstr_ctrl_get_USERLOAD

@@ -448,7 +448,7 @@ static int read_contact_pair_param_name(char *name, size_t name_len) {
   return 0;
 }
 
-static int read_contact_pair_param_type(int *type) {
+static int read_contact_pair_param_type(int *type, int is_embed) {
   int token;
 
   token = HECMW_heclex_next_token();
@@ -465,6 +465,14 @@ static int read_contact_pair_param_type(int *type) {
     *type = HECMW_CONTACT_TYPE_NODE_ELEM;
   } else {
     set_err_token(token, HECMW_IO_HEC_E2100, "Invalid  TYPE");
+    return -1;
+  }
+  if (is_embed && *type != HECMW_CONTACT_TYPE_NODE_ELEM) {
+    set_err_token(token, HECMW_IO_HEC_E2100, "TYPE of !EMBED PAIR must be NODE-ELEM");
+    return -1;
+  }
+  if (!is_embed && *type == HECMW_CONTACT_TYPE_NODE_ELEM) {
+    set_err_token(token, HECMW_IO_HEC_E2100, "TYPE of !CONTACT PAIR must be NODE-SURF or SURF-SURF");
     return -1;
   }
   return 0;
@@ -550,6 +558,7 @@ static int read_contact_pair_data(char *name, int type) {
 static int read_contact_pair(void) {
   int token, state;
   int type                      = HECMW_CONTACT_TYPE_NODE_SURF;
+  int is_embed                  = 0; /* flag for !EMBED PAIR */
   int flag_name                 = 0; /* flag for NAME */
   int flag_input                = 0; /* flag for INPUT */
   char name[HECMW_NAME_LEN + 1] = "";
@@ -565,6 +574,7 @@ static int read_contact_pair(void) {
   while (state != ST_FINISHED) {
     if (state == ST_HEADER_LINE) {
       if (read_contact_or_insert_pair_head(&token,&type)) return -1;
+      is_embed = (type == HECMW_CONTACT_TYPE_NODE_ELEM);
       if (token == HECMW_HECLEX_NL) {
         state = ST_DATA_LINE;
       } else if (token == ',') {
@@ -580,7 +590,7 @@ static int read_contact_pair(void) {
         flag_name = 1;
       } else if (token == HECMW_HECLEX_K_TYPE) {
         /* optional */
-        if (read_contact_pair_param_type(&type)) return -1;
+        if (read_contact_pair_param_type(&type, is_embed)) return -1;
       } else if (token == HECMW_HECLEX_K_INPUT) {
         /* oprtional */
         if (read_input(HECMW_IO_HEC_E2100)) return -1;
@@ -3585,6 +3595,7 @@ static int read_section(void) {
       sect.secopt    = secopt;
       sect.type      = type;
       sect.sect      = sect_item;
+      sect.split_from = NULL;
       sect.next      = NULL;
 
       /* add */

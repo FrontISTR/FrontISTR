@@ -27,4 +27,4 @@ static_LIB_C3D8RI.o : static_LIB_C3D8RI.f90 static_LIB_hourglass.o m_fstr.o stat
 static_LIB_Fbar.o : static_LIB_Fbar.f90 m_fstr.o static_LIB_3d.o m_common_struct.o 
 static_LIB_beam.o : static_LIB_beam.f90 m_fstr.o 
 static_LIB_hourglass.o : static_LIB_hourglass.f90
-static_LIB_shell.o : static_LIB_shell.f90 m_fstr.o fstr_FiniteRotationKinematics.o 
+static_LIB_shell.o : static_LIB_shell.f90 m_common_struct.o m_fstr.o fstr_FiniteRotationKinematics.o 

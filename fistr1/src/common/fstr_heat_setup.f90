@@ -21,6 +21,7 @@ module m_fstr_heat_setup
     : fstr_param_pack &
     , fstr_card_slot &
     , fstr_ctrl_err_stop &
+    , fstr_setup_util_err_stop &
     , reallocate_integer &
     , reallocate_real &
     , amp_name_to_id &
@@ -39,7 +40,6 @@ contains
 
     fstrHEAT%STEPtot     = 0
     fstrHEAT%MATERIALtot = 0
-    fstrHEAT%AMPLITUDEtot= 0
     fstrHEAT%T_FIX_tot   = 0
     fstrHEAT%Q_NOD_tot   = 0
     fstrHEAT%Q_VOL_tot   = 0
@@ -51,98 +51,6 @@ contains
   end subroutine fstr_heat_init
 
   !C***
-  !C*** INIT_AMPLITUDE
-  !C***
-  subroutine heat_init_amplitude (hecMESH, fstrHEAT)
-
-    use m_fstr
-
-    implicit none
-    integer(kind=kint) :: namax, i, nn, is, iE, icou, j, k
-    real(kind=kreal)   :: x1, y1, x2, y2
-    type(fstr_heat)    :: fstrHEAT
-    type(hecmwST_local_mesh) :: hecMESH
-    !C
-    !C===
-    namax = 0
-    do i = 1, hecMESH%amp%n_amp
-      nn = hecMESH%amp%amp_index(i) - hecMESH%amp%amp_index(i-1)
-      namax = max(nn,namax)
-    enddo
-
-    fstrHEAT%AMPLITUDEtot= hecMESH%amp%n_amp
-
-    if(associated(fstrHEAT%AMPLtab)) deallocate(fstrHEAT%AMPLtab)
-    if(associated(fstrHEAT%AMPL)) deallocate(fstrHEAT%AMPL)
-    if(associated(fstrHEAT%AMPLtime)) deallocate(fstrHEAT%AMPLtime)
-
-    allocate (fstrHEAT%AMPLtab (fstrHEAT%AMPLITUDEtot) )
-    allocate (fstrHEAT%AMPL    (fstrHEAT%AMPLITUDEtot,namax) )
-    allocate (fstrHEAT%AMPLtime(fstrHEAT%AMPLITUDEtot,namax) )
-
-    fstrHEAT%AMPLtab  = 0
-    fstrHEAT%AMPL     = 0.d0
-    fstrHEAT%AMPLtime = 0.d0
-
-    do i = 1, fstrHEAT%AMPLITUDEtot
-      is = hecMESH%amp%amp_index(i-1) + 1
-      iE = hecMESH%amp%amp_index(i)
-      nn = iE - is + 1
-
-      fstrHEAT%AMPLtab(i) = nn
-
-      icou = 0
-      do j = is, iE
-        icou = icou + 1
-        fstrHEAT%AMPL    (i,icou) = hecMESH%amp%amp_val  (j)
-        fstrHEAT%AMPLtime(i,icou) = hecMESH%amp%amp_table(j)
-      enddo
-    enddo
-    !C===
-
-    !C
-    !C +-----------+
-    !C | AMP-TABLE |
-    !C +-----------+
-    !C===
-    if(associated(fstrHEAT%AMPLfuncA)) deallocate(fstrHEAT%AMPLfuncA)
-    if(associated(fstrHEAT%AMPLfuncB)) deallocate(fstrHEAT%AMPLfuncB)
-
-    allocate ( fstrHEAT%AMPLfuncA( fstrHEAT%AMPLITUDEtot,namax+1 ) )
-    allocate ( fstrHEAT%AMPLfuncB( fstrHEAT%AMPLITUDEtot,namax+1 ) )
-
-    fstrHEAT%AMPLfuncA  = 0.d0
-    fstrHEAT%AMPLfuncB  = 0.d0
-    !C
-    !C--
-    do i = 1, fstrHEAT%AMPLITUDEtot
-
-      fstrHEAT%AMPLfuncA(i,1) = 0.d0
-      fstrHEAT%AMPLfuncB(i,1) = fstrHEAT%AMPL(i,1)
-
-      nn = fstrHEAT%AMPLtab(i)
-
-      do k = 2, nn
-
-        x1 = fstrHEAT%AMPLtime(i,k-1)
-        y1 = fstrHEAT%AMPL    (i,k-1)
-        x2 = fstrHEAT%AMPLtime(i,k)
-        y2 = fstrHEAT%AMPL    (i,k)
-
-        fstrHEAT%AMPLfuncA(i,k) =  (y2-y1)/(x2-x1)
-        fstrHEAT%AMPLfuncB(i,k) = -(y2-y1)/(x2-x1)*x1 + y1
-
-      enddo
-
-      fstrHEAT%AMPLfuncA(i,nn+1) = 0.d0
-      fstrHEAT%AMPLfuncB(i,nn+1) = fstrHEAT%AMPL(i,nn)
-
-    enddo
-
-    !C===
-  end subroutine heat_init_amplitude
-
-  !C***
   !C*** INIT_MATERIAL
   !C***
   subroutine heat_init_material (hecMESH, fstrHEAT)
@@ -150,8 +58,9 @@ contains
     use m_fstr
 
     implicit none
-    integer(kind=kint) :: m1max, m2max, m3max, icou, im, jm, nn, ic, jS, jE, kc, km, k
+    integer(kind=kint) :: m1max, m2max, m3max, icou, im, jm, nn, ic, jS, jE, kc, km, k, ihead
     real(kind=kreal)   :: aa, bb
+    logical :: valid
     type(fstr_heat)    :: fstrHEAT
     type(hecmwST_local_mesh) :: hecMESH
 
@@ -171,10 +80,17 @@ contains
     m1max = 0
     m2max = 0
     m3max = 0
-    icou  = 0
+    do im = 1, hecMESH%material%n_mat
+      ihead = hecMESH%material%mat_ITEM_index(im-1)
+      valid = hecMESH%material%mat_ITEM_index(im) - ihead == 3
+      if( valid ) valid = all( hecMESH%material%mat_subITEM_index(ihead+1:ihead+3) &
+        - hecMESH%material%mat_subITEM_index(ihead:ihead+2) == 1 )
+      if( .not. valid ) call fstr_setup_util_err_stop( '### Error: material '//trim(hecMESH%material%mat_name(im))// &
+        ' : heat analysis needs the 3 items of density, specific heat and conductivity, each with one value' )
+    enddo
     do im = 1, hecMESH%material%n_mat
       do jm = 1, 3
-        icou = icou + 1
+        icou = hecMESH%material%mat_subITEM_index(hecMESH%material%mat_ITEM_index(im-1)+jm)
         nn = hecMESH%material%mat_TABLE_index(icou) - hecMESH%material%mat_TABLE_index(icou-1)
         if( jm.eq.1 ) m1max = max(nn,m1max)
         if( jm.eq.2 ) m2max = max(nn,m2max)
@@ -219,10 +135,9 @@ contains
     fstrHEAT%CPtab    = 0
     fstrHEAT%CONDtab  = 0
 
-    ic = 0
     do im = 1, fstrHEAT%MATERIALtot
       do jm = 1, 3
-        ic = ic + 1
+        ic = hecMESH%material%mat_subITEM_index(hecMESH%material%mat_ITEM_index(im-1)+jm)
         jS = hecMESH%material%mat_TABLE_index(ic-1) + 1
         jE = hecMESH%material%mat_TABLE_index(ic  )
         nn = jE - jS + 1
@@ -694,8 +609,7 @@ contains
     fstrHEAT%WL_tot = slot%last
     if( fstr_ctrl_get_WELDLINE( ctrl, hecMESH, HECMW_NAME_LEN, fstrHEAT%weldline(fstrHEAT%WL_tot) )/=0 ) then
       write(*,*) '### Error: Fail in read in Weld Line definition : ' , fstrHEAT%WL_tot
-      write(ILOG,*) '### Error: Fail in read in Weld Line definition : ', fstrHEAT%WL_tot
-      stop HECMW_EXIT_INPUT
+      call fstr_ctrl_err_stop
     endif
   end subroutine fstr_setup_WELD_LINE
 

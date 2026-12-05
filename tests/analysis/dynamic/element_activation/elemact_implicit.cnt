@@ -1,0 +1,31 @@
+#  MODE=AMPLITUDE in implicit dynamic analysis: the elements of BORN are inactive
+#  at time 0 (AMP0 is 0 until t=0.45 and 1 from t=0.55).
+#  ELEMACT of BORN must be 0 at step 0, and the stiffness of the first increment
+#  must already exclude BORN, as in the later increments.
+!SOLUTION, TYPE = DYNAMIC
+!DYNAMIC
+ 1, 1
+ 0.0, 1.0, 4, 0.25
+ 0.5, 0.25
+ 1, 1, 0.0, 0.0
+ 4, 2, 1
+ 1, 1, 1, 1, 1, 1
+!BOUNDARY
+ XMIN, 1, 3, 0.0
+!CLOAD
+ XMID, 1, 1.0
+!ELEMENT_ACTIVATION, MODE = AMPLITUDE, AMP = AMP0, EPSILON = 1.0E-3
+ BORN
+!MATERIAL, NAME = M1
+!ELASTIC
+ 1.0E+03, 0.3
+!DENSITY
+ 1.0
+!WRITE, RESULT, FREQUENCY = 1
+!OUTPUT_RES
+ DISP, ON
+ ELEMACT, ON
+!SOLVER, METHOD = CG, PRECOND = 3, ITERLOG = NO, TIMELOG = NO
+ 10000, 1
+ 1.0E-10, 1.0, 0.0
+!END

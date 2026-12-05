@@ -83,19 +83,19 @@ contains
           stop
         endif
         if ( n_subitem.ge.1 ) then
-          ee=hecMESH%material%mat_val(mpos+1)
+          ee=hecMESH%material%mat_val(hecMESH%material%mat_table_index(mpos)+1)
         endif
         if ( n_subitem.ge.2 ) then
-          pp=hecMESH%material%mat_val(mpos+2)
+          pp=hecMESH%material%mat_val(hecMESH%material%mat_table_index(mpos+1)+1)
         endif
         if ( n_subitem.ge.9 ) then
-          beam_radius = hecMESH%material%mat_val(mpos+3)
-          beam_angle1 = hecMESH%material%mat_val(mpos+4)
-          beam_angle2 = hecMESH%material%mat_val(mpos+5)
-          beam_angle3 = hecMESH%material%mat_val(mpos+6)
-          beam_angle4 = hecMESH%material%mat_val(mpos+7)
-          beam_angle5 = hecMESH%material%mat_val(mpos+8)
-          beam_angle6 = hecMESH%material%mat_val(mpos+9)
+          beam_radius = hecMESH%material%mat_val(hecMESH%material%mat_table_index(mpos+2)+1)
+          beam_angle1 = hecMESH%material%mat_val(hecMESH%material%mat_table_index(mpos+3)+1)
+          beam_angle2 = hecMESH%material%mat_val(hecMESH%material%mat_table_index(mpos+4)+1)
+          beam_angle3 = hecMESH%material%mat_val(hecMESH%material%mat_table_index(mpos+5)+1)
+          beam_angle4 = hecMESH%material%mat_val(hecMESH%material%mat_table_index(mpos+6)+1)
+          beam_angle5 = hecMESH%material%mat_val(hecMESH%material%mat_table_index(mpos+7)+1)
+          beam_angle6 = hecMESH%material%mat_val(hecMESH%material%mat_table_index(mpos+8)+1)
         endif
       endif
     endif
@@ -113,10 +113,10 @@ contains
         stop
       endif
       if ( n_subitem.ge.1 ) then
-        rho=hecMESH%material%mat_val(mpos+1)
+        rho=hecMESH%material%mat_val(hecMESH%material%mat_table_index(mpos)+1)
       endif
       if ( n_subitem.ge.2 ) then
-        alpha_over_mu=hecMESH%material%mat_val(mpos+2)
+        alpha_over_mu=hecMESH%material%mat_val(hecMESH%material%mat_table_index(mpos+1)+1)
       endif
     endif
     !C Get ITEM of Material (Thermal Expansion)
@@ -133,7 +133,7 @@ contains
         stop
       endif
       if ( n_subitem.ge.1 ) then
-        alpha=hecMESH%material%mat_val(mpos+1)
+        alpha=hecMESH%material%mat_val(hecMESH%material%mat_table_index(mpos)+1)
       endif
     endif
 
@@ -156,8 +156,8 @@ contains
     elseif( n_subitem == 2) then
       n_totlyr = 1
       shell_ortho = 0
-      ee = hecMESH%material%mat_val(mpos+1)
-      pp = hecMESH%material%mat_val(mpos+2)
+      ee = hecMESH%material%mat_val(hecMESH%material%mat_table_index(mpos)+1)
+      pp = hecMESH%material%mat_val(hecMESH%material%mat_table_index(mpos+1)+1)
 
       allocate(shell_var(1))
       shell_var(1)%ortho = 0
@@ -168,9 +168,9 @@ contains
     elseif( n_subitem == 3) then
       n_totlyr = 1
       shell_ortho = 0
-      ee = hecMESH%material%mat_val(mpos+1)
-      pp = hecMESH%material%mat_val(mpos+2)
-      thick=hecMESH%material%mat_val(mpos+3)
+      ee = hecMESH%material%mat_val(hecMESH%material%mat_table_index(mpos)+1)
+      pp = hecMESH%material%mat_val(hecMESH%material%mat_table_index(mpos+1)+1)
+      thick=hecMESH%material%mat_val(hecMESH%material%mat_table_index(mpos+2)+1)
 
       allocate(shell_var(1))
       shell_var(1)%ortho = 0
@@ -184,7 +184,7 @@ contains
       n_totlyr=0
 
       i=1
-      flag=int(hecMESH%material%mat_val(mpos+i))
+      flag=int(hecMESH%material%mat_val(hecMESH%material%mat_table_index(mpos+i-1)+1))
       if(flag == 0)then
         if(mod(n_subitem-1, 3) == 0)then
           n_totlyr=(n_subitem-1)/3
@@ -214,20 +214,21 @@ contains
         !search material
         if(flag==0)then
           shell_var(count)%ortho = flag
-          shell_var(count)%ee    = hecMESH%material%mat_val(mpos+i  )
-          shell_var(count)%pp    = hecMESH%material%mat_val(mpos+i+1)
-          shell_var(count)%weight= hecMESH%material%mat_val(mpos+i+2)
+          shell_var(count)%ee    = hecMESH%material%mat_val(hecMESH%material%mat_table_index(mpos+i-1)+1)
+          shell_var(count)%pp    = hecMESH%material%mat_val(hecMESH%material%mat_table_index(mpos+i)+1)
+          shell_var(count)%weight= hecMESH%material%mat_val(hecMESH%material%mat_table_index(mpos+i+1)+1)
           i=i+3
         elseif(flag==1)then
           shell_var(count)%ortho = flag
-          shell_var(count)%ee    = hecMESH%material%mat_val(mpos+i  )
-          shell_var(count)%pp    = hecMESH%material%mat_val(mpos+i+1)
-          shell_var(count)%ee2   = hecMESH%material%mat_val(mpos+i+2)
-          shell_var(count)%g12   = hecMESH%material%mat_val(mpos+i+3)
-          shell_var(count)%g23   = hecMESH%material%mat_val(mpos+i+4)
-          shell_var(count)%g31   = hecMESH%material%mat_val(mpos+i+5)
-          shell_var(count)%angle = hecMESH%material%mat_val(mpos+i+6) / 180.0D0 * (4.0D0*datan(1.0D0))
-          shell_var(count)%weight= hecMESH%material%mat_val(mpos+i+7)
+          shell_var(count)%ee    = hecMESH%material%mat_val(hecMESH%material%mat_table_index(mpos+i-1)+1)
+          shell_var(count)%pp    = hecMESH%material%mat_val(hecMESH%material%mat_table_index(mpos+i)+1)
+          shell_var(count)%ee2   = hecMESH%material%mat_val(hecMESH%material%mat_table_index(mpos+i+1)+1)
+          shell_var(count)%g12   = hecMESH%material%mat_val(hecMESH%material%mat_table_index(mpos+i+2)+1)
+          shell_var(count)%g23   = hecMESH%material%mat_val(hecMESH%material%mat_table_index(mpos+i+3)+1)
+          shell_var(count)%g31   = hecMESH%material%mat_val(hecMESH%material%mat_table_index(mpos+i+4)+1)
+          shell_var(count)%angle = hecMESH%material%mat_val(hecMESH%material%mat_table_index(mpos+i+5)+1) &
+            / 180.0D0 * (4.0D0*datan(1.0D0))
+          shell_var(count)%weight= hecMESH%material%mat_val(hecMESH%material%mat_table_index(mpos+i+6)+1)
           i=i+8
         else
           write(IMSG,*) '###Error: Shell property invalid'

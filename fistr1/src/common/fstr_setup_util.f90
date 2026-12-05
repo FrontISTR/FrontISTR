@@ -662,8 +662,7 @@ contains
 
     do i=1,amp%n_amp
       if( hecmw_streqr(amp%amp_name(i), name) ) then
-        write(*,*) 'Error: AMPLITUDE with NAME=',trim(name),' already exists'
-        call fstr_ctrl_err_stop
+        call fstr_setup_util_err_stop( 'Error: AMPLITUDE with NAME='//trim(name)//' already exists' )
       endif
     enddo
 
@@ -735,6 +734,22 @@ contains
       end if
     end do
   end subroutine get_amp_id
+
+  !> Number of the section that hecmw1 split the section isect from by the solid formulations of the inp element
+  !> names, kept as the integer item of a SOLID section, or isect itself if it is not split from another section
+  function get_original_section( hecMESH, isect ) result( orig )
+    implicit none
+    type (hecmwST_local_mesh) :: hecMESH
+    integer(kind=kint) :: isect
+    integer(kind=kint) :: orig
+
+    integer(kind=kint) :: ihead
+
+    orig = isect
+    if( hecMESH%section%sect_type(isect) /= HECMW_SECT_TYPE_SOLID ) return
+    ihead = hecMESH%section%sect_I_index(isect-1)
+    if( hecMESH%section%sect_I_index(isect)-ihead == 1 ) orig = hecMESH%section%sect_I_item(ihead+1)
+  end function get_original_section
 
   !------------------------------------------------------------------------------
 

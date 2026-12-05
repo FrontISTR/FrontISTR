@@ -86,6 +86,7 @@ contains
     ! ----- counts stay 0: the materials are those of the mesh,
     ! and no other card of the table is stored in the arrays that fstr_setup_prepare allocates
     call fstr_setup_prepare( P, counts )
+    call fstr_setup_inp_formulation( P )
 
     ! -----
     rcode = fstr_ctrl_rewind( ctrl )
@@ -465,8 +466,7 @@ contains
   end subroutine fstr_setup_inp_INITIAL_CONDITIONS
 
   !> Stops at the card of ctrl if a material constant read by hecmw1 has a table of temperatures, since FrontISTR
-  !> takes one value independent of the temperature from the materials of the mesh. The materials of no section are
-  !> checked too, since a table shifts the positions from which fstr_get_prop takes the constants of the materials after it.
+  !> takes one value independent of the temperature from the materials of the mesh.
   subroutine fstr_setup_inp_check_constant_materials( ctrl, P )
     implicit none
     integer(kind=kint) :: ctrl
@@ -554,5 +554,43 @@ contains
     write(*,'(a,a,a,i0,a)') ' Warning: ', trim(header_name), ' (line:', fstr_ctrl_get_c_h_line_no( ctrl ), &
       ') is skipped. The results are written to the result file of FrontISTR'
   end subroutine fstr_setup_inp_output_request
+
+  !> Sets the formulation of the sections by the inp element names, which hecmw1 keeps in sect_opt:
+  !> C3D8 is computed with FBAR, C3D8I with IC, C3D20 with FI, and C3D8R, C3D20R, CPS4R, CPE4R, CPS8R and CPE8R
+  !> with RI. CAX4R and CAX8R are computed with FI and a warning, since RI has no axisymmetric form. The sect_opt
+  !> of the 2D elements with R (10 to 12) is set to that of their plane (0 to 2), since the R is read here.
+  !> Called after the defaults by the analysis type are set and before *SECTION is read, which overrides it.
+  subroutine fstr_setup_inp_formulation( P )
+    implicit none
+    type(fstr_param_pack) :: P
+
+    integer(kind=kint) :: i
+    logical :: axisym_ri
+
+    axisym_ri = .false.
+    do i = 1, P%MESH%section%n_sect
+      select case( P%MESH%section%sect_opt(i) )
+      case( HECMW_SECT_OPT_SOLID_FI )
+        P%SOLID%sections(i)%elemopt361 = kel361FI
+        P%SOLID%sections(i)%elemopt362 = kel362FI
+      case( HECMW_SECT_OPT_SOLID_IC )
+        P%SOLID%sections(i)%elemopt361 = kel361IC
+      case( HECMW_SECT_OPT_SOLID_RI )
+        P%SOLID%sections(i)%elemopt361 = kel361RI
+        P%SOLID%sections(i)%elemopt362 = kel362RI
+      case( HECMW_SECT_OPT_SOLID_FBAR )
+        P%SOLID%sections(i)%elemopt361 = kel361FBAR
+      case( HECMW_SECT_OPT_PSTRESS_RI, HECMW_SECT_OPT_PSTRAIN_RI )
+        P%SOLID%sections(i)%elemopt241 = kel241RI
+        P%SOLID%sections(i)%elemopt242 = kel242RI
+        P%MESH%section%sect_opt(i) = P%MESH%section%sect_opt(i) - HECMW_SECT_OPT_PSTRESS_RI
+      case( HECMW_SECT_OPT_ASYMMETRY_RI )
+        P%MESH%section%sect_opt(i) = HECMW_SECT_OPT_ASYMMETRY
+        axisym_ri = .true.
+      end select
+    enddo
+    if( axisym_ri .and. P%MESH%my_rank == 0 ) write(*,'(a)') ' Warning: CAX4R and CAX8R are solved with full'// &
+      ' integration, since the reduced integration is not supported for axisymmetric sections'
+  end subroutine fstr_setup_inp_formulation
 
 end module m_fstr_setup_inp

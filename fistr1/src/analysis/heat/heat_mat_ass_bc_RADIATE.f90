@@ -11,7 +11,7 @@ contains
   !C*** MAT_ASS_RADIATE
   !C***
   !C
-  subroutine heat_mat_ass_bc_RADIATE( hecMESH, hecMAT, fstrHEAT, CTIME )
+  subroutine heat_mat_ass_bc_RADIATE( hecMESH, hecMAT, fstrHEAT, ISTEP, CTIME )
 
     use m_fstr
     use m_heat_get_amplitude
@@ -19,8 +19,8 @@ contains
 
     implicit none
     integer(kind=kint) :: k, icel, isuf, iam1, iam2, ic_type, isect, nn, is, j, mm, m, ic, ip
-    integer(kind=kint) :: jp
-    real(kind=kreal)   :: CTIME, TZERO, QQ, RR, SINK, thick
+    integer(kind=kint) :: jp, ISTEP
+    real(kind=kreal)   :: CTIME, TZERO, RR, SINK, thick
     type(fstr_heat)          :: fstrHEAT
     type(hecmwST_matrix)     :: hecMAT
     type(hecmwST_local_mesh) :: hecMESH
@@ -36,10 +36,10 @@ contains
       isuf    = fstrHEAT%R_SUF_surf(k)
       iam1    = fstrHEAT%R_SUF_ampl(k,1)
       iam2    = fstrHEAT%R_SUF_ampl(k,2)
-      call heat_get_amplitude ( fstrHEAT, iam1, CTIME, QQ )
-      RR      = fstrHEAT%R_SUF_val (k,1) * QQ
-      call heat_get_amplitude ( fstrHEAT, iam2, CTIME, QQ )
-      SINK    = fstrHEAT%R_SUF_val (k,2) * QQ
+      RR      = fstrHEAT%R_SUF_val (k,1)
+      call heat_get_amplitude ( hecMESH, fstrHEAT, ISTEP, iam1, CTIME, RR )
+      SINK    = fstrHEAT%R_SUF_val (k,2)
+      call heat_get_amplitude ( hecMESH, fstrHEAT, ISTEP, iam2, CTIME, SINK )
       ic_type = hecMESH%elem_type(icel)
       if( ic_type == 761 ) ic_type = 731
       if( ic_type == 781 ) ic_type = 741

@@ -19,8 +19,7 @@ module m_fstr_setup_finish
     , fstr_solid_init_section &
     , fstr_solid_init_output
   use m_fstr_heat_setup, only &
-    : heat_init_material &
-    , heat_init_amplitude
+    : heat_init_material
   use mContactParam
   use m_static_get_prop
   implicit none
@@ -84,7 +83,6 @@ contains
     if( counts%weld_lines>0 ) allocate( fstrHEAT%weldline( counts%weld_lines ) )
     if( fstrPARAM%solution_type == kstHEAT ) then
       call heat_init_material ( hecMESH, fstrHEAT )
-      call heat_init_amplitude( hecMESH, fstrHEAT )
     endif
     if( counts%initial_conditions>0 ) allocate( g_InitialCnd( counts%initial_conditions ) )
     if( counts%steps>0 ) then
@@ -254,10 +252,20 @@ contains
         fstrSOLID%step_ctrl(1)%mindt       = fstrDYNAMIC%t_delta
         fstrSOLID%step_ctrl(1)%maxdt       = fstrDYNAMIC%t_delta
       endif
-      n =  fstrSOLID%BOUNDARY_ngrp_tot
+      n = fstrSOLID%BOUNDARY_ngrp_tot + fstrSOLID%VELOCITY_ngrp_tot + fstrSOLID%ACCELERATION_ngrp_tot
       if( n>0 ) allocate( fstrSOLID%step_ctrl(1)%Boundary(n) )
-      do i = 1, n
-        fstrSOLID%step_ctrl(1)%Boundary(i) = fstrSOLID%BOUNDARY_ngrp_GRPID(i)
+      n = 0
+      do i = 1, fstrSOLID%BOUNDARY_ngrp_tot
+        n = n + 1
+        fstrSOLID%step_ctrl(1)%Boundary(n) = fstrSOLID%BOUNDARY_ngrp_GRPID(i)
+      enddo
+      do i = 1, fstrSOLID%VELOCITY_ngrp_tot
+        n = n + 1
+        fstrSOLID%step_ctrl(1)%Boundary(n) = fstrSOLID%VELOCITY_ngrp_GRPID(i)
+      enddo
+      do i = 1, fstrSOLID%ACCELERATION_ngrp_tot
+        n = n + 1
+        fstrSOLID%step_ctrl(1)%Boundary(n) = fstrSOLID%ACCELERATION_ngrp_GRPID(i)
       enddo
       n = fstrSOLID%CLOAD_ngrp_tot + fstrSOLID%DLOAD_ngrp_tot + fstrSOLID%TEMP_ngrp_tot + fstrSOLID%SPRING_ngrp_tot
       if( n>0 ) allocate( fstrSOLID%step_ctrl(1)%Load(n) )
@@ -285,6 +293,7 @@ contains
       enddo
     endif
 
+    call fstr_check_explicit_step_inputs(fstrSOLID, fstrDYNAMIC, p%PARAM%solution_type)
     call fstr_check_curing_inputs(hecMESH, fstrSOLID, fstrPARAM)
     call fstr_element_init( hecMESH, fstrSOLID, p%PARAM%solution_type )
     call fstr_init_cure_degree( hecMESH, fstrSOLID )
@@ -293,6 +302,8 @@ contains
     call fstr_check_reduced_inputs(hecMESH, fstrSOLID)
     call fstr_check_ndof4_inputs(hecMESH, p%PARAM%solution_type)
     call fstr_check_shell_gauss_output(hecMESH, fstrSOLID)
+    call fstr_check_secopt_inputs(hecMESH, p%PARAM%solution_type)
+    call fstr_mat_resolve_recyclepre( hecMESH, P%MAT, fstrPARAM, fstrDYNAMIC )
     if( p%PARAM%solution_type==kstSTATIC .or. p%PARAM%solution_type==kstDYNAMIC .or.   &
       p%PARAM%solution_type==kstEIGEN  .or. p%PARAM%solution_type==kstSTATICEIGEN )  &
       call fstr_solid_alloc( hecMESH, fstrSOLID )
@@ -333,6 +344,26 @@ contains
       call hecmw_abort(hecmw_comm_get_comm())
     enddo
   end subroutine fstr_check_up_inputs
+
+  !> The explicit dynamic analysis builds the effective mass once from the time increment, and its
+  !> central difference assumes the same time increment throughout the analysis.
+  subroutine fstr_check_explicit_step_inputs(fstrSOLID, fstrDYNAMIC, solution_type)
+    type(fstr_solid), intent(in) :: fstrSOLID
+    type(fstr_dynamic), intent(in) :: fstrDYNAMIC
+    integer(kind=kint), intent(in) :: solution_type
+    integer(kind=kint) :: i
+    real(kind=kreal) :: dt1
+
+    if( solution_type /= kstDYNAMIC ) return
+    if( fstrDYNAMIC%idx_eqa /= 11 .or. fstrDYNAMIC%idx_resp /= 1 ) return
+    dt1 = fstrSOLID%step_ctrl(1)%initdt
+    do i = 2, fstrSOLID%nstep_tot
+      if( dabs(fstrSOLID%step_ctrl(i)%initdt - dt1) <= 1.d-12*dabs(dt1) ) cycle
+      write(*,*) '###ERROR### : Explicit dynamic analysis requires the same time increment in all steps'
+      write(ILOG,*) '###ERROR### : Explicit dynamic analysis requires the same time increment in all steps'
+      call hecmw_abort(hecmw_comm_get_comm())
+    enddo
+  end subroutine fstr_check_explicit_step_inputs
 
   !> Curing materials are supported by 3D solid elements in the nonlinear static analysis whose steps are
   !> all TYPE=VISCO, since the cure advances with the time increment, which is 0 in TYPE=STATIC
@@ -491,6 +522,61 @@ contains
       call hecmw_abort(hecmw_comm_get_comm())
     enddo
   end subroutine fstr_check_shell_gauss_output
+
+  subroutine fstr_check_secopt_inputs(hecMESH, solution_type)
+    type(hecmwST_local_mesh), intent(in) :: hecMESH
+    integer(kind=kint), intent(in) :: solution_type
+    integer(kind=kint) :: i, id
+    character(len=160) :: msg(2)
+
+    if( hecMESH%my_rank /= 0 ) return
+    if( solution_type /= kstSTATIC .and. solution_type /= kstDYNAMIC .and.  &
+      solution_type /= kstEIGEN .and. solution_type /= kstSTATICEIGEN ) return
+    do i = 1, hecMESH%section%n_sect
+      id = hecMESH%section%sect_opt(i)
+      if( id /= HECMW_SECT_OPT_PSTRESS_RI .and. id /= HECMW_SECT_OPT_PSTRAIN_RI .and.  &
+        id /= HECMW_SECT_OPT_ASYMMETRY_RI ) cycle
+      write(msg(1),'(a,i0,a,i0)') ' ### Warning: !SECTION ', i, ' : SECOPT=', id
+      write(msg(2),'(a,i0)') '   SECOPT does not select the reduced integration of 2D elements; solved as SECOPT=', &
+        id - HECMW_SECT_OPT_PSTRESS_RI
+      write(*,'(/a/a/)') trim(msg(1)), trim(msg(2))
+      write(ILOG,'(/a/a/)') trim(msg(1)), trim(msg(2))
+    enddo
+  end subroutine fstr_check_secopt_inputs
+
+  !> Default of RECYCLEPRE when !SOLVER does not give it: 0 for a nonlinear static or dynamic analysis of
+  !> a model with shell elements, where a preconditioner reused after the shells have turned no longer fits
+  !> the matrix (issue #1057), and 3 otherwise
+  subroutine fstr_mat_resolve_recyclepre( hecMESH, hecMAT, fstrPARAM, fstrDYNAMIC )
+    implicit none
+    type(hecmwST_local_mesh), intent(in) :: hecMESH
+    type(hecmwST_matrix), intent(inout)  :: hecMAT
+    type(fstr_param), intent(in)         :: fstrPARAM
+    type(fstr_dynamic), intent(in)       :: fstrDYNAMIC
+    integer(kind=kint) :: itype
+    logical :: has_shell
+
+    if( hecMAT%Iarray(35) >= 0 ) return
+    hecMAT%Iarray(35) = 3
+    if( .not. fstrPARAM%nlgeom ) return
+    if( fstrPARAM%solution_type /= kstSTATIC .and. fstrPARAM%solution_type /= kstDYNAMIC .and. &
+        fstrPARAM%solution_type /= kstSTATICEIGEN ) return
+    has_shell = .false.
+    do itype = 1, hecMESH%n_elem_type
+      if( hecmw_is_etype_shell( hecMESH%elem_type_item(itype) ) ) has_shell = .true.
+    end do
+    ! the ranks without a shell element take the same value
+    call hecmw_allreduce_L1( hecMESH, has_shell, HECMW_LOR )
+    if( .not. has_shell ) return
+    hecMAT%Iarray(35) = 0
+    ! said only where an iterative solver uses it: not for a direct solver nor for an explicit dynamic analysis
+    if( hecMAT%Iarray(99) /= 1 ) return
+    if( fstrPARAM%solution_type == kstDYNAMIC .and. fstrDYNAMIC%idx_eqa == 11 ) return
+    if( hecMESH%my_rank == 0 ) then
+      write(*,'(a)') ' RECYCLEPRE is 0 by default for a nonlinear analysis with shell elements'
+      write(ILOG,'(a)') ' RECYCLEPRE is 0 by default for a nonlinear analysis with shell elements'
+    endif
+  end subroutine fstr_mat_resolve_recyclepre
 
   subroutine fstr_check_shell_j2_inputs(hecMESH, fstrSOLID, fstrPARAM)
     use m_ElastoPlastic, only: checkPlaneStressJ2Material, PlaneStressJ2ErrorMessage

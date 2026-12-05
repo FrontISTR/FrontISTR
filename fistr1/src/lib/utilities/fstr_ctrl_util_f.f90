@@ -91,6 +91,27 @@ module fstr_ctrl_util_f
       integer(c_int) :: buf_size
     end function fstr_ctrl_get_c_h_name_c
 
+    function fstr_ctrl_get_unread_param_c( ctrl, param_name, buf_size ) &
+        bind(c,name='fstr_ctrl_get_unread_param')
+      use iso_c_binding
+      integer(c_int) :: fstr_ctrl_get_unread_param_c
+      integer(c_int) :: ctrl
+      type(c_ptr),value :: param_name
+      integer(c_int) :: buf_size
+    end function fstr_ctrl_get_unread_param_c
+
+    !> Get the line in the file of a data line of the current header that no reader has read (kind 1) or that has
+    !> more values than the reader read (kind 2), and mark it so that the next call gives the next one.
+    !> Returns 0 if there is one and -1 if not.
+    function fstr_ctrl_get_unread_data_line( ctrl, line_no, kind ) &
+        bind(c,name='fstr_ctrl_get_unread_data_line')
+      use iso_c_binding
+      integer(c_int) :: fstr_ctrl_get_unread_data_line
+      integer(c_int) :: ctrl
+      integer(c_int) :: line_no
+      integer(c_int) :: kind
+    end function fstr_ctrl_get_unread_data_line
+
     !!! not used
     function fstr_ctrl_get_c_h_line_no( ctrl ) &
         bind(c,name='fstr_ctrl_get_c_h_line_no')
@@ -271,6 +292,17 @@ contains
     fstr_ctrl_get_c_h_name = fstr_ctrl_get_c_h_name_c( ctrl, c_loc(header_name), buf_size )
   end function fstr_ctrl_get_c_h_name
 
+  !> Get a parameter of the current header that no reader has asked for, and mark it so that the next call gives the
+  !> next one. Returns 0 if there is one and -1 if not.
+  function fstr_ctrl_get_unread_param( ctrl, param_name, buf_size )
+    use iso_c_binding
+    integer(c_int) :: fstr_ctrl_get_unread_param
+    integer(c_int) :: ctrl
+    character(len=*),target :: param_name
+    integer(c_int) :: buf_size
+    fstr_ctrl_get_unread_param = fstr_ctrl_get_unread_param_c( ctrl, c_loc(param_name), buf_size )
+  end function fstr_ctrl_get_unread_param
+
   function fstr_ctrl_get_param( ctrl, param_name, value_list, type, val )
     use iso_c_binding
     integer(c_int) :: fstr_ctrl_get_param
@@ -352,7 +384,9 @@ contains
     integer(c_int) :: fstr_ctrl_get_data_array_ex
     integer(c_int) :: ctrl
     character(len=*),target :: format
-    type(*),dimension(*),target,optional :: v1,v2,v3,v4,v5,v6,v7,v8,v9,v10
+    ! dimension(*) would let nvfortran 26.5 set an element length of 8 in the descriptor of an integer pointer passed in,
+    ! and the caller would read the array with it. contiguous, as the C side writes the values of the lines one after another.
+    type(*),dimension(..),contiguous,target,optional :: v1,v2,v3,v4,v5,v6,v7,v8,v9,v10
     type(c_ptr) :: pv(10)
     pv(:) = C_NULL_PTR
     if( present(v1) ) pv(1) = c_loc(v1)
