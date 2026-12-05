@@ -255,6 +255,7 @@ contains
   !! @param[out] type : Component type
   !! @param[out] amp : Amplitude index
   !! @param[out] val : Velocity value
+  !! @remark component type means 10 * (initial DOF) + (final DOF)
   subroutine fstr_api_solid_get_velocity(solid,i,grpid,id,type,amp,val) &
     bind(C,name='fstr_api_solid_get_velocity')
     implicit none
@@ -315,6 +316,7 @@ contains
   !! @param[in] type : Component type
   !! @param[in] amp : Amplitude index
   !! @param[in] val : Acceleration value
+  !! @remark component type means 10 * (initial DOF) + (final DOF)
   subroutine fstr_api_solid_set_acceleration(solid,i,grpid,id,type,amp,val) &
     bind(C,name='fstr_api_solid_set_acceleration')
     implicit none
@@ -342,6 +344,7 @@ contains
   !! @param[out] type : Component type
   !! @param[out] amp : Amplitude index
   !! @param[out] val : Acceleration value
+  !! @remark component type means 10 * (initial DOF) + (final DOF)
   subroutine fstr_api_solid_get_acceleration(solid,i,grpid,id,type,amp,val) &
     bind(C,name='fstr_api_solid_get_acceleration')
     implicit none
@@ -489,7 +492,7 @@ contains
   !! @param[in] id : Element group index (when lid!=100) / Surface group index (when lid==100)
   !! @param[in] lid : Load type
   !! @param[in] amp : Amplitude index
-  !! @param[in] params : Dload values
+  !! @param[in] params : Dload values (size=7)
   subroutine fstr_api_solid_set_dload(solid,i,grpid,id,lid,amp,params) &
     bind(C,name='fstr_api_solid_set_dload')
     implicit none
@@ -517,7 +520,7 @@ contains
   !! @param[out] id : Element group index (when lid!=100) / Surface group index (when lid==100)
   !! @param[out] lid : Load type
   !! @param[out] amp : Amplitude index
-  !! @param[out] params : Dload values
+  !! @param[out] params : Dload values (size=7)
   subroutine fstr_api_solid_get_dload(solid,i,grpid,id,lid,amp,params) &
     bind(C,name='fstr_api_solid_get_dload')
     implicit none
