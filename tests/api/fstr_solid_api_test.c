@@ -95,7 +95,8 @@ int load_test(void)
         1.234
     };
     fstr_api_solid_set_dload(solid,1,1,1,100,0,params);
-    int grpid, id, type, lid, amp;
+    int grpid, id, type, amp;
+    fstr_solid_dload_type lid;
     double p[7];
     fstr_api_solid_get_dload(solid,1,&grpid,&id,&lid,&amp,p);
     assert(grpid==1);

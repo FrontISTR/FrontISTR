@@ -133,7 +133,7 @@ contains
   !! @param[in] type : Component type
   !! @param[in] amp : Amplitude index
   !! @param[in] val : Constraint value
-  subroutine fstr_api_solid_set_boundary(solid,i,grpid,id,type,amp,val,rotid) &
+  subroutine fstr_api_solid_set_boundary(solid,i,grpid,id,type,amp,val) &
     bind(C,name='fstr_api_solid_set_boundary')
     implicit none
     type(c_ptr), value :: solid
@@ -143,7 +143,6 @@ contains
     integer(c_int), value :: type
     integer(c_int), value :: amp
     real(c_double), value :: val
-    integer(c_int), value :: rotid
     type(fstr_solid), pointer :: fstrSOLID
     call c_f_pointer(cptr=solid, fptr=fstrSOLID)
     fstrSOLID%BOUNDARY_ngrp_GRPID(i) = grpid
@@ -226,6 +225,7 @@ contains
   !! @param[in] type : Component type
   !! @param[in] amp : Amplitude index
   !! @param[in] val : Velocity value
+  !! @remark component type means 10 * (initial DOF) + (final DOF)
   subroutine fstr_api_solid_set_velocity(solid,i,grpid,id,type,amp,val) &
     bind(C,name='fstr_api_solid_set_velocity')
     implicit none
@@ -486,7 +486,7 @@ contains
   !! @param[in] solid : A solid analysis handler
   !! @param[in] i : Index of dload condition
   !! @param[in] grpid : Group ID
-  !! @param[in] id : Surface Group index
+  !! @param[in] id : Element group index (when lid!=100) / Surface group index (when lid==100)
   !! @param[in] lid : Load type
   !! @param[in] amp : Amplitude index
   !! @param[in] params : Dload values
@@ -514,7 +514,7 @@ contains
   !! @param[in] solid : A solid analysis handler
   !! @param[in] i : Index of dload condition
   !! @param[out] grpid : Group ID
-  !! @param[out] id : Surface Group index
+  !! @param[out] id : Element group index (when lid!=100) / Surface group index (when lid==100)
   !! @param[out] lid : Load type
   !! @param[out] amp : Amplitude index
   !! @param[out] params : Dload values
