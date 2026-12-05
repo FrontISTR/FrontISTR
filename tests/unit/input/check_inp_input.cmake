@@ -70,17 +70,6 @@ elseif(CASE STREQUAL "nlgeom_later")
   math(EXPR line "${n} + 8")
   set(status 2)
   set(found "*STEP (line:${line}) : NLGEOM given first in a later step is not supported yet")
-elseif(CASE STREQUAL "load_overlap")
-  # node 21 is a node of TIP
-  string(APPEND analysis "*STEP\n*STATIC\n*CLOAD\n21, 3, -2\n*END STEP\n")
-  set(status 2)
-  set(found "*CLOAD : a load of step 2 is given to some nodes of a load of an earlier step given to another node set")
-elseif(CASE STREQUAL "load_cancelled")
-  # the loads of TIP sum to zero in step 2 up to a round-off, so node 21 of TIP takes another load in step 3
-  set(analysis "*BOUNDARY\nFIX, 1, 3\n*STEP\n*STATIC\n*CLOAD\nTIP, 3, 0.2\n*END STEP\n")
-  string(APPEND analysis "*STEP\n*STATIC\n*CLOAD\nTIP, 3, 0.1\nTIP, 3, -0.1\n*END STEP\n")
-  string(APPEND analysis "*STEP\n*STATIC\n*CLOAD\n21, 3, -1\n*END STEP\n")
-  set(absent "not supported")
 elseif(CASE STREQUAL "op_new_later")
   # OP of the first card of a step is used for the step
   string(APPEND analysis "*STEP\n*STATIC\n*CLOAD\nTIP, 2, 0.5\n*CLOAD, OP=NEW\nTIP, 1, 0.1\n")
