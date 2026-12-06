@@ -51,19 +51,7 @@ contains
     call fstr_param_init(fstrPARAM,hecMESH)
 
     ! to run it without 'setup'
-    call reallocate_real( fstrPARAM%dtime, 1 )
-    call reallocate_real( fstrPARAM%etime, 1 )
-    call reallocate_real( fstrPARAM%dtmin, 1 )
-    call reallocate_real( fstrPARAM%delmax, 1 )
-    call reallocate_integer( fstrPARAM%itmax, 1 )
-    call reallocate_real( fstrPARAM%eps, 1 )
     fstrPARAM%analysis_n = 1
-    fstrPARAM%dtime = 0.0d0
-    fstrPARAM%etime = 0.0d0
-    fstrPARAM%dtmin = 0.0d0
-    fstrPARAM%delmax = 0.0d0
-    fstrPARAM%itmax = 20
-    fstrPARAM%eps = 1.0e-6
 
   end subroutine
 

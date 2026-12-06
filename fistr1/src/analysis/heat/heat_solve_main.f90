@@ -72,8 +72,8 @@ contains
 
     is_congerged = .false.
     fstrHEAT%is_iter_max_limit = .false.
-    iter_max = fstrPARAM%itmax(ISTEP)
-    iter_eps = fstrPARAM%eps(ISTEP)
+    iter_max = fstrHEAT%itmax(ISTEP)
+    iter_eps = fstrHEAT%eps(ISTEP)
 
     val = 0.0d0
     do i = 1, hecMESH%nn_internal

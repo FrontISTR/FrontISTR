@@ -156,14 +156,7 @@ module m_fstr
 
     !> STATIC !HEAT
     integer(kind=kint) :: analysis_n=0             !< Number of analysis
-    real(kind=kreal), pointer  :: dtime(:)=>null() !< STEP_DLTIME
-    real(kind=kreal), pointer  :: etime(:)=>null() !< STEP_EETIME
-    real(kind=kreal), pointer  :: dtmin(:)=>null() !< STEP_DELMIN
-    real(kind=kreal), pointer  :: delmax(:)=>null()!< STEP_DELMAX
-    integer(kind=kint), pointer:: itmax(:)=>null() !< 
-    real(kind=kreal), pointer  :: eps(:)=>null()   !< 
     real(kind=kreal)           :: ref_temp=0.d0    !< 
-    integer(kind=kint)         :: timepoint_id=0   !< time point ID for heat analysis
 
     !> output control
     integer(kind=kint) :: fg_echo=kOFF       !< output echo   (kYES/kNO) (=IECHO)
@@ -455,6 +448,8 @@ module m_fstr
     integer(kind=kint) :: restart_nout=0
     real(kind=kreal), pointer :: STEP_DLTIME(:)=>null(), STEP_EETIME(:)=>null()
     real(kind=kreal), pointer :: STEP_DELMIN(:)=>null(), STEP_DELMAX(:)=>null()
+    integer(kind=kint), pointer:: itmax(:)=>null() !< 
+    real(kind=kreal), pointer  :: eps(:)=>null()   !< 
     integer(kind=kint) :: timepoint_id=0
 
     !> MATERIAL
@@ -811,12 +806,6 @@ contains
     implicit none
     type( fstr_param ) :: P
 
-    nullify( P%dtime )
-    nullify( P%etime )
-    nullify( P%dtmin )
-    nullify( P%delmax )
-    nullify( P%itmax )
-    nullify( P%eps )
     nullify( P%global_local_ID)
     nullify( P%contactparam )
     nullify( P%contact_if )
@@ -998,6 +987,8 @@ contains
     nullify( H%STEP_EETIME )
     nullify( H%STEP_DELMIN )
     nullify( H%STEP_DELMAX )
+    nullify( H%itmax )
+    nullify( H%eps )
     nullify( H%mat_name )
     nullify( H%RHOtab )
     nullify( H%CPtab )
@@ -1319,12 +1310,6 @@ contains
     implicit none
     type(fstr_param) :: fstrPARAM
     integer :: i
-    if(associated(fstrPARAM%dtime)) deallocate(fstrPARAM%dtime)
-    if(associated(fstrPARAM%etime)) deallocate(fstrPARAM%etime)
-    if(associated(fstrPARAM%dtmin)) deallocate(fstrPARAM%dtmin)
-    if(associated(fstrPARAM%delmax)) deallocate(fstrPARAM%delmax)
-    if(associated(fstrPARAM%itmax)) deallocate(fstrPARAM%itmax)
-    if(associated(fstrPARAM%eps)) deallocate(fstrPARAM%eps)
     if(associated(fstrPARAM%global_local_ID)) deallocate(fstrPARAM%global_local_ID)
 
     if(associated(fstrPARAM%contactparam)) deallocate(fstrPARAM%contactparam)
