@@ -143,7 +143,7 @@ docker/fistr1:
     - docker run --rm --privileged multiarch/qemu-user-static --reset -p yes
     - cd docker/container
     - |
-      if [ "$CI_PROJECT_PATH" = "frontistr-commons/frontistr" ]; then
+      if [ "$CI_PROJECT_PATH" = "FrontISTR-Commons/FrontISTR" ]; then
         make push
       else
         echo "Skipping push (fork pipeline: $CI_PROJECT_PATH)"
