@@ -812,6 +812,16 @@ static int param_value_check(const char *value_list, char *val, int *index) {
   return -1;
 }
 
+/* reads a real number also with the exponent D, as 1.0D-3 */
+static int scan_real(const char *token, double *val) {
+  char buff[buffsize];
+  char *p;
+  snprintf(buff, sizeof(buff), "%s", token);
+  p = strpbrk(buff, "dD");
+  if (p) *p = 'E';
+  return sscanf(buff, "%lf", val);
+}
+
 static int param_value_convert(int type, char *token, void *val) {
   char fmt[5];
   int fmt_i;
@@ -847,7 +857,11 @@ static int param_value_convert(int type, char *token, void *val) {
   }
 
   fmt[fmt_i] = 0;
-  r          = sscanf(token, fmt, val);
+  if ((char)type == 'R') {
+    r = scan_real(token, (double *)val);
+  } else {
+    r = sscanf(token, fmt, val);
+  }
 
   if (r != 1) {
     return FSTR_CTRL_RCODE_PARAM_TYPE_ERROR;
@@ -1281,7 +1295,11 @@ int c_fstr_ctrl_get_data_v(fstr_ctrl_data *ctrl, int line_no,
     val_p = va_arg(va, void *);
 
     if (token[0] != 0) {
-      err = sscanf(token, fmt, val_p);
+      if ((char)type == 'R') {
+        err = scan_real(token, (double *)val_p);
+      } else {
+        err = sscanf(token, fmt, val_p);
+      }
 
       if (err != 1 && necessary) {
         return FSTR_CTRL_RCODE_DATA_TYPE_ERROR;

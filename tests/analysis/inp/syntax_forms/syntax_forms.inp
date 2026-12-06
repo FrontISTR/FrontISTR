@@ -1,6 +1,6 @@
 ** A strip of 4 x 1 CPS4 elements read from this inp file alone, written in the short forms of the inp
 ** format. The results are the same as those of the same model written in full:
-**   numbers with the exponent D        1.0d3, 3.D-1 and 5.d-1 are 1000, 0.3 and 0.5
+**   numbers with the exponent D        1.0d3, 3.D-1 and 5.d-1 are 1000, 0.3 and 0.5, also in *CLOAD
 **   a node line of the ID only         node 1 is at the origin
 **   empty coordinates                  the empty X, Y and Z of nodes 4, 5, 6 and 8 are 0
 **   space before a comma               node 3
@@ -48,5 +48,5 @@ FIX, 1, 2
 *STEP
 *STATIC
 *CLOAD
-TIP, 1, 0.5
+TIP, 1, 5.d-1
 *END STEP
