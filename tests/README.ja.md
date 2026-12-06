@@ -38,8 +38,7 @@ ctest
 `unit/directmf` はDIRECTmfソルバの単体テストで、同じ条件で登録します。
 ただしMPIのテスト `mpi` はMPIありのビルドの全モードに登録し、
 `mpi` モードでは4プロセスで実行する `mpi_np4` も登録します。
-`unit/input` は `analysis/inp/standalone_static` のメッシュにカードを書き足した
-inpファイルで `fistr1` を実行し、停止すべき入力を含めて入力の診断を確かめるテストで、
+`unit/input` はinpファイルの入力の診断を、停止すべき入力を含めて確かめるテストで、
 すべてのビルドの `serial` に登録します。
 `unit/curing` は硬化材料の反応速度式の積分を解析解と比べる単体テストで、
 すべてのビルドの `serial` と `openmp` に登録します。
