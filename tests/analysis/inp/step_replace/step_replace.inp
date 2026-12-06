@@ -1,0 +1,80 @@
+**
+** Three steps of a linear static analysis read from this inp file alone, where a later step gives the loads
+** and the boundary conditions again to some nodes of the node set of an earlier step. As in the inp format,
+** they replace those of the earlier step at these nodes only, and the other nodes of the set keep theirs.
+** The top face TOP spans the domains of a partitioned model.
+** Model data: the fixed end, and TOP held in x.
+** Step 1: OP=NEW removes the boundary conditions of the model data, and the fixed end is given again with
+**         the tip held in y. TOP is loaded in -z by 0.02 at each node.
+** Step 2: nodes 15 and 20 of TOP are loaded in -z by 0.1 instead, node 20 of the tip is moved in y to 0.01,
+**         and the tip is loaded in x.
+** Step 3: TOP is loaded in -z by 0.01 at each node, and node 15 by 0.03 more, as the loads of a step are summed.
+**         Node 5 is loaded in -z, and the whole tip is moved in y to 0.005. The load in x stays.
+**
+*HEADING
+cantilever, 4 x 1 x 1 C3D8 elements
+*NODE, NSET=NALL
+1, 0.0, 0.0, 0.0
+2, 1.0, 0.0, 0.0
+3, 2.0, 0.0, 0.0
+4, 3.0, 0.0, 0.0
+5, 4.0, 0.0, 0.0
+6, 0.0, 1.0, 0.0
+7, 1.0, 1.0, 0.0
+8, 2.0, 1.0, 0.0
+9, 3.0, 1.0, 0.0
+10, 4.0, 1.0, 0.0
+11, 0.0, 0.0, 1.0
+12, 1.0, 0.0, 1.0
+13, 2.0, 0.0, 1.0
+14, 3.0, 0.0, 1.0
+15, 4.0, 0.0, 1.0
+16, 0.0, 1.0, 1.0
+17, 1.0, 1.0, 1.0
+18, 2.0, 1.0, 1.0
+19, 3.0, 1.0, 1.0
+20, 4.0, 1.0, 1.0
+*ELEMENT, TYPE=C3D8, ELSET=EALL
+1, 1, 2, 7, 6, 11, 12, 17, 16
+2, 2, 3, 8, 7, 12, 13, 18, 17
+3, 3, 4, 9, 8, 13, 14, 19, 18
+4, 4, 5, 10, 9, 14, 15, 20, 19
+*NSET, NSET=FIX
+1, 6, 11, 16
+*NSET, NSET=TIP
+5, 10, 15, 20
+*NSET, NSET=TOP
+11, 12, 13, 14, 15, 16, 17, 18, 19, 20
+*MATERIAL, NAME=M
+*ELASTIC
+1000.0, 0.3
+*SOLID SECTION, ELSET=EALL, MATERIAL=M
+*BOUNDARY
+FIX, 1, 3
+TOP, 1, 1
+*STEP
+*STATIC
+*CLOAD
+TOP, 3, -0.02
+*BOUNDARY, OP=NEW
+FIX, 1, 3
+TIP, 2, 2
+*END STEP
+*STEP
+*STATIC
+*CLOAD
+15, 3, -0.1
+20, 3, -0.1
+TIP, 1, 0.05
+*BOUNDARY
+20, 2, 2, 0.01
+*END STEP
+*STEP
+*STATIC
+*CLOAD
+TOP, 3, -0.01
+15, 3, -0.03
+5, 3, -0.05
+*BOUNDARY
+TIP, 2, 2, 0.005
+*END STEP
