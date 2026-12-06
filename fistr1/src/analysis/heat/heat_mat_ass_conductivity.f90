@@ -8,7 +8,7 @@ contains
   subroutine heat_mat_ass_conductivity( hecMESH,hecMAT,fstrSOLID,fstrHEAT,beta )
     use hecmw
     use m_fstr
-    use m_heat_lib
+    use m_heat_lib_conductivity
     use m_static_LIB
     implicit none
     type(fstr_heat)          :: fstrHEAT
@@ -78,18 +78,18 @@ contains
           in = hecMESH%section%sect_R_index(isect)
           ASECT = hecMESH%section%sect_R_item(in)
           call heat_conductivity_C1(ic_type, nn, ecoord(1:2,1:nn), TT, ASECT, stiff, &
-            fstrHEAT%CONDtab(IMAT), fstrHEAT%CONDtemp(IMAT,:), fstrHEAT%CONDfuncA(IMAT,:) ,fstrHEAT%CONDfuncB(IMAT,:))
+            fstrHEAT, IMAT)
 
         elseif(ic_type == 231 .or. ic_type == 232 .or. ic_type == 241 .or. ic_type == 242)then
           in = hecMesh%section%sect_R_index(isect)
           thick = hecMESH%section%sect_R_item(in)
           call heat_conductivity_C2(ic_type, nn, ecoord(1:2,1:nn), TT, thick, stiff, &
-            fstrHEAT%CONDtab(IMAT), fstrHEAT%CONDtemp(IMAT,:), fstrHEAT%CONDfuncA(IMAT,:) ,fstrHEAT%CONDfuncB(IMAT,:))
+            fstrHEAT, IMAT)
 
         elseif(ic_type == 341 .or. ic_type == 342 .or. ic_type == 351 .or. ic_type == 352 .or. &
              & ic_type == 361 .or. ic_type == 362)then
           call heat_conductivity_C3(ic_type, nn, ecoord(1:3,1:nn), TT, stiff, &
-            fstrHEAT%CONDtab(IMAT), fstrHEAT%CONDtemp(IMAT,:), fstrHEAT%CONDfuncA(IMAT,:) ,fstrHEAT%CONDfuncB(IMAT,:))
+            fstrHEAT, IMAT)
 
         elseif (ic_type == 541) then
           jsect = hecMESH%section%sect_R_index(isect-1)+1
@@ -106,13 +106,13 @@ contains
           thick = hecMESH%section%sect_R_item(in)
           SS = 0.0d0
           call heat_conductivity_shell_731(nn, ecoord(1:3,1:nn), TT, thick, SS, &
-            fstrHEAT%CONDtab(IMAT), fstrHEAT%CONDtemp(IMAT,:), fstrHEAT%CONDfuncA(IMAT,:) ,fstrHEAT%CONDfuncB(IMAT,:))
+            fstrHEAT, IMAT)
 
         elseif(ic_type == 741)then
           in = hecMesh%section%sect_R_index(isect)
           thick = hecMESH%section%sect_R_item(in)
           call heat_conductivity_shell_741(nn, ecoord(1:3,1:nn), TT, thick, SS, &
-            fstrHEAT%CONDtab(IMAT), fstrHEAT%CONDtemp(IMAT,:), fstrHEAT%CONDfuncA(IMAT,:) ,fstrHEAT%CONDfuncB(IMAT,:))
+            fstrHEAT, IMAT)
 
         else
           !$omp critical

@@ -3,47 +3,23 @@
 ! This software is released under the MIT License, see LICENSE.txt
 !-------------------------------------------------------------------------------
 module m_heat_lib_conductivity
+
 contains
 
-  subroutine heat_GET_coefficient(Tpoi, coef, ntab, temp, funcA, funcB)
-    use hecmw
-    implicit none
-    real(kind=kreal) :: coef(3)
-    integer(kind=kint) :: in, itab, ntab
-    real(kind=kreal) :: Tpoi, temp(ntab), funcA(ntab+1), funcB(ntab+1)
-
-    itab = 0
-    if(Tpoi < temp(1)) then
-      itab = 1
-    elseif(temp(ntab) <= Tpoi)then
-      itab = ntab + 1
-    else
-      do in = 1, ntab - 1
-        if(temp(in) <= Tpoi .and. Tpoi < temp(in+1))then
-          itab = in + 1
-          exit
-        endif
-      enddo
-    endif
-
-    coef(1) = funcA(itab)*Tpoi + funcB(itab)
-    coef(2) = coef(1)
-    coef(3) = coef(1)
-  end subroutine heat_GET_coefficient
-
   subroutine heat_conductivity_C1(etype, nn, ecoord, temperature, surf, stiff, &
-      ntab, temp, funcA, funcB)
+      fstrHEAT, IMAT)
     use hecmw
+    use m_heat_LIB
     implicit none
     integer(kind=kint), intent(in) :: etype !< element type
     integer(kind=kint), intent(in) :: nn !< number of elemental nodes
     real(kind=kreal), intent(in) :: temperature(nn) !< temperature
     real(kind=kreal), intent(out) :: stiff(:,:) !< stiff matrix
-    integer(kind=kint) :: ntab
     real(kind=kreal) :: ecoord(3, nn)
     real(kind=kreal) :: dx, dy, dz, surf, val, temp_i, length
     real(kind=kreal) :: CC(3)
-    real(kind=kreal) :: temp(ntab), funcA(ntab+1), funcB(ntab+1)
+    type(fstr_heat) :: fstrHEAT
+    integer(kind=kint) :: IMAT
 
     if(etype == 611)then
       ecoord(1,2) = ecoord(1,3); ecoord(2,2) = ecoord(2,3); ecoord(3,2) = ecoord(3,3)
@@ -56,7 +32,7 @@ contains
     val = surf*length
 
     temp_i = (temperature(1) + temperature(2))*0.5d0
-    call heat_GET_coefficient(temp_i, CC, ntab, temp, funcA, funcB)
+    call heat_fetch_conductivity(fstrHEAT,IMAT,temp_i,CC)
 
     stiff(1,1) =  val*CC(1)
     stiff(2,1) = -val*CC(1)
@@ -65,10 +41,11 @@ contains
   end subroutine heat_conductivity_C1
 
   subroutine heat_conductivity_C2(etype, nn, ecoord, temperature, thick, stiff, &
-      ntab, temp, funcA, funcB)
+      fstrHEAT, IMAT)
     use mMechGauss
     use m_MatMatrix
     use elementInfo
+    use m_heat_LIB
     implicit none
     !type(tGaussStatus), intent(in) :: gausses(:)             !< status of qudrature points
     integer(kind=kint), intent(in) :: etype                  !< element type
@@ -76,14 +53,15 @@ contains
     real(kind=kreal), intent(in)  :: ecoord(2,nn)           !< coordinates of elemental nodes
     real(kind=kreal), intent(out) :: stiff(:,:)              !< stiff matrix
     real(kind=kreal), intent(in) :: temperature(nn) !< temperature
-    integer(kind=kint) :: i, j, LX, ntab
+    integer(kind=kint) :: i, j, LX
     real(kind=kreal) :: naturalCoord(2)
     real(kind=kreal) :: func(nn), thick, temp_i
     real(kind=kreal) :: det, wg
     real(kind=kreal) :: D(2,2), DN(2,nn)
     real(kind=kreal) :: gderiv(nn,2)
     real(kind=kreal) :: CC(3)
-    real(kind=kreal) :: temp(ntab), funcA(ntab+1), funcB(ntab+1)
+    type(fstr_heat) :: fstrHEAT
+    integer(kind=kint) :: IMAT
 
     stiff = 0.0d0
 
@@ -93,7 +71,7 @@ contains
       call getGlobalDeriv(etype, nn, naturalcoord, ecoord, det, gderiv)
 
       temp_i = dot_product(func, temperature)
-      call heat_GET_coefficient(temp_i, CC, ntab, temp, funcA, funcB)
+      call heat_fetch_conductivity(fstrHEAT,IMAT,temp_i,CC)
 
       D = 0.0d0
       D(1,1) = CC(1)*thick
@@ -110,10 +88,11 @@ contains
   end subroutine heat_conductivity_C2
 
   subroutine heat_conductivity_C3(etype, nn, ecoord, temperature, stiff, &
-      ntab, temp, funcA, funcB)
+      fstrHEAT, IMAT)
     use mMechGauss
     use m_MatMatrix
     use elementInfo
+    use m_heat_LIB
     implicit none
     !type(tGaussStatus), intent(in) :: gausses(:)             !< status of qudrature points
     integer(kind=kint), intent(in) :: etype                  !< element type
@@ -121,14 +100,15 @@ contains
     real(kind=kreal), intent(in)  :: ecoord(3,nn)           !< coordinates of elemental nodes
     real(kind=kreal), intent(out) :: stiff(:,:)              !< stiff matrix
     real(kind=kreal), intent(in) :: temperature(nn) !< temperature
-    integer(kind=kint) :: i, j, LX, ntab
+    integer(kind=kint) :: i, j, LX
     real(kind=kreal) :: naturalCoord(3)
     real(kind=kreal) :: func(nn), temp_i
     real(kind=kreal) :: det, wg
     real(kind=kreal) :: D(3, 3), DN(3, nn)
     real(kind=kreal) :: gderiv(nn, 3)
     real(kind=kreal) :: SPE(3)
-    real(kind=kreal) :: temp(ntab), funcA(ntab+1), funcB(ntab+1)
+    type(fstr_heat) :: fstrHEAT
+    integer(kind=kint) :: IMAT
 
     stiff = 0.0d0
 
@@ -138,7 +118,7 @@ contains
       call getGlobalDeriv(etype, nn, naturalcoord, ecoord, det, gderiv)
 
       temp_i = dot_product(func, temperature)
-      call heat_GET_coefficient(temp_i, SPE, ntab, temp, funcA, funcB)
+      call heat_fetch_conductivity(fstrHEAT,IMAT,temp_i,SPE)
 
       D = 0.0d0
       D(1,1) = SPE(1)
@@ -158,30 +138,32 @@ contains
 
   !> CALCULATION 4 NODE SHELL ELEMENT
   subroutine heat_conductivity_shell_731(nn, ecoord, TT, thick, SS, &
-      ntab, temp, funcA, funcB)
+      fstrHEAT, IMAT)
     use mMechGauss
     use m_MatMatrix
     use elementInfo
     use m_dynamic_mass
+    use m_heat_LIB
     implicit none
     !type(tGaussStatus), intent(in) :: gausses(:)             !< status of qudrature points
     integer(kind=kint), intent(in) :: nn                     !< number of elemental nodes
     real(kind=kreal), intent(in)  :: ecoord(3,nn)           !< coordinates of elemental nodes
     real(kind=kreal), intent(inout) :: SS(:)              !< stiff matrix
     real(kind=kreal), intent(inout) :: TT(nn) !< temperature
-    integer(kind=kint) :: i, ntab
+    integer(kind=kint) :: i
     integer(kind=kint) :: IG1, IG2, IG3, INOD
     real(kind=kreal) :: thick
     real(kind=kreal) :: RI, RM, RP, SI, SM, SP, TI, VALX, VALY, VAR
     real(kind=kreal) :: XJ11, XJ12, XJ13, XJ21, XJ22, XJ23, XJ31, XJ32, XJ33, XSUM
     real(kind=kreal) :: det
     real(kind=kreal) :: CC(3), CTEMP, DUM
-    real(kind=kreal) :: temp(ntab), funcA(ntab+1), funcB(ntab+1)
     real(kind=kreal) ::  XG(2), WGT(2), H(4), HR(4), HS(4)
     real(kind=kreal) ::  COD(3, 4)
     real(kind=kreal) ::  G1(3), G2(3), G3(3), E1(3), E2(3), E3(3), REF(3)
     real(kind=kreal) ::  EN(3, 4), THE(3, 3), AMAT(3, 3), BV(3), WK(3)
     real(kind=kreal) ::  DTDX(4), DTDY(4)
+    type(fstr_heat) :: fstrHEAT
+    integer(kind=kint) :: IMAT
     data XG/-0.5773502691896D0,0.5773502691896D0/
     data WGT/1.0D0,1.0D0/
 
@@ -369,7 +351,7 @@ contains
           do I = 1, NN
             CTEMP = CTEMP + H(I)*TT(I)
           enddo
-          call heat_GET_coefficient( CTEMP,CC,ntab,temp,funcA,funcB )
+          call heat_fetch_conductivity(fstrHEAT,IMAT,CTEMP,CC)
 
           !* SET INTEGRATION WEIGHT
           VALX = CC(1)*WGT(IG1)*WGT(IG2)*WGT(IG3)*DET
@@ -415,17 +397,18 @@ contains
   end subroutine heat_conductivity_shell_731
 
   subroutine heat_conductivity_shell_741(nn, ecoord, TT, thick, SS, &
-      ntab, temp, funcA, funcB)
+      fstrHEAT, IMAT)
     use mMechGauss
     use m_MatMatrix
     use elementInfo
+    use m_heat_LIB
     implicit none
     !type(tGaussStatus), intent(in) :: gausses(:)             !< status of qudrature points
     integer(kind=kint), intent(in) :: nn                     !< number of elemental nodes
     real(kind=kreal), intent(in)  :: ecoord(3,nn)           !< coordinates of elemental nodes
     real(kind=kreal), intent(inout) :: SS(:)              !< stiff matrix
     real(kind=kreal), intent(in) :: TT(nn) !< temperature
-    integer(kind=kint) :: i, ntab
+    integer(kind=kint) :: i
     integer(kind=kint) :: IG1, IG2, IG3, INOD
     real(kind=kreal) :: TI, VALX, VALY, VAR
     real(kind=kreal) :: XJ11, XJ12, XJ13, XJ21, XJ22, XJ23, XJ31, XJ32, XJ33
@@ -433,7 +416,6 @@ contains
     real(kind=kreal) :: thick
     real(kind=kreal) :: det
     real(kind=kreal) :: CC(3)
-    real(kind=kreal) :: temp(ntab), funcA(ntab+1), funcB(ntab+1)
     real(kind=kreal) :: XG(2), RI, SI, RP, SP, RM, SM, HR(4), HS(4)
     real(kind=kreal) :: H(4)
     real(kind=kreal) ::  WGT(2), CTEMP, DUM
@@ -441,6 +423,8 @@ contains
     real(kind=kreal) ::  G1(3), G2(3), G3(3), E1(3), E2(3), E3(3), REF(3)
     real(kind=kreal) ::  EN(3, 4), THE(3, 3), AMAT(3, 3), BV(3), WK(3)
     real(kind=kreal) ::  DTDX(4), DTDY(4)
+    type(fstr_heat) :: fstrHEAT
+    integer(kind=kint) :: IMAT
     data XG/-0.5773502691896D0,0.5773502691896D0/
     data WGT/1.0D0,1.0D0/
 
@@ -645,7 +629,7 @@ contains
           do I = 1, NN
             CTEMP = CTEMP + H(I)*TT(I)
           enddo
-          call heat_GET_coefficient( CTEMP,CC,ntab,temp,funcA,funcB )
+          call heat_fetch_conductivity(fstrHEAT,IMAT,CTEMP,CC)
 
           !* SET INTEGRATION WEIGHT
           VALX = CC(1)*WGT(IG1)*WGT(IG2)*WGT(IG3)*DET

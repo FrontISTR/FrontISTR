@@ -7,46 +7,23 @@ module m_heat_LIB_CAPACITY
 
 contains
 
-  subroutine heat_GET_coefficient(Tpoi, coef, ntab, temp, funcA, funcB)
-    use hecmw
-    implicit none
-    real(kind=kreal) :: coef(3)
-    integer(kind=kint) :: in, itab, ntab
-    real(kind=kreal) :: Tpoi, temp(ntab), funcA(ntab+1), funcB(ntab+1)
-
-    itab = 0
-    if(Tpoi < temp(1)) then
-      itab = 1
-    elseif(temp(ntab) <= Tpoi)then
-      itab = ntab + 1
-    else
-      do in = 1, ntab - 1
-        if(temp(in) <= Tpoi .and. Tpoi < temp(in+1))then
-          itab = in + 1
-          exit
-        endif
-      enddo
-    endif
-
-    coef(1) = funcA(itab)*Tpoi + funcB(itab)
-    coef(2) = coef(1)
-    coef(3) = coef(1)
-  end subroutine heat_GET_coefficient
-
   subroutine heat_capacity_C1(etype, nn, ecoord, temperature, surf, lumped, &
-      ntab1, temp1, funcA1, funcB1, ntab2, temp2, funcA2, funcB2)
+      fstrHEAT, IMAT)
     use hecmw
+    use m_heat_LIB
     implicit none
     integer(kind=kint), intent(in) :: etype !< element type
     integer(kind=kint), intent(in) :: nn !< number of elemental nodes
     real(kind=kreal), intent(in) :: temperature(nn) !< temperature
     real(kind=kreal), intent(inout) :: lumped(:) !< mass matrix
-    integer(kind=kint) :: ntab1, ntab2
+    ! integer(kind=kint) :: ntab1, ntab2
     real(kind=kreal) :: ecoord(3, nn)
     real(kind=kreal) :: dx, dy, dz, surf, val, temp, length
     real(kind=kreal) :: SPE(3), DEN(3)
-    real(kind=kreal) :: temp1(ntab1), funcA1(ntab1+1), funcB1(ntab1+1)
-    real(kind=kreal) :: temp2(ntab2), funcA2(ntab2+1), funcB2(ntab2+1)
+    ! real(kind=kreal) :: temp1(ntab1), funcA1(ntab1+1), funcB1(ntab1+1)
+    ! real(kind=kreal) :: temp2(ntab2), funcA2(ntab2+1), funcB2(ntab2+1)
+    type(fstr_heat) :: fstrHEAT
+    integer(kind=kint) :: IMAT
 
     if(etype == 611)then
       ecoord(1,2) = ecoord(1,3); ecoord(2,2) = ecoord(2,3); ecoord(3,2) = ecoord(3,3)
@@ -59,18 +36,19 @@ contains
     val = surf*length
 
     temp = (temperature(1) + temperature(2))*0.5d0
-    call heat_GET_coefficient(temp, SPE, ntab1, temp1, funcA1, funcB1)
-    call heat_GET_coefficient(temp, DEN, ntab2, temp2, funcA2, funcB2)
+    call heat_fetch_specheat(fstrHEAT,IMAT,temp,SPE)
+    call heat_fetch_density(fstrHEAT,IMAT,temp,DEN)
 
     lumped(1) = val*SPE(1)*DEN(1)*0.5d0
     lumped(2) = val*SPE(1)*DEN(1)*0.5d0
   end subroutine heat_capacity_C1
 
   subroutine heat_capacity_C2(etype, nn, ecoord, temperature, thick, lumped, mass, &
-      ntab1, temp1, funcA1, funcB1, ntab2, temp2, funcA2, funcB2)
+      fstrHEAT, IMAT)
     use mMechGauss
     use m_MatMatrix
     use elementInfo
+    use m_heat_LIB
     implicit none
     !type(tGaussStatus), intent(in) :: gausses(:)             !< status of qudrature points
     integer(kind=kint), intent(in) :: etype                  !< element type
@@ -79,16 +57,16 @@ contains
     real(kind=kreal), intent(out) :: mass(:,:)              !< mass matrix
     real(kind=kreal), intent(out) :: lumped(:)              !< mass matrix
     real(kind=kreal), intent(in) :: temperature(nn) !< temperature
-    integer(kind=kint) :: i, j, LX, ntab1, ntab2
+    integer(kind=kint) :: i, j, LX ! , ntab1, ntab2
     real(kind=kreal) :: naturalCoord(2)
     real(kind=kreal) :: func(nn), thick, temp
     real(kind=kreal) :: det, wg
     real(kind=kreal) :: D(1,1), N(1,nn), DN(1,nn)
     real(kind=kreal) :: gderiv(nn,2)
     real(kind=kreal) :: SPE(3), DEN(3)
-    real(kind=kreal) :: temp1(ntab1), funcA1(ntab1+1), funcB1(ntab1+1)
-    real(kind=kreal) :: temp2(ntab2), funcA2(ntab2+1), funcB2(ntab2+1)
     logical :: is_lumped
+    type(fstr_heat) :: fstrHEAT
+    integer(kind=kint) :: IMAT
 
     mass = 0.0d0
     lumped = 0.0d0
@@ -99,8 +77,8 @@ contains
       call getGlobalDeriv(etype, nn, naturalcoord, ecoord, det, gderiv)
 
       temp = dot_product(func, temperature)
-      call heat_GET_coefficient(temp, SPE, ntab1, temp1, funcA1, funcB1)
-      call heat_GET_coefficient(temp, DEN, ntab2, temp2, funcA2, funcB2)
+      call heat_fetch_specheat(fstrHEAT,IMAT,temp,SPE)
+      call heat_fetch_density(fstrHEAT,IMAT,temp,DEN)
 
       D(1,1) = SPE(1)*DEN(1)*thick
       wg = getWeight(etype, LX)*det
@@ -123,10 +101,11 @@ contains
   end subroutine heat_capacity_C2
 
   subroutine heat_capacity_C3(etype, nn, ecoord, temperature, lumped, mass, &
-      ntab1, temp1, funcA1, funcB1, ntab2, temp2, funcA2, funcB2)
+      fstrHEAT, IMAT)
     use mMechGauss
     use m_MatMatrix
     use elementInfo
+    use m_heat_LIB
     implicit none
     !type(tGaussStatus), intent(in) :: gausses(:)             !< status of qudrature points
     integer(kind=kint), intent(in) :: etype                  !< element type
@@ -135,15 +114,15 @@ contains
     real(kind=kreal), intent(out) :: mass(:,:)              !< mass matrix
     real(kind=kreal), intent(out) :: lumped(:)              !< mass matrix
     real(kind=kreal), intent(in), optional :: temperature(nn) !< temperature
-    integer(kind=kint) :: i, j, LX, ntab1, ntab2
+    type(fstr_heat), intent(in) :: fstrHEAT
+    integer(kind=kint), intent(in) :: IMAT
+    integer(kind=kint) :: i, j, LX
     real(kind=kreal) :: naturalCoord(3)
     real(kind=kreal) :: func(nn), temp
     real(kind=kreal) :: det, wg
     real(kind=kreal) :: D(1, 1), N(1, nn), DN(1, nn)
     real(kind=kreal) :: gderiv(nn, 3)
     real(kind=kreal) :: SPE(3), DEN(3)
-    real(kind=kreal) :: temp1(ntab1), funcA1(ntab1+1), funcB1(ntab1+1)
-    real(kind=kreal) :: temp2(ntab2), funcA2(ntab2+1), funcB2(ntab2+1)
     logical :: is_lumped
 
     mass = 0.0d0
@@ -155,8 +134,8 @@ contains
       call getGlobalDeriv(etype, nn, naturalcoord, ecoord, det, gderiv)
 
       temp = dot_product(func, temperature)
-      call heat_GET_coefficient(temp, SPE, ntab1, temp1, funcA1, funcB1)
-      call heat_GET_coefficient(temp, DEN, ntab2, temp2, funcA2, funcB2)
+      call heat_fetch_specheat(fstrHEAT,IMAT,temp,SPE)
+      call heat_fetch_density(fstrHEAT,IMAT,temp,DEN)
 
       D = 0.0d0
       D(1,1) = SPE(1)*DEN(1)
@@ -180,11 +159,12 @@ contains
   end subroutine heat_capacity_C3
 
   subroutine heat_capacity_shell_731(nn, ecoord, temperature, thick, lumped, mass, &
-      ntab1, temp1, funcA1, funcB1, ntab2, temp2, funcA2, funcB2)
+      fstrHEAT, IMAT)
     use mMechGauss
     use m_MatMatrix
     use elementInfo
     use m_dynamic_mass
+    use m_heat_LIB
     implicit none
     !type(tGaussStatus), intent(in) :: gausses(:)             !< status of qudrature points
     integer(kind=kint), intent(in) :: nn                     !< number of elemental nodes
@@ -192,11 +172,11 @@ contains
     real(kind=kreal), intent(out) :: mass(:,:)              !< mass matrix
     real(kind=kreal), intent(out) :: lumped(:)              !< mass matrix
     real(kind=kreal), intent(in), optional :: temperature(nn) !< temperature
-    integer(kind=kint) :: i, ntab1, ntab2
+    type(fstr_heat), intent(in) :: fstrHEAT
+    integer(kind=kint), intent(in) :: IMAT
+    integer(kind=kint) :: i
     real(kind=kreal) :: surf, thick, temp
     real(kind=kreal) :: SPE(3), DEN(3)
-    real(kind=kreal) :: temp1(ntab1), funcA1(ntab1+1), funcB1(ntab1+1)
-    real(kind=kreal) :: temp2(ntab2), funcA2(ntab2+1), funcB2(ntab2+1)
     logical :: is_lumped
 
     mass = 0.0d0
@@ -206,8 +186,8 @@ contains
 
     do i = 1, nn
       temp = temperature(i)
-      call heat_GET_coefficient(temp, SPE, ntab1, temp1, funcA1, funcB1)
-      call heat_GET_coefficient(temp, DEN, ntab2, temp2, funcA2, funcB2)
+      call heat_fetch_specheat(fstrHEAT,IMAT,temp,SPE)
+      call heat_fetch_density(fstrHEAT,IMAT,temp,DEN)
 
       mass(i,i) = mass(i,i) + surf*thick*SPE(1)*DEN(1)/3.0d0
     enddo
@@ -217,10 +197,11 @@ contains
   end subroutine heat_capacity_shell_731
 
   subroutine heat_capacity_shell_741(nn, ecoord, temperature, thick, lumped, mass, &
-      ntab1, temp1, funcA1, funcB1, ntab2, temp2, funcA2, funcB2)
+      fstrHEAT, IMAT)
     use mMechGauss
     use m_MatMatrix
     use elementInfo
+    use m_heat_LIB
     implicit none
     !type(tGaussStatus), intent(in) :: gausses(:)             !< status of qudrature points
     integer(kind=kint), intent(in) :: nn                     !< number of elemental nodes
@@ -228,12 +209,12 @@ contains
     real(kind=kreal), intent(out) :: mass(:,:)              !< mass matrix
     real(kind=kreal), intent(out) :: lumped(:)              !< mass matrix
     real(kind=kreal), intent(in), optional :: temperature(nn) !< temperature
-    integer(kind=kint) :: i, LX, LY, ntab1, ntab2
+    type(fstr_heat), intent(in) :: fstrHEAT
+    integer(kind=kint), intent(in) :: IMAT
+    integer(kind=kint) :: i, LX, LY
     real(kind=kreal) :: thick, temp
     real(kind=kreal) :: det
     real(kind=kreal) :: SPE(3), DEN(3)
-    real(kind=kreal) :: temp1(ntab1), funcA1(ntab1+1), funcB1(ntab1+1)
-    real(kind=kreal) :: temp2(ntab2), funcA2(ntab2+1), funcB2(ntab2+1)
     real(kind=kreal) :: XG(2), RI, SI, RP, SP, RM, SM, HR(4), HS(4)
     real(kind=kreal) :: XR, XS, YR, YS, ZR, ZS
     real(kind=kreal) :: H(4), X(4), Y(4), Z(4)
@@ -292,8 +273,8 @@ contains
         do i = 1, 4
           temp = temp + temperature(i)*H(i)
         enddo
-        call heat_GET_coefficient(temp, SPE, ntab1, temp1, funcA1, funcB1)
-        call heat_GET_coefficient(temp, DEN, ntab2, temp2, funcA2, funcB2)
+        call heat_fetch_specheat(fstrHEAT,IMAT,temp,SPE)
+        call heat_fetch_density(fstrHEAT,IMAT,temp,DEN)
 
         do i = 1, 4
           mass(i,i) = mass(i,i) + SPE(1)*DEN(1)*H(i)*det*thick
