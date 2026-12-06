@@ -150,7 +150,6 @@ module m_fstr
   !>  FSTR INNER CONTROL PARAMETERS  (fstrPARAM)
   type fstr_param
     integer(kind=kint) :: solution_type=0            !< solution type number
-    integer(kind=kint) :: solver_method=0            !< solver method number
     integer(kind=kint) :: nlsolver_method=0          !< solver method number for nonlinear equation
     logical            :: nlgeom=.false.             !< is geometrical nonlinearity considered
 
@@ -1252,7 +1251,6 @@ contains
 
     fstrPARAM%solution_type = kstSTATIC
     fstrPARAM%nlgeom        = .false.
-    fstrPARAM%solver_method = ksmCG
     fstrPARAM%nlsolver_method = knsmNEWTON
 
     fstrPARAM%ref_temp   = 0

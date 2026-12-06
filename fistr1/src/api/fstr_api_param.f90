@@ -76,30 +76,6 @@ contains
     fstrPARAM%solution_type = stype
   end subroutine
 
-  !> @brief Retrieve the solver method
-  !! @param[in] param : Parameter handler
-  !! @return Solver method
-  function fstr_api_param_solver_method(param) bind(C,name='fstr_api_param_solver_method')
-    implicit none
-    integer(c_int) :: fstr_api_param_solver_method
-    type(c_ptr), value :: param
-    type(fstr_param), pointer :: fstrPARAM
-    call c_f_pointer(cptr=param, fptr=fstrPARAM)
-    fstr_api_param_solver_method = fstrPARAM%solver_method
-  end function
-
-  !> @brief Set the solver method
-  !! @param[in] param : Parameter handler
-  !! @param[in] smethod : Solver method
-  subroutine fstr_api_param_set_solver_method(param,smethod) bind(C,name='fstr_api_param_set_solver_method')
-    implicit none
-    type(c_ptr), value :: param
-    integer(c_int), value :: smethod
-    type(fstr_param), pointer :: fstrPARAM
-    call c_f_pointer(cptr=param, fptr=fstrPARAM)
-    fstrPARAM%solver_method = smethod
-  end subroutine
-
   !> @brief Retrieve the flag of nonlinear analysis
   !! @param[in] param : Parameter handler
   !! @return flag of nonlinear analysis

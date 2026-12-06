@@ -19,18 +19,6 @@ typedef enum {
 } fstr_solution_type;
 
 typedef enum {
-  ksmCG       = 1,
-  ksmBiCGSTAB = 2,
-  ksmGMRES    = 3,
-  ksmGPBiCG   = 4,
-  ksmGMRESR   = 5,
-  ksmGMRESREN = 6,
-  ksmPipeCG   = 8,
-  ksmGroppCG  = 9,
-  ksmDIRECT   = 101,
-} fstr_solver_method;
-
-typedef enum {
   knsmNEWTON      = 1,
   knsmQUASINEWTON = 2,
 } fstr_nlsolver_method;
@@ -46,9 +34,6 @@ void fstr_api_param_init(void* param,void* mesh);
 
 fstr_solution_type fstr_api_param_solution_type(const void* param);
 void fstr_api_param_set_solution_type(void* param,fstr_solution_type stype);
-
-fstr_solver_method fstr_api_param_solver_method(const void* param);
-void fstr_api_param_set_solver_method(void* param,fstr_solver_method smethod);
 
 bool fstr_api_param_nlgeom(const void* param);
 void fstr_api_param_set_nlgeom(void* param,bool nlgeom);

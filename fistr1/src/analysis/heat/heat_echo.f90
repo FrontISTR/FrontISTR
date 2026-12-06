@@ -30,7 +30,6 @@ contains
     write(ILOG,*) 'fstrPARAM  ********************'
     write(ILOG,*)
     write(ILOG,*) 'solution_type ',p%solution_type
-    write(ILOG,*) 'solver_method ',p%solver_method
     write(ILOG,*)
     write(ILOG,*) 'ref_temp ', p%ref_temp
     write(ILOG,*)
