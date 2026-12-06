@@ -124,7 +124,6 @@ pages:
     extends: [".artifact_public"]
     only:
       - master
-      - release
 
 .nodeppackage:
     stage: package
