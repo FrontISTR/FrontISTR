@@ -32,8 +32,6 @@ contains
     write(ILOG,*) 'solution_type ',p%solution_type
     write(ILOG,*) 'solver_method ',p%solver_method
     write(ILOG,*)
-    write(ILOG,*) '!!STATIC !HEAT'
-    write(ILOG,*) p%analysis_n
     write(ILOG,*) 'ref_temp ', p%ref_temp
     write(ILOG,*)
     write(ILOG,*) 'output control'

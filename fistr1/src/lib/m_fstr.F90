@@ -154,9 +154,7 @@ module m_fstr
     integer(kind=kint) :: nlsolver_method=0          !< solver method number for nonlinear equation
     logical            :: nlgeom=.false.             !< is geometrical nonlinearity considered
 
-    !> STATIC !HEAT
-    integer(kind=kint) :: analysis_n=0             !< Number of analysis
-    real(kind=kreal)           :: ref_temp=0.d0    !< 
+    real(kind=kreal)   :: ref_temp=0.d0    !< 
 
     !> output control
     integer(kind=kint) :: fg_echo=kOFF       !< output echo   (kYES/kNO) (=IECHO)
@@ -1257,8 +1255,6 @@ contains
     fstrPARAM%solver_method = ksmCG
     fstrPARAM%nlsolver_method = knsmNEWTON
 
-    !!STATIC !HEAT
-    fstrPARAM%analysis_n = 0
     fstrPARAM%ref_temp   = 0
 
     ! output control

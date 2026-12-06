@@ -251,7 +251,6 @@ contains
     allocate( delmax(n) )
     call reallocate_integer( P%HEAT%itmax, n)
     call reallocate_real( P%HEAT%eps,   n)
-    P%PARAM%analysis_n = n
 
     dtime = 0
     etime = 0

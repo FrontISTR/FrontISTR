@@ -50,9 +50,6 @@ contains
     call c_f_pointer(cptr=mesh, fptr=hecMESH)
     call fstr_param_init(fstrPARAM,hecMESH)
 
-    ! to run it without 'setup'
-    fstrPARAM%analysis_n = 1
-
   end subroutine
 
   !> @brief Retrieve the solution type

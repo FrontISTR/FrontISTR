@@ -733,22 +733,19 @@ contains
     call hecmw_barrier( P%MESH ) ! JP-7
 
     if( P%HEAT%STEPtot == 0 ) then ! No !HEAT Input
-      if( P%PARAM%analysis_n == 0 ) then  ! No !STATIC Input
-        call reallocate_integer( P%HEAT%itmax, 1)
-        call reallocate_real( P%HEAT%eps,   1)
-        P%PARAM%analysis_n = 1
-        P%HEAT%itmax = 20
-        P%HEAT%eps = 1.0e-6
-      end if
       P%HEAT%STEPtot = 1
       call reallocate_real( P%HEAT%STEP_DLTIME, 1)
       call reallocate_real( P%HEAT%STEP_EETIME, 1)
       call reallocate_real( P%HEAT%STEP_DELMIN, 1)
       call reallocate_real( P%HEAT%STEP_DELMAX, 1)
+      call reallocate_integer( P%HEAT%itmax, 1)
+      call reallocate_real( P%HEAT%eps, 1)
       P%HEAT%STEP_DLTIME = 0
       P%HEAT%STEP_EETIME = 0
       P%HEAT%STEP_DELMIN = 0
       P%HEAT%STEP_DELMAX = 0
+      P%HEAT%itmax = 20
+      P%HEAT%eps = 1.0e-6
     end if
   end subroutine fstr_setup_post
 
