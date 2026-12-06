@@ -19,7 +19,6 @@ module m_fstr_setup_inp
     : fstr_setup_SECTION &
     , fstr_setup_WRITE_flags &
     , fstr_setup_WRITE_store &
-    , fstr_setup_EXPANSION_COEFF &
     , fstr_setup_step_links &
     , fstr_solid_append_boundary &
     , fstr_solid_append_cload &
@@ -33,7 +32,7 @@ module m_fstr_setup_inp
     , fstr_setup_CONVERG_PARAM
   use m_fstr_setup_finish
   use fstr_ctrl_util_f
-  use fstr_ctrl_material, only : fstr_ctrl_get_MATERIAL, fstr_ctrl_set_ELASTICITY
+  use fstr_ctrl_material, only : fstr_ctrl_get_MATERIAL, fstr_ctrl_set_ELASTICITY, fstr_ctrl_set_EXPANSION_COEFF
   implicit none
   private
   public :: fstr_setup_inp
@@ -258,6 +257,9 @@ contains
               if( ( header_name == '*DLOAD' .and. ( param == 'LOAD CASE' .or. param == 'SECTOR' ) ) .or. &
                 ( header_name == '*DSLOAD' .and. param == 'SUBMODEL' ) ) &
                 call fstr_setup_inp_err_stop( ctrl, trim(param)//' is not supported yet' )
+              ! the field variables are more columns of the data lines
+              if( param == 'DEPENDENCIES' .and. header_name == '*EXPANSION' ) &
+                call fstr_setup_inp_err_stop( ctrl, 'DEPENDENCIES is not supported yet' )
               if( .not. supported ) call fstr_setup_inp_warn( ctrl, P, &
                 'unsupported parameter '//trim(param)//' is skipped' )
             endif
@@ -1106,26 +1108,37 @@ contains
   !-----------------------------------------------------------------------------!
   !> Read in *EXPANSION                                                         !
   !-----------------------------------------------------------------------------!
-  !> Stored by the reader of !EXPANSION_COEF in the material of the last *MATERIAL. Only a coefficient independent of
-  !> the temperature is read. Its thermal strain alpha (T - T0) does not depend on ZERO, the reference temperature of
-  !> the coefficient, which is not used.
+  !> Stored as !EXPANSION_COEF of a cnt file in the material of the last *MATERIAL. Only an isotropic coefficient
+  !> is read. The thermal strain alpha(T) (T - Tref) - alpha(T0) (T0 - Tref) takes Tref of !REFTEMP, 0 in an inp
+  !> file, for all the materials, and ZERO is Tref of the material. ZERO does not change the strain of a constant
+  !> coefficient, and stops with a table of temperatures unless it is 0.
   subroutine fstr_setup_inp_EXPANSION( ctrl, P )
     implicit none
     integer(kind=kint) :: ctrl
     type(fstr_param_pack) :: P
 
-    integer(kind=kint) :: rcode, is_type
+    integer(kind=kint) :: rcode, depends, cid
+    character(len=HECMW_NAME_LEN) :: type_name
+    real(kind=kreal) :: zero
+    real(kind=kreal), allocatable :: fval(:,:)
 
-    if( P%STATE%cid == 0 ) call fstr_setup_inp_err_stop( ctrl, 'given before *MATERIAL' )
-    if( P%STATE%cid < 0 ) return
-    is_type = 0
-    rcode = fstr_ctrl_get_param_ex( ctrl, 'TYPE ', '# ', 0, 'E', is_type )
-    if( is_type /= 0 ) call fstr_setup_inp_err_stop( ctrl, &
-      'TYPE is not supported yet; omit it for an isotropic coefficient' )
-    if( fstr_ctrl_get_data_line_n( ctrl ) /= 1 ) call fstr_setup_inp_err_stop( ctrl, &
-      'only a coefficient independent of the temperature, in one data line, is supported yet' )
+    cid = P%STATE%cid
+    if( cid == 0 ) call fstr_setup_inp_err_stop( ctrl, 'given before *MATERIAL' )
+    if( cid < 0 ) return
+    type_name = 'ISO'
+    rcode = fstr_ctrl_get_param_ex( ctrl, 'TYPE ', '# ', 0, 'S', type_name )
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
+    if( type_name /= 'ISO' ) call fstr_setup_inp_err_stop( ctrl, 'only an isotropic coefficient is supported yet' )
+    zero = 0.d0
+    rcode = fstr_ctrl_get_param_ex( ctrl, 'ZERO ', '# ', 0, 'R', zero )
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
 
-    call fstr_setup_EXPANSION_COEFF( ctrl, P )
+    call fstr_setup_inp_material_table( ctrl, 1, fval, depends )
+    if( depends == 1 .and. abs( zero ) > 0.d0 ) &
+      call fstr_setup_inp_err_stop( ctrl, 'ZERO other than 0 with a table of temperatures is not supported yet' )
+    rcode = fstr_ctrl_set_EXPANSION_COEFF( P%SOLID%materials(cid)%variables, P%SOLID%materials(cid)%dict, &
+      1, depends, fval )
+    if( rcode /= 0 ) call fstr_setup_inp_err_stop( ctrl, 'the data lines are not stored' )
   end subroutine fstr_setup_inp_EXPANSION
 
   !-----------------------------------------------------------------------------!
