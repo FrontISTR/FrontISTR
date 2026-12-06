@@ -56,11 +56,9 @@ contains
     real(kind=kreal),intent(inout)    :: matval(:)
     type(DICT_STRUCT), pointer        :: dict
 
-    integer(kind=kint) :: i, rcode, depends, ipt, n
+    integer(kind=kint) :: rcode, depends, ipt, n
     real(kind=kreal), allocatable :: fval(:,:)
     character(len=HECMW_NAME_LEN) :: data_fmt
-    type( tTable )        :: mattable
-    logical            :: isok
     character(len=256) :: s
 
     fstr_ctrl_get_ELASTICITY = -1
@@ -136,14 +134,6 @@ contains
           fval(4,:) = fval4
         end block
       endif
-      if( fstr_ctrl_get_ELASTICITY ==0 ) then
-        matval(M_YOUNGS) = fval(1,1)
-        matval(M_POISSON) = fval(2,1)
-        call init_table( mattable, depends, 2+depends,n, fval )
-        call dict_add_key( dict, MC_ISOELASTIC, mattable )
-        !         call print_table( mattable, 6 ); pause
-      endif
-      mattype = ELASTIC
 
       ! ORTHOTROPIC
     else if( ipt==2 ) then
@@ -206,20 +196,6 @@ contains
           fval(10,:) = fval10
         end block
       endif
-      if( fstr_ctrl_get_ELASTICITY ==0 ) then
-        isok = .true.
-        do i=1,n
-          if( fval(1,i)<=0.d0 .or. fval(2,i)<=0.d0 .or. fval(3,i)<=0.d0  .or.  &
-              fval(7,i)<=0.d0 .or. fval(8,i)<=0.d0 .or. fval(9,i)<=0.d0 ) then
-            isok = .false.;  fstr_ctrl_get_ELASTICITY=1; exit
-          endif
-        enddo
-        if( isok ) then
-          call init_table( mattable, depends, 9+depends,n, fval )
-          call dict_add_key( dict, MC_ORTHOELASTIC, mattable )
-          mattype = MN_ORTHOELASTIC
-        endif
-      endif
 
     else if( ipt==3 ) then
       fstr_ctrl_get_ELASTICITY = read_user_matl( ctrl, matval(101:200))
@@ -231,9 +207,53 @@ contains
 
     endif
 
-    call finalize_table( mattable )
+    if( ipt/=3 .and. fstr_ctrl_get_ELASTICITY==0 ) &
+      fstr_ctrl_get_ELASTICITY = fstr_ctrl_set_ELASTICITY( mattype, matval, dict, ipt, depends, fval )
     if( allocated(fval) ) deallocate(fval)
   end function fstr_ctrl_get_ELASTICITY
+
+  !----------------------------------------------------------------------
+  !> Store !ELASTIC of TYPE=ISOTROPIC (ipt=1) or ORTHOTROPIC (ipt=2) in the material.
+  !> fval(:,i) holds the i-th data line, ending with the temperature if depends=1,
+  !> or with the temperature and the degree of cure if depends=2 (ISOTROPIC only).
+  integer function fstr_ctrl_set_ELASTICITY( mattype, matval, dict, ipt, depends, fval )
+    integer(kind=kint), intent(inout) :: mattype
+    real(kind=kreal),intent(inout)    :: matval(:)
+    type(DICT_STRUCT), pointer        :: dict
+    integer(kind=kint), intent(in)    :: ipt
+    integer(kind=kint), intent(in)    :: depends
+    real(kind=kreal), intent(in)      :: fval(:,:)
+
+    integer(kind=kint) :: i, n
+    type( tTable )        :: mattable
+
+    fstr_ctrl_set_ELASTICITY = 0
+    n = size(fval,2)
+    ! ISOTROPIC
+    if( ipt==1 ) then
+      matval(M_YOUNGS) = fval(1,1)
+      matval(M_POISSON) = fval(2,1)
+      call init_table( mattable, depends, 2+depends,n, fval )
+      call dict_add_key( dict, MC_ISOELASTIC, mattable )
+      !         call print_table( mattable, 6 ); pause
+      mattype = ELASTIC
+
+      ! ORTHOTROPIC
+    else
+      do i=1,n
+        if( fval(1,i)<=0.d0 .or. fval(2,i)<=0.d0 .or. fval(3,i)<=0.d0  .or.  &
+            fval(7,i)<=0.d0 .or. fval(8,i)<=0.d0 .or. fval(9,i)<=0.d0 ) then
+          fstr_ctrl_set_ELASTICITY = 1
+          return
+        endif
+      enddo
+      call init_table( mattable, depends, 9+depends,n, fval )
+      call dict_add_key( dict, MC_ORTHOELASTIC, mattable )
+      mattype = MN_ORTHOELASTIC
+    endif
+
+    call finalize_table( mattable )
+  end function fstr_ctrl_set_ELASTICITY
 
 
   !----------------------------------------------------------------------
@@ -249,7 +269,6 @@ contains
     integer(kind=kint) :: rcode, depends, ipt
     real(kind=kreal), allocatable :: fval(:,:)
     character(len=HECMW_NAME_LEN) :: data_fmt
-    type( tTable )        :: mattable
     character(len=256) :: s
 
     fstr_ctrl_get_HYPERELASTIC = -1
@@ -282,14 +301,6 @@ contains
           fval(2,:) = fval2
         end block
       endif
-      if( fstr_ctrl_get_HYPERELASTIC ==0 ) then
-        if( fval(2,1)==0.d0 ) stop "We cannot deal with incompressible material currently"
-        call init_table( mattable, 0, 2, 1, fval )
-        call dict_add_key( dict, MC_HYPERELASTIC, mattable )
-        ! matval(M_YOUNGS) = fval(1,1)
-        ! matval(M_POISSON) = fval(2,1)
-      endif
-      mattype = NEOHOOKE
 
       ! MOONEY
     else if( ipt==2 ) then
@@ -309,11 +320,6 @@ contains
           fval(3,:) = fval3
         end block
       endif
-      if( fstr_ctrl_get_HYPERELASTIC ==0 ) then
-        call init_table( mattable, 0, 3, 1, fval )
-        call dict_add_key( dict, MC_HYPERELASTIC, mattable )
-      endif
-      mattype = MOONEYRIVLIN
 
       ! ARRUDA
     else if( ipt==3 ) then
@@ -333,11 +339,6 @@ contains
           fval(3,:) = fval3
         end block
       endif
-      if( fstr_ctrl_get_HYPERELASTIC ==0 ) then
-        call init_table( mattable, 0, 3, 1, fval )
-        call dict_add_key( dict, MC_HYPERELASTIC, mattable )
-      endif
-      mattype = ARRUDABOYCE
 
     else if( ipt==4 ) then    !User
       fstr_ctrl_get_HYPERELASTIC = read_user_matl( ctrl, matval(101:200))
@@ -377,17 +378,55 @@ contains
           fval(10,:) = fval10
         end block
       endif
-      if( fstr_ctrl_get_HYPERELASTIC ==0 ) then
-        call init_table( mattable, 0, 10, 1, fval )
-        call dict_add_key( dict, MC_HYPERELASTIC, mattable )
-      endif
+
+    endif
+
+    if( ipt/=4 .and. fstr_ctrl_get_HYPERELASTIC==0 ) &
+      fstr_ctrl_get_HYPERELASTIC = fstr_ctrl_set_HYPERELASTIC( mattype, dict, ipt, fval )
+    if( allocated(fval) ) deallocate(fval)
+  end function fstr_ctrl_get_HYPERELASTIC
+
+  !----------------------------------------------------------------------
+  !> Store !HYPERELASTIC of TYPE=NEOHOOKE (ipt=1), MOONEY-RIVLIN (ipt=2), ARRUDA-BOYCE (ipt=3)
+  !> or MOONEY-RIVLIN-ANISO (ipt=5) in the material. fval(:,1) holds the constants of the data line.
+  integer function fstr_ctrl_set_HYPERELASTIC( mattype, dict, ipt, fval )
+    integer(kind=kint), intent(inout) :: mattype
+    type(DICT_STRUCT), pointer        :: dict
+    integer(kind=kint), intent(in)    :: ipt
+    real(kind=kreal), intent(in)      :: fval(:,:)
+
+    type( tTable )        :: mattable
+
+    fstr_ctrl_set_HYPERELASTIC = 0
+    ! NEOHOOKE
+    if( ipt==1 ) then
+      if( fval(2,1)==0.d0 ) stop "We cannot deal with incompressible material currently"
+      call init_table( mattable, 0, 2, 1, fval )
+      call dict_add_key( dict, MC_HYPERELASTIC, mattable )
+      mattype = NEOHOOKE
+
+      ! MOONEY
+    else if( ipt==2 ) then
+      call init_table( mattable, 0, 3, 1, fval )
+      call dict_add_key( dict, MC_HYPERELASTIC, mattable )
+      mattype = MOONEYRIVLIN
+
+      ! ARRUDA
+    else if( ipt==3 ) then
+      call init_table( mattable, 0, 3, 1, fval )
+      call dict_add_key( dict, MC_HYPERELASTIC, mattable )
+      mattype = ARRUDABOYCE
+
+      ! MOONEY-ORTHO
+    else if( ipt==5 ) then
+      call init_table( mattable, 0, 10, 1, fval )
+      call dict_add_key( dict, MC_HYPERELASTIC, mattable )
       mattype = MOONEYRIVLIN_ANISO
 
     endif
 
     call finalize_table( mattable )
-    if( allocated(fval) ) deallocate(fval)
-  end function fstr_ctrl_get_HYPERELASTIC
+  end function fstr_ctrl_set_HYPERELASTIC
 
 
   !----------------------------------------------------------------------
@@ -512,13 +551,10 @@ contains
     real(kind=kreal),intent(inout)    :: matval(:)
     type(DICT_STRUCT), pointer        :: dict
 
-    integer(kind=kint) :: i, n, rcode, depends, ipt, hipt
+    integer(kind=kint) :: n, rcode, depends, ipt, hipt
     real(kind=kreal), allocatable :: fval(:,:)
-    real(kind=kreal) :: phi, psi
     character(len=HECMW_NAME_LEN) :: data_fmt
     character(len=256)    :: s
-    type( tTable )        :: mttable
-    real(kind=kreal), parameter :: PI=3.14159265358979d0
 
     fstr_ctrl_get_PLASTICITY = -1
     ipt = 0; hipt = 0
@@ -543,27 +579,20 @@ contains
       nlgeom = INFINITESIMAL
     endif
 
-    call setDigit( 1, 1, mattype )
-    call setDigit( 2, 2, mattype )
-
     ! hardening
     s = 'BILINEAR,MULTILINEAR,SWIFT,RAMBERG-OSGOOD,KINEMATIC,COMBINED '
     if( fstr_ctrl_get_param_ex( ctrl, 'HARDEN ',  s , 0, 'P',   hipt    ) /= 0 ) return
     if( hipt==0 ) hipt=1  ! default: linear hardening
-    call setDigit( 5, hipt-1, mattype )
 
     ! yield function
     s = 'MISES,MOHR-COULOMB,DRUCKER-PRAGER,USER '
-    call setDigit( 2, 2, mattype )
     if( fstr_ctrl_get_param_ex( ctrl, 'YIELD ',  s , 0, 'P',   ipt    ) /= 0 ) return
     if( ipt==0 ) ipt=1  ! default: mises yield function
-    call setDigit( 4, ipt-1, mattype )
 
     n = fstr_ctrl_get_data_line_n( ctrl )
     if( n == 0 ) call fstr_setup_util_err_stop( 'fstr control file error : !PLASTIC : data lines are required.' )
     if( hipt==2 .and. n<2 ) call fstr_setup_util_err_stop( &
       'fstr control file error : !PLASTIC : HARDEN=MULTILINEAR requires two or more data lines.' )
-    if( ( ipt==2 .or. ipt==3 ) .and. hipt>2 ) hipt = 1
 
     select case (ipt)
       case (1)  !Mises
@@ -581,15 +610,6 @@ contains
               fval(1,:) = fval1
               fval(2,:) = fval2
             end block
-            if( fstr_ctrl_get_PLASTICITY ==0 ) then
-              matval(M_PLCONST1) = fval(1,1)
-              if(hipt==1) then
-                matval(M_PLCONST2) = fval(2,1)
-              else
-                matval(M_PLCONST2) = 0.d0
-                matval(M_PLCONST3) = fval(2,1)
-              endif
-            endif
           case (2)  ! multilinear approximation
             allocate( fval(depends+2,n) )
             fval =0.0d0
@@ -604,19 +624,6 @@ contains
                 fval(1,:) = fval1
                 fval(2,:) = fval2
               end block
-              if( fstr_ctrl_get_PLASTICITY ==0 ) then
-                if( fval(2,1)/=0.d0 ) then
-                  print *, "Multilinear hardening: First plastic strain must be zero"
-                  stop
-                endif
-                do i=1,n
-                  if( fval(2,i)<0.0 ) &
-                    stop "Multilinear hardening: Error in plastic strain definition"
-                enddo
-                call init_table( mttable,1, 2+depends, n, fval )
-                call dict_add_key( dict, MC_YIELD, mttable )
-
-              endif
             else  ! depends==1
               data_fmt = "RRR "
               block
@@ -630,10 +637,6 @@ contains
                 fval(2,:) = fval2
                 fval(3,:) = fval3
               end block
-              if( fstr_ctrl_get_PLASTICITY ==0 ) then
-                call init_table( mttable,2, 2+depends,n, fval )
-                call dict_add_key( dict, MC_YIELD, mttable )
-              endif
             endif
           case (3, 4, 6)  ! swift, Ramberg-Osgood, Combined
             allocate( fval(3,1) )
@@ -650,20 +653,13 @@ contains
               fval(2,:) = fval2
               fval(3,:) = fval3
             end block
-            if( fstr_ctrl_get_PLASTICITY ==0 ) then
-              matval(M_PLCONST1) = fval(1,1)
-              matval(M_PLCONST2) = fval(2,1)
-              matval(M_PLCONST3) = fval(3,1)
-            endif
           case default
             print *, "Error in hardening definition!"
             stop
         end select
       case (2, 3)  ! Mohr-Coulomb, Drucker-Prager
-        phi = 0.d0
-        psi = 0.d0
         select case (hipt)
-        case (1)  ! linear hardening
+        case (1, 3:6)  ! linear hardening, also for HARDEN other than MULTILINEAR
           allocate( fval(4,n) )
           fval =0.0d0
           data_fmt = "RRrr "
@@ -681,16 +677,6 @@ contains
             fval(3,:) = fval3
             fval(4,:) = fval4
           end block
-          if( fstr_ctrl_get_PLASTICITY ==0 ) then
-            matval(M_PLCONST1) = fval(1,1)    ! c
-            matval(M_PLCONST2) = fval(3,1)    ! H
-            phi = fval(2,1)*PI/180.d0
-            if( fval(4,1) >= 0.d0 ) then
-              psi = fval(4,1)*PI/180.d0
-            else
-              psi = phi
-            endif
-          endif
         case (2)  ! multilinear hardening
           if( depends>0 ) then
             stop "Mohr-Coulomb and Drucker-Prager do not support temperature dependency"
@@ -708,27 +694,111 @@ contains
             fval(1,:) = fval1
             fval(2,:) = fval2
           end block
-          if( fstr_ctrl_get_PLASTICITY ==0 ) then
-              phi =fval(1,1)*PI/180.d0
-              if( fval(2,1) >= 0.d0 ) then
-                psi = fval(2,1)*PI/180.d0
-              else
-                psi = phi
-              endif
-              if( fval(2,2)/=0.d0 ) then
-                print *, "Multilinear hardening: First plastic strain must be zero"
-                stop
-              endif
-              do i=2,n
-                if( fval(2,i)<0.0 ) &
-                    stop "Multilinear hardening: Error in plastic strain definition"
-              enddo
-            call init_table( mttable,1, 2, n-1, fval(1:2,2:n) )
-            call dict_add_key( dict, MC_YIELD, mttable )
-          endif
         case default
           print *, "Error in hardening definition!"
           stop
+        end select
+
+      case(4)
+        fstr_ctrl_get_PLASTICITY = read_user_matl( ctrl, matval(101:200) )
+        allocate( fval(0,0) )
+
+      case default
+        stop "Yield function not supported"
+    end select
+
+    if( fstr_ctrl_get_PLASTICITY==0 ) &
+      fstr_ctrl_get_PLASTICITY = fstr_ctrl_set_PLASTICITY( mattype, matval, dict, ipt, hipt, depends, fval )
+    if( allocated(fval) ) deallocate(fval)
+  end function fstr_ctrl_get_PLASTICITY
+
+  !----------------------------------------------------------------------
+  !> Store !PLASTIC of YIELD=MISES (ipt=1), MOHR-COULOMB, DRUCKER-PRAGER or USER (ipt=4) and HARDEN=BILINEAR (hipt=1),
+  !> MULTILINEAR, SWIFT, RAMBERG-OSGOOD, KINEMATIC or COMBINED (hipt=6) in the material.
+  !> fval(:,i) holds the i-th data line. The constants of USER are not in fval but in matval(101:200).
+  integer function fstr_ctrl_set_PLASTICITY( mattype, matval, dict, ipt, hipt, depends, fval )
+    integer(kind=kint), intent(inout) :: mattype
+    real(kind=kreal),intent(inout)    :: matval(:)
+    type(DICT_STRUCT), pointer        :: dict
+    integer(kind=kint), intent(in)    :: ipt
+    integer(kind=kint), intent(in)    :: hipt
+    integer(kind=kint), intent(in)    :: depends
+    real(kind=kreal), intent(in)      :: fval(:,:)
+
+    integer(kind=kint) :: i, n
+    real(kind=kreal) :: phi, psi
+    type( tTable )        :: mttable
+    real(kind=kreal), parameter :: PI=3.14159265358979d0
+
+    fstr_ctrl_set_PLASTICITY = 0
+    n = size(fval,2)
+    call setDigit( 1, 1, mattype )
+    call setDigit( 2, 2, mattype )
+    call setDigit( 5, hipt-1, mattype )
+    call setDigit( 4, ipt-1, mattype )
+
+    select case (ipt)
+      case (1)  !Mises
+        select case (hipt)
+          case (1,5)  ! linear hardening, kinematic hardening
+            matval(M_PLCONST1) = fval(1,1)
+            if(hipt==1) then
+              matval(M_PLCONST2) = fval(2,1)
+            else
+              matval(M_PLCONST2) = 0.d0
+              matval(M_PLCONST3) = fval(2,1)
+            endif
+          case (2)  ! multilinear approximation
+            if( depends==0 ) then
+              if( fval(2,1)/=0.d0 ) then
+                print *, "Multilinear hardening: First plastic strain must be zero"
+                stop
+              endif
+              do i=1,n
+                if( fval(2,i)<0.0 ) &
+                  stop "Multilinear hardening: Error in plastic strain definition"
+              enddo
+              call init_table( mttable,1, 2+depends, n, fval )
+              call dict_add_key( dict, MC_YIELD, mttable )
+            else  ! depends==1
+              call init_table( mttable,2, 2+depends,n, fval )
+              call dict_add_key( dict, MC_YIELD, mttable )
+            endif
+          case (3, 4, 6)  ! swift, Ramberg-Osgood, Combined
+            matval(M_PLCONST1) = fval(1,1)
+            matval(M_PLCONST2) = fval(2,1)
+            matval(M_PLCONST3) = fval(3,1)
+        end select
+      case (2, 3)  ! Mohr-Coulomb, Drucker-Prager
+        phi = 0.d0
+        psi = 0.d0
+        select case (hipt)
+        case (1, 3:6)  ! linear hardening, also for HARDEN other than MULTILINEAR
+          matval(M_PLCONST1) = fval(1,1)    ! c
+          matval(M_PLCONST2) = fval(3,1)    ! H
+          phi = fval(2,1)*PI/180.d0
+          if( fval(4,1) >= 0.d0 ) then
+            psi = fval(4,1)*PI/180.d0
+          else
+            psi = phi
+          endif
+        case (2)  ! multilinear hardening
+          phi =fval(1,1)*PI/180.d0
+          if( fval(2,1) >= 0.d0 ) then
+            psi = fval(2,1)*PI/180.d0
+          else
+            psi = phi
+          endif
+          if( fval(2,2)/=0.d0 ) then
+            print *, "Multilinear hardening: First plastic strain must be zero"
+            stop
+          endif
+          do i=2,n
+            if( fval(2,i)<0.0 ) &
+                stop "Multilinear hardening: Error in plastic strain definition"
+          enddo
+          call init_table( mttable,1, 2, n-1, fval(1:2,2:n) )
+          call dict_add_key( dict, MC_YIELD, mttable )
         end select
         if( ipt==3 ) then     ! Drucker-Prager
           matval(M_PLCONST3) = 2.d0*sin(phi)/ ( sqrt(3.d0)*(3.d0+sin(phi)) ) ! eta
@@ -738,17 +808,10 @@ contains
           matval(M_PLCONST3) = phi
           matval(M_PLCONST4) = psi
         endif
-
-      case(4)
-        fstr_ctrl_get_PLASTICITY = read_user_matl( ctrl, matval(101:200) )
-
-      case default
-        stop "Yield function not supported"
     end select
 
-    if( allocated(fval) ) deallocate(fval)
     call finalize_table( mttable )
-  end function fstr_ctrl_get_PLASTICITY
+  end function fstr_ctrl_set_PLASTICITY
 
 
   !----------------------------------------------------------------------
@@ -762,7 +825,6 @@ contains
     integer(kind=kint) :: rcode, depends, ipt, n
     real(kind=kreal), allocatable :: fval(:,:)
     character(len=HECMW_NAME_LEN) :: data_fmt
-    type( tTable )        :: mattable
     character(len=256) :: s
 
     fstr_ctrl_get_VISCOPLASTICITY = -1
@@ -815,21 +877,36 @@ contains
           fval(4,:) = fval4
         end block
       endif
-      if( fstr_ctrl_get_VISCOPLASTICITY ==0 ) then
-        call init_table( mattable, depends, 3+depends,n, fval )
-        call dict_add_key( dict, MC_NORTON, mattable )
-        !  call print_table( mattable, 6 ); pause
-      endif
-      mattype = NORTON
+      if( fstr_ctrl_get_VISCOPLASTICITY ==0 ) &
+        fstr_ctrl_get_VISCOPLASTICITY = fstr_ctrl_set_VISCOPLASTICITY( mattype, dict, depends, fval )
 
     else
       stop "ERROR: Material type not supported"
 
     endif
 
-    call finalize_table( mattable )
     if( allocated(fval) ) deallocate(fval)
   end function fstr_ctrl_get_VISCOPLASTICITY
+
+  !----------------------------------------------------------------------
+  !> Store !CREEP of TYPE=NORTON in the material.
+  !> fval(:,i) holds the i-th data line, with the temperature in its last column if depends=1.
+  integer function fstr_ctrl_set_VISCOPLASTICITY( mattype, dict, depends, fval )
+    integer(kind=kint), intent(inout) :: mattype
+    type(DICT_STRUCT), pointer        :: dict
+    integer(kind=kint), intent(in)    :: depends
+    real(kind=kreal), intent(in)      :: fval(:,:)
+
+    type( tTable )        :: mattable
+
+    fstr_ctrl_set_VISCOPLASTICITY = 0
+    call init_table( mattable, depends, 3+depends,size(fval,2), fval )
+    call dict_add_key( dict, MC_NORTON, mattable )
+    !  call print_table( mattable, 6 ); pause
+    mattype = NORTON
+
+    call finalize_table( mattable )
+  end function fstr_ctrl_set_VISCOPLASTICITY
 
   !----------------------------------------------------------------------
   !> Read in !DENSITY
@@ -859,11 +936,21 @@ contains
         = fstr_ctrl_get_data_array_ex( ctrl, data_fmt, fval1 )
       fval(1,:) = fval1
     end block
-    if( fstr_ctrl_get_DENSITY==0 ) matval(M_DENSITY) = fval(1,1)
+    if( fstr_ctrl_get_DENSITY==0 ) fstr_ctrl_get_DENSITY = fstr_ctrl_set_DENSITY( matval, fval(1,1) )
 
     if( allocated(fval) ) deallocate(fval)
 
   end function fstr_ctrl_get_DENSITY
+
+  !----------------------------------------------------------------------
+  !> Store !DENSITY in the material
+  integer function fstr_ctrl_set_DENSITY( matval, density )
+    real(kind=kreal),intent(inout) :: matval(:)
+    real(kind=kreal), intent(in)   :: density
+
+    fstr_ctrl_set_DENSITY = 0
+    matval(M_DENSITY) = density
+  end function fstr_ctrl_set_DENSITY
 
 
   !----------------------------------------------------------------------
@@ -876,7 +963,6 @@ contains
 
     integer(kind=kint) :: i, n, rcode, depends, ipt
     real(kind=kreal), allocatable :: fval(:,:)
-    type( tTable )           :: mttable
     character(len=HECMW_NAME_LEN) :: data_fmt, ss
 
     data_fmt = "R "
@@ -916,11 +1002,6 @@ contains
           fval(2,:) = fval2
         end block
       endif
-      if( fstr_ctrl_get_EXPANSION_COEFF==0 ) then
-        matval(M_EXPANSION) = fval(1,1)
-        call init_table( mttable,depends, 1+depends, n, fval )
-        call dict_add_key( dict, MC_THEMOEXP, mttable )
-      endif
     else
       allocate( fval(3+depends,n) )
       fval =0.0d0
@@ -954,15 +1035,39 @@ contains
           fval(4,:) = fval4
         end block
       endif
-      if( fstr_ctrl_get_EXPANSION_COEFF==0 ) then
-        call init_table( mttable, depends, 3+depends,n, fval )
-        if( fstr_ctrl_get_EXPANSION_COEFF==0 ) call dict_add_key( dict, MC_ORTHOEXP, mttable )
-      endif
+    endif
+
+    if( fstr_ctrl_get_EXPANSION_COEFF==0 ) &
+      fstr_ctrl_get_EXPANSION_COEFF = fstr_ctrl_set_EXPANSION_COEFF( matval, dict, ipt, depends, fval )
+    if( allocated(fval) ) deallocate(fval)
+  end function fstr_ctrl_get_EXPANSION_COEFF
+
+  !----------------------------------------------------------------------
+  !> Store !EXPANSION_COEF of TYPE=ISOTROPIC (ipt=1) or ORTHOTROPIC (ipt=2) in the material.
+  !> fval(:,i) holds the i-th data line, with the temperature in its last column if depends=1.
+  integer function fstr_ctrl_set_EXPANSION_COEFF( matval, dict, ipt, depends, fval )
+    real(kind=kreal),intent(inout) :: matval(:)
+    type(DICT_STRUCT), pointer     :: dict
+    integer(kind=kint), intent(in) :: ipt
+    integer(kind=kint), intent(in) :: depends
+    real(kind=kreal), intent(in)   :: fval(:,:)
+
+    integer(kind=kint) :: n
+    type( tTable )           :: mttable
+
+    fstr_ctrl_set_EXPANSION_COEFF = 0
+    n = size(fval,2)
+    if( ipt==1 ) then
+      matval(M_EXPANSION) = fval(1,1)
+      call init_table( mttable,depends, 1+depends, n, fval )
+      call dict_add_key( dict, MC_THEMOEXP, mttable )
+    else
+      call init_table( mttable, depends, 3+depends,n, fval )
+      call dict_add_key( dict, MC_ORTHOEXP, mttable )
     endif
 
     call finalize_table( mttable )
-    if( allocated(fval) ) deallocate(fval)
-  end function fstr_ctrl_get_EXPANSION_COEFF
+  end function fstr_ctrl_set_EXPANSION_COEFF
 
   !----------------------------------------------------------------------
   !> Read in !DAMPING (element-wise Rayleigh damping)
