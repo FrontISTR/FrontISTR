@@ -104,6 +104,38 @@ static int skip_to_next_keyword(void) {
   return token;
 }
 
+/* Reads the words of a parameter name up to '=', ',' or NL, joined by a space
+ * in upper case, and returns the token after them. A ',' at the end of the
+ * keyword line continues it on the next line. */
+static int read_param_name(char *name, size_t name_len) {
+  int token;
+  size_t n = 0;
+  char *p;
+
+  name[0] = '\0';
+  while ((token = HECMW_inplex_next_token()) == HECMW_INPLEX_NL)
+    ;
+  while (token && token != '=' && token != ',' && token != HECMW_INPLEX_NL) {
+    p = HECMW_inplex_get_text();
+    if (n > 0 && n + 1 < name_len) name[n++] = ' ';
+    while (*p && n + 1 < name_len) name[n++] = *p++;
+    name[n] = '\0';
+    token   = HECMW_inplex_next_token();
+  }
+  HECMW_toupper(name);
+  return token;
+}
+
+/* Skips the value of a parameter after '=', and returns the token after it */
+static int skip_param_value(void) {
+  int token;
+
+  while ((token = HECMW_inplex_next_token()) && token != ',' &&
+         token != HECMW_INPLEX_NL)
+    ;
+  return token;
+}
+
 /*----------------------------------------------------------------------------*/
 
 typedef struct { int i; } Integer;
@@ -4222,38 +4254,6 @@ static void free_contact_pair_data(void) {
   n_contact_pair_line = 0;
 }
 
-/* Reads the words of a parameter name up to '=', ',' or NL, joined by a space
- * in upper case, and returns the token after them. A ',' at the end of the
- * keyword line continues it on the next line. */
-static int read_contact_param_name(char *name, size_t name_len) {
-  int token;
-  size_t n = 0;
-  char *p;
-
-  name[0] = '\0';
-  while ((token = HECMW_inplex_next_token()) == HECMW_INPLEX_NL)
-    ;
-  while (token && token != '=' && token != ',' && token != HECMW_INPLEX_NL) {
-    p = HECMW_inplex_get_text();
-    if (n > 0 && n + 1 < name_len) name[n++] = ' ';
-    while (*p && n + 1 < name_len) name[n++] = *p++;
-    name[n] = '\0';
-    token   = HECMW_inplex_next_token();
-  }
-  HECMW_toupper(name);
-  return token;
-}
-
-/* Skips the value of a parameter after '=', and returns the token after it */
-static int skip_contact_param_value(void) {
-  int token;
-
-  while ((token = HECMW_inplex_next_token()) && token != ',' &&
-         token != HECMW_INPLEX_NL)
-    ;
-  return token;
-}
-
 /* Reads a data line of the slave and the master surfaces. Returns 1 if it is
  * read, 0 at the next keyword or the end of the file, and -1 at an error,
  * with msg. */
@@ -4322,8 +4322,8 @@ static int read_contact_pair(void) {
   }
   token = HECMW_inplex_next_token();
   while (token == ',') {
-    token = read_contact_param_name(pname, sizeof(pname));
-    if (token == '=') token = skip_contact_param_value();
+    token = read_param_name(pname, sizeof(pname));
+    if (token == '=') token = skip_param_value();
   }
   if (token != HECMW_INPLEX_NL) {
     set_err_token(token, HECMW_IO_INP_E3000, "',' or NL required");
@@ -4368,7 +4368,7 @@ static int read_tie(void) {
   }
   token = HECMW_inplex_next_token();
   while (token == ',') {
-    token = read_contact_param_name(pname, sizeof(pname));
+    token = read_param_name(pname, sizeof(pname));
     if (strcmp(pname, "NAME") == 0) {
       if (token != '=' || !HECMW_inplex_next_token()) {
         set_err(HECMW_IO_INP_E3100, "'=' and a name required after NAME");
@@ -4392,7 +4392,7 @@ static int read_tie(void) {
           strcmp(pname, "FLUID PERIODIC") == 0 ||
           strcmp(pname, "FLUID CYCLIC") == 0)
         is_pair = 0;
-      if (token == '=') token = skip_contact_param_value();
+      if (token == '=') token = skip_param_value();
     }
   }
   if (token != HECMW_INPLEX_NL) {
