@@ -133,6 +133,7 @@ contains
   !! @param[in] type : Component type
   !! @param[in] amp : Amplitude index
   !! @param[in] val : Constraint value
+  !! @remark component type means 10 * (initial DOF) + (final DOF)
   subroutine fstr_api_solid_set_boundary(solid,i,grpid,id,type,amp,val) &
     bind(C,name='fstr_api_solid_set_boundary')
     implicit none
@@ -163,6 +164,7 @@ contains
   !! @param[out] type : Component type
   !! @param[out] amp : Amplitude index
   !! @param[out] val : Constraint value
+  !! @remark component type means 10 * (initial DOF) + (final DOF)
   subroutine fstr_api_solid_get_boundary(solid,i,grpid,id,type,amp,val) &
     bind(C,name='fstr_api_solid_get_boundary')
     implicit none

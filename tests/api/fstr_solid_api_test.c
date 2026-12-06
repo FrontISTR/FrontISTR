@@ -78,7 +78,7 @@ int boundary_test(void)
     assert(amp==1);
     assert(val==0.123);
 
-    fstr_api_solid_init_velocity(solid,1,READ_BY_TIME);
+    fstr_api_solid_init_velocity(solid,1,BC_INITIAL);
     assert( fstr_api_solid_velocity_ngrp_tot(solid)==1 );
     fstr_api_solid_set_velocity(solid,1,1,3,23,2,0.45);
     fstr_api_solid_get_velocity(solid,1,&grpid,&id,&type,&amp,&val);
@@ -88,7 +88,7 @@ int boundary_test(void)
     assert(amp==2);
     assert(val==0.45);
 
-    fstr_api_solid_init_acceleration(solid,1,READ_BY_STEP);
+    fstr_api_solid_init_acceleration(solid,1,BC_TRANSIT);
     assert( fstr_api_solid_acceleration_ngrp_tot(solid)==1 );
     fstr_api_solid_set_acceleration(solid,1,2,1,11,1,0.67);
     fstr_api_solid_get_acceleration(solid,1,&grpid,&id,&type,&amp,&val);
