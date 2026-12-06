@@ -1,0 +1,48 @@
+** A linear static analysis read from this inp file alone, without *TEMPERATURE and *INITIAL CONDITIONS,
+** so that the table of temperatures of *ELASTIC is looked up at 0. A bar of 2 x 1 x 1 is held on the sides
+** x = 0, y = 0 and z = 0 in their normal directions, and pulled in x by 25 at each node of the side x = 2,
+** which gives the stress Sxx = 100 at any E. E is 300000 at -100 and 100000 at 100, linear between them:
+**   E(0) = 200000: Ux = 100 x / E(0) is 1.0E-3 at x = 2, and Uy and Uz are -0.3 x 100 / E(0) = -1.5E-4
+**   at y = 1 and z = 1
+** The first line, E = 300000, would give Ux = 6.667E-4 at x = 2.
+*HEADING
+a bar of 2 C3D8 elements, of a table of temperatures without the temperatures
+*NODE, NSET=NALL
+1, 0, 0, 0
+2, 1, 0, 0
+3, 2, 0, 0
+4, 0, 1, 0
+5, 1, 1, 0
+6, 2, 1, 0
+7, 0, 0, 1
+8, 1, 0, 1
+9, 2, 0, 1
+10, 0, 1, 1
+11, 1, 1, 1
+12, 2, 1, 1
+*ELEMENT, TYPE=C3D8, ELSET=BAR
+1, 1, 2, 5, 4, 7, 8, 11, 10
+2, 2, 3, 6, 5, 8, 9, 12, 11
+*NSET, NSET=XFIX
+1, 4, 7, 10
+*NSET, NSET=YFIX
+1, 2, 3, 7, 8, 9
+*NSET, NSET=ZFIX
+1, 2, 3, 4, 5, 6
+*MATERIAL, NAME=MT
+*ELASTIC
+300000., 0.3, -100.
+100000., 0.3, 100.
+*SOLID SECTION, ELSET=BAR, MATERIAL=MT
+*BOUNDARY
+XFIX, 1
+YFIX, 2
+ZFIX, 3
+*STEP
+*STATIC
+*CLOAD
+3, 1, 25.
+6, 1, 25.
+9, 1, 25.
+12, 1, 25.
+*END STEP
