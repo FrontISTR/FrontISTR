@@ -1,0 +1,18 @@
+# The terms of the equations of the mesh continue on the next line after lines of
+# 1 to 4 terms, with or without a comma at the end of a line, and a comma may follow
+# the last term. The result equals that of the same equations written 4 terms per
+# line without a comma at the end of a line.
+!VERSION
+ 3
+!SOLUTION, TYPE=STATIC
+!BOUNDARY
+ FIX, 1, 3, 0.0
+!CLOAD
+ 12, 3, -1.0
+ 7, 2, 0.5
+ 12, 1, 0.3
+!SOLVER, METHOD=CG, PRECOND=1, ITERLOG=NO, TIMELOG=NO, MPCMETHOD=3
+ 10000, 1
+ 1.0e-12, 1.0, 0.0
+!WRITE, RESULT
+!END
