@@ -2004,8 +2004,9 @@ static int read_initial_param_type(int *type) {
   }
   token = HECMW_inplex_next_token();
   if (token != HECMW_INPLEX_K_TEMPERATURE) {
-    log_warn(HECMW_IO_INP_W0099, "*INITIAL CONDITIONS, TYPE=%s",
-             HECMW_inplex_get_text());
+    if (!is_control_input)
+      log_warn(HECMW_IO_INP_W0099, "*INITIAL CONDITIONS, TYPE=%s",
+               HECMW_inplex_get_text());
     *type = -1;
     return 0;
   }
