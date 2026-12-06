@@ -86,7 +86,7 @@ int mesh_test(){
 int surface_group_test()
 {
     printf("FrontISTR API Test : surface group\n");
-    void* mesh = hecmw_api_mesh_new();   
+    void* mesh = hecmw_api_mesh_new();
     double node[] = {
         0.0,0.0,0.0,
         1.0,0.0,0.0,
