@@ -41,8 +41,6 @@ contains
     write(ILOG,*) 'for heat ...'
     write(ILOG,*) 'fg_irres   ', p%fg_irres
     write(ILOG,*) 'fg_iwres   ', p%fg_iwres
-    write(ILOG,*) 'nrres   ',    p%nrres
-    write(ILOG,*) 'nprint  ',    p%nprint
     write(ILOG,*)
     write(ILOG,*) 'index table for global node ID sorting'
     write(ILOG,*) 'n_node ', p%n_node

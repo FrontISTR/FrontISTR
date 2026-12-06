@@ -163,8 +163,6 @@ module m_fstr
     !> for heat ...
     integer(kind=kint) :: fg_irres=kNO      !< restart read     (=IRRES)
     integer(kind=kint) :: fg_iwres=kNO      !< restart write    (=IWRES)
-    integer(kind=kint) :: nrres=0           !< NRRES
-    integer(kind=kint) :: nprint=0          !< NPRINT
 
     !> index table for global node ID sorting
     integer(kind=kint) :: n_node=0        !< hecMESH%n_node
@@ -1263,8 +1261,6 @@ contains
     ! for heat ...
     fstrPARAM%fg_irres      = kNO
     fstrPARAM%fg_iwres      = kNO
-    fstrPARAM%nrres         = 1
-    fstrPARAM%nprint        = 1
 
     ! for couple
     fstrPARAM%fg_couple      = 0
