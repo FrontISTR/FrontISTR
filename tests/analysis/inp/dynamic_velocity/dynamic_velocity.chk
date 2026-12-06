@@ -1,0 +1,2 @@
+# the initial velocities and the velocities and the accelerations of *BOUNDARY are read with no warning
+no:^ Warning:
