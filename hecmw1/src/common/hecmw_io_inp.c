@@ -2387,6 +2387,7 @@ static int read_elastic_param_dependencies(int *dependencies) {
 
 static int read_elastic_param_type(int *type) {
   int token;
+  char name[HECMW_NAME_LEN + 1];
 
   token = HECMW_inplex_next_token();
   if (token != '=') {
@@ -2394,6 +2395,15 @@ static int read_elastic_param_type(int *type) {
     return -1;
   }
   token = HECMW_inplex_next_token();
+  /* ISO is not a keyword of the lexer, so that it is still read as a name
+   * elsewhere */
+  if (token == HECMW_INPLEX_NAME) {
+    snprintf(name, sizeof(name), "%s", HECMW_inplex_get_text());
+    HECMW_toupper(name);
+    if (strcmp(name, "ISO") == 0) {
+      token = HECMW_INPLEX_K_ISOTROPIC;
+    }
+  }
   switch (token) {
     case HECMW_INPLEX_K_ISOTROPIC:             /* fall through */
     case HECMW_INPLEX_K_ENGINEERING_CONSTANTS: /* fall through */
