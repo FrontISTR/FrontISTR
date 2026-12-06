@@ -190,6 +190,8 @@ contains
     call fstr_card_add( T, 'DAMPING',              second=fstr_setup_DAMPING )
     call fstr_card_add( T, 'FLUID',                second=fstr_setup_FLUID )
     call fstr_card_add( T, 'CURE_KINETICS',        second=fstr_setup_CURE_KINETICS )
+    call fstr_card_add( T, 'CURE_GEL_POINT',       second=fstr_setup_CURE_GEL_POINT )
+    call fstr_card_add( T, 'CURE_SHRINKAGE',       second=fstr_setup_CURE_SHRINKAGE )
     call fstr_card_add( T, 'SPRING_D',             second=fstr_setup_SPRING_D )
     call fstr_card_add( T, 'SPRING_A',             second=fstr_setup_SPRING_A )
     call fstr_card_add( T, 'DASHPOT_D',            second=fstr_setup_DASHPOT_D )

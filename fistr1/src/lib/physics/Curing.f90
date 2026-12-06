@@ -15,6 +15,8 @@ module mCuring
   public :: cure_ln_theta_sh
   public :: updateCureTrial
   public :: updateCureState
+  public :: updateCureStress
+  public :: cure_stiffness_degree
   public :: cure_element_average
 
   integer(kind=kint), parameter :: MAX_SUBSTEPS = 1000000
@@ -47,6 +49,43 @@ contains
     type(tGaussStatus), intent(inout) :: gauss
     gauss%fstatus(1) = gauss%fstatus(2)
   end subroutine updateCureState
+
+  !> Update the stress of the infinitesimal deformation incrementally from the converged state, so that a stiffness
+  !> rising with the cure gives no stress from the past strain. The cure shrinkage counts after the gel point.
+  subroutine updateCureStress( gauss, D, strain )
+    type(tGaussStatus), intent(inout) :: gauss
+    real(kind=kreal), intent(in)      :: D(6,6)     !< elastic matrix at the midpoint of the increment
+    real(kind=kreal), intent(in)      :: strain(6)  !< total strain less the thermal strain of the increment
+
+    real(kind=kreal) :: alpha_gel, dstrain(6), dstress(6)
+
+    alpha_gel = cure_material_value( gauss%pMaterial, MC_CURE_GEL_POINT )
+    dstrain(1:6) = strain(1:6)-gauss%strain_bak(1:6)
+    dstrain(1:3) = dstrain(1:3)-cure_ln_theta_sh( max(gauss%fstatus(2), alpha_gel), max(gauss%fstatus(1), alpha_gel), &
+      cure_material_value( gauss%pMaterial, MC_CURE_SHRINKAGE ) )
+    dstress(1:6) = matmul( D(1:6, 1:6), dstrain(1:6) )
+    gauss%stress(1:6) = gauss%stress_bak(1:6)+dstress(1:6)
+    gauss%strain_energy = gauss%strain_energy_bak+dot_product( gauss%stress_bak(1:6)+0.5d0*dstress(1:6), dstrain(1:6) )
+  end subroutine updateCureStress
+
+  !> Degree of cure at the midpoint of the increment for the elastic constants, which do not change before the gel point
+  real(kind=kreal) function cure_stiffness_degree( gauss )
+    type(tGaussStatus), intent(in) :: gauss
+    real(kind=kreal) :: alpha_gel
+    alpha_gel = cure_material_value( gauss%pMaterial, MC_CURE_GEL_POINT )
+    cure_stiffness_degree = 0.5d0*( max(gauss%fstatus(1), alpha_gel)+max(gauss%fstatus(2), alpha_gel) )
+  end function cure_stiffness_degree
+
+  !> Value of a single-valued curing table of the material, 0 if not defined
+  real(kind=kreal) function cure_material_value( matl, key )
+    type(tMaterial), intent(in) :: matl
+    character(len=*), intent(in) :: key
+    real(kind=kreal) :: outa(1)
+    logical :: lerr
+    call fetch_TableData( key, matl%dict, outa, lerr )
+    cure_material_value = 0.d0
+    if( .not. lerr ) cure_material_value = outa(1)
+  end function cure_material_value
 
   !> Average of the converged degree of cure over the quadrature points of an element
   real(kind=kreal) function cure_element_average( element )

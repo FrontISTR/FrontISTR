@@ -597,7 +597,7 @@ contains
     use m_MatMatrix
     use mMechGauss
     use m_utilities
-    use mCuring, only: updateCureTrial
+    use mCuring, only: updateCureTrial, updateCureStress
 
     type(tGaussStatus), intent(inout)       :: gauss
     integer(kind=kint), intent(in)          :: flag
@@ -638,7 +638,9 @@ contains
     ! from the converged state, also with Green-Lagrange strain and 2nd Piola-Kirchhoff stress in TOTALLAG.
     if( flag == INFINITESIMAL .OR. ( flag == TOTALLAG .AND. isEp == 1 ) ) then
 
-      if( isEp == 1 ) then
+      if( gauss%pMaterial%is_curing ) then
+        call updateCureStress( gauss, D, dstrain )
+      else if( isEp == 1 ) then
         dstress(1:6) = matmul( D(1:6, 1:6), dstrain(1:6)-gauss%strain_bak(1:6) )
         gauss%stress(1:6) = gauss%stress_bak(1:6) + dstress(1:6)
         gauss%strain_energy = gauss%strain_energy_bak+dot_product(gauss%stress_bak(1:6),dstrain(1:6)-gauss%strain_bak(1:6))

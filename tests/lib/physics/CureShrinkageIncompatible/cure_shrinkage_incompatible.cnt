@@ -1,0 +1,50 @@
+###############################################################################
+## Warpage of a bilayer beam by cure shrinkage. The lower layer (z<0.5) is a
+## curing resin with B-bar elements and the upper layer an elastic material
+## that is not curing, with incompatible elements (FORM361=IC). The bending
+## activates the incompatible modes of the upper layer, whose error does not
+## change the displacement nor the elemental average of the stress, but the
+## nodal stress.
+## The end x=0 is held in x, the side y=0 in y, and the node at the origin in z.
+###############################################################################
+!VERSION
+ 3
+!SOLUTION, TYPE=NLSTATIC
+!WRITE,RESULT,FREQUENCY=1
+!OUTPUT_RES
+DISP,ON
+NSTRESS,ON
+ESTRESS,ON
+ECURE_DEGREE,ON
+!SOLVER,METHOD=CG,PRECOND=1,ITERLOG=NO,TIMELOG=NO
+ 10000, 1
+ 1.0e-12, 1.0, 0.0
+!SECTION, SECNUM=1, FORM361=BBAR
+!SECTION, SECNUM=2, FORM361=IC
+!INITIAL_CONDITION, TYPE=TEMPERATURE
+ ALL, 150.0
+!INITIAL_CONDITION, TYPE=CURE
+ LEFT, 0.01
+!BOUNDARY, GRPID=1
+ X0, 1, 1, 0.0
+ Y0, 2, 2, 0.0
+ 1, 3, 3, 0.0
+!TEMPERATURE, GRPID=2
+ ALL, 150.0
+!MATERIAL, NAME=MAT_L
+!ELASTIC, INFINITESIMAL
+ 3000.0, 0.35
+!CURE_KINETICS, TYPE=KAMAL
+ 600.0, 3000.0, 2000.0, 3000.0, 1.0, 1.5
+!CURE_GEL_POINT
+ 0.3
+!CURE_SHRINKAGE
+ 0.05
+!MATERIAL, NAME=MAT_R
+!ELASTIC, INFINITESIMAL
+ 3000.0, 0.3
+!STEP, TYPE=VISCO, CONVERG=1.0E-8
+ 0.25, 2.0
+BOUNDARY, 1
+LOAD, 2
+!END

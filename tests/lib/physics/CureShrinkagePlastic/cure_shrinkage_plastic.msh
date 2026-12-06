@@ -1,0 +1,57 @@
+!HEADER
+ box of 4 elements of type 361
+!ZERO
+ -273.15
+!NODE
+ 1, 0, 0, 0
+ 2, 0.25, 0, 0
+ 3, 0.25, 0.25, 0
+ 4, 0, 0.25, 0
+ 5, 0, 0, 0.25
+ 6, 0.25, 0, 0.25
+ 7, 0.25, 0.25, 0.25
+ 8, 0, 0.25, 0.25
+ 9, 0.5, 0, 0
+ 10, 0.5, 0.25, 0
+ 11, 0.5, 0, 0.25
+ 12, 0.5, 0.25, 0.25
+ 13, 0.75, 0, 0
+ 14, 0.75, 0.25, 0
+ 15, 0.75, 0, 0.25
+ 16, 0.75, 0.25, 0.25
+ 17, 1, 0, 0
+ 18, 1, 0.25, 0
+ 19, 1, 0, 0.25
+ 20, 1, 0.25, 0.25
+!ELEMENT, TYPE=361
+ 1, 1, 2, 3, 4, 5, 6, 7, 8
+ 2, 2, 9, 10, 3, 6, 11, 12, 7
+ 3, 9, 13, 14, 10, 11, 15, 16, 12
+ 4, 13, 17, 18, 14, 15, 19, 20, 16
+!NGROUP, NGRP=X0
+ 1, 4, 5, 8
+!NGROUP, NGRP=X1
+ 17, 18, 19, 20
+!NGROUP, NGRP=Y0
+ 1, 2, 5, 6, 9, 11, 13, 15, 17, 19
+!NGROUP, NGRP=Y1
+ 3, 4, 7, 8, 10, 12, 14, 16, 18, 20
+!NGROUP, NGRP=Z0
+ 1, 2, 3, 4, 9, 10, 13, 14, 17, 18
+!NGROUP, NGRP=Z1
+ 5, 6, 7, 8, 11, 12, 15, 16, 19, 20
+!EGROUP, EGRP=LEFT
+ 1, 2
+!EGROUP, EGRP=RIGHT
+ 3, 4
+!SECTION, TYPE=SOLID, EGRP=LEFT, MATERIAL=MAT_L
+ 1.0
+!SECTION, TYPE=SOLID, EGRP=RIGHT, MATERIAL=MAT_R
+ 1.0
+!MATERIAL, NAME=MAT_L, ITEM=1
+!ITEM=1, SUBITEM=2
+ 3000.0, 0.35
+!MATERIAL, NAME=MAT_R, ITEM=1
+!ITEM=1, SUBITEM=2
+ 3000.0, 0.35
+!END

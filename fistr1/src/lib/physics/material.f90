@@ -151,6 +151,8 @@ module mMaterial
   character(len=DICT_KEY_LENGTH) :: MC_SPRING= 'SPRING'              ! spring
   character(len=DICT_KEY_LENGTH) :: MC_DASHPOT= 'DASHPOT'            ! dashpot
   character(len=DICT_KEY_LENGTH) :: MC_CURE_KINETICS = 'CURE_KINETICS'   ! A1, E1/R, A2, E2/R, m, n, -(!ZERO)
+  character(len=DICT_KEY_LENGTH) :: MC_CURE_GEL_POINT = 'CURE_GEL_POINT' ! degree of cure at the gel point
+  character(len=DICT_KEY_LENGTH) :: MC_CURE_SHRINKAGE = 'CURE_SHRINKAGE' ! volume shrinkage of the full cure
 
   type tshellmat
     integer(kind=kint)         :: ortho

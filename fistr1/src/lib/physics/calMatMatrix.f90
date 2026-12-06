@@ -12,7 +12,7 @@ module m_MatMatrix
   use m_ElastoPlastic
   use mViscoElastic
   use mCreep
-  use mCuring, only: updateCureState
+  use mCuring, only: updateCureState, cure_stiffness_degree
   use mUElastic
   use mUmat
 
@@ -63,7 +63,9 @@ contains
         i = getElasticType(gauss%pMaterial%mtype)
       endif
 
-      if( i==0 ) then
+      if( i==0 .and. matl%is_curing ) then
+        call calElasticMatrix( matl, sectTYPE, matrix, temperature, hdflag=hdflag_in, cure=cure_stiffness_degree(gauss) )
+      elseif( i==0 ) then
         call calElasticMatrix( matl, sectTYPE, matrix, temperature, hdflag=hdflag_in )
       elseif(  i==1 ) then
         call calElasticMatrix_ortho( gauss%pMaterial, cdsys, matrix, temperature, hdflag=hdflag_in )

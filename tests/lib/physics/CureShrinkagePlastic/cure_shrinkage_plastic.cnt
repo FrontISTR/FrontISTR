@@ -1,0 +1,52 @@
+###############################################################################
+## Cure shrinkage of a resin bar (x<0.5) joined to an elastoplastic bar
+## (x>0.5). Both ends are fixed in x and the sides in their normal directions,
+## so that each part is in uniaxial strain. The shrinkage stretches the
+## elastoplastic part beyond its yield in the third increment. In the resin,
+## sxx = D11 exx - 3K ln(theta), and sxx is the same in both parts.
+###############################################################################
+!VERSION
+ 3
+!SOLUTION, TYPE=NLSTATIC
+!WRITE,RESULT,FREQUENCY=1
+!OUTPUT_RES
+DISP,ON
+NSTRESS,ON
+ESTRAIN,ON
+ESTRESS,ON
+ECURE_DEGREE,ON
+!SOLVER,METHOD=CG,PRECOND=1,ITERLOG=NO,TIMELOG=NO
+ 10000, 1
+ 1.0e-12, 1.0, 0.0
+!INITIAL_CONDITION, TYPE=TEMPERATURE
+ ALL, 150.0
+!INITIAL_CONDITION, TYPE=CURE
+ ALL, 0.01
+!BOUNDARY, GRPID=1
+ X0, 1, 1, 0.0
+ X1, 1, 1, 0.0
+ Y0, 2, 2, 0.0
+ Y1, 2, 2, 0.0
+ Z0, 3, 3, 0.0
+ Z1, 3, 3, 0.0
+!TEMPERATURE, GRPID=2
+ ALL, 150.0
+!MATERIAL, NAME=MAT_L
+!ELASTIC, INFINITESIMAL
+ 3000.0, 0.35
+!CURE_KINETICS, TYPE=KAMAL
+ 600.0, 3000.0, 2000.0, 3000.0, 1.0, 1.5
+!CURE_GEL_POINT
+ 0.3
+!CURE_SHRINKAGE
+ 0.05
+!MATERIAL, NAME=MAT_R
+!ELASTIC, INFINITESIMAL
+ 3000.0, 0.3
+!PLASTIC, YIELD=MISES, HARDEN=BILINEAR, INFINITESIMAL
+ 5.0, 300.0
+!STEP, TYPE=VISCO, CONVERG=1.0E-10
+ 0.25, 2.0
+BOUNDARY, 1
+LOAD, 2
+!END
