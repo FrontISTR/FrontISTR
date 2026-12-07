@@ -7,7 +7,7 @@ module mMechGauss
   use hecmw_util
   use mMaterial
   use elementInfo, only: fe_mitc3_shell, fe_mitc4_shell, fe_mitc9_shell, NumOfShellThicknessQuadPoints, &
-    getShellThicknessQuadPoint, getShellThicknessWeight
+    getShellThicknessQuadPoint, getShellThicknessWeight, max_shell_thickness_points
   implicit none
 
   ! ----------------------------------------------------------------------------
@@ -143,12 +143,18 @@ contains
     if( associated( gauss%fstatus ) ) deallocate( gauss%fstatus )
   end subroutine
 
-  !> Compatibility accessor for shell history allocation.
-  !> The quadrature rule itself is defined in elementInfo.
-  integer(kind=kint) function fstr_shell_num_thickness_points( etype )
+  !> Use the element history's thickness order, or the element-type default.
+  integer(kind=kint) function fstr_shell_num_thickness_points( etype, element ) result(n)
     integer(kind=kint), intent(in) :: etype
+    type(tElement), intent(in), optional :: element
 
-    fstr_shell_num_thickness_points = max(0, NumOfShellThicknessQuadPoints(etype))
+    if( present(element) ) then
+      if( element%shell_nthick > 0 ) then
+        n = element%shell_nthick
+        return
+      endif
+    endif
+    n = max(0, NumOfShellThicknessQuadPoints(etype))
   end function fstr_shell_num_thickness_points
 
   !> Allocate shell history for every surface Gauss point, layer, and thickness point.
@@ -232,22 +238,29 @@ contains
   end function fstr_element_average_plstrain
 
   !> Through-thickness quadrature point and weight used by shell elements.
-  subroutine fstr_shell_thickness_quadrature( etype, ithick, zeta, weight, ierr )
+  subroutine fstr_shell_thickness_quadrature( etype, ithick, zeta, weight, ierr, nthick )
+    use Quadrature, only: getGaussLegendrePoint
     integer(kind=kint), intent(in)  :: etype, ithick
     real(kind=kreal), intent(out)   :: zeta, weight
     integer(kind=kint), intent(out) :: ierr
+    integer(kind=kint), intent(in), optional :: nthick
+    integer(kind=kint) :: n
 
     ierr = 0
     zeta = 0.0d0
     weight = 0.0d0
 
-    if( ithick < 1 .or. ithick > NumOfShellThicknessQuadPoints(etype) ) then
+    if( present(nthick) ) then
+      n = nthick
+    else
+      n = NumOfShellThicknessQuadPoints(etype)
+    endif
+    if( n < 2 .or. n > max_shell_thickness_points .or. ithick < 1 .or. ithick > n ) then
       ierr = 1
       return
     endif
 
-    call getShellThicknessQuadPoint(etype, ithick, zeta)
-    weight = getShellThicknessWeight(etype, ithick)
+    call getGaussLegendrePoint(n, ithick, zeta, weight)
   end subroutine fstr_shell_thickness_quadrature
 
   !> Layer-local shell thickness coordinate and quadrature weight.
@@ -256,6 +269,7 @@ contains
     integer(kind=kint), intent(in)  :: ilayer, ithick
     real(kind=kreal), intent(out)   :: zeta_layer, weight
     integer(kind=kint), intent(out) :: ierr
+    integer(kind=kint) :: n
 
     ierr = 0
     zeta_layer = 0.0d0
@@ -266,23 +280,25 @@ contains
       return
     endif
 
+    n = fstr_shell_num_thickness_points(element%etype, element)
     call fstr_shell_layer_quadrature_gauss( element%etype, element%gausses(1), ilayer, ithick, &
-      zeta_layer, weight, ierr )
+      zeta_layer, weight, ierr, n )
   end subroutine fstr_shell_layer_quadrature
 
   !> Layer-local shell thickness coordinate and quadrature weight from material status.
-  subroutine fstr_shell_layer_quadrature_gauss( etype, gauss, ilayer, ithick, zeta_layer, weight, ierr )
+  subroutine fstr_shell_layer_quadrature_gauss( etype, gauss, ilayer, ithick, zeta_layer, weight, ierr, nthick )
     integer(kind=kint), intent(in)  :: etype, ilayer, ithick
     type( tGaussStatus ), intent(in) :: gauss
     real(kind=kreal), intent(out)   :: zeta_layer, weight
     integer(kind=kint), intent(out) :: ierr
+    integer(kind=kint), intent(in), optional :: nthick
     real(kind=kreal) :: zeta
 
     ierr = 0
     zeta_layer = 0.0d0
     weight = 0.0d0
 
-    call fstr_shell_thickness_quadrature( etype, ithick, zeta, weight, ierr )
+    call fstr_shell_thickness_quadrature( etype, ithick, zeta, weight, ierr, nthick )
     if( ierr /= 0 ) return
     call fstr_shell_layer_zeta( gauss, ilayer, zeta, zeta_layer, ierr )
   end subroutine fstr_shell_layer_quadrature_gauss

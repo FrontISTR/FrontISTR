@@ -1896,7 +1896,7 @@ contains
     real(kind=kreal) :: tying_director_second_variation(5, 3, 3, nn, 6, 3)
     real(kind=kreal) :: Cv(ndof*nn), Cv_disp, Cv_w_second(3, 3, nn)
 
-    ny = NumOfShellThicknessQuadPoints(etype)
+    ny = fstr_shell_num_thickness_points(etype, element)
     layer_weight = gausses(1)%pMaterial%shell_var(ilayer)%weight
     stress_vec = 0.0D0
     director_second_variation = 0.0D0
@@ -1911,7 +1911,7 @@ contains
     endif
 
     do ly = 1, ny
-      call fstr_shell_layer_quadrature_gauss(etype, gausses(1), ilayer, ly, zeta_ly, thickness_weight, ierr)
+      call fstr_shell_layer_quadrature_gauss(etype, gausses(1), ilayer, ly, zeta_ly, thickness_weight, ierr, ny)
       if( ierr /= 0 ) cycle
 
       ! MITC9 tying data depend on the physical thickness coordinate.
@@ -2071,7 +2071,7 @@ contains
     real(kind=kreal) :: reference_jacobian, current_jacobian
     real(kind=kreal) :: Cv(ndof*nn), Cv_disp
 
-    ny = NumOfShellThicknessQuadPoints(etype)
+    ny = fstr_shell_num_thickness_points(etype, element)
     layer_weight = gausses(1)%pMaterial%shell_var(ilayer)%weight
     ! MITC3/MITC4 tying is evaluated at zeta=0 once for this layer.
     if( etype /= fe_mitc9_shell ) then
@@ -2081,7 +2081,7 @@ contains
     endif
 
     do ly = 1, ny
-      call fstr_shell_layer_quadrature_gauss(etype, gausses(1), ilayer, ly, zeta_ly, thickness_weight, ierr)
+      call fstr_shell_layer_quadrature_gauss(etype, gausses(1), ilayer, ly, zeta_ly, thickness_weight, ierr, ny)
       if( ierr /= 0 ) cycle
 
       if( etype == fe_mitc9_shell ) then
@@ -2444,7 +2444,7 @@ contains
 
   !--------------------------------------------------------------------
   !> Calculate the distributed load vector of a MITC shell element.
-  subroutine DL_Shell(etype, nn, ndof, xx, yy, zz, rho, thick, ltype, params, vect, nsize, gausses)
+  subroutine DL_Shell(etype, nn, ndof, xx, yy, zz, rho, thick, ltype, params, vect, nsize, gausses, element)
     use mMechGauss
     implicit none
 
@@ -2454,6 +2454,7 @@ contains
     real(kind=kreal), intent(out) :: vect(*)
     integer(kind=kint), intent(out) :: nsize
     type(tGaussStatus), intent(in) :: gausses(:)
+    type(tElement), intent(in), optional :: element
 
     integer :: ny, lx, ly, nb, ilayer, nlayer, jsize
     integer(kind=kint) :: ierr_quad
@@ -2473,8 +2474,6 @@ contains
     val = params(1)
     origin = params(2:4)
     axis = params(5:7)
-    ny = NumOfShellThicknessQuadPoints(etype)
-
     if (ltype >= 10) then
       do lx = 1, NumOfQuadPoints(etype)
         call getQuadPoint(etype, lx, naturalcoord)
@@ -2489,12 +2488,13 @@ contains
         end do
       end do
     else
+      ny = fstr_shell_num_thickness_points(etype, element)
       call ShellMITC_SetupReferenceDirectors(etype, nn, thick, elem, v1, v2, v3, director)
       nlayer = gausses(1)%pMaterial%totallyr
       do ilayer = 1, nlayer
         layer_weight = gausses(1)%pMaterial%shell_var(ilayer)%weight
         do ly = 1, ny
-          call fstr_shell_layer_quadrature_gauss(etype, gausses(1), ilayer, ly, zeta, thickness_weight, ierr_quad)
+          call fstr_shell_layer_quadrature_gauss(etype, gausses(1), ilayer, ly, zeta, thickness_weight, ierr_quad, ny)
           if (ierr_quad /= 0) cycle
           do lx = 1, NumOfQuadPoints(etype)
             call getQuadPoint(etype, lx, naturalcoord)

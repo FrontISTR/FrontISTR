@@ -609,13 +609,12 @@ contains
 
   subroutine fstr_check_shell_j2_inputs(hecMESH, fstrSOLID, fstrPARAM)
     use m_ElastoPlastic, only: checkPlaneStressJ2Material, PlaneStressJ2ErrorMessage
-    use elementInfo, only: NumOfShellThicknessQuadPoints
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     type(hecmwST_local_mesh), intent(in) :: hecMESH
     type(fstr_solid), intent(in) :: fstrSOLID
     type(fstr_param), intent(in) :: fstrPARAM
     type(tMaterial), pointer :: material
-    integer(kind=kint) :: i, nn, ierr, isect, index, ilayer
+    integer(kind=kint) :: i, nn, ierr, ilayer
     real(kind=kreal) :: elastic(2)
     logical :: missing
     character(len=160) :: message
@@ -652,15 +651,6 @@ contains
             exit
           endif
         enddo
-      endif
-      if( len_trim(message) == 0 ) then
-        isect = hecMESH%section_ID(i)
-        index = hecMESH%section%sect_I_index(isect-1)
-        if( hecMESH%section%sect_I_index(isect)-index /= 1 ) then
-          message = 'Elastoplastic MITC4 shells require a SHELL section with 2 thickness integration points'
-        else if( hecMESH%section%sect_I_item(index+1) /= NumOfShellThicknessQuadPoints(741) ) then
-          message = 'Elastoplastic MITC4 shells require 2 thickness integration points in !SECTION'
-        endif
       endif
       if( len_trim(message) == 0 ) cycle
       write(*,*) '###ERROR### : ', trim(message)
