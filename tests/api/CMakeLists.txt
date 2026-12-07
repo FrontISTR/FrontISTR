@@ -26,9 +26,9 @@ set_tests_properties(test_serial_api/result
     ENVIRONMENT CTEST_TEST_NAME=test_serial_api/result
 )
 
-add_executable(fistr_param_api_test fistr_param_api_test.c)
-target_link_libraries(fistr_param_api_test PRIVATE fistr hecmw)
-add_test(NAME test_serial_api/param COMMAND fistr_param_api_test)
+add_executable(fstr_param_api_test fstr_param_api_test.c)
+target_link_libraries(fstr_param_api_test PRIVATE fistr hecmw)
+add_test(NAME test_serial_api/param COMMAND fstr_param_api_test)
 set_tests_properties(test_serial_api/param
   PROPERTIES
     LABELS api/param,serial

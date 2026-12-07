@@ -40,32 +40,34 @@ typedef enum{
   kcaALagrange = 2,
 } fstr_contact_algorithm;
 
-void* fstr_api_param_new();
-void fstr_api_param_delete(void* param);
-void fstr_api_param_init(void* param,void* mesh);
+typedef struct fstr_param_handle_t* fstr_param_handle;
 
-fstr_solution_type fstr_api_param_solution_type(const void* param);
-void fstr_api_param_set_solution_type(void* param,fstr_solution_type stype);
+fstr_param_handle fstr_api_param_new();
+void fstr_api_param_delete(fstr_param_handle param);
+void fstr_api_param_init(fstr_param_handle param,void* mesh);
 
-fstr_solver_method fstr_api_param_solver_method(const void* param);
-void fstr_api_param_set_solver_method(void* param,fstr_solver_method smethod);
+fstr_solution_type fstr_api_param_solution_type(const fstr_param_handle param);
+void fstr_api_param_set_solution_type(fstr_param_handle param,fstr_solution_type stype);
 
-bool fstr_api_param_nlgeom(const void* param);
-void fstr_api_param_set_nlgeom(void* param,bool nlgeom);
+fstr_solver_method fstr_api_param_solver_method(const fstr_param_handle param);
+void fstr_api_param_set_solver_method(fstr_param_handle param,fstr_solver_method smethod);
 
-fstr_nlsolver_method fstr_api_param_nlsolver_method(const void* param);
-void fstr_api_param_set_nlsolver_method(void* param,fstr_nlsolver_method nlmethod);
+bool fstr_api_param_nlgeom(const fstr_param_handle param);
+void fstr_api_param_set_nlgeom(fstr_param_handle param,bool nlgeom);
 
-int fstr_api_param_fg_result(const void* param);
-void fstr_api_param_set_fg_result(void* param,int fg_result);
+fstr_nlsolver_method fstr_api_param_nlsolver_method(const fstr_param_handle param);
+void fstr_api_param_set_nlsolver_method(fstr_param_handle param,fstr_nlsolver_method nlmethod);
 
-int fstr_api_param_fg_visual(const void* param);
-void fstr_api_param_set_fg_visual(void* param,int fg_visual);
+int fstr_api_param_fg_result(const fstr_param_handle param);
+void fstr_api_param_set_fg_result(fstr_param_handle param,int fg_result);
 
-fstr_contact_algorithm fstr_api_param_contact_algo(const void* param);
-void fstr_api_param_set_contact_algo(void* param,fstr_contact_algorithm calgo);
+int fstr_api_param_fg_visual(const fstr_param_handle param);
+void fstr_api_param_set_fg_visual(fstr_param_handle param,int fg_visual);
 
-double fstr_api_param_ref_temp(const void* param);
-void fstr_api_param_set_ref_temp(void* param,double rtemp);
+fstr_contact_algorithm fstr_api_param_contact_algo(const fstr_param_handle param);
+void fstr_api_param_set_contact_algo(fstr_param_handle param,fstr_contact_algorithm calgo);
+
+double fstr_api_param_ref_temp(const fstr_param_handle param);
+void fstr_api_param_set_ref_temp(fstr_param_handle param,double rtemp);
 
 #endif
