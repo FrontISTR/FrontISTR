@@ -273,32 +273,6 @@ void HECMW_RESTART_CLOSE_IF(int *err) { hecmw_restart_close_if(err); }
 
 /*----------------------------------------------------------------------------*/
 
-void hecmw_restart_has_more_if(int *has_more, int *err) {
-  int next;
-
-  *err = 1;
-  if (restart_fp == NULL) return;
-  next = fgetc(restart_fp);
-  if (ferror(restart_fp)) return;
-  if (next != EOF && ungetc(next, restart_fp) == EOF) return;
-  *has_more = next != EOF;
-  *err = 0;
-}
-
-void hecmw_restart_has_more_if_(int *has_more, int *err) {
-  hecmw_restart_has_more_if(has_more, err);
-}
-
-void hecmw_restart_has_more_if__(int *has_more, int *err) {
-  hecmw_restart_has_more_if(has_more, err);
-}
-
-void HECMW_RESTART_HAS_MORE_IF(int *has_more, int *err) {
-  hecmw_restart_has_more_if(has_more, err);
-}
-
-/*----------------------------------------------------------------------------*/
-
 void hecmw_restart_read_int_if(int *dst, int *err) {
   *err = 1;
 

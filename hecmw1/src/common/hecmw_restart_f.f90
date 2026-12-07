@@ -76,15 +76,6 @@ contains
   end subroutine hecmw_restart_close
 
 
-  logical function hecmw_restart_has_more()
-    integer(kind=kint) :: has_more, ierr
-
-    call hecmw_restart_has_more_if(has_more, ierr)
-    if( ierr /= 0 ) call hecmw_abort(hecmw_comm_get_comm())
-    hecmw_restart_has_more = has_more /= 0
-  end function hecmw_restart_has_more
-
-
   subroutine hecmw_restart_read_int(dst)
     integer(kind=kint) :: ierr
     integer(kind=kint),dimension(:) :: dst
