@@ -30,22 +30,30 @@ contains
     !------
 #ifdef HECMW_WITH_METIS
 
-    integer(kind=kint), allocatable:: vwght(:)
+    integer(kind=kint), allocatable:: vwght(:), Xadj_c(:), Adj_c(:)
     integer(kind=kint):: options(40)
-    integer(kind=kint):: ierror
+    integer(kind=kint):: nadj, ierror
 
+    nadj = Xadj(Neqns+1) - 1
     allocate(vwght(Neqns),stat=ierror)
     if ( ierror/=0 ) stop "ALLOCATION ERROR, vwght: SUB. gennd"
+    allocate(Xadj_c(Neqns+1),Adj_c(nadj),stat=ierror)
+    if ( ierror/=0 ) stop "ALLOCATION ERROR, Xadj_c: SUB. gennd"
 
     vwght(:)=1
 
+    ! the index of METIS_OPTION_NUMBERING differs between METIS 5 releases; pass the graph in the default 0-based numbering
+    Xadj_c(:) = Xadj(1:Neqns+1) - 1
+    Adj_c(:) = Adj0(1:nadj) - 1
+
     call METIS_SetDefaultOptions(options)
-    ! set fortran numbering
-    options(18)=1
 
-    call METIS_NodeND(Neqns,Xadj,Adj0,vwght,options,Perm,Invp)
+    call METIS_NodeND(Neqns,Xadj_c,Adj_c,vwght,options,Perm,Invp)
 
-    deallocate(vwght)
+    Perm(1:Neqns) = Perm(1:Neqns) + 1
+    Invp(1:Neqns) = Invp(1:Neqns) + 1
+
+    deallocate(vwght, Xadj_c, Adj_c)
 
 #else
     stop "METIS not available"
