@@ -88,6 +88,7 @@ OBJS =
 OBJSF = \
 	fstr_api_param.@f90objfilepostfix@ \
 	fstr_api_material.@f90objfilepostfix@ \
+	fstr_api_step.@f90objfilepostfix@ \
 	fstr_api_solid.@f90objfilepostfix@
 
 INCLUDESF =
@@ -95,6 +96,7 @@ INCLUDESF =
 HEADERS = \
 	fstr_api_param.h \
 	fstr_api_material.h \
+	fstr_api_step.h \
 	fstr_api_solid.h
 
 #------------------------------------------------------------------------------#

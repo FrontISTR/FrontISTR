@@ -52,3 +52,12 @@ set_tests_properties(test_serial_api/material
     LABELS api/material,serial
     ENVIRONMENT CTEST_TEST_NAME=test_serial_api/material
 )
+
+add_executable(fstr_step_api_test fstr_step_api_test.c)
+target_link_libraries(fstr_step_api_test PRIVATE fistr hecmw)
+add_test(NAME test_serial_api/step COMMAND fstr_step_api_test)
+set_tests_properties(test_serial_api/step
+  PROPERTIES
+    LABELS api/step,serial
+    ENVIRONMENT CTEST_TEST_NAME=test_serial_api/step
+)
