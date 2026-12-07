@@ -15,6 +15,8 @@ module m_fstr_Restart
 
   !> First restart version whose header holds the version and which stores the integration rules.
   integer(kind=kint), parameter, private :: restart_version_rules = 7
+  !> First restart version that stores the states of the ES/NS smoothing regions.
+  integer(kind=kint), parameter, private :: restart_version_smoothing = 8
 
 contains
 
@@ -326,11 +328,38 @@ contains
     if( nerr > 0 ) call fstr_restart_abort('The integration rule of the restart file does not match the current model.')
   end subroutine fstr_check_restart_rules
 
-  subroutine fstr_write_restart_smoothing_state(hecMESH, fstrSOLID)
+  !> Number of ES/NS smoothing regions whose state cannot be rebuilt from the displacement.
+  integer(kind=kint) function fstr_count_smoothing_history(hecMESH, fstrSOLID)
     type(hecmwST_local_mesh), intent(in) :: hecMESH
     type(fstr_solid), intent(in) :: fstrSOLID
-    integer(kind=kint) :: i, patch_count(1)
+    integer(kind=kint) :: i, mtype
+    type(tMaterial), pointer :: material
 
+    fstr_count_smoothing_history = 0
+    do i = hecMESH%n_elem+1, size(fstrSOLID%elements)
+      material => fstrSOLID%elements(i)%gausses(1)%pMaterial
+      mtype = material%mtype
+      if( material%nlgeom_flag == UPDATELAG .or. isElastoplastic(mtype) .or. isCreep(mtype) .or. &
+          isViscoelastic(mtype) .or. mtype == USERMATERIAL ) then
+        fstr_count_smoothing_history = fstr_count_smoothing_history + 1
+      endif
+    enddo
+  end function fstr_count_smoothing_history
+
+  !> Store the states of the ES/NS smoothing regions after all other states.
+  subroutine fstr_write_restart_smoothing_state(hecMESH, fstrSOLID, restart_version)
+    type(hecmwST_local_mesh), intent(in) :: hecMESH
+    type(fstr_solid), intent(in) :: fstrSOLID
+    integer(kind=kint), intent(in) :: restart_version
+    integer(kind=kint) :: i, patch_count(1), nerr
+
+    if( restart_version < restart_version_smoothing ) then
+      nerr = fstr_count_smoothing_history(hecMESH, fstrSOLID)
+      call hecmw_allreduce_I1(hecMESH, nerr, HECMW_MAX)
+      if( nerr > 0 ) call fstr_restart_abort( &
+        'restart VERSION >= 8 is required for the material history of FORM341=SELECTIVE_ESNS.')
+      return
+    endif
     patch_count(1) = size(fstrSOLID%elements) - hecMESH%n_elem
     if( patch_count(1) == 0 ) return
     call hecmw_restart_add_int(patch_count, size(patch_count))
@@ -345,26 +374,21 @@ contains
     enddo
   end subroutine fstr_write_restart_smoothing_state
 
-  subroutine fstr_read_restart_smoothing_state(hecMESH, fstrSOLID)
+  !> Restore the states of the ES/NS smoothing regions. A file older than version 8 has none.
+  subroutine fstr_read_restart_smoothing_state(hecMESH, fstrSOLID, file_version)
     type(hecmwST_local_mesh), intent(in) :: hecMESH
     type(fstr_solid), intent(inout) :: fstrSOLID
-    integer(kind=kint) :: i, patch_count(1), mtype
-    type(tMaterial), pointer :: material
+    integer(kind=kint), intent(in) :: file_version
+    integer(kind=kint) :: i, patch_count(1), nerr
     real(kind=kreal) :: energy(1)
 
-    if( size(fstrSOLID%elements) == hecMESH%n_elem ) return
-    ! Older restart files end before the smoothing state.
-    if( .not. hecmw_restart_has_more() ) then
-      do i = hecMESH%n_elem+1, size(fstrSOLID%elements)
-        material => fstrSOLID%elements(i)%gausses(1)%pMaterial
-        mtype = material%mtype
-        if( material%nlgeom_flag == UPDATELAG .or. isElastoplastic(mtype) .or. isCreep(mtype) .or. &
-            isViscoelastic(mtype) .or. mtype == USERMATERIAL ) then
-          call fstr_restart_abort('restart file has no ES/NS material history. Recreate it with this solver.')
-        endif
-      enddo
+    if( file_version < restart_version_smoothing ) then
+      nerr = fstr_count_smoothing_history(hecMESH, fstrSOLID)
+      call hecmw_allreduce_I1(hecMESH, nerr, HECMW_MAX)
+      if( nerr > 0 ) call fstr_restart_abort('restart file has no ES/NS material history. Recreate it with this solver.')
       return
     endif
+    if( size(fstrSOLID%elements) == hecMESH%n_elem ) return
 
     call hecmw_restart_read_int(patch_count)
     if( patch_count(1) /= size(fstrSOLID%elements) - hecMESH%n_elem ) then
@@ -464,7 +488,7 @@ contains
       enddo
     endif
 
-    call fstr_read_restart_smoothing_state(hecMESH, fstrSOLID)
+    call fstr_read_restart_smoothing_state(hecMESH, fstrSOLID, restrt_step(4))
     call hecmw_restart_close()
 
     cstep = restrt_step(1)
@@ -606,7 +630,7 @@ contains
       enddo
     endif
 
-    call fstr_write_restart_smoothing_state(hecMESH, fstrSOLID)
+    call fstr_write_restart_smoothing_state(hecMESH, fstrSOLID, fstrPARAM%restart_version)
     call hecmw_restart_write()
 
   end subroutine fstr_write_restart
@@ -712,7 +736,7 @@ contains
       call hecmw_restart_read_real(fstrSOLID%elements(i)%equiForces)
     enddo
 
-    call fstr_read_restart_smoothing_state(hecMESH, fstrSOLID)
+    call fstr_read_restart_smoothing_state(hecMESH, fstrSOLID, restrt_step(4))
     call hecmw_restart_close()
 
     !--- Restore step info (same logic as static restart) ---
@@ -866,7 +890,7 @@ contains
       call hecmw_restart_add_real(fstrSOLID%elements(i)%equiForces,size(fstrSOLID%elements(i)%equiForces))
     enddo
 
-    call fstr_write_restart_smoothing_state(hecMESH, fstrSOLID)
+    call fstr_write_restart_smoothing_state(hecMESH, fstrSOLID, fstrPARAM%restart_version)
     call hecmw_restart_write()
 
   end subroutine fstr_write_restart_dyna_nl
