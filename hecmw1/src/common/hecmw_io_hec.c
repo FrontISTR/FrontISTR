@@ -3346,6 +3346,7 @@ static int read_section_beam(union hecmw_io_section_item *sect_item) {
   sect_item->beam.Iyy     = Iyy;
   sect_item->beam.Izz     = Izz;
   sect_item->beam.Jx      = Jx;
+  sect_item->beam.shape   = 0;
 
   return 0;
 }

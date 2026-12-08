@@ -309,6 +309,10 @@ static void print_sect(FILE *fp) {
     } else if (p->type == HECMW_SECT_TYPE_SHELL) {
       fprintf(fp, "TYPE: SHELL, THICKNESS: %E, INTEGPOINTS: %d\n",
               p->sect.shell.thickness, p->sect.shell.integpoints);
+    } else if (p->type == HECMW_SECT_TYPE_BEAM && p->sect.beam.shape) {
+      fprintf(fp, "TYPE: BEAM, Reference vector: %E %E %E, SHAPE: %d\n",
+              p->sect.beam.vxyz[0], p->sect.beam.vxyz[1], p->sect.beam.vxyz[2],
+              p->sect.beam.shape);
     } else if (p->type == HECMW_SECT_TYPE_BEAM) {
       fprintf(fp, "TYPE: BEAM, Reference vector: %E %E %E, Iyy: %E\n",
               p->sect.beam.vxyz[0], p->sect.beam.vxyz[1], p->sect.beam.vxyz[2],
@@ -2613,7 +2617,7 @@ static int setup_sect_set_sectid(struct hecmwST_local_mesh *mesh,
 }
 
 static int setup_sect(struct hecmwST_local_mesh *mesh) {
-  int i, nsect, nint, nreal, nmat;
+  int i, j, nsect, nint, nreal, nmat;
   size_t size;
   struct hecmwST_section *sect;
   struct hecmw_io_section *p;
@@ -2646,6 +2650,9 @@ static int setup_sect(struct hecmwST_local_mesh *mesh) {
     } else if (p->type == HECMW_SECT_TYPE_SHELL) {
       nreal++; /* thickness */
       nint++;  /* integpoints */
+    } else if (p->type == HECMW_SECT_TYPE_BEAM && p->sect.beam.shape) {
+      nreal += 3 + p->sect.beam.ndim; /* vxyz3, dimensions */
+      nint++;                         /* shape */
     } else if (p->type == HECMW_SECT_TYPE_BEAM) {
       nreal += 7; /* vxyz3, Iyy, Izz, Jx */
     } else if (p->type == HECMW_SECT_TYPE_INTERFACE) {
@@ -2778,6 +2785,16 @@ static int setup_sect(struct hecmwST_local_mesh *mesh) {
       HECMW_assert(ridx <= nreal);
       sect->sect_I_item[iidx] = p->sect.shell.integpoints;
       sect->sect_R_item[ridx] = p->sect.shell.thickness;
+    } else if (p->type == HECMW_SECT_TYPE_BEAM && p->sect.beam.shape) {
+      sect->sect_I_index[i + 1] = sect->sect_I_index[i] + 1;
+      sect->sect_R_index[i + 1] = sect->sect_R_index[i] + 3 + p->sect.beam.ndim;
+      HECMW_assert(iidx <= nint);
+      HECMW_assert(ridx + 2 + p->sect.beam.ndim <= nreal);
+      sect->sect_I_item[iidx] = p->sect.beam.shape;
+      for (j = 0; j < 3; j++)
+        sect->sect_R_item[ridx + j] = p->sect.beam.vxyz[j];
+      for (j = 0; j < p->sect.beam.ndim; j++)
+        sect->sect_R_item[ridx + 3 + j] = p->sect.beam.dim[j];
     } else if (p->type == HECMW_SECT_TYPE_BEAM) {
       sect->sect_I_index[i + 1] = sect->sect_I_index[i] + 0;
       sect->sect_R_index[i + 1] = sect->sect_R_index[i] + 7;
