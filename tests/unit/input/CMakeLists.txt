@@ -20,7 +20,8 @@ foreach(case data_line solver_twice parameters unknown_card static_frequency fre
     contact_linear contact_linear_slagrange contact_tied contact_frequency contact_dynamic_mortar contact_explicit_tie
     contact_explicit_linear contact_interaction contact_behavior
     contact_param contact_node_slave contact_surface contact_plane contact_second_order contact_warnings
-    tie_cyclic tie_warnings friction_outside)
+    tie_cyclic tie_warnings friction_outside
+    beam_offset beam_box_walls beam_pipe_thickness beam_nodal_thickness beam_orientation)
   add_test(NAME test_serial_unit/input/${case}
     COMMAND ${CMAKE_COMMAND}
       -DPROGRAM=$<TARGET_FILE:fistr1>
