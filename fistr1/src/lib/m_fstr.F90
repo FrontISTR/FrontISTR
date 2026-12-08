@@ -150,20 +150,10 @@ module m_fstr
   !>  FSTR INNER CONTROL PARAMETERS  (fstrPARAM)
   type fstr_param
     integer(kind=kint) :: solution_type=0            !< solution type number
-    integer(kind=kint) :: solver_method=0            !< solver method number
     integer(kind=kint) :: nlsolver_method=0          !< solver method number for nonlinear equation
     logical            :: nlgeom=.false.             !< is geometrical nonlinearity considered
 
-    !> STATIC !HEAT
-    integer(kind=kint) :: analysis_n=0             !< Number of analysis
-    real(kind=kreal), pointer  :: dtime(:)=>null() !< STEP_DLTIME
-    real(kind=kreal), pointer  :: etime(:)=>null() !< STEP_EETIME
-    real(kind=kreal), pointer  :: dtmin(:)=>null() !< STEP_DELMIN
-    real(kind=kreal), pointer  :: delmax(:)=>null()!< STEP_DELMAX
-    integer(kind=kint), pointer:: itmax(:)=>null() !< 
-    real(kind=kreal), pointer  :: eps(:)=>null()   !< 
-    real(kind=kreal)           :: ref_temp=0.d0    !< 
-    integer(kind=kint)         :: timepoint_id=0   !< time point ID for heat analysis
+    real(kind=kreal)   :: ref_temp=0.d0    !< 
 
     !> output control
     integer(kind=kint) :: fg_echo=kOFF       !< output echo   (kYES/kNO) (=IECHO)
@@ -173,8 +163,6 @@ module m_fstr
     !> for heat ...
     integer(kind=kint) :: fg_irres=kNO      !< restart read     (=IRRES)
     integer(kind=kint) :: fg_iwres=kNO      !< restart write    (=IWRES)
-    integer(kind=kint) :: nrres=0           !< NRRES
-    integer(kind=kint) :: nprint=0          !< NPRINT
 
     !> index table for global node ID sorting
     integer(kind=kint) :: n_node=0        !< hecMESH%n_node
@@ -455,6 +443,8 @@ module m_fstr
     integer(kind=kint) :: restart_nout=0
     real(kind=kreal), pointer :: STEP_DLTIME(:)=>null(), STEP_EETIME(:)=>null()
     real(kind=kreal), pointer :: STEP_DELMIN(:)=>null(), STEP_DELMAX(:)=>null()
+    integer(kind=kint), pointer:: itmax(:)=>null() !< 
+    real(kind=kreal), pointer  :: eps(:)=>null()   !< 
     integer(kind=kint) :: timepoint_id=0
 
     !> MATERIAL
@@ -811,12 +801,6 @@ contains
     implicit none
     type( fstr_param ) :: P
 
-    nullify( P%dtime )
-    nullify( P%etime )
-    nullify( P%dtmin )
-    nullify( P%delmax )
-    nullify( P%itmax )
-    nullify( P%eps )
     nullify( P%global_local_ID)
     nullify( P%contactparam )
     nullify( P%contact_if )
@@ -998,6 +982,8 @@ contains
     nullify( H%STEP_EETIME )
     nullify( H%STEP_DELMIN )
     nullify( H%STEP_DELMAX )
+    nullify( H%itmax )
+    nullify( H%eps )
     nullify( H%mat_name )
     nullify( H%RHOtab )
     nullify( H%CPtab )
@@ -1263,11 +1249,8 @@ contains
 
     fstrPARAM%solution_type = kstSTATIC
     fstrPARAM%nlgeom        = .false.
-    fstrPARAM%solver_method = ksmCG
     fstrPARAM%nlsolver_method = knsmNEWTON
 
-    !!STATIC !HEAT
-    fstrPARAM%analysis_n = 0
     fstrPARAM%ref_temp   = 0
 
     ! output control
@@ -1278,8 +1261,6 @@ contains
     ! for heat ...
     fstrPARAM%fg_irres      = kNO
     fstrPARAM%fg_iwres      = kNO
-    fstrPARAM%nrres         = 1
-    fstrPARAM%nprint        = 1
 
     ! for couple
     fstrPARAM%fg_couple      = 0
@@ -1319,12 +1300,6 @@ contains
     implicit none
     type(fstr_param) :: fstrPARAM
     integer :: i
-    if(associated(fstrPARAM%dtime)) deallocate(fstrPARAM%dtime)
-    if(associated(fstrPARAM%etime)) deallocate(fstrPARAM%etime)
-    if(associated(fstrPARAM%dtmin)) deallocate(fstrPARAM%dtmin)
-    if(associated(fstrPARAM%delmax)) deallocate(fstrPARAM%delmax)
-    if(associated(fstrPARAM%itmax)) deallocate(fstrPARAM%itmax)
-    if(associated(fstrPARAM%eps)) deallocate(fstrPARAM%eps)
     if(associated(fstrPARAM%global_local_ID)) deallocate(fstrPARAM%global_local_ID)
 
     if(associated(fstrPARAM%contactparam)) deallocate(fstrPARAM%contactparam)

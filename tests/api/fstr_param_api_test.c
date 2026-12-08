@@ -25,12 +25,6 @@ int main(void)
     fstr_api_param_set_solution_type(param2,kstEIGEN);
     assert(fstr_api_param_solution_type(param2)==kstEIGEN);
 
-    fstr_api_param_set_solver_method(param1,ksmGMRES);
-    assert(fstr_api_param_solver_method(param1)==ksmGMRES);
-
-    fstr_api_param_set_solver_method(param2,ksmCG);
-    assert(fstr_api_param_solver_method(param2)==ksmCG);
-
     fstr_api_param_set_ref_temp(param2,123.0);
     assert(fstr_api_param_ref_temp(param2)==123.0);
 
