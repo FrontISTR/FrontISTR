@@ -11,6 +11,7 @@ module fstr_ctrl_material
   implicit none
 
   private :: read_user_matl
+  private :: write_store_error
 
 contains
 
@@ -216,6 +217,8 @@ contains
   !> Store !ELASTIC of TYPE=ISOTROPIC (ipt=1) or ORTHOTROPIC (ipt=2) in the material.
   !> fval(:,i) holds the i-th data line, ending with the temperature if depends=1,
   !> or with the temperature and the degree of cure if depends=2 (ISOTROPIC only).
+  !> Returns 1 if ipt, depends or the shape of fval is out of these. Writes the reason and returns 1
+  !> if fval has no line, or if a constant of ORTHOTROPIC is not positive.
   integer function fstr_ctrl_set_ELASTICITY( mattype, matval, dict, ipt, depends, fval )
     integer(kind=kint), intent(inout) :: mattype
     real(kind=kreal),intent(inout)    :: matval(:)
@@ -227,8 +230,22 @@ contains
     integer(kind=kint) :: i, n
     type( tTable )        :: mattable
 
-    fstr_ctrl_set_ELASTICITY = 0
+    fstr_ctrl_set_ELASTICITY = 1
     n = size(fval,2)
+    if( depends<0 ) return
+    if( ipt==1 ) then
+      if( depends>2 .or. size(fval,1)/=2+depends ) return
+    else if( ipt==2 ) then
+      if( depends>1 .or. size(fval,1)/=9+depends ) return
+    else
+      return
+    endif
+    if( n<1 ) then
+      call write_store_error( 'ELASTIC : data lines are required.' )
+      return
+    endif
+    fstr_ctrl_set_ELASTICITY = 0
+
     ! ISOTROPIC
     if( ipt==1 ) then
       matval(M_YOUNGS) = fval(1,1)
@@ -243,6 +260,7 @@ contains
       do i=1,n
         if( fval(1,i)<=0.d0 .or. fval(2,i)<=0.d0 .or. fval(3,i)<=0.d0  .or.  &
             fval(7,i)<=0.d0 .or. fval(8,i)<=0.d0 .or. fval(9,i)<=0.d0 ) then
+          call write_store_error( 'ELASTIC : E1, E2, E3, G12, G13 and G23 of ORTHOTROPIC must be positive.' )
           fstr_ctrl_set_ELASTICITY = 1
           return
         endif
@@ -389,18 +407,37 @@ contains
   !----------------------------------------------------------------------
   !> Store !HYPERELASTIC of TYPE=NEOHOOKE (ipt=1), MOONEY-RIVLIN (ipt=2), ARRUDA-BOYCE (ipt=3)
   !> or MOONEY-RIVLIN-ANISO (ipt=5) in the material. fval(:,1) holds the constants of the data line.
+  !> Returns 1 if ipt is out of these, or if fval is not the one line of the constants of ipt.
+  !> Writes the reason and returns 1 if D of NEOHOOKE is zero.
   integer function fstr_ctrl_set_HYPERELASTIC( mattype, dict, ipt, fval )
     integer(kind=kint), intent(inout) :: mattype
     type(DICT_STRUCT), pointer        :: dict
     integer(kind=kint), intent(in)    :: ipt
     real(kind=kreal), intent(in)      :: fval(:,:)
 
+    integer(kind=kint) :: ncol
     type( tTable )        :: mattable
 
+    fstr_ctrl_set_HYPERELASTIC = 1
+    select case (ipt)
+      case (1)
+        ncol = 2
+      case (2, 3)
+        ncol = 3
+      case (5)
+        ncol = 10
+      case default
+        return
+    end select
+    if( size(fval,1)/=ncol .or. size(fval,2)/=1 ) return
+    if( ipt==1 .and. fval(2,1)==0.d0 ) then
+      call write_store_error( 'HYPERELASTIC : We cannot deal with incompressible material currently' )
+      return
+    endif
     fstr_ctrl_set_HYPERELASTIC = 0
+
     ! NEOHOOKE
     if( ipt==1 ) then
-      if( fval(2,1)==0.d0 ) stop "We cannot deal with incompressible material currently"
       call init_table( mattable, 0, 2, 1, fval )
       call dict_add_key( dict, MC_HYPERELASTIC, mattable )
       mattype = NEOHOOKE
@@ -544,7 +581,6 @@ contains
   !----------------------------------------------------------------------
   !> Read in !PLASTIC
   integer function fstr_ctrl_get_PLASTICITY( ctrl, mattype, nlgeom, matval, dict )
-    use fstr_setup_util, only: fstr_setup_util_err_stop
     integer(kind=kint), intent(in)    :: ctrl
     integer(kind=kint), intent(inout) :: mattype
     integer(kind=kint), intent(out)   :: nlgeom
@@ -590,9 +626,6 @@ contains
     if( ipt==0 ) ipt=1  ! default: mises yield function
 
     n = fstr_ctrl_get_data_line_n( ctrl )
-    if( n == 0 ) call fstr_setup_util_err_stop( 'fstr control file error : !PLASTIC : data lines are required.' )
-    if( hipt==2 .and. n<2 ) call fstr_setup_util_err_stop( &
-      'fstr control file error : !PLASTIC : HARDEN=MULTILINEAR requires two or more data lines.' )
 
     select case (ipt)
       case (1)  !Mises
@@ -639,11 +672,11 @@ contains
               end block
             endif
           case (3, 4, 6)  ! swift, Ramberg-Osgood, Combined
-            allocate( fval(3,1) )
+            allocate( fval(3,n) )
             fval =0.0d0
             data_fmt = "RRR "
             block
-              real(kind=kreal) :: fval1(1), fval2(1), fval3(1)
+              real(kind=kreal) :: fval1(n), fval2(n), fval3(n)
               fval1 = fval(1,:)
               fval2 = fval(2,:)
               fval3 = fval(3,:)
@@ -678,9 +711,6 @@ contains
             fval(4,:) = fval4
           end block
         case (2)  ! multilinear hardening
-          if( depends>0 ) then
-            stop "Mohr-Coulomb and Drucker-Prager do not support temperature dependency"
-          endif
           allocate( fval(2,n) )
           fval =0.0d0
           data_fmt = "Rr "
@@ -701,7 +731,7 @@ contains
 
       case(4)
         fstr_ctrl_get_PLASTICITY = read_user_matl( ctrl, matval(101:200) )
-        allocate( fval(0,0) )
+        allocate( fval(0,n) )
 
       case default
         stop "Yield function not supported"
@@ -715,7 +745,13 @@ contains
   !----------------------------------------------------------------------
   !> Store !PLASTIC of YIELD=MISES (ipt=1), MOHR-COULOMB, DRUCKER-PRAGER or USER (ipt=4) and HARDEN=BILINEAR (hipt=1),
   !> MULTILINEAR, SWIFT, RAMBERG-OSGOOD, KINEMATIC or COMBINED (hipt=6) in the material.
-  !> fval(:,i) holds the i-th data line. The constants of USER are not in fval but in matval(101:200).
+  !> fval(:,i) holds the i-th data line. The constants of USER are not in fval but in matval(101:200),
+  !> and fval of USER has no row and a column for each data line.
+  !> MULTILINEAR takes two or more lines, and a table of temperatures (depends=1) only of MISES.
+  !> The other HARDEN take the first line, and depends is not used.
+  !> Returns 1 if ipt, hipt, depends or the shape of fval is out of these. Writes the reason and returns 1
+  !> if fval has too few lines, if MOHR-COULOMB or DRUCKER-PRAGER has a table of temperatures,
+  !> or if the plastic strains of MULTILINEAR are not zero first and nonnegative.
   integer function fstr_ctrl_set_PLASTICITY( mattype, matval, dict, ipt, hipt, depends, fval )
     integer(kind=kint), intent(inout) :: mattype
     real(kind=kreal),intent(inout)    :: matval(:)
@@ -725,13 +761,69 @@ contains
     integer(kind=kint), intent(in)    :: depends
     real(kind=kreal), intent(in)      :: fval(:,:)
 
-    integer(kind=kint) :: i, n
+    integer(kind=kint) :: n
     real(kind=kreal) :: phi, psi
     type( tTable )        :: mttable
     real(kind=kreal), parameter :: PI=3.14159265358979d0
 
-    fstr_ctrl_set_PLASTICITY = 0
+    fstr_ctrl_set_PLASTICITY = 1
     n = size(fval,2)
+    if( hipt<1 .or. hipt>6 ) return
+    select case (ipt)
+      case (1)  ! Mises
+        if( hipt==2 ) then
+          if( depends<0 .or. depends>1 .or. size(fval,1)/=2+depends ) return
+        else if( hipt==1 .or. hipt==5 ) then
+          if( size(fval,1)/=2 ) return
+        else
+          if( size(fval,1)/=3 ) return
+        endif
+      case (2, 3)  ! Mohr-Coulomb, Drucker-Prager
+        if( hipt==2 ) then
+          if( size(fval,1)/=2 ) return
+        else
+          if( size(fval,1)/=4 ) return
+        endif
+      case (4)  ! User
+        if( size(fval,1)/=0 ) return
+      case default
+        return
+    end select
+
+    if( n<1 ) then
+      call write_store_error( 'PLASTIC : data lines are required.' )
+      return
+    endif
+    if( hipt==2 .and. n<2 ) then
+      call write_store_error( 'PLASTIC : HARDEN=MULTILINEAR requires two or more data lines.' )
+      return
+    endif
+    if( hipt==2 .and. ( ipt==2 .or. ipt==3 ) ) then
+      if( depends/=0 ) then
+        call write_store_error( 'PLASTIC : Mohr-Coulomb and Drucker-Prager do not support temperature dependency' )
+        return
+      endif
+      ! the first line holds the angles, and the plastic strains begin at the second line
+      if( fval(2,2)/=0.d0 ) then
+        call write_store_error( 'PLASTIC : Multilinear hardening: First plastic strain must be zero' )
+        return
+      endif
+      if( any( fval(2,2:n)<0.d0 ) ) then
+        call write_store_error( 'PLASTIC : Multilinear hardening: Error in plastic strain definition' )
+        return
+      endif
+    else if( hipt==2 .and. ipt==1 .and. depends==0 ) then
+      if( fval(2,1)/=0.d0 ) then
+        call write_store_error( 'PLASTIC : Multilinear hardening: First plastic strain must be zero' )
+        return
+      endif
+      if( any( fval(2,1:n)<0.d0 ) ) then
+        call write_store_error( 'PLASTIC : Multilinear hardening: Error in plastic strain definition' )
+        return
+      endif
+    endif
+    fstr_ctrl_set_PLASTICITY = 0
+
     call setDigit( 1, 1, mattype )
     call setDigit( 2, 2, mattype )
     call setDigit( 5, hipt-1, mattype )
@@ -750,14 +842,6 @@ contains
             endif
           case (2)  ! multilinear approximation
             if( depends==0 ) then
-              if( fval(2,1)/=0.d0 ) then
-                print *, "Multilinear hardening: First plastic strain must be zero"
-                stop
-              endif
-              do i=1,n
-                if( fval(2,i)<0.0 ) &
-                  stop "Multilinear hardening: Error in plastic strain definition"
-              enddo
               call init_table( mttable,1, 2+depends, n, fval )
               call dict_add_key( dict, MC_YIELD, mttable )
             else  ! depends==1
@@ -789,14 +873,6 @@ contains
           else
             psi = phi
           endif
-          if( fval(2,2)/=0.d0 ) then
-            print *, "Multilinear hardening: First plastic strain must be zero"
-            stop
-          endif
-          do i=2,n
-            if( fval(2,i)<0.0 ) &
-                stop "Multilinear hardening: Error in plastic strain definition"
-          enddo
           call init_table( mttable,1, 2, n-1, fval(1:2,2:n) )
           call dict_add_key( dict, MC_YIELD, mttable )
         end select
@@ -891,6 +967,8 @@ contains
   !----------------------------------------------------------------------
   !> Store !CREEP of TYPE=NORTON in the material.
   !> fval(:,i) holds the i-th data line, with the temperature in its last column if depends=1.
+  !> Returns 1 if depends or the shape of fval is out of these. Writes the reason and returns 1
+  !> if fval has no line.
   integer function fstr_ctrl_set_VISCOPLASTICITY( mattype, dict, depends, fval )
     integer(kind=kint), intent(inout) :: mattype
     type(DICT_STRUCT), pointer        :: dict
@@ -899,7 +977,14 @@ contains
 
     type( tTable )        :: mattable
 
+    fstr_ctrl_set_VISCOPLASTICITY = 1
+    if( depends<0 .or. depends>1 .or. size(fval,1)/=3+depends ) return
+    if( size(fval,2)<1 ) then
+      call write_store_error( 'CREEP : data lines are required.' )
+      return
+    endif
     fstr_ctrl_set_VISCOPLASTICITY = 0
+
     call init_table( mattable, depends, 3+depends,size(fval,2), fval )
     call dict_add_key( dict, MC_NORTON, mattable )
     !  call print_table( mattable, 6 ); pause
@@ -956,7 +1041,6 @@ contains
   !----------------------------------------------------------------------
   !> Read in !EXPANSION_COEFF
   integer function fstr_ctrl_get_EXPANSION_COEFF( ctrl, matval, dict )
-    use fstr_setup_util, only: fstr_setup_util_err_stop
     integer(kind=kint), intent(in) :: ctrl
     real(kind=kreal),intent(inout) :: matval(:)
     type(DICT_STRUCT), pointer     :: dict
@@ -969,7 +1053,6 @@ contains
 
     fstr_ctrl_get_EXPANSION_COEFF = -1
     n = fstr_ctrl_get_data_line_n( ctrl )
-    if( n == 0 ) call fstr_setup_util_err_stop( 'fstr control file error : !EXPANSION_COEF : data lines are required.' )
 
     ss = 'ISOTROPIC,ORTHOTROPIC '
     ipt = 1  !default
@@ -1045,6 +1128,8 @@ contains
   !----------------------------------------------------------------------
   !> Store !EXPANSION_COEF of TYPE=ISOTROPIC (ipt=1) or ORTHOTROPIC (ipt=2) in the material.
   !> fval(:,i) holds the i-th data line, with the temperature in its last column if depends=1.
+  !> Returns 1 if ipt, depends or the shape of fval is out of these. Writes the reason and returns 1
+  !> if fval has no line.
   integer function fstr_ctrl_set_EXPANSION_COEFF( matval, dict, ipt, depends, fval )
     real(kind=kreal),intent(inout) :: matval(:)
     type(DICT_STRUCT), pointer     :: dict
@@ -1055,8 +1140,22 @@ contains
     integer(kind=kint) :: n
     type( tTable )           :: mttable
 
-    fstr_ctrl_set_EXPANSION_COEFF = 0
+    fstr_ctrl_set_EXPANSION_COEFF = 1
     n = size(fval,2)
+    if( depends<0 .or. depends>1 ) return
+    if( ipt==1 ) then
+      if( size(fval,1)/=1+depends ) return
+    else if( ipt==2 ) then
+      if( size(fval,1)/=3+depends ) return
+    else
+      return
+    endif
+    if( n<1 ) then
+      call write_store_error( 'EXPANSION_COEF : data lines are required.' )
+      return
+    endif
+    fstr_ctrl_set_EXPANSION_COEFF = 0
+
     if( ipt==1 ) then
       matval(M_EXPANSION) = fval(1,1)
       call init_table( mttable,depends, 1+depends, n, fval )
@@ -1153,6 +1252,17 @@ contains
 
     read_user_matl = 0
   end function read_user_matl
+
+  !> The readers fstr_ctrl_get_* only read a card of the control file, and the stores fstr_ctrl_set_*
+  !> check what they store. When the data lines are out of what a store takes, it writes the reason
+  !> by this on the standard output and in FSTR.msg, and returns 1 without changing the material.
+  subroutine write_store_error( msg )
+    use m_fstr, only: IMSG
+    character(*), intent(in) :: msg
+
+    write(*,*) msg
+    write(IMSG,*) msg
+  end subroutine write_store_error
 
   !----------------------------------------------------------------------
   !> Read in !FLUID
