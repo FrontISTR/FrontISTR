@@ -291,7 +291,7 @@ contains
     ! F4c-2a: verify the smoothed-P halo row exchange (round-trip checksum)
     call hecmw_saamg_verify_prows(cmt, m, P, naggr_local, my_off, chalo_gid, prows_mism)
     if (cmt%my_rank == 0) write(*,'(a,es10.3)') &
-         '#### SA-AMG F4c-2a verify: max P halo-row exchange mismatch= ', prows_mism
+         '#### SA-AMG F4c-2a verify: max relative P halo-row exchange mismatch= ', prows_mism
 
     ! F4c-2b: build the global coarse operator (redundant assembly) and check it
     ! is symmetric -- the partition-invariant correctness test of the Galerkin.
