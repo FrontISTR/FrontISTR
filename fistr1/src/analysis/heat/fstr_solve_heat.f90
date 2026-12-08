@@ -46,7 +46,7 @@ contains
 
       if(hecMESH%my_rank == 0)then
         write(IMSG,"(a,i8,a,i8)")"* Current step / Total step: ", ISTEP, "/", fstrHEAT%STEPtot
-        write(IMSG,"(a,i8)")"* max iteration at each step: ", fstrPARAM%ITMAX(ISTEP)
+        write(IMSG,"(a,i8)")"* max iteration at each step: ", fstrHEAT%ITMAX(ISTEP)
         if(fstrHEAT%is_steady == 1)then
           write(IMSG,"(a)")"* Steady state analysis"
         else
