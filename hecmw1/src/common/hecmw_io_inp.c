@@ -3819,6 +3819,236 @@ static int read_solid_section(void) {
 
 /*----------------------------------------------------------------------------*/
 
+/* SECTION= of *BEAM SECTION, told by the first four letters as in the inp
+ * format, its shape in a section of FrontISTR, and the numbers of its
+ * dimensions */
+static const struct {
+  const char *name;
+  int shape;
+  int ndim_min, ndim_max;
+} beamsect_kind[] = {{"RECT", HECMW_SECT_BEAM_RECT, 1, 2},
+                     {"CIRC", HECMW_SECT_BEAM_CIRC, 1, 2},
+                     {"PIPE", HECMW_SECT_BEAM_PIPE, 2, 2},
+                     {"BOX", HECMW_SECT_BEAM_BOX, 6, 6}};
+
+#define N_BEAMSECT_KIND (sizeof(beamsect_kind) / sizeof(beamsect_kind[0]))
+
+/* Reads a data line of at most max numbers into val. Returns the number of
+ * them, 0 at the next keyword or the end of the file, and -1 at an error,
+ * with msg. The NL at its end is left unread, so that an error found in the
+ * numbers is told at their line. */
+static int read_beamsect_data(double *val, int max, char *msg,
+                              size_t msg_len) {
+  int token, n = 0;
+
+  do {
+    token = HECMW_inplex_next_token();
+  } while (token == HECMW_INPLEX_NL);
+  if (token == 0) return 0;
+  if (HECMW_inplex_get_text()[0] == '*') {
+    HECMW_inplex_unput_token();
+    return 0;
+  }
+  while (1) {
+    if (token != HECMW_INPLEX_DOUBLE && token != HECMW_INPLEX_INT) {
+      snprintf(msg, msg_len, "A number required");
+      return -1;
+    }
+    if (n == max) {
+      snprintf(msg, msg_len, "At most %d numbers allowed in a data line", max);
+      return -1;
+    }
+    val[n++] = HECMW_inplex_get_number();
+    token    = HECMW_inplex_next_token();
+    if (token == HECMW_INPLEX_NL || token == 0) break;
+    if (token != ',') {
+      snprintf(msg, msg_len, "',' or NL required after a number");
+      return -1;
+    }
+    token = HECMW_inplex_next_token();
+    if (token == HECMW_INPLEX_NL || token == 0) break;
+  }
+  if (token == HECMW_INPLEX_NL) HECMW_inplex_unput_token();
+  return n;
+}
+
+/* The first data line is the dimensions, kept with the shape for fistr1 to
+ * compute the constants of the section, and the second one the 1-direction,
+ * which is (0, 0, -1) if it is omitted. The 1-direction is the reference axis,
+ * along which the first dimension of RECT, CIRC and BOX is, and a dimension of
+ * RECT and CIRC given alone is that of both directions. A card that cannot be
+ * made into the section of FrontISTR stops the reading of an inp file alone,
+ * and is skipped with a warning when the file is only the mesh of a cnt file,
+ * as every *BEAM SECTION was skipped before. */
+static int read_beam_section(void) {
+  int token, i, n, is_offset, has_orientation = 0, kind = -1;
+  int msgno = HECMW_IO_INP_E3200;
+  double dim[6], v[3] = {0.0, 0.0, -1.0};
+  char pname[HECMW_NAME_LEN + 1], name[HECMW_NAME_LEN + 1], key[5];
+  char elset[HECMW_NAME_LEN + 1]    = "";
+  char material[HECMW_NAME_LEN + 1] = "";
+  char msg[HECMW_MSG_LEN + 1];
+  char *p;
+  struct hecmw_io_section sect;
+
+  /* *BEAM SECTION */
+  token = HECMW_inplex_next_token();
+  HECMW_assert(token == HECMW_INPLEX_H_BEAM_SECTION);
+  token = HECMW_inplex_next_token();
+  while (token == ',') {
+    token = read_param_name(pname, sizeof(pname));
+    if (strcmp(pname, "ORIENTATION") == 0) {
+      has_orientation = 1;
+      if (token == '=') token = skip_param_value();
+      continue;
+    }
+    if (strcmp(pname, "NODAL THICKNESS") == 0) {
+      msgno = HECMW_IO_INP_E3202;
+      snprintf(msg, sizeof(msg), "NODAL THICKNESS is not supported");
+      goto header_problem;
+    }
+    is_offset = strcmp(pname, "OFFSET1") == 0 || strcmp(pname, "OFFSET2") == 0;
+    if (!is_offset && strcmp(pname, "ELSET") != 0 &&
+        strcmp(pname, "MATERIAL") != 0 && strcmp(pname, "SECTION") != 0) {
+      snprintf(msg, sizeof(msg), "Unknown parameter %s", pname);
+      goto header_problem;
+    }
+    if (token != '=') {
+      snprintf(msg, sizeof(msg), "'=' required after %s", pname);
+      goto header_problem;
+    }
+    token = HECMW_inplex_next_token();
+    if (is_offset) {
+      if (token != HECMW_INPLEX_DOUBLE && token != HECMW_INPLEX_INT) {
+        snprintf(msg, sizeof(msg), "A number required after %s=", pname);
+        goto header_problem;
+      }
+      /* the line of the nodes is the centroid of the section */
+      if (HECMW_inplex_get_number() != 0.0) {
+        msgno = HECMW_IO_INP_E3202;
+        snprintf(msg, sizeof(msg), "%s other than 0 is not supported", pname);
+        goto header_problem;
+      }
+      token = HECMW_inplex_next_token();
+      continue;
+    }
+    if (token == 0 || token == ',' || token == HECMW_INPLEX_NL) {
+      snprintf(msg, sizeof(msg), "A name required after %s=", pname);
+      goto header_problem;
+    }
+    p = HECMW_inplex_get_text();
+    if (strlen(p) > HECMW_NAME_LEN) {
+      snprintf(msg, sizeof(msg), "%s is too long: %s", pname, p);
+      goto header_problem;
+    }
+    snprintf(name, sizeof(name), "%s", p);
+    HECMW_toupper(name);
+    if (strcmp(pname, "SECTION") == 0) {
+      snprintf(key, sizeof(key), "%.4s", name);
+      for (kind = 0; kind < (int)N_BEAMSECT_KIND; kind++) {
+        if (strcmp(key, beamsect_kind[kind].name) == 0) break;
+      }
+      if (kind == (int)N_BEAMSECT_KIND) {
+        msgno = HECMW_IO_INP_E3202;
+        snprintf(msg, sizeof(msg), "SECTION=%s is not supported", name);
+        goto header_problem;
+      }
+    } else if (HECMW_io_is_reserved_name(name)) {
+      snprintf(msg, sizeof(msg), "Reserved name: %s", name);
+      goto header_problem;
+    } else if (strcmp(pname, "ELSET") == 0) {
+      snprintf(elset, sizeof(elset), "%s", name);
+    } else {
+      snprintf(material, sizeof(material), "%s", name);
+    }
+    token = HECMW_inplex_next_token();
+  }
+  if (token != HECMW_INPLEX_NL) {
+    snprintf(msg, sizeof(msg), "',' or NL required");
+    goto problem;
+  }
+  HECMW_inplex_unput_token();
+  if (has_orientation)
+    log_warn(HECMW_IO_INP_W0097,
+             "*BEAM SECTION: ORIENTATION is skipped, since the material of a "
+             "beam is isotropic");
+  if (elset[0] == '\0' || material[0] == '\0' || kind < 0) {
+    msgno = HECMW_IO_INP_E3201;
+    snprintf(msg, sizeof(msg), "%s required",
+             elset[0] == '\0' ? "ELSET" : material[0] == '\0' ? "MATERIAL"
+                                                              : "SECTION");
+    goto problem;
+  }
+
+  /* data lines */
+  n = read_beamsect_data(dim, 6, msg, sizeof(msg));
+  if (n < 0) goto problem;
+  if (n < beamsect_kind[kind].ndim_min || n > beamsect_kind[kind].ndim_max) {
+    if (beamsect_kind[kind].ndim_min == beamsect_kind[kind].ndim_max) {
+      snprintf(msg, sizeof(msg), "SECTION=%s needs %d dimensions",
+               beamsect_kind[kind].name, beamsect_kind[kind].ndim_min);
+    } else {
+      snprintf(msg, sizeof(msg), "SECTION=%s needs %d or %d dimensions",
+               beamsect_kind[kind].name, beamsect_kind[kind].ndim_min,
+               beamsect_kind[kind].ndim_max);
+    }
+    goto problem;
+  }
+  for (i = 0; i < n; i++) {
+    if (dim[i] <= 0.0) {
+      msgno = HECMW_IO_INP_E3202;
+      snprintf(msg, sizeof(msg), "the dimensions must be positive");
+      goto problem;
+    }
+  }
+  sect.sect.beam.shape = beamsect_kind[kind].shape;
+  sect.sect.beam.ndim  = beamsect_kind[kind].ndim_max;
+  for (i = 0; i < sect.sect.beam.ndim; i++)
+    sect.sect.beam.dim[i] = i < n ? dim[i] : dim[0];
+  n = read_beamsect_data(v, 3, msg, sizeof(msg));
+  if (n < 0) goto problem;
+  if (n > 0) {
+    if (n < 3) {
+      snprintf(msg, sizeof(msg), "The 1-direction needs 3 numbers");
+      goto problem;
+    }
+    if (v[0] == 0.0 && v[1] == 0.0 && v[2] == 0.0) {
+      msgno = HECMW_IO_INP_E3202;
+      snprintf(msg, sizeof(msg), "the 1-direction must not be zero");
+      goto problem;
+    }
+    if (read_beamsect_data(dim, 6, msg, sizeof(msg)) != 0) {
+      snprintf(msg, sizeof(msg), "At most two data lines allowed");
+      goto problem;
+    }
+  }
+
+  for (i = 0; i < 3; i++) sect.sect.beam.vxyz[i] = v[i];
+  snprintf(sect.egrp, sizeof(sect.egrp), "%s", elset);
+  snprintf(sect.material, sizeof(sect.material), "%s", material);
+  sect.composite  = -1;
+  sect.secopt     = 0;
+  sect.type       = HECMW_SECT_TYPE_BEAM;
+  sect.split_from = NULL;
+  sect.next       = NULL;
+  if (HECMW_io_add_sect(&sect) == NULL) return -1;
+  return 0;
+
+header_problem:
+  /* tell the error at the keyword line when the NL after it is read */
+  if (token == HECMW_INPLEX_NL) HECMW_inplex_unput_token();
+problem:
+  if (is_control_input) {
+    set_err(msgno, "%s", msg);
+    return -1;
+  }
+  log_warn(HECMW_IO_INP_W0099, "*BEAM SECTION: %s", msg);
+  skip_to_next_keyword();
+  return 0;
+}
+
+/*----------------------------------------------------------------------------*/
+
 /* *SURFACE of TYPE=NODE, added to the node groups in post_inp, so that a node
  * set of the same name defined after it is found too */
 static struct node_surf_data {
@@ -4782,6 +5012,7 @@ static struct read_func_table {
   ReadFunc func;
 } read_func_table[] = {
     {HECMW_INPLEX_H_AMPLITUDE, read_amplitude},
+    {HECMW_INPLEX_H_BEAM_SECTION, read_beam_section},
     {HECMW_INPLEX_H_BOUNDARY, read_boundary},
     {HECMW_INPLEX_H_CONDUCTIVITY, read_conductivity},
     {HECMW_INPLEX_H_CONTACT_PAIR, read_contact_pair},

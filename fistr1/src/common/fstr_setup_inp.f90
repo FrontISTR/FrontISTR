@@ -209,6 +209,7 @@ contains
     call fstr_card_add( T, 'SPECIFIC HEAT' )
     call fstr_card_add( T, 'SOLID SECTION' )
     call fstr_card_add( T, 'SHELL SECTION' )
+    call fstr_card_add( T, 'BEAM SECTION' )
     call fstr_card_add( T, 'EQUATION' )
     call fstr_card_add( T, 'AMPLITUDE' )
 

@@ -334,6 +334,18 @@
 			<message>*TIE: Cannot make the contact pair</message>
 			<description>*TIEの面を接触ペアにできない</description>
 		</define>
+		<define type="error" name="E3200">
+			<message>*BEAM SECTION: Invalid token</message>
+			<description>*BEAM SECTION読み込み中に予期しないトークンを検出した</description>
+		</define>
+		<define type="error" name="E3201">
+			<message>*BEAM SECTION: Missing ELSET, MATERIAL or SECTION</message>
+			<description>*BEAM SECTIONの必須パラメータELSET、MATERIALまたはSECTIONが見つからない</description>
+		</define>
+		<define type="error" name="E3202">
+			<message>*BEAM SECTION: Cannot make the beam section</message>
+			<description>*BEAM SECTIONの指定を梁の断面にできない</description>
+		</define>
 	</table>
 </msg-table>
 
