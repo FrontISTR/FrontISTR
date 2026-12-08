@@ -3,6 +3,15 @@ variables:
 
 image: ${REGISTRY}/build:ubuntu2204
 
+# Every job needs rules: a job without rules is left out of merge request pipelines with no error.
+workflow:
+    rules:
+        - if: '$CI_PROJECT_PATH != "FrontISTR-Commons/FrontISTR" && $CI_PIPELINE_SOURCE != "web"'
+          when: never
+        - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+        - if: '$CI_PIPELINE_SOURCE == "web"'
+        - if: '$CI_PIPELINE_SOURCE == "push" && ($CI_COMMIT_BRANCH == "master" || $CI_COMMIT_TAG)'
+
 stages:
     - build
     - test
@@ -15,12 +24,28 @@ trigger_release_builder:
   inherit:
     variables: false
   rules:
-    - if: '$CI_COMMIT_TAG'
+    - if: '$CI_COMMIT_TAG && $CI_PROJECT_PATH == "FrontISTR-Commons/FrontISTR"'
   trigger:
     project: FrontISTR-Commons/release_builder
     branch: main
 
+.start:
+    image: alpine:latest
+    stage: .pre
+    variables:
+        GIT_STRATEGY: none
+    rules:
+        # Without allow_failure, a manual job that is not run blocks the merge request.
+        - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+          when: manual
+          allow_failure: true
+    script: ["true"]
+
 .artifact_public:
+    rules:
+        - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+          when: never
+        - when: on_success
     artifacts:
         paths: ["public"]
         expire_in: 100min
@@ -33,6 +58,8 @@ include:
 .build:
     stage: build
     needs: []
+    rules:
+        - when: on_success
     tags: ["saas-linux-medium-amd64"]
     script:
         - TYPE=${BUILD_TYPE:-$(echo $CI_JOB_NAME|cut -d/ -f3)}
@@ -48,6 +75,8 @@ include:
 
 .test:
     stage: test
+    rules:
+        - when: on_success
     script:
         - RUN_TYPE=${RUN_TYPE:-$(echo $CI_JOB_NAME|cut -d/ -f4)}
         - cd build && ctest -L $RUN_TYPE --output-on-failure
@@ -60,6 +89,8 @@ include:
 .benchmark-build:
     stage: build
     needs: []
+    rules:
+        - when: on_success
     tags: ["saas-linux-medium-amd64"]
     variables:
         GIT_DEPTH: "0"
@@ -89,6 +120,8 @@ include:
 
 .benchmark-test:
     stage: test
+    rules:
+        - when: on_success
     variables:
         # Open MPI 4: count hardware threads as slots (--use-hwthread-cpus).
         OMPI_MCA_hwloc_base_use_hwthreads_as_cpus: "1"
@@ -122,8 +155,8 @@ pages:
         - echo /FrontISTR/release/x86_64-w64-mingw32/FrontISTR-latest.zip       /FrontISTR/release/x86_64-w64-mingw32/FrontISTR-latest.thread_openblas.zip 301 >> _redirects
         - echo /FrontISTR/release/x86_64-w64-mingw32-msmpi/FrontISTR-latest.zip /FrontISTR/release/x86_64-w64-mingw32/FrontISTR-latest.hybrid_msmpi_openblas.zip 301 >> _redirects
     extends: [".artifact_public"]
-    only:
-      - master
+    rules:
+        - if: '$CI_COMMIT_BRANCH == "master"'
 
 .nodeppackage:
     stage: package
