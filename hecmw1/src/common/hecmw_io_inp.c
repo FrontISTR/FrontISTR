@@ -1697,7 +1697,7 @@ static int read_equation_data_line1(int *neq) {
 }
 
 static int read_equation_data_line2(int neq) {
-  int i, token;
+  int i, n, token;
   int is_node = 0;
   int is_ngrp = 0;
   enum { NITEM = 4 };
@@ -1709,9 +1709,13 @@ static int read_equation_data_line2(int neq) {
     goto error;
   }
 
+  n = 0; /* items in this line */
   for (i = 0; i < neq; i++) {
     token = HECMW_inplex_next_token();
-    if (i != 0 && token == HECMW_INPLEX_NL) break;
+    if (n != 0 && token == HECMW_INPLEX_NL) {
+      n     = 0;
+      token = HECMW_inplex_next_token();
+    }
 
     /* nod */
     if (token == HECMW_INPLEX_INT) {
@@ -1778,6 +1782,7 @@ static int read_equation_data_line2(int neq) {
       goto error;
     }
     mpcitem[i].a = HECMW_inplex_get_number();
+    n++;
 
     /* ',' or NL */
     token = HECMW_inplex_next_token();
@@ -1786,15 +1791,14 @@ static int read_equation_data_line2(int neq) {
                     "',' or NL required after coefficient");
       goto error;
     }
-    if (token == ',' && i == NITEM - 1) {
+    if (token == ',' && (n == NITEM || i == neq - 1)) {
       token = HECMW_inplex_next_token();
       if (token != HECMW_INPLEX_NL) {
         set_err_token(token, HECMW_IO_INP_E0700, "NL required");
         goto error;
       }
-      continue;
     }
-    if (token == HECMW_INPLEX_NL) continue;
+    if (token == HECMW_INPLEX_NL) n = 0;
   }
 
   /* add */
