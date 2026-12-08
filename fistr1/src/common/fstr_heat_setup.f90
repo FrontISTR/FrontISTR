@@ -235,35 +235,39 @@ contains
     integer(kind=kint) :: n
     character(len=HECMW_NAME_LEN) :: mName
     integer(kind=kint) :: i
+    real(kind=kreal), pointer :: dtime(:)=>null()
+    real(kind=kreal), pointer :: etime(:)=>null()
+    real(kind=kreal), pointer :: dtmin(:)=>null()
+    real(kind=kreal), pointer :: delmax(:)=>null()
+    integer(kind=kint) :: timepoint_id
 
     n = fstr_ctrl_get_data_line_n( ctrl )
 
     if( n == 0 ) return
 
-    call reallocate_real( P%PARAM%dtime, n)
-    call reallocate_real( P%PARAM%etime, n)
-    call reallocate_real( P%PARAM%dtmin, n)
-    call reallocate_real( P%PARAM%delmax,n)
-    call reallocate_integer( P%PARAM%itmax, n)
-    call reallocate_real( P%PARAM%eps,   n)
-    P%PARAM%analysis_n = n
+    allocate( dtime(n) )
+    allocate( etime(n) )
+    allocate( dtmin(n) )
+    allocate( delmax(n) )
+    call reallocate_integer( P%HEAT%itmax, n)
+    call reallocate_real( P%HEAT%eps,   n)
 
-    P%PARAM%dtime = 0
-    P%PARAM%etime = 0
-    P%PARAM%dtmin = 0
-    P%PARAM%delmax = 0
-    P%PARAM%itmax = 20
-    P%PARAM%eps = 1.0e-6
-    P%PARAM%timepoint_id = 0
+    dtime = 0
+    etime = 0
+    dtmin = 0
+    delmax = 0
+    P%HEAT%itmax = 20
+    P%HEAT%eps = 1.0e-6
+    timepoint_id = 0
 
     rcode = fstr_ctrl_get_HEAT(   ctrl,        &
-      P%PARAM%dtime,     &
-      P%PARAM%etime,     &
-      P%PARAM%dtmin,     &
-      P%PARAM%delmax,    &
-      P%PARAM%itmax,     &
-      P%PARAM%eps,       &
-      mName,             &
+      dtime,     &
+      etime,     &
+      dtmin,     &
+      delmax,    &
+      P%HEAT%itmax,     &
+      P%HEAT%eps,       &
+      mName,            &
       P%HEAT%beta)
     if( rcode /= 0 ) then
       call fstr_ctrl_err_stop
@@ -272,7 +276,7 @@ contains
     if( associated(P%PARAM%timepoints) ) then
       do i=1,size(P%PARAM%timepoints)
         if( hecmw_streqr( P%PARAM%timepoints(i)%name, mName ) ) then
-          P%PARAM%timepoint_id = i; exit
+          timepoint_id = i; exit
         endif
       enddo
     endif
@@ -283,12 +287,16 @@ contains
     call reallocate_real( P%HEAT%STEP_DELMAX, n)
     P%HEAT%STEPtot = n
 
-    P%HEAT%STEP_DLTIME = P%PARAM%dtime
-    P%HEAT%STEP_EETIME = P%PARAM%etime
-    P%HEAT%STEP_DELMIN = P%PARAM%dtmin
-    P%HEAT%STEP_DELMAX = P%PARAM%delmax
-    P%HEAT%timepoint_id = P%PARAM%timepoint_id
+    P%HEAT%STEP_DLTIME = dtime
+    P%HEAT%STEP_EETIME = etime
+    P%HEAT%STEP_DELMIN = dtmin
+    P%HEAT%STEP_DELMAX = delmax
+    P%HEAT%timepoint_id = timepoint_id
 
+    deallocate( dtime )
+    deallocate( etime )
+    deallocate( dtmin )
+    deallocate( delmax )
   end subroutine fstr_setup_HEAT
 
   !-----------------------------------------------------------------------------!
