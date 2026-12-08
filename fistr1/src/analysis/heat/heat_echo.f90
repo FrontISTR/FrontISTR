@@ -30,16 +30,7 @@ contains
     write(ILOG,*) 'fstrPARAM  ********************'
     write(ILOG,*)
     write(ILOG,*) 'solution_type ',p%solution_type
-    write(ILOG,*) 'solver_method ',p%solver_method
     write(ILOG,*)
-    write(ILOG,*) '!!STATIC !HEAT'
-    write(ILOG,*) p%analysis_n
-    if( associated( P%dtime))  write(ILOG,*) 'dtime  ', p%dtime
-    if( associated( P%etime))  write(ILOG,*) 'etime  ', p%etime
-    if( associated( P%dtmin))  write(ILOG,*) 'dtmin  ', p%dtmin
-    if( associated( P%delmax)) write(ILOG,*) 'delmax ', p%delmax
-    if( associated( P%itmax))  write(ILOG,*) 'itmax  ', p%itmax
-    if( associated( P%eps))    write(ILOG,*) 'eps    ', p%eps
     write(ILOG,*) 'ref_temp ', p%ref_temp
     write(ILOG,*)
     write(ILOG,*) 'output control'
@@ -50,12 +41,18 @@ contains
     write(ILOG,*) 'for heat ...'
     write(ILOG,*) 'fg_irres   ', p%fg_irres
     write(ILOG,*) 'fg_iwres   ', p%fg_iwres
-    write(ILOG,*) 'nrres   ',    p%nrres
-    write(ILOG,*) 'nprint  ',    p%nprint
     write(ILOG,*)
     write(ILOG,*) 'index table for global node ID sorting'
     write(ILOG,*) 'n_node ', p%n_node
     if( associated( P%global_local_ID)) write(ILOG,*) 'global_local_ID ', p%global_local_ID
+
+    write(ILOG,*) 'fstrHEAT'
+    if( associated(fstrHEAT%STEP_DLTIME) )  write(ILOG,*) 'STEP_DLTIME ', fstrHEAT%STEP_DLTIME
+    if( associated(fstrHEAT%STEP_EETIME) )  write(ILOG,*) 'STEP_EETIME ', fstrHEAT%STEP_EETIME
+    if( associated(fstrHEAT%STEP_DELMIN) )  write(ILOG,*) 'STEP_DELMIN ', fstrHEAT%STEP_DELMIN
+    if( associated(fstrHEAT%STEP_DELMAX) )  write(ILOG,*) 'STEP_DELMAX ', fstrHEAT%STEP_DELMAX
+    if( associated(fstrHEAT%itmax) )        write(ILOG,*) 'itmax       ', fstrHEAT%itmax
+    if( associated(fstrHEAT%eps) )          write(ILOG,*) 'eps         ', fstrHEAT%eps
 
     !C +-------------------------------+
     !C | NODE                          |
