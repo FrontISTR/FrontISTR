@@ -4,8 +4,8 @@
 !-------------------------------------------------------------------------------
 !> \brief This module provides functions to read in the analysis data of an inp file
 !! and do necessary preparation for following calculation, like m_fstr_setup for a cnt file.
-!! hecmw1 reads the mesh, the materials and the sections of the same file,
-!! and the material constants that hecmw1 does not read are added here to the materials of the mesh.
+!! hecmw1 reads the mesh, the materials and the sections of the same file, and the material cards are read here
+!! again to store their tables of temperatures and the constants that hecmw1 does not read in the materials of the mesh.
 !! The cards of the inp format are read in its syntax, and the cards of FrontISTR's own settings
 !! are the cnt cards with '*' as the header character, read by the readers of the cnt cards.
 module m_fstr_setup_inp
@@ -19,7 +19,6 @@ module m_fstr_setup_inp
     : fstr_setup_SECTION &
     , fstr_setup_WRITE_flags &
     , fstr_setup_WRITE_store &
-    , fstr_setup_EXPANSION_COEFF &
     , fstr_setup_step_links &
     , fstr_solid_append_boundary &
     , fstr_solid_append_cload &
@@ -33,7 +32,7 @@ module m_fstr_setup_inp
     , fstr_setup_CONVERG_PARAM
   use m_fstr_setup_finish
   use fstr_ctrl_util_f
-  use fstr_ctrl_material, only : fstr_ctrl_get_MATERIAL
+  use fstr_ctrl_material, only : fstr_ctrl_get_MATERIAL, fstr_ctrl_set_ELASTICITY, fstr_ctrl_set_EXPANSION_COEFF
   implicit none
   private
   public :: fstr_setup_inp
@@ -138,8 +137,11 @@ contains
     call fstr_card_add( T, 'TEMPERATURE', first=fstr_setup_inp_TEMPERATURE )
     call fstr_card_add( T, 'INITIAL CONDITIONS', first=fstr_setup_inp_INITIAL_CONDITIONS )
 
-    ! The material constants that hecmw1 does not read, stored in the material of the last *MATERIAL
+    ! The material constants, stored in the material of the last *MATERIAL. hecmw1 also reads *ELASTIC
+    ! and *DENSITY into the materials of the mesh.
     call fstr_card_add( T, 'MATERIAL',  second=fstr_setup_inp_MATERIAL )
+    call fstr_card_add( T, 'ELASTIC',   second=fstr_setup_inp_ELASTIC )
+    call fstr_card_add( T, 'DENSITY',   second=fstr_setup_inp_DENSITY )
     call fstr_card_add( T, 'EXPANSION', second=fstr_setup_inp_EXPANSION )
 
     ! FrontISTR's own cards, read as the cnt cards
@@ -157,8 +159,6 @@ contains
     call fstr_card_add( T, 'NSET' )
     call fstr_card_add( T, 'ELSET' )
     call fstr_card_add( T, 'SURFACE' )
-    call fstr_card_add( T, 'ELASTIC' )
-    call fstr_card_add( T, 'DENSITY' )
     call fstr_card_add( T, 'CONDUCTIVITY' )
     call fstr_card_add( T, 'SPECIFIC HEAT' )
     call fstr_card_add( T, 'SOLID SECTION' )
@@ -209,7 +209,7 @@ contains
       if( ipass == 1 ) then
         select case( trim(header_name) )
         case( '*STEP', '*END STEP', '*STATIC', '*FREQUENCY', '*BOUNDARY', '*CLOAD', '*DLOAD', '*DSLOAD', &
-            '*TEMPERATURE', '*INITIAL CONDITIONS', '*EXPANSION' )
+            '*TEMPERATURE', '*INITIAL CONDITIONS', '*ELASTIC', '*EXPANSION' )
           rcode = fstr_ctrl_get_line( ctrl, fstr_ctrl_get_c_h_pos(ctrl), header, len(header) )
           if( rcode /= 0 ) call fstr_ctrl_err_stop
           comma = index( header, ',' )
@@ -245,6 +245,8 @@ contains
                   .or. param == 'INPUT'
               case( '*INITIAL CONDITIONS' )
                 supported = param == 'TYPE' .or. param == 'INPUT'
+              case( '*ELASTIC' )
+                supported = param == 'TYPE'
               case( '*EXPANSION' )
                 supported = param == 'TYPE' .or. param == 'ZERO'
               end select
@@ -255,6 +257,9 @@ contains
               if( ( header_name == '*DLOAD' .and. ( param == 'LOAD CASE' .or. param == 'SECTOR' ) ) .or. &
                 ( header_name == '*DSLOAD' .and. param == 'SUBMODEL' ) ) &
                 call fstr_setup_inp_err_stop( ctrl, trim(param)//' is not supported yet' )
+              ! the field variables are more columns of the data lines
+              if( param == 'DEPENDENCIES' .and. header_name == '*EXPANSION' ) &
+                call fstr_setup_inp_err_stop( ctrl, 'DEPENDENCIES is not supported yet' )
               if( .not. supported ) call fstr_setup_inp_warn( ctrl, P, &
                 'unsupported parameter '//trim(param)//' is skipped' )
             endif
@@ -956,7 +961,6 @@ contains
       rcode = fstr_ctrl_get_param_ex( ctrl, params(i)//' ', '# ', 0, 'E', is_given )
       if( is_given /= 0 ) call fstr_setup_inp_err_stop( ctrl, trim(params(i))//' is not supported yet' )
     end do
-    call fstr_setup_inp_check_constant_materials( ctrl, P )
 
     n = fstr_ctrl_get_data_line_n( ctrl )
     allocate( grp_names(n), vals(n) )
@@ -990,25 +994,7 @@ contains
     n = 0
     if( P%MESH%hecmw_flag_initcon == 1 ) n = P%MESH%node_init_val_index(P%MESH%n_node)
     if( n /= P%MESH%n_node ) call fstr_setup_inp_err_stop( ctrl, 'the initial temperature must be given to all the nodes' )
-    call fstr_setup_inp_check_constant_materials( ctrl, P )
   end subroutine fstr_setup_inp_INITIAL_CONDITIONS
-
-  !> Stops at the card of ctrl if a material constant read by hecmw1 has a table of temperatures, since FrontISTR
-  !> takes one value independent of the temperature from the materials of the mesh.
-  subroutine fstr_setup_inp_check_constant_materials( ctrl, P )
-    implicit none
-    integer(kind=kint) :: ctrl
-    type(fstr_param_pack) :: P
-
-    integer(kind=kint) :: i
-
-    do i = 1, P%MESH%material%n_mat_subitem
-      if( P%MESH%material%mat_table_index(i) - P%MESH%material%mat_table_index(i-1) > 1 ) then
-        call fstr_setup_inp_err_stop( ctrl, &
-          'not supported yet with a material constant depending on the temperature (*ELASTIC, *DENSITY)' )
-      endif
-    end do
-  end subroutine fstr_setup_inp_check_constant_materials
 
   !> P%STATE%cid is set to the material of the mesh with the name of this card, or to -1 for a material
   !> that hecmw1 skipped with a warning, whose material cards are not read
@@ -1031,28 +1017,128 @@ contains
   end subroutine fstr_setup_inp_MATERIAL
 
   !-----------------------------------------------------------------------------!
+  !> Read in *ELASTIC                                                           !
+  !-----------------------------------------------------------------------------!
+  !> Stored as !ELASTIC of a cnt file in the material of the last *MATERIAL. Only an isotropic material is read.
+  !> A table of temperatures is looked up at the temperatures of *TEMPERATURE in a static analysis, and at 0
+  !> otherwise, so that it stops with the temperatures that would not be used: *INITIAL CONDITIONS alone, and
+  !> the temperatures in an eigen analysis.
+  subroutine fstr_setup_inp_ELASTIC( ctrl, P )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+
+    integer(kind=kint) :: rcode, depends, cid
+    character(len=HECMW_NAME_LEN) :: type_name
+    real(kind=kreal), allocatable :: fval(:,:)
+
+    cid = P%STATE%cid
+    if( cid <= 0 ) return
+    type_name = 'ISOTROPIC'
+    rcode = fstr_ctrl_get_param_ex( ctrl, 'TYPE ', '# ', 0, 'S', type_name )
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
+    if( type_name /= 'ISOTROPIC' .and. type_name /= 'ISO' ) &
+      call fstr_setup_inp_err_stop( ctrl, 'only an isotropic material is supported yet' )
+
+    call fstr_setup_inp_material_table( ctrl, 2, fval, depends )
+    if( depends == 1 .and. P%MESH%hecmw_flag_initcon == 1 .and. P%SOLID%TEMP_ngrp_tot == 0 ) &
+      call fstr_setup_inp_err_stop( ctrl, &
+        'a table of temperatures with *INITIAL CONDITIONS and without *TEMPERATURE is not supported yet' )
+    if( depends == 1 .and. P%PARAM%solution_type /= kstSTATIC .and. &
+        ( P%MESH%hecmw_flag_initcon == 1 .or. P%SOLID%TEMP_ngrp_tot > 0 ) ) &
+      call fstr_setup_inp_err_stop( ctrl, 'a table of temperatures with the temperatures given is not supported yet' &
+        //' in an eigen analysis' )
+
+    rcode = fstr_ctrl_set_ELASTICITY( P%SOLID%materials(cid)%mtype, P%SOLID%materials(cid)%variables, &
+      P%SOLID%materials(cid)%dict, 1, depends, fval )
+    if( rcode /= 0 ) call fstr_setup_inp_err_stop( ctrl, 'the data lines are not stored' )
+  end subroutine fstr_setup_inp_ELASTIC
+
+  !> Read in *DENSITY, whose first line hecmw1 reads into the material of the mesh. A table of temperatures stops
+  !> with the temperatures given, since the density of the first line is used at any temperature.
+  subroutine fstr_setup_inp_DENSITY( ctrl, P )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+
+    if( P%STATE%cid <= 0 ) return
+    if( fstr_ctrl_get_data_line_n( ctrl ) > 1 .and. &
+        ( P%MESH%hecmw_flag_initcon == 1 .or. P%SOLID%TEMP_ngrp_tot > 0 ) ) &
+      call fstr_setup_inp_err_stop( ctrl, 'a table of temperatures with the temperatures given is not supported yet' )
+  end subroutine fstr_setup_inp_DENSITY
+
+  !> Reads the n data lines of a material card of ncol constants, followed by the temperature, into fval as the
+  !> stores of the cnt cards take them. One line is a constant independent of the temperature (depends = 0), and
+  !> more lines are a table of temperatures (depends = 1), which must be in ascending order to be looked up.
+  subroutine fstr_setup_inp_material_table( ctrl, ncol, fval, depends )
+    implicit none
+    integer(kind=kint) :: ctrl
+    integer(kind=kint), intent(in) :: ncol
+    real(kind=kreal), allocatable, intent(out) :: fval(:,:)
+    integer(kind=kint), intent(out) :: depends
+
+    integer(kind=kint) :: rcode, n, m
+    character(len=4) :: data_fmt
+    real(kind=kreal), allocatable :: c1(:), c2(:), c3(:)
+
+    n = fstr_ctrl_get_data_line_n( ctrl )
+    depends = 0
+    if( n > 1 ) depends = 1
+    data_fmt = repeat( 'R', ncol )//'r '
+    if( depends == 1 ) data_fmt = repeat( 'R', ncol+1 )//' '
+    allocate( c1(n), c2(n), c3(n) )
+    c2(:) = 0.d0
+    c3(:) = 0.d0
+    if( ncol == 1 ) then
+      rcode = fstr_ctrl_get_data_array_ex( ctrl, data_fmt, c1, c2 )
+    else
+      rcode = fstr_ctrl_get_data_array_ex( ctrl, data_fmt, c1, c2, c3 )
+    endif
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
+
+    m = ncol + depends
+    allocate( fval(m,n) )
+    fval(1,:) = c1
+    if( m > 1 ) fval(2,:) = c2
+    if( m > 2 ) fval(3,:) = c3
+    if( any( fval(m,2:n) <= fval(m,1:n-1) ) ) &
+      call fstr_setup_inp_err_stop( ctrl, 'the temperatures of a table must be in ascending order' )
+  end subroutine fstr_setup_inp_material_table
+
+  !-----------------------------------------------------------------------------!
   !> Read in *EXPANSION                                                         !
   !-----------------------------------------------------------------------------!
-  !> Stored by the reader of !EXPANSION_COEF in the material of the last *MATERIAL. Only a coefficient independent of
-  !> the temperature is read. Its thermal strain alpha (T - T0) does not depend on ZERO, the reference temperature of
-  !> the coefficient, which is not used.
+  !> Stored as !EXPANSION_COEF of a cnt file in the material of the last *MATERIAL. Only an isotropic coefficient
+  !> is read. The thermal strain alpha(T) (T - Tref) - alpha(T0) (T0 - Tref) takes Tref of !REFTEMP, 0 in an inp
+  !> file, for all the materials, and ZERO is Tref of the material. ZERO does not change the strain of a constant
+  !> coefficient, and stops with a table of temperatures unless it is 0.
   subroutine fstr_setup_inp_EXPANSION( ctrl, P )
     implicit none
     integer(kind=kint) :: ctrl
     type(fstr_param_pack) :: P
 
-    integer(kind=kint) :: rcode, is_type
+    integer(kind=kint) :: rcode, depends, cid
+    character(len=HECMW_NAME_LEN) :: type_name
+    real(kind=kreal) :: zero
+    real(kind=kreal), allocatable :: fval(:,:)
 
-    if( P%STATE%cid == 0 ) call fstr_setup_inp_err_stop( ctrl, 'given before *MATERIAL' )
-    if( P%STATE%cid < 0 ) return
-    is_type = 0
-    rcode = fstr_ctrl_get_param_ex( ctrl, 'TYPE ', '# ', 0, 'E', is_type )
-    if( is_type /= 0 ) call fstr_setup_inp_err_stop( ctrl, &
-      'TYPE is not supported yet; omit it for an isotropic coefficient' )
-    if( fstr_ctrl_get_data_line_n( ctrl ) /= 1 ) call fstr_setup_inp_err_stop( ctrl, &
-      'only a coefficient independent of the temperature, in one data line, is supported yet' )
+    cid = P%STATE%cid
+    if( cid == 0 ) call fstr_setup_inp_err_stop( ctrl, 'given before *MATERIAL' )
+    if( cid < 0 ) return
+    type_name = 'ISO'
+    rcode = fstr_ctrl_get_param_ex( ctrl, 'TYPE ', '# ', 0, 'S', type_name )
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
+    if( type_name /= 'ISO' ) call fstr_setup_inp_err_stop( ctrl, 'only an isotropic coefficient is supported yet' )
+    zero = 0.d0
+    rcode = fstr_ctrl_get_param_ex( ctrl, 'ZERO ', '# ', 0, 'R', zero )
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
 
-    call fstr_setup_EXPANSION_COEFF( ctrl, P )
+    call fstr_setup_inp_material_table( ctrl, 1, fval, depends )
+    if( depends == 1 .and. abs( zero ) > 0.d0 ) &
+      call fstr_setup_inp_err_stop( ctrl, 'ZERO other than 0 with a table of temperatures is not supported yet' )
+    rcode = fstr_ctrl_set_EXPANSION_COEFF( P%SOLID%materials(cid)%variables, P%SOLID%materials(cid)%dict, &
+      1, depends, fval )
+    if( rcode /= 0 ) call fstr_setup_inp_err_stop( ctrl, 'the data lines are not stored' )
   end subroutine fstr_setup_inp_EXPANSION
 
   !-----------------------------------------------------------------------------!

@@ -10,7 +10,9 @@ foreach(case data_line solver_twice parameters unknown_card static_frequency fre
     elset_undefined_set equation_continued equation_short_keyword equation_short_equation
     equation_short_eof equation_fifth_term dload_label dload_element dload_time_delay dload_amplitude_steps
     dload_overlap dload_grav_overlap dload_centrif_absolute dload_plane_thickness dload_centrif_plane_steps dsload_label
-    surface_face surface_node_name)
+    surface_face surface_node_name elastic_orthotropic elastic_ortho elastic_descending elastic_initial_only
+    elastic_frequency density_temperature expansion_ortho expansion_dependencies expansion_no_data
+    expansion_zero)
   add_test(NAME test_serial_unit/input/${case}
     COMMAND ${CMAKE_COMMAND}
       -DPROGRAM=$<TARGET_FILE:fistr1>
