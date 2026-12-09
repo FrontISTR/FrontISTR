@@ -23,6 +23,8 @@ module fstr_setup_util
     integer(kind=kint) :: version = 0  !< !VERSION
     integer(kind=kint) :: cid = 0      !< material of the last !MATERIAL, 0 before the first one
     integer(kind=kint) :: cache = 1    !< material expected at the next !MATERIAL
+    integer(kind=kint) :: ipid = 0     !< interaction property of the last !INTERACTION_PROPERTY, 0 before the first one
+    logical :: ipid_referred = .false. !< a !CONTACT has referred to the interaction property ipid
     integer(kind=kint) :: step = 0     !< *STEP of an inp file the card is in, 0 before the first one
     !> step of an inp file from which each !BOUNDARY entry is not active, 0 if it is active to the end
     integer(kind=kint), pointer :: boundary_end(:) => null()
