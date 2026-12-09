@@ -20,7 +20,9 @@ foreach(case data_line solver_twice parameters unknown_card static_frequency fre
     contact_linear contact_linear_slagrange contact_tied contact_frequency contact_dynamic_mortar contact_explicit_tie
     contact_explicit_linear contact_interaction contact_behavior
     contact_param contact_node_slave contact_surface contact_plane contact_second_order contact_warnings
-    tie_cyclic tie_warnings friction_outside)
+    tie_cyclic tie_warnings friction_outside
+    hyperelastic_nlgeom_no hyperelastic_d_zero hyperelastic_table hyperelastic_ogden hyperelastic_order
+    hyperelastic_elastic elastic_hyperelastic hyperelastic_dynamic hyperelastic_frequency contact_hyperelastic_first)
   add_test(NAME test_serial_unit/input/${case}
     COMMAND ${CMAKE_COMMAND}
       -DPROGRAM=$<TARGET_FILE:fistr1>
