@@ -23,7 +23,9 @@ module m_fstr_setup_inp
     , fstr_setup_step_links &
     , fstr_solid_append_boundary &
     , fstr_solid_append_cload &
-    , fstr_solid_append_temperature
+    , fstr_solid_append_dload &
+    , fstr_solid_append_temperature &
+    , fstr_expand_dload_array
   use m_fstr_param_setup, only &
     : fstr_setup_SOLVER &
     , fstr_setup_NONLINEAR_SOLVER &
@@ -131,6 +133,8 @@ contains
     call fstr_card_add( T, 'FREQUENCY', first=fstr_setup_inp_FREQUENCY, seq='analysis' )
     call fstr_card_add( T, 'BOUNDARY', first=fstr_setup_inp_BOUNDARY )
     call fstr_card_add( T, 'CLOAD',    first=fstr_setup_inp_CLOAD )
+    call fstr_card_add( T, 'DLOAD',    first=fstr_setup_inp_DLOAD )
+    call fstr_card_add( T, 'DSLOAD',   first=fstr_setup_inp_DSLOAD )
     call fstr_card_add( T, 'TEMPERATURE', first=fstr_setup_inp_TEMPERATURE )
     call fstr_card_add( T, 'INITIAL CONDITIONS', first=fstr_setup_inp_INITIAL_CONDITIONS )
 
@@ -152,6 +156,7 @@ contains
     call fstr_card_add( T, 'ELEMENT' )
     call fstr_card_add( T, 'NSET' )
     call fstr_card_add( T, 'ELSET' )
+    call fstr_card_add( T, 'SURFACE' )
     call fstr_card_add( T, 'ELASTIC' )
     call fstr_card_add( T, 'DENSITY' )
     call fstr_card_add( T, 'CONDUCTIVITY' )
@@ -203,7 +208,7 @@ contains
       rcode = fstr_ctrl_get_c_h_name_inp( ctrl, header_name, HECMW_NAME_LEN )
       if( ipass == 1 ) then
         select case( trim(header_name) )
-        case( '*STEP', '*END STEP', '*STATIC', '*FREQUENCY', '*BOUNDARY', '*CLOAD', &
+        case( '*STEP', '*END STEP', '*STATIC', '*FREQUENCY', '*BOUNDARY', '*CLOAD', '*DLOAD', '*DSLOAD', &
             '*TEMPERATURE', '*INITIAL CONDITIONS', '*EXPANSION' )
           rcode = fstr_ctrl_get_line( ctrl, fstr_ctrl_get_c_h_pos(ctrl), header, len(header) )
           if( rcode /= 0 ) call fstr_ctrl_err_stop
@@ -231,7 +236,9 @@ contains
                 supported = param == 'SOLVER' .or. param == 'STORAGE'
               case( '*BOUNDARY' )
                 supported = param == 'AMPLITUDE' .or. param == 'OP' .or. param == 'FIXED'
-              case( '*CLOAD' )
+              case( '*CLOAD', '*DLOAD' )
+                supported = param == 'AMPLITUDE' .or. param == 'OP'
+              case( '*DSLOAD' )
                 supported = param == 'AMPLITUDE' .or. param == 'OP'
               case( '*TEMPERATURE' )
                 supported = param == 'AMPLITUDE' .or. param == 'USER' .or. param == 'SUBMODEL' .or. param == 'FILE' &
@@ -242,8 +249,12 @@ contains
                 supported = param == 'TYPE' .or. param == 'ZERO'
               end select
               ! FrontISTR cannot shift the time of an amplitude
-              if( param == 'TIME DELAY' .and. ( header_name == '*BOUNDARY' .or. header_name == '*CLOAD' ) ) &
+              if( param == 'TIME DELAY' .and. ( header_name == '*BOUNDARY' .or. header_name == '*CLOAD' &
+                .or. header_name == '*DLOAD' .or. header_name == '*DSLOAD' ) ) &
                 call fstr_setup_inp_err_stop( ctrl, 'TIME DELAY is not supported yet' )
+              if( ( header_name == '*DLOAD' .and. ( param == 'LOAD CASE' .or. param == 'SECTOR' ) ) .or. &
+                ( header_name == '*DSLOAD' .and. param == 'SUBMODEL' ) ) &
+                call fstr_setup_inp_err_stop( ctrl, trim(param)//' is not supported yet' )
               if( .not. supported ) call fstr_setup_inp_warn( ctrl, P, &
                 'unsupported parameter '//trim(param)//' is skipped' )
             endif
@@ -303,8 +314,9 @@ contains
     call fstr_setup_inp_err_stop( ctrl, what//' with more than one step is not supported yet' )
   end subroutine fstr_setup_inp_steps_err_stop
 
-  !> OP=NEW of a *BOUNDARY or a *CLOAD in a step is used only on the first card of the name in the step, as in
-  !> the inp format. The card is not the first if the groups grpid(1:n) of the conditions read so far have the step.
+  !> OP=NEW of a *BOUNDARY, a *CLOAD, or a *DLOAD or *DSLOAD in a step is used only on the first card of header_name
+  !> in the step, as in the inp format, where header_name is '*DLOAD or *DSLOAD' for the last two. The card is not the
+  !> first if the groups grpid(1:n) of the conditions read so far have the step.
   subroutine fstr_setup_inp_first_op( ctrl, P, header_name, grpid, n, step, op )
     implicit none
     integer(kind=kint) :: ctrl
@@ -347,6 +359,10 @@ contains
       endif
       if( P%SOLID%CLOAD_ngrp_tot > 0 ) then
         if( any( P%SOLID%CLOAD_ngrp_amp(1:P%SOLID%CLOAD_ngrp_tot) > 0 ) ) &
+          call fstr_setup_inp_steps_err_stop( ctrl, 'AMPLITUDE= of a condition' )
+      endif
+      if( P%SOLID%DLOAD_ngrp_tot > 0 ) then
+        if( any( P%SOLID%DLOAD_ngrp_amp(1:P%SOLID%DLOAD_ngrp_tot) > 0 ) ) &
           call fstr_setup_inp_steps_err_stop( ctrl, 'AMPLITUDE= of a condition' )
       endif
       if( P%PARAM%solution_type == kstEIGEN ) call fstr_setup_inp_steps_err_stop( ctrl, '*FREQUENCY' )
@@ -623,6 +639,301 @@ contains
   end subroutine fstr_setup_inp_CLOAD
 
   !-----------------------------------------------------------------------------!
+  !> Read in *DLOAD                                                             !
+  !-----------------------------------------------------------------------------!
+  !> A data line is an element or an element set, the load label and its values: Pn and the pressure on the face n
+  !> (P on a shell), GRAV and the size and the direction of the acceleration, or CENTRIF, the square of the rotational
+  !> speed, a point on the axis and the direction of the axis. They are the loads 10*n, 4 and 5 of !DLOAD, which
+  !> takes the rotational speed and normalizes the direction of GRAV only for the solids.
+  subroutine fstr_setup_inp_DLOAD( ctrl, P )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+
+    integer(kind=kint) :: rcode, n, i, op
+    character(len=HECMW_NAME_LEN) :: amp, fmt_label
+    character(len=HECMW_NAME_LEN), allocatable :: grp_names(:), labels(:)
+    integer(kind=kint), allocatable :: lids(:)
+    real(kind=kreal), allocatable :: params(:,:)
+    real(kind=kreal) :: norm
+
+    amp = ' '
+    rcode = fstr_ctrl_get_param_ex( ctrl, 'AMPLITUDE ', '# ', 0, 'S', amp )
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
+    if( amp /= ' ' .and. P%STATE%step > 1 ) call fstr_setup_inp_steps_err_stop( ctrl, 'AMPLITUDE= of a condition' )
+    op = 1
+    rcode = fstr_ctrl_get_param_ex( ctrl, 'OP ', 'MOD,NEW ', 0, 'P', op )
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
+
+    n = fstr_ctrl_get_data_line_n( ctrl )
+    allocate( grp_names(n), labels(n), lids(n), params(0:6,n) )
+    params = 0.0d0
+    write( fmt_label, '(a,i0,a,i0,a)' ) 'S', HECMW_NAME_LEN, 'S', HECMW_NAME_LEN, ' '
+    do i = 1, n
+      rcode = fstr_ctrl_get_data_ex( ctrl, i, fmt_label, grp_names(i), labels(i) )
+      if( rcode /= 0 ) call fstr_ctrl_err_stop
+      select case( labels(i) )
+      case( 'P', 'P1', 'P2', 'P3', 'P4', 'P5', 'P6' )
+        lids(i) = 10
+        if( labels(i) /= 'P' ) lids(i) = 10*( iachar(labels(i)(2:2)) - iachar('0') )
+        rcode = fstr_ctrl_get_data_ex( ctrl, i, trim(fmt_label)//'R ', grp_names(i), labels(i), params(0,i) )
+      case( 'GRAV' )
+        lids(i) = 4
+        rcode = fstr_ctrl_get_data_ex( ctrl, i, trim(fmt_label)//'RRRR ', grp_names(i), labels(i), &
+          params(0,i), params(1,i), params(2,i), params(3,i) )
+      case( 'CENTRIF' )
+        lids(i) = 5
+        rcode = fstr_ctrl_get_data_ex( ctrl, i, trim(fmt_label)//'RRRRRRR ', grp_names(i), labels(i), &
+          params(0,i), params(1,i), params(2,i), params(3,i), params(4,i), params(5,i), params(6,i) )
+      case default
+        call fstr_setup_inp_err_stop( ctrl, 'the load label '//trim(labels(i))//' is not supported yet' )
+      end select
+      if( rcode /= 0 ) call fstr_ctrl_err_stop
+      if( lids(i) == 4 ) then
+        norm = sqrt( sum( params(1:3,i)**2 ) )
+        if( norm <= 0.0d0 ) call fstr_setup_inp_err_stop( ctrl, 'the direction of GRAV must not be zero' )
+        params(1:3,i) = params(1:3,i) / norm
+      else if( lids(i) == 5 ) then
+        if( params(0,i) < 0.0d0 ) call fstr_setup_inp_err_stop( ctrl, &
+          'the square of the rotational speed of CENTRIF must not be negative' )
+        if( sum( params(4:6,i)**2 ) <= 0.0d0 ) call fstr_setup_inp_err_stop( ctrl, &
+          'the direction of the axis of CENTRIF must not be zero' )
+        params(0,i) = sqrt( params(0,i) )
+      endif
+    enddo
+
+    call fstr_setup_inp_dload_append( ctrl, P, '*DLOAD', op, amp, n, grp_names, labels, lids, params )
+  end subroutine fstr_setup_inp_DLOAD
+
+  !-----------------------------------------------------------------------------!
+  !> Read in *DSLOAD                                                            !
+  !-----------------------------------------------------------------------------!
+  !> A data line is a surface, the load label P and the pressure, the load S of !DLOAD on the surface group.
+  !> OP is that of *DLOAD, as the inp format applies the rules of *DLOAD to *DSLOAD.
+  subroutine fstr_setup_inp_DSLOAD( ctrl, P )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+
+    integer(kind=kint) :: rcode, n, i, op
+    character(len=HECMW_NAME_LEN) :: amp, data_fmt
+    character(len=HECMW_NAME_LEN), allocatable :: grp_names(:), labels(:)
+    integer(kind=kint), allocatable :: lids(:)
+    real(kind=kreal), allocatable :: params(:,:)
+
+    amp = ' '
+    rcode = fstr_ctrl_get_param_ex( ctrl, 'AMPLITUDE ', '# ', 0, 'S', amp )
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
+    if( amp /= ' ' .and. P%STATE%step > 1 ) call fstr_setup_inp_steps_err_stop( ctrl, 'AMPLITUDE= of a condition' )
+    op = 1
+    rcode = fstr_ctrl_get_param_ex( ctrl, 'OP ', 'MOD,NEW ', 0, 'P', op )
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
+
+    n = fstr_ctrl_get_data_line_n( ctrl )
+    allocate( grp_names(n), labels(n), lids(n), params(0:6,n) )
+    params = 0.0d0
+    lids = 100
+    write( data_fmt, '(a,i0,a,i0,a)' ) 'S', HECMW_NAME_LEN, 'S', HECMW_NAME_LEN, 'R '
+    do i = 1, n
+      rcode = fstr_ctrl_get_data_ex( ctrl, i, data_fmt, grp_names(i), labels(i), params(0,i) )
+      if( rcode /= 0 ) call fstr_ctrl_err_stop
+      if( labels(i) /= 'P' ) call fstr_setup_inp_err_stop( ctrl, &
+        'the load label '//trim(labels(i))//' is not supported yet' )
+    enddo
+
+    call fstr_setup_inp_dload_append( ctrl, P, '*DSLOAD', op, amp, n, grp_names, labels, lids, params )
+  end subroutine fstr_setup_inp_DSLOAD
+
+  !> Appends the n loads of the *DLOAD or the *DSLOAD at the current header of ctrl to the loads of !DLOAD. The group
+  !> (GRPID) of a load is the step it starts in, and a load is active to the end, as in fstr_setup_inp_CLOAD. The loads
+  !> of a step replace those of the earlier steps, and OP=NEW of the first *DLOAD or *DSLOAD in the step replaces all
+  !> of them, by the loads that cancel them, added at the end of the step (fstr_setup_inp_replace_dload). The pressures
+  !> follow the deformation in a geometrically nonlinear analysis, as the default FOLLOW=YES of !DLOAD.
+  subroutine fstr_setup_inp_dload_append( ctrl, P, header_name, op_given, amp, n, grp_names, labels, lids, params )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+    character(len=*), intent(in) :: header_name
+    integer(kind=kint), intent(in) :: op_given, n
+    character(len=HECMW_NAME_LEN), intent(in) :: amp, grp_names(:), labels(:)
+    integer(kind=kint), intent(in) :: lids(:)
+    real(kind=kreal), intent(in) :: params(0:,:)
+
+    integer(kind=kint) :: op, step, follow, old_size
+
+    op = op_given
+    step = max( P%STATE%step, 1 )
+    follow = 0
+    if( P%PARAM%nlgeom ) follow = 1
+    old_size = P%SOLID%DLOAD_ngrp_tot
+    if( op == 2 .and. P%STATE%step > 1 ) &
+      call fstr_setup_inp_first_op( ctrl, P, '*DLOAD or *DSLOAD', P%SOLID%DLOAD_ngrp_GRPID, old_size, step, op )
+    if( op == 2 .and. P%STATE%step > 1 ) P%STATE%dload_new = step
+    call fstr_solid_append_dload( P%MESH, P%SOLID, header_name, step, follow, amp, n, grp_names, lids, params )
+    call fstr_setup_inp_check_dload( ctrl, P, old_size, labels )
+  end subroutine fstr_setup_inp_dload_append
+
+  !> Stops at a load of the card at the current header of ctrl, the loads old_size+1 to the last of !DLOAD given by
+  !> labels, on an element that FrontISTR cannot load so: process_distributed_loads skips the elements other than
+  !> those below, DL_Shell takes any load of a face of a shell as P, and DL_C2 integrates over the thickness 1 and
+  !> takes only the plane stress, the plane strain and the axisymmetric options, in the x-y plane.
+  !> An amplitude of VALUE=ABSOLUTE would replace the rotational speed of CENTRIF, not its square.
+  subroutine fstr_setup_inp_check_dload( ctrl, P, old_size, labels )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+    integer(kind=kint), intent(in) :: old_size
+    character(len=HECMW_NAME_LEN), intent(in) :: labels(:)
+
+    integer(kind=kint) :: i, j, is, ie, ig, lid, icel, face, nface, isect, amp
+    real(kind=kreal) :: params(0:6), thick
+    character(len=HECMW_MSG_LEN) :: msg, reason
+    character(len=HECMW_NAME_LEN) :: label
+
+    do i = old_size + 1, P%SOLID%DLOAD_ngrp_tot
+      label = labels(i - old_size)
+      lid = P%SOLID%DLOAD_ngrp_LID(i)
+      ig = P%SOLID%DLOAD_ngrp_ID(i)
+      params(:) = P%SOLID%DLOAD_ngrp_params(:,i)
+      amp = P%SOLID%DLOAD_ngrp_amp(i)
+      if( lid == 5 .and. amp > 0 ) then
+        if( P%MESH%amp%amp_type_value(amp) == HECMW_AMP_TYPEVAL_ABSOLUTE ) &
+          call fstr_setup_inp_err_stop( ctrl, 'an amplitude of VALUE=ABSOLUTE with CENTRIF is not supported yet' )
+      endif
+      if( lid == 100 ) then
+        is = P%MESH%surf_group%grp_index(ig-1) + 1
+        ie = P%MESH%surf_group%grp_index(ig)
+      else
+        is = P%MESH%elem_group%grp_index(ig-1) + 1
+        ie = P%MESH%elem_group%grp_index(ig)
+      endif
+      do j = is, ie
+        if( lid == 100 ) then
+          icel = P%MESH%surf_group%grp_item(2*j-1)
+          face = P%MESH%surf_group%grp_item(2*j)
+        else
+          icel = P%MESH%elem_group%grp_item(j)
+          face = lid / 10
+        endif
+        select case( P%MESH%elem_type(icel) )
+        case( 341, 342 )
+          nface = 4
+        case( 351, 352 )
+          nface = 5
+        case( 361, 362 )
+          nface = 6
+        case( 231, 232 )
+          nface = 3
+        case( 241, 242 )
+          nface = 4
+        case( 731, 741 )
+          nface = 0
+        case default
+          nface = -1
+        end select
+        reason = ' '
+        if( nface < 0 ) then
+          reason = 'the element type is not supported yet'
+        else if( nface == 0 ) then
+          if( lid == 100 .or. ( lid >= 10 .and. label /= 'P' ) ) reason = 'the pressure on a shell is given only by P'
+        else if( lid /= 100 .and. label == 'P' ) then
+          reason = 'P is the pressure on a shell; give the face of the element by Pn'
+        else if( face > nface ) then
+          reason = 'the element has no such face'
+        else if( P%MESH%elem_type(icel) < 300 ) then
+          isect = P%MESH%section_ID(icel)
+          thick = P%MESH%section%sect_R_item( P%MESH%section%sect_R_index(isect-1) + 1 )
+          select case( P%MESH%section%sect_opt(isect) )
+          case( HECMW_SECT_OPT_PSTRESS, HECMW_SECT_OPT_PSTRAIN, HECMW_SECT_OPT_PSTRESS_RI, HECMW_SECT_OPT_PSTRAIN_RI )
+            if( abs( thick - 1.0d0 ) > 0.0d0 ) &
+              reason = 'a two-dimensional element of a thickness other than 1 is not supported yet'
+          case( HECMW_SECT_OPT_ASYMMETRY, HECMW_SECT_OPT_ASYMMETRY_RI )
+          end select
+          if( lid == 4 .and. abs( params(3) ) > 0.0d0 ) &
+            reason = 'the direction of GRAV on a two-dimensional element must be in the x-y plane'
+          if( lid == 5 .and. abs( params(6) ) > 0.0d0 ) &
+            reason = 'the axis of CENTRIF on a two-dimensional element must be in the x-y plane'
+        endif
+        if( reason /= ' ' ) then
+          write( msg, '(a,i0,a,i0,a,a)' ) 'the load '//trim(label)//' on element ', P%MESH%global_elem_ID(icel), &
+            ' (type ', P%MESH%elem_type(icel), ') : ', trim(reason)
+          call fstr_setup_inp_err_stop( ctrl, trim(msg) )
+        endif
+      enddo
+    enddo
+  end subroutine fstr_setup_inp_check_dload
+
+  !> Applies op to the faces of the load i of !DLOAD, the bits of mark at the elements set at the face numbers (0 for
+  !> GRAV and CENTRIF): op 1 sets them, op 2 returns the number of the faces on the elements internal to this rank
+  !> (internal), and op 3 returns the number of those whose bits are set.
+  integer(kind=kint) function fstr_setup_inp_dload_faces( P, i, op, mark, internal )
+    implicit none
+    type(fstr_param_pack) :: P
+    integer(kind=kint), intent(in) :: i, op
+    integer(kind=kint) :: mark(:)
+    logical, intent(in) :: internal(:)
+
+    integer(kind=kint) :: ig, lid, j, is, ie, icel, face
+
+    ig = P%SOLID%DLOAD_ngrp_ID(i)
+    lid = P%SOLID%DLOAD_ngrp_LID(i)
+    if( lid == 100 ) then
+      is = P%MESH%surf_group%grp_index(ig-1) + 1
+      ie = P%MESH%surf_group%grp_index(ig)
+    else
+      is = P%MESH%elem_group%grp_index(ig-1) + 1
+      ie = P%MESH%elem_group%grp_index(ig)
+    endif
+    fstr_setup_inp_dload_faces = 0
+    do j = is, ie
+      if( lid == 100 ) then
+        icel = P%MESH%surf_group%grp_item(2*j-1)
+        face = P%MESH%surf_group%grp_item(2*j)
+      else
+        icel = P%MESH%elem_group%grp_item(j)
+        face = lid / 10
+      endif
+      select case( op )
+      case( 1 )
+        mark(icel) = ibset( mark(icel), face )
+      case( 2 )
+        if( internal(icel) ) fstr_setup_inp_dload_faces = fstr_setup_inp_dload_faces + 1
+      case( 3 )
+        if( internal(icel) .and. btest( mark(icel), face ) ) &
+          fstr_setup_inp_dload_faces = fstr_setup_inp_dload_faces + 1
+      end select
+    enddo
+  end function fstr_setup_inp_dload_faces
+
+  !> Whether a load j of !DLOAD of a later step replaces the load i on the faces or the elements given to both, as in
+  !> the inp format: both are pressures, GRAV in the same direction, or CENTRIF, which an element takes only once
+  !> whatever its axis.
+  logical function fstr_setup_inp_same_dload( P, i, j )
+    implicit none
+    type(fstr_param_pack) :: P
+    integer(kind=kint), intent(in) :: i, j
+
+    integer(kind=kint) :: li, lj
+
+    li = P%SOLID%DLOAD_ngrp_LID(i)
+    lj = P%SOLID%DLOAD_ngrp_LID(j)
+    fstr_setup_inp_same_dload = min( li, 10 ) == min( lj, 10 )
+    if( fstr_setup_inp_same_dload .and. li == 4 ) fstr_setup_inp_same_dload = &
+      all( abs( P%SOLID%DLOAD_ngrp_params(1:3,i) - P%SOLID%DLOAD_ngrp_params(1:3,j) ) <= 1.0d-12 )
+  end function fstr_setup_inp_same_dload
+
+  !> The value of the load i of !DLOAD that the loads replacing each other sum: the pressure, the size of GRAV, or the
+  !> square of the rotational speed of CENTRIF
+  real(kind=kreal) function fstr_setup_inp_dload_value( P, i )
+    implicit none
+    type(fstr_param_pack) :: P
+    integer(kind=kint), intent(in) :: i
+
+    fstr_setup_inp_dload_value = P%SOLID%DLOAD_ngrp_params(0,i)
+    if( P%SOLID%DLOAD_ngrp_LID(i) == 5 ) fstr_setup_inp_dload_value = fstr_setup_inp_dload_value*abs( fstr_setup_inp_dload_value )
+  end function fstr_setup_inp_dload_value
+
+  !-----------------------------------------------------------------------------!
   !> Read in *TEMPERATURE                                                       !
   !-----------------------------------------------------------------------------!
   !> A data line is a node or a node set and its temperature at the end of the step. The temperature gradients of
@@ -869,7 +1180,8 @@ contains
 
   !> At the end of the step P%STATE%step of an inp file, makes the conditions of the step replace those of the
   !> earlier steps at each of their nodes and dofs, as in the inp format: the !BOUNDARY entries stop there
-  !> (fstr_setup_inp_replace_boundary), and the loads are cancelled there (fstr_setup_inp_replace_cload).
+  !> (fstr_setup_inp_replace_boundary), the loads are cancelled there (fstr_setup_inp_replace_cload), and the
+  !> distributed loads are cancelled on the faces and the elements of the step (fstr_setup_inp_replace_dload).
   !> A node set given in part gets a new node group, made on all the ranks by the counts of fstr_setup_inp_split,
   !> so that all the ranks have the same conditions and node groups, as in a serial analysis.
   subroutine fstr_setup_inp_replace( P )
@@ -879,6 +1191,7 @@ contains
     if( P%STATE%step < 2 ) return
     call fstr_setup_inp_replace_boundary( P, P%STATE%step )
     call fstr_setup_inp_replace_cload( P, P%STATE%step )
+    call fstr_setup_inp_replace_dload( P, P%STATE%step )
   end subroutine fstr_setup_inp_replace
 
   !> Stops in the step k the !BOUNDARY entries of the earlier steps active in it, at the nodes and dofs of the entries
@@ -1038,6 +1351,178 @@ contains
     enddo
     P%SOLID%CLOAD_ngrp_tot = n + m
   end subroutine fstr_setup_inp_replace_cload
+
+  !> Adds in the step k the loads that cancel the distributed loads of the earlier steps that the loads of the step k
+  !> replace (fstr_setup_inp_same_dload), or all of them with OP=NEW of the step (P%STATE%dload_new). The earlier loads
+  !> of a group, a label and the same direction or axis are summed (fstr_setup_inp_dload_value), and the load
+  !> cancelling the sum is given to the group if the step k gives all its faces or elements. Since a load of !DLOAD has
+  !> one value on all of its group, the analysis stops if the step k gives some of them. The faces are counted on the
+  !> ranks their elements are internal in, and summed over all the ranks in one allreduce, as in fstr_setup_inp_split,
+  !> so that all the ranks add the same loads or stop, as in a serial analysis.
+  !> DL_C2 and DL_Shell take the square of the rotational speed of CENTRIF, which a negative speed cannot cancel.
+  subroutine fstr_setup_inp_replace_dload( P, k )
+    implicit none
+    type(fstr_param_pack) :: P
+    integer(kind=kint), intent(in) :: k
+
+    integer(kind=kint) :: n, m, e, f, i, j, c, nc, nr, ig, etype
+    integer(kind=kint), allocatable :: first(:), next(:), head_e(:), head_s(:), rep(:), mark(:), cnt(:)
+    real(kind=kreal), allocatable :: val(:), scale(:)
+    logical, allocatable :: internal(:)
+    character(len=HECMW_MSG_LEN) :: msg
+    character(len=HECMW_NAME_LEN) :: what, items, header
+
+    n = P%SOLID%DLOAD_ngrp_tot
+    if( n == 0 ) return
+    if( P%STATE%dload_new /= k .and. count( P%SOLID%DLOAD_ngrp_GRPID(1:n) == k ) == 0 ) return
+
+    ! the sums of the earlier loads of a group and the same label and parameters other than the value, from the load
+    ! first(c) of each sum c, found by the lists of the sums of each group (head_e, head_s and next)
+    allocate( first(n), next(n), val(n), scale(n) )
+    allocate( head_e(P%MESH%elem_group%n_grp), head_s(P%MESH%surf_group%n_grp) )
+    head_e(:) = 0
+    head_s(:) = 0
+    nc = 0
+    do e = 1, n
+      if( P%SOLID%DLOAD_ngrp_GRPID(e) >= k ) cycle
+      ig = P%SOLID%DLOAD_ngrp_ID(e)
+      if( P%SOLID%DLOAD_ngrp_LID(e) == 100 ) then
+        c = head_s(ig)
+      else
+        c = head_e(ig)
+      endif
+      do while( c > 0 )
+        f = first(c)
+        if( P%SOLID%DLOAD_ngrp_LID(f) == P%SOLID%DLOAD_ngrp_LID(e) .and. &
+          all( abs( P%SOLID%DLOAD_ngrp_params(1:6,f) - P%SOLID%DLOAD_ngrp_params(1:6,e) ) <= 0.0d0 ) ) exit
+        c = next(c)
+      enddo
+      if( c == 0 ) then
+        nc = nc + 1
+        c = nc
+        first(c) = e
+        val(c) = 0.0d0
+        scale(c) = 0.0d0
+        if( P%SOLID%DLOAD_ngrp_LID(e) == 100 ) then
+          next(c) = head_s(ig)
+          head_s(ig) = c
+        else
+          next(c) = head_e(ig)
+          head_e(ig) = c
+        endif
+      endif
+      val(c) = val(c) + fstr_setup_inp_dload_value( P, e )
+      scale(c) = scale(c) + abs( fstr_setup_inp_dload_value( P, e ) )
+    enddo
+    ! the sums not cancelled already
+    m = 0
+    do c = 1, nc
+      if( fstr_setup_inp_cancelled( val(c), scale(c) ) ) cycle
+      m = m + 1
+      first(m) = first(c)
+      val(m) = val(c)
+    enddo
+    nc = m
+    if( nc == 0 ) return
+
+    if( P%STATE%dload_new /= k ) then
+      ! the faces of each sum on the internal elements (cnt(2*c-1)), and those of them given by the loads of the step k
+      ! replacing it (cnt(2*c)), marked by the kinds of the loads of the step k: the pressures, CENTRIF and GRAV of
+      ! each direction, of which the loads rep(1:nr) are the first
+      allocate( internal(P%MESH%n_elem), mark(P%MESH%n_elem), cnt(2*nc), rep(n) )
+      internal(:) = .false.
+      do i = 1, P%MESH%ne_internal
+        internal( P%MESH%elem_internal_list(i) ) = .true.
+      enddo
+      do c = 1, nc
+        cnt(2*c-1) = fstr_setup_inp_dload_faces( P, first(c), 2, mark, internal )
+        cnt(2*c) = 0
+      enddo
+      nr = 0
+      do e = 1, n
+        if( P%SOLID%DLOAD_ngrp_GRPID(e) /= k ) cycle
+        do i = 1, nr
+          if( fstr_setup_inp_same_dload( P, rep(i), e ) ) exit
+        enddo
+        if( i <= nr ) cycle
+        nr = nr + 1
+        rep(nr) = e
+      enddo
+      do i = 1, nr
+        mark(:) = 0
+        do e = 1, n
+          if( P%SOLID%DLOAD_ngrp_GRPID(e) /= k ) cycle
+          if( fstr_setup_inp_same_dload( P, rep(i), e ) ) j = fstr_setup_inp_dload_faces( P, e, 1, mark, internal )
+        enddo
+        do c = 1, nc
+          if( fstr_setup_inp_same_dload( P, first(c), rep(i) ) ) &
+            cnt(2*c) = fstr_setup_inp_dload_faces( P, first(c), 3, mark, internal )
+        enddo
+      enddo
+      call hecmw_allreduce_I( P%MESH, cnt, 2*nc, hecmw_sum )
+
+      m = 0
+      do c = 1, nc
+        if( cnt(2*c) == 0 ) cycle
+        if( cnt(2*c) /= cnt(2*c-1) ) then
+          header = '*DLOAD'
+          select case( P%SOLID%DLOAD_ngrp_LID(first(c)) )
+          case( 4 )
+            what = 'GRAV'
+          case( 5 )
+            what = 'CENTRIF'
+          case default
+            what = 'a pressure'
+            header = '*DLOAD or *DSLOAD'
+          end select
+          items = 'elements'
+          if( P%SOLID%DLOAD_ngrp_LID(first(c)) >= 10 ) items = 'faces'
+          write( msg, '(a,i0,a)' ) '### Error: '//trim(header)//' : '//trim(what)//' of step ', k, &
+            ' is given to some '//trim(items)//' of '//trim(what)//' of an earlier step given to other '// &
+            trim(items)//', which is not supported yet'
+          call fstr_setup_util_err_stop( trim(msg) )
+        endif
+        m = m + 1
+        first(m) = first(c)
+        val(m) = val(c)
+      enddo
+      nc = m
+      if( nc == 0 ) return
+    endif
+
+    do c = 1, nc
+      if( P%SOLID%DLOAD_ngrp_LID(first(c)) /= 5 ) cycle
+      ig = P%SOLID%DLOAD_ngrp_ID(first(c))
+      do j = P%MESH%elem_group%grp_index(ig-1) + 1, P%MESH%elem_group%grp_index(ig)
+        etype = P%MESH%elem_type( P%MESH%elem_group%grp_item(j) )
+        if( etype >= 300 .and. etype <= 700 ) cycle
+        write( msg, '(a,i0,a)' ) '### Error: *DLOAD : changing or removing CENTRIF on a two-dimensional element '// &
+          'or a shell in step ', k, ' is not supported yet'
+        call fstr_setup_util_err_stop( trim(msg) )
+      enddo
+    enddo
+
+    call hecmw_expand_integer_array( P%SOLID%DLOAD_ngrp_GRPID, n, n + nc )
+    call hecmw_expand_integer_array( P%SOLID%DLOAD_ngrp_ID, n, n + nc )
+    call hecmw_expand_integer_array( P%SOLID%DLOAD_ngrp_LID, n, n + nc )
+    call hecmw_expand_integer_array( P%SOLID%DLOAD_ngrp_amp, n, n + nc )
+    call fstr_expand_dload_array( P%SOLID%DLOAD_ngrp_params, n, n + nc )
+    do c = 1, nc
+      e = first(c)
+      f = n + c
+      P%SOLID%DLOAD_ngrp_GRPID(f) = k
+      P%SOLID%DLOAD_ngrp_ID(f) = P%SOLID%DLOAD_ngrp_ID(e)
+      P%SOLID%DLOAD_ngrp_LID(f) = P%SOLID%DLOAD_ngrp_LID(e)
+      P%SOLID%DLOAD_ngrp_amp(f) = P%SOLID%DLOAD_ngrp_amp(e)
+      P%SOLID%DLOAD_ngrp_params(:,f) = P%SOLID%DLOAD_ngrp_params(:,e)
+      if( P%SOLID%DLOAD_ngrp_LID(e) == 5 ) then
+        P%SOLID%DLOAD_ngrp_params(0,f) = -sign( sqrt( abs(val(c)) ), val(c) )
+      else
+        P%SOLID%DLOAD_ngrp_params(0,f) = -val(c)
+      endif
+    enddo
+    P%SOLID%DLOAD_ngrp_tot = n + nc
+  end subroutine fstr_setup_inp_replace_dload
 
   !> Gives each condition e used (use(e)) of the n conditions of the node groups grp(:) and the dofs dof(:) the index
   !> cand(e) of its pair of a node group and a dof among the nc distinct pairs (cgrp(:), cdof(:)), and 0 to the others

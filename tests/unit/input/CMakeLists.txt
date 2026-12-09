@@ -8,7 +8,9 @@ foreach(case data_line solver_twice parameters unknown_card static_frequency fre
     nlgeom_later static_missing op_new_later frequency_nlgeom frequency_steps
     frequency_later temperature_steps temperature_later node_fifth_value nset_undefined_set
     elset_undefined_set equation_continued equation_short_keyword equation_short_equation
-    equation_short_eof equation_fifth_term)
+    equation_short_eof equation_fifth_term dload_label dload_element dload_time_delay dload_amplitude_steps
+    dload_overlap dload_grav_overlap dload_centrif_absolute dload_plane_thickness dload_centrif_plane_steps dsload_label
+    surface_face surface_node_name)
   add_test(NAME test_serial_unit/input/${case}
     COMMAND ${CMAKE_COMMAND}
       -DPROGRAM=$<TARGET_FILE:fistr1>

@@ -1,0 +1,77 @@
+**
+** Three steps of distributed loads replaced in a later step, read from this inp file alone as in the inp format.
+** A cantilever of 4 C3D8 elements of the density 0.01 is fixed at x=0. E12 is the elements 1 and 2, S12 the
+** surface of their top faces (z=1), and STOP that of the top faces of all the elements.
+** Step 1: the pressure 0.1 on S12 by *DSLOAD, GRAV of 10 in -z on E12, and CENTRIF of the squared speed 10
+**         about the z axis on all the elements.
+** Step 2: the loads on all the elements replace those of step 1, which are given to a part of them or about
+**         another axis: the pressure 0.2 on the top faces by *DLOAD, GRAV of 10 in -z, and CENTRIF about the
+**         y axis. GRAV of 10 in -y is added to GRAV in -z, since their directions differ.
+** Step 3: OP=NEW of *DSLOAD removes the loads of the earlier steps, and the pressure 0.1 on STOP is given.
+** The results of each step are those of an inp file of one step giving the loads of the step.
+**
+*HEADING
+distributed loads replaced in later steps
+*NODE, NSET=NALL
+1, 0.0, 0.0, 0.0
+2, 1.0, 0.0, 0.0
+3, 2.0, 0.0, 0.0
+4, 3.0, 0.0, 0.0
+5, 4.0, 0.0, 0.0
+6, 0.0, 1.0, 0.0
+7, 1.0, 1.0, 0.0
+8, 2.0, 1.0, 0.0
+9, 3.0, 1.0, 0.0
+10, 4.0, 1.0, 0.0
+11, 0.0, 0.0, 1.0
+12, 1.0, 0.0, 1.0
+13, 2.0, 0.0, 1.0
+14, 3.0, 0.0, 1.0
+15, 4.0, 0.0, 1.0
+16, 0.0, 1.0, 1.0
+17, 1.0, 1.0, 1.0
+18, 2.0, 1.0, 1.0
+19, 3.0, 1.0, 1.0
+20, 4.0, 1.0, 1.0
+*ELEMENT, TYPE=C3D8, ELSET=EA
+1, 1, 2, 7, 6, 11, 12, 17, 16
+2, 2, 3, 8, 7, 12, 13, 18, 17
+3, 3, 4, 9, 8, 13, 14, 19, 18
+4, 4, 5, 10, 9, 14, 15, 20, 19
+*ELSET, ELSET=E12
+1, 2
+*NSET, NSET=FIX
+1, 6, 11, 16
+*SURFACE, NAME=S12
+E12, S2
+*SURFACE, NAME=STOP
+EA, S2
+*MATERIAL, NAME=M
+*ELASTIC
+1000.0, 0.3
+*DENSITY
+0.01
+*SOLID SECTION, ELSET=EA, MATERIAL=M
+*BOUNDARY
+FIX, 1, 3
+*STEP
+*STATIC
+*DSLOAD
+S12, P, 0.1
+*DLOAD
+E12, GRAV, 10.0, 0.0, 0.0, -1.0
+EA, CENTRIF, 10.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0
+*END STEP
+*STEP
+*STATIC
+*DLOAD
+EA, P2, 0.2
+EA, GRAV, 10.0, 0.0, 0.0, -1.0
+EA, GRAV, 10.0, 0.0, -1.0, 0.0
+EA, CENTRIF, 10.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0
+*END STEP
+*STEP
+*STATIC
+*DSLOAD, OP=NEW
+STOP, P, 0.1
+*END STEP
