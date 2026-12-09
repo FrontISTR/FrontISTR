@@ -26,6 +26,8 @@ module fstr_setup_util
     integer(kind=kint) :: ipid = 0     !< interaction property of the last !INTERACTION_PROPERTY, 0 before the first one
     logical :: ipid_referred = .false. !< a !CONTACT has referred to the interaction property ipid
     integer(kind=kint) :: step = 0     !< *STEP of an inp file the card is in, 0 before the first one
+    integer(kind=kint) :: nlgeom_no = 0  !< line of the first NLGEOM=NO of *STEP of an inp file before NLGEOM, 0 if none
+    integer(kind=kint) :: first_cid = 0  !< material of the first *MATERIAL of an inp file, as cid, 0 before it is read
     !> step of an inp file from which each !BOUNDARY entry is not active, 0 if it is active to the end
     integer(kind=kint), pointer :: boundary_end(:) => null()
     integer(kind=kint) :: cload_new = 0  !< last *STEP of an inp file whose first *CLOAD has OP=NEW
