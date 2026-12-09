@@ -120,6 +120,7 @@ contains
     use m_fstr
     implicit none
     type(fstr_heat) :: fstrHEAT
+    integer(kind=kint) :: im
     if(associated(fstrHEAT%STEP_DLTIME)) deallocate(fstrHEAT%STEP_DLTIME)
     if(associated(fstrHEAT%STEP_EETIME)) deallocate(fstrHEAT%STEP_EETIME)
     if(associated(fstrHEAT%STEP_DELMIN)) deallocate(fstrHEAT%STEP_DELMIN)
@@ -140,6 +141,12 @@ contains
     if(associated(fstrHEAT%CPfuncB)) deallocate(fstrHEAT%CPfuncB)
     if(associated(fstrHEAT%CONDfuncA)) deallocate(fstrHEAT%CONDfuncA)
     if(associated(fstrHEAT%CONDfuncB)) deallocate(fstrHEAT%CONDfuncB)
+    if(associated(fstrHEAT%materials)) then
+      do im = 1, fstrHEAT%MATERIALtot
+        call finalizeMaterial(fstrHEAT%materials(im))
+      end do
+      deallocate(fstrHEAT%materials)
+    end if
     if(associated(fstrHEAT%TEMP0)) deallocate(fstrHEAT%TEMP0)
     if(associated(fstrHEAT%TEMPC)) deallocate(fstrHEAT%TEMPC)
     if(associated(fstrHEAT%TEMP)) deallocate(fstrHEAT%TEMP)

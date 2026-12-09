@@ -469,6 +469,8 @@ module m_fstr
     real(kind=kreal), pointer :: CPfuncA(:,:)=>null(), CPfuncB(:,:)=>null()
     real(kind=kreal), pointer :: CONDfuncA(:,:)=>null(), CONDfuncB(:,:)=>null()
 
+    type( tMaterial ), pointer :: materials(:)=>null()  !< material properties
+
     !> VALUE
     real(kind=kreal), pointer :: TEMP0(:)=>null()
     real(kind=kreal), pointer :: TEMPC(:)=>null()
@@ -1014,6 +1016,7 @@ contains
     nullify( H%CPfuncB )
     nullify( H%CONDfuncA  )
     nullify( H%CONDfuncB )
+    nullify( H%materials )
     nullify( H%TEMP0 )
     nullify( H%TEMPC )
     nullify( H%TEMP  )

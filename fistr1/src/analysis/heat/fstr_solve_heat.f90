@@ -24,14 +24,6 @@ contains
     integer(kind=kint) :: total_step, restart_step_num
     real(kind=kreal)   :: start_time, end_time
 
-    real(kind=kreal) :: cnd(3)
-    type(DICT_STRUCT), pointer :: dict
-    type(tTable) :: mattable
-    real(kind=kreal), allocatable :: fval(:,:)
-    integer(kind=kint) :: rows, cols
-    logical :: ierr
-    real(kind=kreal) :: outa(1), a(1)
-
     call heat_init(hecMESH, fstrHEAT)
     call heat_init_log(hecMESH, fstrHEAT)
 

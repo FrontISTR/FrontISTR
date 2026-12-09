@@ -64,18 +64,16 @@ contains
     type(fstr_heat)    :: fstrHEAT
     type(hecmwST_local_mesh) :: hecMESH
 
+    type(tTable) :: mattable
+    real(kind=kreal), allocatable :: fval(:,:)
+    integer(kind=kint) :: rows, cols
+
     !C
     !C +----------+
     !C | MATERIAL |
     !C +----------+
     !C===
     fstrHEAT%MATERIALtot= hecMESH%material%n_mat
-
-    if(associated(fstrHEAT%mat_name)) deallocate(fstrHEAT%mat_name)
-    allocate(fstrHEAT%mat_name(fstrHEAT%MATERIALtot))
-    do im = 1, fstrHEAT%MATERIALtot
-      fstrHEAT%mat_name(im) = hecMESH%material%mat_name(im)
-    enddo
 
     m1max = 0
     m2max = 0
@@ -98,6 +96,7 @@ contains
       enddo
     enddo
 
+    if(associated(fstrHEAT%mat_name)) deallocate(fstrHEAT%mat_name)
     if(associated(fstrHEAT%RHOtab)) deallocate(fstrHEAT%RHOtab)
     if(associated(fstrHEAT%CPtab)) deallocate(fstrHEAT%CPtab)
     if(associated(fstrHEAT%CONDtab)) deallocate(fstrHEAT%CONDtab)
@@ -113,7 +112,14 @@ contains
     if(associated(fstrHEAT%CPfuncB)) deallocate(fstrHEAT%CPfuncB)
     if(associated(fstrHEAT%CONDfuncA)) deallocate(fstrHEAT%CONDfuncA)
     if(associated(fstrHEAT%CONDfuncB)) deallocate(fstrHEAT%CONDfuncB)
+    if(associated(fstrHEAT%materials)) then
+      do im = 1, fstrHEAT%MATERIALtot
+        call finalizeMaterial(fstrHEAT%materials(im))
+      end do
+      deallocate(fstrHEAT%materials)
+    end if
 
+    allocate (fstrHEAT%mat_name(fstrHEAT%MATERIALtot) )
     allocate (fstrHEAT%RHOtab  (fstrHEAT%MATERIALtot) )
     allocate (fstrHEAT%CPtab   (fstrHEAT%MATERIALtot) )
     allocate (fstrHEAT%CONDtab (fstrHEAT%MATERIALtot) )
@@ -123,6 +129,12 @@ contains
     allocate (fstrHEAT%CPtemp  (fstrHEAT%MATERIALtot,m2max) )
     allocate (fstrHEAT%COND    (fstrHEAT%MATERIALtot,m3max) )
     allocate (fstrHEAT%CONDtemp(fstrHEAT%MATERIALtot,m3max) )
+    allocate (fstrHEAT%materials(fstrHEAT%MATERIALtot) )
+
+    do im = 1, fstrHEAT%MATERIALtot
+      fstrHEAT%mat_name(im) = hecMESH%material%mat_name(im)
+      fstrHEAT%materials(im)%name = hecMESH%material%mat_name(im)
+    enddo
 
     fstrHEAT%RHO  = 0.d0
     fstrHEAT%CP   = 0.d0
@@ -162,6 +174,45 @@ contains
           endif
         enddo
       enddo
+    end do
+
+    do im = 1, hecMESH%material%n_mat
+      fstrHEAT%materials(im)%mtype = THERMAL
+      call dict_create( fstrHEAT%materials(im)%dict, 'INIT', DICT_NULL )
+
+      icou = hecMESH%material%mat_subITEM_index(hecMESH%material%mat_ITEM_index(im-1)+1)
+      rows = hecMESH%material%mat_TABLE_index(icou) - hecMESH%material%mat_TABLE_index(icou-1)
+      cols = 2
+      allocate(fval(cols,rows))
+      fval(1,1:rows) = fstrHEAT%RHO(im,1:rows)
+      fval(2,1:rows) = fstrHEAT%RHOtemp(im,1:rows)
+      call init_table( mattable, 1, cols, rows, fval )
+      call dict_add_key( fstrHEAT%materials(im)%dict, MC_DENSITY, mattable )
+      call finalize_table( mattable )
+      deallocate(fval)
+
+      icou = hecMESH%material%mat_subITEM_index(hecMESH%material%mat_ITEM_index(im-1)+2)
+      rows = hecMESH%material%mat_TABLE_index(icou) - hecMESH%material%mat_TABLE_index(icou-1)
+      cols = 2
+      allocate(fval(cols,rows))
+      fval(1,1:rows) = fstrHEAT%CP(im,1:rows)
+      fval(2,1:rows) = fstrHEAT%CPtemp(im,1:rows)
+      call init_table( mattable, 1, cols, rows, fval )
+      call dict_add_key( fstrHEAT%materials(im)%dict, MC_SPECIFIC_HEAT, mattable )
+      call finalize_table( mattable )
+      deallocate(fval)
+
+      icou = hecMESH%material%mat_subITEM_index(hecMESH%material%mat_ITEM_index(im-1)+3)
+      rows = hecMESH%material%mat_TABLE_index(icou) - hecMESH%material%mat_TABLE_index(icou-1)
+      cols = 2
+      allocate(fval(cols,rows))
+      fval(1,1:rows) = fstrHEAT%COND(im,1:rows)
+      fval(2,1:rows) = fstrHEAT%CONDtemp(im,1:rows)
+      call init_table( mattable, 1, cols, rows, fval )
+      call dict_add_key( fstrHEAT%materials(im)%dict, MC_CONDUCTIVITY, mattable )
+      call finalize_table( mattable )
+      deallocate(fval)
+
     enddo
     !C===
 

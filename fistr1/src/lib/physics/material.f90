@@ -83,6 +83,8 @@ module mMaterial
   integer(kind=kint), parameter :: INCOMP_NEWTONIAN      = 160000
   integer(kind=kint), parameter :: CONNECTOR             = 170000
 
+  integer(kind=kint), parameter :: THERMAL               = 180000
+
   ! Following section type
   integer(kind=kint), parameter :: D3            = -1
   integer(kind=kint), parameter :: PlaneStress   = 1
