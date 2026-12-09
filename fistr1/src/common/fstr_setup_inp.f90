@@ -39,7 +39,8 @@ module m_fstr_setup_inp
     , fstr_setup_CONTACT_PARAM
   use m_fstr_setup_finish
   use fstr_ctrl_util_f
-  use fstr_ctrl_material, only : fstr_ctrl_get_MATERIAL, fstr_ctrl_set_ELASTICITY, fstr_ctrl_set_EXPANSION_COEFF
+  use fstr_ctrl_material, only : fstr_ctrl_get_MATERIAL, fstr_ctrl_set_ELASTICITY, fstr_ctrl_set_EXPANSION_COEFF, &
+    fstr_ctrl_set_DENSITY
   implicit none
   private
   public :: fstr_setup_inp
@@ -1345,17 +1346,27 @@ contains
     if( rcode /= 0 ) call fstr_setup_inp_err_stop( ctrl, 'the data lines are not stored' )
   end subroutine fstr_setup_inp_ELASTIC
 
-  !> Read in *DENSITY, whose first line hecmw1 reads into the material of the mesh. A table of temperatures stops
-  !> with the temperatures given, since the density of the first line is used at any temperature.
+  !> Read in *DENSITY, whose first line hecmw1 reads into the material of the mesh, or is stored here for a material
+  !> without items in the mesh. A table of temperatures stops with the temperatures given, since the density of the
+  !> first line is used at any temperature.
   subroutine fstr_setup_inp_DENSITY( ctrl, P )
     implicit none
     integer(kind=kint) :: ctrl
     type(fstr_param_pack) :: P
 
-    if( P%STATE%cid <= 0 ) return
+    integer(kind=kint) :: rcode, cid
+    real(kind=kreal) :: rho, temp
+
+    cid = P%STATE%cid
+    if( cid <= 0 ) return
     if( fstr_ctrl_get_data_line_n( ctrl ) > 1 .and. &
         ( P%MESH%hecmw_flag_initcon == 1 .or. P%SOLID%TEMP_ngrp_tot > 0 ) ) &
       call fstr_setup_inp_err_stop( ctrl, 'a table of temperatures with the temperatures given is not supported yet' )
+    if( P%MESH%material%mat_ITEM_index(cid) > P%MESH%material%mat_ITEM_index(cid-1) ) return
+    rcode = fstr_ctrl_get_data_ex( ctrl, 1, 'Rr ', rho, temp )
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
+    rcode = fstr_ctrl_set_DENSITY( P%SOLID%materials(cid)%variables, rho )
+    if( rcode /= 0 ) call fstr_setup_inp_err_stop( ctrl, 'the data lines are not stored' )
   end subroutine fstr_setup_inp_DENSITY
 
   !> Reads the n data lines of a material card of ncol constants, followed by the temperature, into fval as the
