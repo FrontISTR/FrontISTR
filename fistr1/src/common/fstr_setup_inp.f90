@@ -6,6 +6,7 @@
 !! and do necessary preparation for following calculation, like m_fstr_setup for a cnt file.
 !! hecmw1 reads the mesh, the materials and the sections of the same file, and the material cards are read here
 !! again to store their tables of temperatures and the constants that hecmw1 does not read in the materials of the mesh.
+!! *SOLID SECTION is read here again to give its orientation to the section.
 !! The cards of the inp format are read in its syntax, and the cards of FrontISTR's own settings
 !! are the cnt cards with '*' as the header character, read by the readers of the cnt cards.
 module m_fstr_setup_inp
@@ -14,7 +15,8 @@ module m_fstr_setup_inp
     : hecmw_expand_integer_array &
     , hecmw_expand_real_array &
     , hecmw_streqr &
-    , node_grp_name_to_id_ex
+    , node_grp_name_to_id_ex &
+    , get_grp_id
   use mMaterial, only : M_DAMPING_RM, M_DAMPING_RK
   use fstr_setup_util
   use m_fstr_solid_setup, only &
@@ -36,7 +38,8 @@ module m_fstr_setup_inp
     , fstr_setup_AUTOINC_PARAM &
     , fstr_setup_CONVERG_PARAM &
     , fstr_setup_CONTACTALGO &
-    , fstr_setup_CONTACT_PARAM
+    , fstr_setup_CONTACT_PARAM &
+    , fstr_get_ORIENTATION
   use m_fstr_setup_finish
   use fstr_ctrl_util_f
   use fstr_ctrl_material, only : fstr_ctrl_get_MATERIAL, fstr_ctrl_set_ELASTICITY, fstr_ctrl_set_EXPANSION_COEFF
@@ -168,6 +171,8 @@ contains
     call fstr_card_add( T, 'TEMPERATURE', first=fstr_setup_inp_TEMPERATURE )
     call fstr_card_add( T, 'INITIAL CONDITIONS', first=fstr_setup_inp_INITIAL_CONDITIONS, &
       second=fstr_setup_inp_INITIAL_VELOCITY )
+    ! The orientations are read first, since *SOLID SECTION may refer to one given after it
+    call fstr_card_add( T, 'ORIENTATION', first=fstr_setup_inp_ORIENTATION )
 
     ! The material constants, stored in the material of the last *MATERIAL. hecmw1 also reads *ELASTIC
     ! and *DENSITY into the materials of the mesh.
@@ -193,12 +198,12 @@ contains
     call fstr_card_add( T, 'NONLINEAR_SOLVER', first=fstr_setup_NONLINEAR_SOLVER )
     call fstr_card_add( T, 'AUTOINC_PARAM',    second=fstr_setup_AUTOINC_PARAM )
     call fstr_card_add( T, 'CONVERG_PARAM',    second=fstr_setup_CONVERG_PARAM )
-    call fstr_card_add( T, 'SECTION',  second=fstr_setup_SECTION )
+    call fstr_card_add( T, 'SECTION',  second=fstr_setup_inp_SECTION )
     call fstr_card_add( T, 'WRITE',    first=fstr_setup_inp_WRITE, second=fstr_setup_WRITE_store )
     call fstr_card_add( T, 'CONTACT_ALGO',  first=fstr_setup_CONTACTALGO )
     call fstr_card_add( T, 'CONTACT_PARAM', second=fstr_setup_CONTACT_PARAM )
 
-    ! Read by hecmw1
+    ! Read by hecmw1, and the orientation of *SOLID SECTION here
     call fstr_card_add( T, 'HEADING' )
     call fstr_card_add( T, 'NODE' )
     call fstr_card_add( T, 'ELEMENT' )
@@ -207,7 +212,7 @@ contains
     call fstr_card_add( T, 'SURFACE' )
     call fstr_card_add( T, 'CONDUCTIVITY' )
     call fstr_card_add( T, 'SPECIFIC HEAT' )
-    call fstr_card_add( T, 'SOLID SECTION' )
+    call fstr_card_add( T, 'SOLID SECTION', second=fstr_setup_inp_SOLID_SECTION )
     call fstr_card_add( T, 'SHELL SECTION' )
     call fstr_card_add( T, 'EQUATION' )
     call fstr_card_add( T, 'AMPLITUDE' )
@@ -234,7 +239,7 @@ contains
   !> Reads the cards of the inp file in order, and calls the reader of each card in the table T for the reading ipass
   !> (1 or 2), as fstr_setup_read_cards does for a cnt file. The first reading stops at a card not in T, since the cards
   !> of the inp format that are not read yet would change the analysis. A parameter of a card of the analysis data that
-  !> its reader does not read is skipped with a warning.
+  !> its reader does not read is skipped with a warning, and stops for *ORIENTATION, whose parameters change the axes.
   subroutine fstr_setup_inp_read_cards( ctrl, T, ipass, total, P )
     implicit none
     integer(kind=kint) :: ctrl
@@ -258,7 +263,7 @@ contains
         select case( trim(header_name) )
         case( '*STEP', '*END STEP', '*STATIC', '*FREQUENCY', '*DYNAMIC', '*BOUNDARY', '*CLOAD', '*DLOAD', '*DSLOAD', &
             '*TEMPERATURE', '*INITIAL CONDITIONS', '*ELASTIC', '*EXPANSION', '*DAMPING', '*CONTACT PAIR', '*TIE', &
-            '*SURFACE INTERACTION', '*SURFACE BEHAVIOR', '*FRICTION' )
+            '*SURFACE INTERACTION', '*SURFACE BEHAVIOR', '*FRICTION', '*ORIENTATION' )
           rcode = fstr_ctrl_get_line( ctrl, fstr_ctrl_get_c_h_pos(ctrl), header, len(header) )
           if( rcode /= 0 ) call fstr_ctrl_err_stop
           comma = index( header, ',' )
@@ -312,6 +317,9 @@ contains
                 supported = param == 'NAME'
               case( '*SURFACE BEHAVIOR' )
                 supported = param == 'PRESSURE-OVERCLOSURE'
+              case( '*ORIENTATION' )
+                supported = param == 'NAME' .or. param == 'SYSTEM' .or. param == 'DEFINITION'
+                if( .not. supported ) call fstr_setup_inp_err_stop( ctrl, trim(param)//' is not supported yet' )
               end select
               ! FrontISTR cannot shift the time of an amplitude
               if( param == 'TIME DELAY' .and. ( header_name == '*BOUNDARY' .or. header_name == '*CLOAD' &
@@ -1285,6 +1293,119 @@ contains
       enddo
     enddo
   end subroutine fstr_setup_inp_INITIAL_VELOCITY
+
+  !-----------------------------------------------------------------------------!
+  !> Read in *ORIENTATION                                                       !
+  !-----------------------------------------------------------------------------!
+  !> A rectangular system made from the first data line as by !ORIENTATION of a cnt file: the point a on the local
+  !> x axis, the point b in the local xy plane and the origin c, the global origin if omitted. The second data line
+  !> rotates the system by the angle in degrees about its local axis, right-handed. Appended to g_LocalCoordSys
+  !> in the first reading, so that *SOLID SECTION finds the orientations given after it.
+  subroutine fstr_setup_inp_ORIENTATION( ctrl, P )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+
+    integer(kind=kint) :: rcode, n, axis, j, k
+    character(len=HECMW_NAME_LEN) :: system, definition
+    real(kind=kreal) :: angle, ej(3), ek(3)
+    type(tLocalCoordSys) :: coordsys
+    type(tLocalCoordSys), pointer :: old(:)
+    logical :: given
+
+    call fstr_setup_inp_get_param( ctrl, 'SYSTEM', system, given )
+    if( .not. given ) system = 'RECTANGULAR'
+    if( system /= 'RECTANGULAR' ) call fstr_setup_inp_err_stop( ctrl, 'SYSTEM='//trim(system)//' is not supported yet' )
+    call fstr_setup_inp_get_param( ctrl, 'DEFINITION', definition, given )
+    if( .not. given ) definition = 'COORDINATES'
+    if( definition /= 'COORDINATES' ) &
+      call fstr_setup_inp_err_stop( ctrl, 'DEFINITION='//trim(definition)//' is not supported yet' )
+    n = fstr_ctrl_get_data_line_n( ctrl )
+    if( n > 2 ) call fstr_setup_inp_err_stop( ctrl, 'more than two data lines are not supported' )
+    coordsys%node_ID(:) = 0
+    if( fstr_get_ORIENTATION( ctrl, P%MESH, coordsys ) /= 0 ) call fstr_ctrl_err_stop
+
+    if( n == 2 ) then
+      angle = 0.0d0
+      rcode = fstr_ctrl_get_data_ex( ctrl, 2, 'Ir ', axis, angle )
+      if( rcode /= 0 ) call fstr_ctrl_err_stop
+      if( axis < 1 .or. axis > 3 ) call fstr_setup_inp_err_stop( ctrl, 'the axis of the rotation must be 1, 2 or 3' )
+      angle = angle / 180.0d0 * (4.0d0*datan(1.0d0))
+      ! the axes j and k after the axis in the cyclic order
+      j = mod( axis, 3 ) + 1
+      k = mod( axis+1, 3 ) + 1
+      ej(:) = coordsys%CoordSys(j,:)
+      ek(:) = coordsys%CoordSys(k,:)
+      coordsys%CoordSys(j,:) = cos(angle)*ej(:) + sin(angle)*ek(:)
+      coordsys%CoordSys(k,:) = -sin(angle)*ej(:) + cos(angle)*ek(:)
+    endif
+
+    n = 0
+    if( associated(g_LocalCoordSys) ) n = size(g_LocalCoordSys)
+    if( n > 0 ) then
+      if( any( g_LocalCoordSys(:)%sys_name == coordsys%sys_name ) ) &
+        call fstr_setup_inp_err_stop( ctrl, 'NAME='//trim(coordsys%sys_name)//' is given twice' )
+    endif
+    old => g_LocalCoordSys
+    allocate( g_LocalCoordSys(n+1) )
+    if( n > 0 ) then
+      g_LocalCoordSys(1:n) = old(:)
+      deallocate( old )
+    endif
+    g_LocalCoordSys(n+1) = coordsys
+  end subroutine fstr_setup_inp_ORIENTATION
+
+  !> Read in *SOLID SECTION, whose section hecmw1 reads. The orientation of ORIENTATION= is given to the sections of
+  !> the elements of ELSET, which are the section and those that hecmw1 split from it by the element types.
+  subroutine fstr_setup_inp_SOLID_SECTION( ctrl, P )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+
+    integer(kind=kint) :: rcode, orien_id, egrp, i, j
+    character(len=HECMW_NAME_LEN) :: orien, elset
+
+    orien = ' '
+    rcode = fstr_ctrl_get_param_ex( ctrl, 'ORIENTATION ', '# ', 0, 'S', orien )
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
+    if( orien == ' ' ) return
+    orien_id = 0
+    if( associated(g_LocalCoordSys) ) then
+      do i = 1, size(g_LocalCoordSys)
+        if( g_LocalCoordSys(i)%sys_name == orien ) orien_id = i
+      enddo
+    endif
+    if( orien_id == 0 ) &
+      call fstr_setup_inp_err_stop( ctrl, 'ORIENTATION='//trim(orien)//' is not given by *ORIENTATION' )
+
+    rcode = fstr_ctrl_get_param_ex( ctrl, 'ELSET ', '# ', 1, 'S', elset )
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
+    egrp = get_grp_id( P%MESH, 'elem_grp', elset )
+    if( egrp == 0 ) call fstr_setup_inp_err_stop( ctrl, 'ELSET='//trim(elset)//' is not found' )
+    do j = P%MESH%elem_group%grp_index(egrp-1) + 1, P%MESH%elem_group%grp_index(egrp)
+      i = P%MESH%elem_group%grp_item(j)
+      P%MESH%section%sect_orien_ID( P%MESH%section_ID(i) ) = orien_id
+    enddo
+  end subroutine fstr_setup_inp_SOLID_SECTION
+
+  !> Read in *SECTION as !SECTION of a cnt file, keeping the orientations of the sections, which !SECTION resets
+  !> without ORIENTATION=. ORIENTATION= stops, since the orientation of a section is given by *SOLID SECTION.
+  subroutine fstr_setup_inp_SECTION( ctrl, P )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+
+    integer(kind=kint) :: rcode, is_given
+    integer(kind=kint), allocatable :: orien_id(:)
+
+    is_given = 0
+    rcode = fstr_ctrl_get_param_ex( ctrl, 'ORIENTATION ', '# ', 0, 'E', is_given )
+    if( is_given /= 0 ) &
+      call fstr_setup_inp_err_stop( ctrl, 'ORIENTATION is not supported in an inp file. Give it by *SOLID SECTION' )
+    orien_id = P%MESH%section%sect_orien_ID
+    call fstr_setup_SECTION( ctrl, P )
+    P%MESH%section%sect_orien_ID(:) = orien_id(:)
+  end subroutine fstr_setup_inp_SECTION
 
   !> P%STATE%cid is set to the material of the mesh with the name of this card, or to -1 for a material
   !> that hecmw1 skipped with a warning, whose material cards are not read
