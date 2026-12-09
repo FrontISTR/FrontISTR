@@ -171,6 +171,53 @@ static struct material_data {
   struct material_data *next;
 } * matdata;
 
+/* names of the materials without the items read here, and of the materials
+ * of the sections */
+static struct mat_name {
+  char name[HECMW_NAME_LEN + 1];
+  struct mat_name *next;
+} * noitem_mat, *sect_mat;
+
+static int add_mat_name(struct mat_name **list, const char *name) {
+  struct mat_name *p, *q;
+
+  for (q = NULL, p = *list; p; p = (q = p)->next) {
+    if (strcmp(p->name, name) == 0) return 0;
+  }
+  p = HECMW_malloc(sizeof(*p));
+  if (p == NULL) {
+    set_err(errno, "");
+    return -1;
+  }
+  snprintf(p->name, sizeof(p->name), "%s", name);
+  p->next = NULL;
+  if (q == NULL) {
+    *list = p;
+  } else {
+    q->next = p;
+  }
+  return 0;
+}
+
+static int has_mat_name(struct mat_name *list, const char *name) {
+  struct mat_name *p;
+
+  for (p = list; p; p = p->next) {
+    if (strcmp(p->name, name) == 0) return 1;
+  }
+  return 0;
+}
+
+static void free_mat_names(struct mat_name **list) {
+  struct mat_name *p, *q;
+
+  for (p = *list; p; p = q) {
+    q = p->next;
+    HECMW_free(p);
+  }
+  *list = NULL;
+}
+
 static int is_material_zone(void) { return flag_material_zone; }
 
 static void set_material_zone(int flag) { flag_material_zone = flag ? 1 : 0; }
@@ -299,18 +346,18 @@ static int regist_material(void) {
   struct hecmw_io_material *mat = NULL;
   struct material_data *p, *q;
 
+  /* fistr1 reads the other cards of the material, *DENSITY included, since
+   * fstr_get_prop would take its item 1 as *ELASTIC. regist_noitem_materials
+   * registers it if a section refers to it. */
   if (!has_mat_data(HECMW_INPLEX_H_ELASTIC) &&
       !has_mat_data(HECMW_INPLEX_H_SPECIFIC_HEAT) &&
       !has_mat_data(HECMW_INPLEX_H_CONDUCTIVITY)) {
-    HECMW_print_msg(HECMW_LOG_WARN, HECMW_IO_INP_W0099,
-                    "*MATERIAL %s without *ELASTIC, *SPECIFIC HEAT or "
-                    "*CONDUCTIVITY",
-                    matname);
     for (p = matdata; p; p = q) {
       q = p->next;
       free_mat_item(p->matitem);
       HECMW_free(p);
     }
+    if (add_mat_name(&noitem_mat, matname)) return -1;
     matname[0] = '\0';
     matdata    = NULL;
     return 0;
@@ -360,6 +407,36 @@ error:
     HECMW_free(mat);
   }
   return -1;
+}
+
+/* A material without *ELASTIC, *SPECIFIC HEAT or *CONDUCTIVITY is registered
+ * without items if a section refers to it, and skipped otherwise. */
+static int regist_noitem_materials(void) {
+  struct mat_name *p;
+  struct hecmw_io_material *mat;
+
+  for (p = noitem_mat; p; p = p->next) {
+    if (!has_mat_name(sect_mat, p->name) || HECMW_io_get_mat(p->name)) {
+      HECMW_print_msg(HECMW_LOG_WARN, HECMW_IO_INP_W0099,
+                      "*MATERIAL %s without *ELASTIC, *SPECIFIC HEAT or "
+                      "*CONDUCTIVITY",
+                      p->name);
+      continue;
+    }
+    mat = HECMW_calloc(1, sizeof(*mat));
+    if (mat == NULL) {
+      set_err(errno, "");
+      return -1;
+    }
+    snprintf(mat->name, sizeof(mat->name), "%s", p->name);
+    mat->nitem = 0;
+    mat->item  = NULL;
+    if (HECMW_io_add_mat(p->name, mat) == NULL) {
+      HECMW_free(mat);
+      return -1;
+    }
+  }
+  return 0;
 }
 
 static int read_mat_data_line_common(int nval, int nval_line, double *val,
@@ -3549,6 +3626,7 @@ static int read_shell_section(void) {
 
       /* add */
       if (HECMW_io_add_sect(&sect) == NULL) return -1;
+      if (add_mat_name(&sect_mat, material)) return -1;
 
       /* set next state */
       state = ST_FINISHED;
@@ -3775,6 +3853,7 @@ static int read_solid_section(void) {
       added = HECMW_io_add_sect(&sect);
       if (added == NULL) return -1;
       if (add_solid_sect_data(added)) return -1;
+      if (add_mat_name(&sect_mat, material)) return -1;
 
       /* set next state */
       state = ST_FINISHED;
@@ -4881,6 +4960,9 @@ static int post_inp(void) {
   free_contact_pair_data();
   free_plane_surf_data();
   free_node_surf_data();
+  if (rtc == 0) rtc = regist_noitem_materials();
+  free_mat_names(&noitem_mat);
+  free_mat_names(&sect_mat);
 
   if (elem_type) {
     HECMW_map_int_finalize(elem_type);
