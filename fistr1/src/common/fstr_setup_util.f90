@@ -43,6 +43,7 @@ module fstr_setup_util
     integer(kind=kint), pointer :: overclosure(:) => null()
     !> line of *PLASTIC of an inp file with HARDENING=COMBINED until its *CYCLIC HARDENING is read, 0 otherwise
     integer(kind=kint) :: combined = 0
+    integer(kind=kint) :: visco = 0  !< last *STEP of an inp file whose analysis card is *VISCO
   end type fstr_card_state
 
   !> Package of all data needs to initialize
