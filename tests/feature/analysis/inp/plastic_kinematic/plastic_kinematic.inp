@@ -1,0 +1,71 @@
+** A uniaxial tension and compression of two cubes of kinematic and combined hardening, read from this inp file
+** alone with NLGEOM. *PLASTIC, HARDENING=KINEMATIC of KIN is stored as KINEMATIC of !PLASTIC of a cnt file
+** of the yield stress 200 and C = 10000, the slope of the curve, and HARDENING=COMBINED of COMB with
+** *CYCLIC HARDENING as COMBINED of H = 5000 and C = 5000, so that the uniaxial stress is 200 + (H + C) times
+** the plastic strain in both. Each cube of side 1 is stretched by 0.01 in x in step 1, and compressed to -0.01
+** in step 2. KIN yields again at the maximum stress - 2 x 200, and COMB at the maximum stress
+** - 2 x (200 + H times the plastic strain), -200, and both keep the slope in the compression.
+*HEADING
+two unit cubes, one C3D8 element each
+*NODE, NSET=NALL
+1, 0., 0., 0.
+2, 1., 0., 0.
+3, 1., 1., 0.
+4, 0., 1., 0.
+5, 0., 0., 1.
+6, 1., 0., 1.
+7, 1., 1., 1.
+8, 0., 1., 1.
+9, 2., 0., 0.
+10, 3., 0., 0.
+11, 3., 1., 0.
+12, 2., 1., 0.
+13, 2., 0., 1.
+14, 3., 0., 1.
+15, 3., 1., 1.
+16, 2., 1., 1.
+*ELEMENT, TYPE=C3D8, ELSET=E1
+1, 1, 2, 3, 4, 5, 6, 7, 8
+*ELEMENT, TYPE=C3D8, ELSET=E2
+2, 9, 10, 11, 12, 13, 14, 15, 16
+*NSET, NSET=XMIN
+1, 4, 5, 8, 9, 12, 13, 16
+*NSET, NSET=XMAX
+2, 3, 6, 7, 10, 11, 14, 15
+*NSET, NSET=Y0
+1, 2, 5, 6, 9, 10, 13, 14
+*NSET, NSET=Z0
+1, 2, 3, 4, 9, 10, 11, 12
+*MATERIAL, NAME=KIN
+*ELASTIC
+200000., 0.3
+*PLASTIC, HARDENING=KINEMATIC
+200., 0.
+300., 0.01
+*MATERIAL, NAME=COMB
+*ELASTIC
+200000., 0.3
+*PLASTIC, HARDENING=COMBINED
+200., 0.
+250., 0.01
+*CYCLIC HARDENING
+200., 0.
+250., 0.01
+*SOLID SECTION, ELSET=E1, MATERIAL=KIN
+*SOLID SECTION, ELSET=E2, MATERIAL=COMB
+*BOUNDARY
+XMIN, 1
+Y0, 2
+Z0, 3
+*STEP, NLGEOM
+*STATIC, DIRECT
+0.25, 1.0
+*BOUNDARY
+XMAX, 1, 1, 0.01
+*END STEP
+*STEP
+*STATIC, DIRECT
+0.25, 1.0
+*BOUNDARY
+XMAX, 1, 1, -0.01
+*END STEP

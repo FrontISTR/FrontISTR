@@ -1,0 +1,2 @@
+# HARDENING=KINEMATIC and COMBINED with *CYCLIC HARDENING are read with no warning
+no:^ Warning:
