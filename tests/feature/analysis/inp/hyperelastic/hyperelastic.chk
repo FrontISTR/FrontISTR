@@ -1,0 +1,2 @@
+# *HYPERELASTIC without NLGEOM and the materials without *ELASTIC are read with no warning
+no:^ Warning:

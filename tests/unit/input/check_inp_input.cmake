@@ -5,7 +5,7 @@
 
 # Runs PROGRAM on the mesh of INPUT followed by the mesh cards and the analysis data of CASE,
 # and checks the exit status and the messages, which give the lines of the inp file.
-# With CNT, the analysis data are read from the cnt file CNT instead.
+# With CNT, or with the text cnt of CASE, the analysis data are read from a cnt file instead.
 cmake_policy(SET CMP0054 NEW)
 
 file(READ "${INPUT}" mesh)
@@ -14,10 +14,13 @@ string(SUBSTRING "${mesh}" 0 ${mesh_end} mesh)
 string(REGEX MATCHALL "\n" lines "${mesh}")
 list(LENGTH lines n)
 
-# Replaces *ELASTIC of the material of the mesh by the material cards text,
+# Replaces *ELASTIC of the material of the mesh, or the text given second, by the material cards text,
 # and sets line to the line of their first card.
 function(replace_material text)
   set(elastic "*Elastic\n210000.0, 0.3\n")
+  if(ARGC GREATER 1)
+    set(elastic "${ARGV1}")
+  endif()
   string(FIND "${mesh}" "${elastic}" position)
   if(position EQUAL -1)
     message(FATAL_ERROR "${CASE}: the material to change is not in ${INPUT}")
@@ -32,6 +35,9 @@ function(replace_material text)
 endfunction()
 set(table "*Elastic\n210000.0, 0.3, 0.\n200000.0, 0.3, 100.\n")
 set(orthotropic "210000., 70000., 210000., 70000., 70000., 210000., 80000., 80000.\n80000.\n")
+set(cnt_analysis "!VERSION\n 3\n!SOLUTION, TYPE=NLSTATIC\n!BOUNDARY, GRPID=1\n FIX, 1, 3, 0.\n!CLOAD, GRPID=1\n TIP, 3, -1.\n")
+string(APPEND cnt_analysis "!STEP\n BOUNDARY, 1\n LOAD, 1\n!SOLVER, METHOD=DIRECT\n")
+set(shell_elastic "*ELASTIC\n 4000., 0.3\n")
 
 # The k-th line after the mesh of INPUT is the line n+k of the inp file.
 set(analysis "*BOUNDARY\nFIX, 1, 3\n*STEP\n*STATIC\n*CLOAD\nTIP, 3, -1\n*END STEP\n")
@@ -634,6 +640,29 @@ elseif(CASE STREQUAL "visco_cetol")
   # the material has 2 lines more than that of the mesh
   math(EXPR line "${n} + 2 + 9")
   list(APPEND found "Warning: *VISCO (line:${line}) : unsupported parameter CETOL is skipped")
+elseif(CASE STREQUAL "material_cnt_defined")
+  # the material without items in the mesh is defined by the cnt file
+  replace_material("")
+  set(analysis "")
+  set(cnt "${cnt_analysis}!MATERIAL, NAME=STEEL\n!HYPERELASTIC, TYPE=NEOHOOKE\n 40000., 1.e-5\n!END\n")
+elseif(CASE STREQUAL "material_cnt_undefined")
+  replace_material("")
+  set(analysis "")
+  set(cnt "${cnt_analysis}!END\n")
+  set(status 2)
+  set(found "### Error: material STEEL : no material card defines it")
+elseif(CASE STREQUAL "shell_plastic")
+  replace_material("${shell_elastic}*PLASTIC\n 10., 0.\n" "${shell_elastic}")
+  set(analysis "*BOUNDARY\nFIX, 1, 6\n*STEP, NLGEOM\n*STATIC\n*END STEP\n")
+  set(status 2)
+  set(found "### Error: material M1 : a shell or a beam supports only *ELASTIC yet")
+elseif(CASE STREQUAL "shell_cnt_no_elastic")
+  # M1 keeps *DENSITY, which does not make items in the mesh
+  replace_material("" "${shell_elastic}")
+  set(analysis "")
+  set(cnt "!BOUNDARY\n FIX, 1, 6, 0.\n!END\n")
+  set(status 2)
+  set(found "### Error: material M1 : a shell or a beam needs the elastic constants in the mesh")
 elseif(CASE STREQUAL "heat_conductivity_only")
   # MAT1 keeps *CONDUCTIVITY only, whose value would be read as the density
   set(material "*CONDUCTIVITY\n 50.0\n*SPECIFIC HEAT\n 460.0\n*DENSITY\n 7800.0\n")
@@ -877,6 +906,9 @@ set(control "model.inp")
 if(DEFINED CNT)
   set(control "model.cnt")
   configure_file("${CNT}" "${WORK_DIR}/${control}" COPYONLY)
+elseif(DEFINED cnt)
+  set(control "model.cnt")
+  file(WRITE "${WORK_DIR}/${control}" "${cnt}")
 endif()
 file(WRITE "${WORK_DIR}/hecmw_ctrl.dat"
   "!MESH, NAME=fstrMSH, TYPE=INP\nmodel.inp\n!CONTROL, NAME=fstrCNT\n${control}\n!RESULT, NAME=fstrRES, IO=OUT\nmodel.res\n")
