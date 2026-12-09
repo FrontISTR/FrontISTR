@@ -180,34 +180,64 @@ contains
       fstrHEAT%materials(im)%mtype = THERMAL
       call dict_create( fstrHEAT%materials(im)%dict, 'INIT', DICT_NULL )
 
-      icou = hecMESH%material%mat_subITEM_index(hecMESH%material%mat_ITEM_index(im-1)+1)
-      rows = hecMESH%material%mat_TABLE_index(icou) - hecMESH%material%mat_TABLE_index(icou-1)
+      ic = hecMESH%material%mat_subITEM_index(hecMESH%material%mat_ITEM_index(im-1)+1)
+      jS = hecMESH%material%mat_TABLE_index(ic-1) + 1
+      jE = hecMESH%material%mat_TABLE_index(ic  )
+      rows = jE - jS + 1
       cols = 2
       allocate(fval(cols,rows))
-      fval(1,1:rows) = fstrHEAT%RHO(im,1:rows)
-      fval(2,1:rows) = fstrHEAT%RHOtemp(im,1:rows)
+
+      kc = 0
+      do km = jS, jE
+        kc = kc + 1
+         fval(1,kc) = hecMESH%material%mat_VAL(km)
+         fval(2,kc) = hecMESH%material%mat_TEMP(km)
+      end do
+
+!      fval(1,1:rows) = fstrHEAT%RHO(im,1:rows)
+!      fval(2,1:rows) = fstrHEAT%RHOtemp(im,1:rows)
       call init_table( mattable, 1, cols, rows, fval )
       call dict_add_key( fstrHEAT%materials(im)%dict, MC_DENSITY, mattable )
       call finalize_table( mattable )
       deallocate(fval)
 
-      icou = hecMESH%material%mat_subITEM_index(hecMESH%material%mat_ITEM_index(im-1)+2)
-      rows = hecMESH%material%mat_TABLE_index(icou) - hecMESH%material%mat_TABLE_index(icou-1)
+      ic = hecMESH%material%mat_subITEM_index(hecMESH%material%mat_ITEM_index(im-1)+2)
+      jS = hecMESH%material%mat_TABLE_index(ic-1) + 1
+      jE = hecMESH%material%mat_TABLE_index(ic  )
+      rows = jE - jS + 1
       cols = 2
       allocate(fval(cols,rows))
-      fval(1,1:rows) = fstrHEAT%CP(im,1:rows)
-      fval(2,1:rows) = fstrHEAT%CPtemp(im,1:rows)
+ 
+      kc = 0
+      do km = jS, jE
+        kc = kc + 1
+         fval(1,kc) = hecMESH%material%mat_VAL(km)
+         fval(2,kc) = hecMESH%material%mat_TEMP(km)
+      end do
+ 
+!      fval(1,1:rows) = fstrHEAT%CP(im,1:rows)
+!      fval(2,1:rows) = fstrHEAT%CPtemp(im,1:rows)
       call init_table( mattable, 1, cols, rows, fval )
       call dict_add_key( fstrHEAT%materials(im)%dict, MC_SPECIFIC_HEAT, mattable )
       call finalize_table( mattable )
       deallocate(fval)
 
-      icou = hecMESH%material%mat_subITEM_index(hecMESH%material%mat_ITEM_index(im-1)+3)
-      rows = hecMESH%material%mat_TABLE_index(icou) - hecMESH%material%mat_TABLE_index(icou-1)
+      ic = hecMESH%material%mat_subITEM_index(hecMESH%material%mat_ITEM_index(im-1)+3)
+      jS = hecMESH%material%mat_TABLE_index(ic-1) + 1
+      jE = hecMESH%material%mat_TABLE_index(ic  )
+      rows = jE - jS + 1
       cols = 2
       allocate(fval(cols,rows))
-      fval(1,1:rows) = fstrHEAT%COND(im,1:rows)
-      fval(2,1:rows) = fstrHEAT%CONDtemp(im,1:rows)
+
+      kc = 0
+      do km = jS, jE
+        kc = kc + 1
+         fval(1,kc) = hecMESH%material%mat_VAL(km)
+         fval(2,kc) = hecMESH%material%mat_TEMP(km)
+      end do
+
+!      fval(1,1:rows) = fstrHEAT%COND(im,1:rows)
+!      fval(2,1:rows) = fstrHEAT%CONDtemp(im,1:rows)
       call init_table( mattable, 1, cols, rows, fval )
       call dict_add_key( fstrHEAT%materials(im)%dict, MC_CONDUCTIVITY, mattable )
       call finalize_table( mattable )
