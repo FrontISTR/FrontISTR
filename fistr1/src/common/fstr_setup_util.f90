@@ -41,6 +41,8 @@ module fstr_setup_util
     character(len=HECMW_NAME_LEN), pointer :: contact_iprop(:) => null()
     character(len=HECMW_NAME_LEN), pointer :: contact_cparam(:) => null()
     integer(kind=kint), pointer :: overclosure(:) => null()
+    !> line of *PLASTIC of an inp file with HARDENING=COMBINED until its *CYCLIC HARDENING is read, 0 otherwise
+    integer(kind=kint) :: combined = 0
   end type fstr_card_state
 
   !> Package of all data needs to initialize

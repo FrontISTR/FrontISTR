@@ -24,7 +24,10 @@ foreach(case data_line solver_twice parameters unknown_card static_frequency fre
     beam_offset beam_box_walls beam_pipe_thickness beam_nodal_thickness beam_orientation
     beam_circ_one_dimension
     hyperelastic_nlgeom_no hyperelastic_d_zero hyperelastic_table hyperelastic_ogden hyperelastic_order
-    hyperelastic_elastic elastic_hyperelastic hyperelastic_dynamic hyperelastic_frequency contact_hyperelastic_first)
+    hyperelastic_elastic elastic_hyperelastic hyperelastic_dynamic hyperelastic_frequency contact_hyperelastic_first
+    plastic_no_elastic plastic_no_nlgeom plastic_elastic_after plastic_user plastic_table_strains plastic_first_strain
+    plastic_kinematic_points plastic_combined_alone cyclic_hardening_alone cyclic_hardening_yield plastic_dynamic
+    plastic_frequency)
   add_test(NAME test_serial_unit/input/${case}
     COMMAND ${CMAKE_COMMAND}
       -DPROGRAM=$<TARGET_FILE:fistr1>
