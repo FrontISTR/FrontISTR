@@ -45,7 +45,9 @@ foreach(case data_line solver_twice parameters unknown_card static_frequency fre
     plastic_kinematic_points plastic_combined_alone cyclic_hardening_alone cyclic_hardening_yield plastic_dynamic
     plastic_frequency creep_no_nlgeom creep_no_elastic creep_plastic creep_plastic_after creep_law_strain
     creep_law_user creep_law_omitted visco_cload visco_cload_before visco_dload visco_dsload_before visco_cload_new
-    visco_dload_new visco_temperature visco_cetol material_cnt_defined material_cnt_undefined)
+    visco_dload_new visco_temperature visco_cetol material_cnt_defined material_cnt_undefined
+    orientation_after orientation_cylindrical orientation_offset orientation_parameter
+    orientation_axis orientation_line orientation_twice orientation_undefined section_orientation)
   add_test(NAME test_serial_unit/input/${case}
     COMMAND ${CMAKE_COMMAND}
       -DPROGRAM=$<TARGET_FILE:fistr1>
