@@ -414,8 +414,8 @@ contains
         ihead = hecMESH%section%sect_I_index(isect-1)
         if( hecMESH%section%sect_I_index(isect)-ihead == 1 ) nthick = hecMESH%section%sect_I_item(ihead+1)
         if( nthick < 2 .or. nthick > max_shell_thickness_points ) then
-          write(*,*) '###ERROR### : ', j2_points_error
-          write(ILOG,*) '###ERROR### : ', j2_points_error
+          write(*,'(a,i0,a,i0,a)') ' ###ERROR### : '//j2_points_error//' ', isect, ' (INTEGPOINTS=', nthick, ')'
+          write(ILOG,'(a,i0,a,i0,a)') ' ###ERROR### : '//j2_points_error//' ', isect, ' (INTEGPOINTS=', nthick, ')'
           call fstr_abort(HECMW_EXIT_MODEL)
         endif
       else if( fstr_uses_finite_rotation_kinematics(fstrSOLID%elements(i)%etype, nn, fstrSOLID%materials(id)) ) then

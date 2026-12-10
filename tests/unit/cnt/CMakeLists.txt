@@ -12,7 +12,8 @@ foreach(case embed_smoothing hyperelastic_cauchy contact_algo_augiter contact_al
     contact_pair_node_elem embed_pair_node_surf embed_pair_node_elem friction_after_contact
     contact_on_embed_pair embed_on_contact_pair dload_type dload_type_dynamic dload_type_prefix
     solver_twice unknown_card unknown_parameter card_after_visual
-    extra_value unread_data_line dflux_type film_type radiate_type dynamic_type)
+    extra_value unread_data_line dflux_type film_type radiate_type dynamic_type
+    shell_j2_integpoints_1 shell_j2_integpoints_16)
   add_test(NAME test_serial_unit/cnt/${case}
     COMMAND ${CMAKE_COMMAND}
       -DPROGRAM=$<TARGET_FILE:fistr1>

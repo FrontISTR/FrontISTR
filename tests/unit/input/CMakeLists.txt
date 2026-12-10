@@ -24,18 +24,6 @@ foreach(case data_line solver_twice parameters unknown_card static_frequency fre
     LABELS unit/input,serial)
 endforeach()
 
-foreach(nthick 1 16)
-  set(case shell_j2_integpoints_${nthick})
-  add_test(NAME test_serial_unit/input/${case}
-    COMMAND ${CMAKE_COMMAND}
-      -DPROGRAM=$<TARGET_FILE:fistr1>
-      -DMODEL=${FrontISTR_SOURCE_DIR}/tests/lib/static_lib_shell_mitc4/K741J2BEND
-      -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/${case}
-      -DNTHICK=${nthick}
-      -P ${CMAKE_CURRENT_SOURCE_DIR}/check_shell_j2_integpoints.cmake)
-  set_tests_properties(test_serial_unit/input/${case} PROPERTIES LABELS unit/input,serial)
-endforeach()
-
 foreach(case heat_conductivity_only)
   add_test(NAME test_serial_unit/input/${case}
     COMMAND ${CMAKE_COMMAND}
