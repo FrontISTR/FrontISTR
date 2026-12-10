@@ -10,8 +10,8 @@ foreach(case data_line solver_twice parameters unknown_card static_frequency fre
     elset_undefined_set equation_continued equation_short_keyword equation_short_equation
     equation_short_eof equation_fifth_term dload_label dload_element dload_time_delay dload_amplitude_steps
     dload_overlap dload_grav_overlap dload_centrif_absolute dload_plane_thickness dload_centrif_plane_steps dsload_label
-    surface_face surface_node_name elastic_orthotropic elastic_ortho elastic_descending elastic_initial_only
-    elastic_frequency density_temperature expansion_ortho expansion_dependencies expansion_no_data
+    surface_face surface_node_name elastic_lamina elastic_ortho elastic_descending elastic_initial_only
+    elastic_frequency density_temperature expansion_aniso expansion_dependencies expansion_no_data
     expansion_zero dynamic_warnings dynamic_alpha dynamic_relative dynamic_time static_dynamic
     dynamic_steps dynamic_later damping_twice damping_before_material damping_material_twice damping_structural
     damping_explicit static_dynamic_cards velocity_static boundary_type velocity_op_new op_new_after_velocity
@@ -22,11 +22,24 @@ foreach(case data_line solver_twice parameters unknown_card static_frequency fre
     contact_param contact_node_slave contact_surface contact_plane contact_second_order contact_warnings
     tie_cyclic tie_warnings friction_outside
     orientation_after orientation_cylindrical orientation_offset orientation_parameter
-    orientation_axis orientation_line orientation_twice orientation_undefined section_orientation)
+    orientation_axis orientation_line orientation_twice orientation_undefined section_orientation
+    elastic_not_definite elastic_one_line ortho_up)
   add_test(NAME test_serial_unit/input/${case}
     COMMAND ${CMAKE_COMMAND}
       -DPROGRAM=$<TARGET_FILE:fistr1>
       -DINPUT=${FrontISTR_SOURCE_DIR}/tests/feature/analysis/inp/standalone_static/standalone_static.inp
+      -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/${case}
+      -DCASE=${case}
+      -P ${CMAKE_CURRENT_SOURCE_DIR}/check_inp_input.cmake)
+  set_tests_properties(test_serial_unit/input/${case} PROPERTIES
+    LABELS unit/input,serial)
+endforeach()
+
+foreach(case ortho_plane)
+  add_test(NAME test_serial_unit/input/${case}
+    COMMAND ${CMAKE_COMMAND}
+      -DPROGRAM=$<TARGET_FILE:fistr1>
+      -DINPUT=${FrontISTR_SOURCE_DIR}/tests/feature/analysis/inp/plane_stress_strain/plane_stress_strain.inp
       -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/${case}
       -DCASE=${case}
       -P ${CMAKE_CURRENT_SOURCE_DIR}/check_inp_input.cmake)
