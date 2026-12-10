@@ -81,6 +81,31 @@ contains
     step_ctrl%solution = stype
   end subroutine
 
+  !> @brief Retrieve the default amplitude type
+  !! @param[in] step : Step handler
+  !! @return default amplitude type
+  integer(c_int) function fstr_api_amp_default_type(step) &
+    bind(C,name='fstr_api_amp_default_type')
+    implicit none
+    type(c_ptr), value :: step
+    type(step_info), pointer :: step_ctrl
+    call c_f_pointer(cptr=step, fptr=step_ctrl)
+    fstr_api_amp_default_type = step_ctrl%amp_default_type
+  end function
+
+  !> @brief Set the default amplitude type
+  !! @param[in] step : Step handler
+  !! @param[in] atype : default amplitude type
+  subroutine fstr_api_step_set_amp_default_type(step,atype) &
+    bind(C,name='fstr_api_step_set_amp_default_type')
+    implicit none
+    type(c_ptr), value :: step
+    type(step_info), pointer :: step_ctrl
+    integer(c_int), value :: atype
+    call c_f_pointer(cptr=step, fptr=step_ctrl)
+    step_ctrl%amp_default_type = atype
+  end subroutine
+
   !> @brief Retrieve the increment type
   !! @param[in] step : Step handler
   !! @return increment type
@@ -149,6 +174,7 @@ contains
   !! @param[in] converg : converg
   subroutine fstr_api_step_set_converg(step,converg) &
     bind(C,name='fstr_api_step_set_converg')
+    use m_step, only : setup_stepInfo_converg
     implicit none
     type(c_ptr), value :: step
     real(c_double), value, intent(in) :: converg
@@ -156,6 +182,7 @@ contains
 
     call c_f_pointer(cptr=step, fptr=step_ctrl)
     step_ctrl%converg = converg
+    call setup_stepInfo_converg( step_ctrl )
   end subroutine
 
   !> @brief Retrieve the max iteration
@@ -261,6 +288,7 @@ contains
     integer(c_int), intent(in) :: boundary_id(n_boundary)
     integer :: i
     call c_f_pointer(cptr=step, fptr=step_ctrl)
+    if( associated(step_ctrl%Boundary) ) deallocate( step_ctrl%Boundary )
     allocate( step_ctrl%Boundary(n_boundary) )
     do i = 1, n_boundary
       step_ctrl%Boundary(i) = boundary_id(i)
@@ -280,6 +308,7 @@ contains
     integer(c_int), intent(in) :: load_id(n_load)
     integer :: i
     call c_f_pointer(cptr=step, fptr=step_ctrl)
+    if( associated(step_ctrl%Load) ) deallocate( step_ctrl%Load )
     allocate( step_ctrl%Load(n_load) )
     do i = 1, n_load
       step_ctrl%Load(i) = load_id(i)
@@ -299,6 +328,7 @@ contains
     integer(c_int), intent(in) :: contact_id(n_contact)
     integer :: i
     call c_f_pointer(cptr=step, fptr=step_ctrl)
+    if( associated(step_ctrl%Contact) ) deallocate( step_ctrl%Contact )
     allocate( step_ctrl%Contact(n_contact) )
     do i = 1, n_contact
       step_ctrl%Contact(i) = contact_id(i)
@@ -318,6 +348,7 @@ contains
     integer(c_int), intent(in) :: elemact_id(n_elemact)
     integer :: i
     call c_f_pointer(cptr=step, fptr=step_ctrl)
+    if( associated(step_ctrl%ElemActivation) ) deallocate( step_ctrl%ElemActivation )
     allocate( step_ctrl%ElemActivation(n_elemact) )
     do i = 1, n_elemact
       step_ctrl%ElemActivation(i) = elemact_id(i)
@@ -328,6 +359,7 @@ contains
   !! @param[in] step : Step handler
   !! @param[out] buf : array pointer of active boundary conditions
   !! @param[out] len : number of active boundary conditions
+  !! @remark buf points to the array held by step; do not free it. It is valid until the next set_active_boundary.
   subroutine fstr_api_step_get_active_boundary(step,buf,len) &
     bind(C,name='fstr_api_step_get_active_boundary')
     implicit none
@@ -349,6 +381,7 @@ contains
   !! @param[in] step : Step handler
   !! @param[out] buf : array pointer of active load conditions
   !! @param[out] len : number of active load conditions
+  !! @remark buf points to the array held by step; do not free it. It is valid until the next set_active_load.
   subroutine fstr_api_step_get_active_load(step,buf,len) &
     bind(C,name='fstr_api_step_get_active_load')
     implicit none
@@ -370,6 +403,7 @@ contains
   !! @param[in] step : Step handler
   !! @param[out] buf : array pointer of active contact conditions
   !! @param[out] len : number of active contact conditions
+  !! @remark buf points to the array held by step; do not free it. It is valid until the next set_active_contact.
   subroutine fstr_api_step_get_active_contact(step,buf,len) &
     bind(C,name='fstr_api_step_get_active_contact')
     implicit none
@@ -391,6 +425,7 @@ contains
   !! @param[in] step : Step handler
   !! @param[out] buf : array pointer of active element activation conditions
   !! @param[out] len : number of active element activation conditions
+  !! @remark buf points to the array held by step; do not free it. It is valid until the next set_active_elemact.
   subroutine fstr_api_step_get_active_elemact(step,buf,len) &
     bind(C,name='fstr_api_step_get_active_elemact')
     implicit none

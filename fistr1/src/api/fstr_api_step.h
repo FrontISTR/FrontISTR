@@ -15,6 +15,11 @@ typedef enum {
 } fstr_step_type;
 
 typedef enum {
+  STEP_AMP_RAMP = 1,
+  STEP_AMP_STEP = 2,
+} fstr_step_amp_type;
+
+typedef enum {
   STEP_FIXED_INC = 1,
   STEP_AUTO_INC  = 2,
 } fstr_step_inc_type;
@@ -28,6 +33,9 @@ fstr_step_handle fstr_api_solid_step_info(fstr_solid_handle solid,int cstep);
 
 fstr_step_type fstr_api_step_type(const fstr_step_handle step);
 void fstr_api_step_set_type(fstr_step_handle step,fstr_step_type type);
+
+fstr_step_amp_type fstr_api_amp_default_type(const fstr_step_handle step);
+void fstr_api_step_set_amp_default_type(fstr_step_handle step,fstr_step_amp_type atype);
 
 fstr_step_inc_type fstr_api_step_inc_type(const fstr_step_handle step);
 void fstr_api_step_set_inc_type(fstr_step_handle step,fstr_step_inc_type inc_type);
