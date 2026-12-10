@@ -127,7 +127,6 @@ contains
     if(associated(fstrHEAT%STEP_DELMAX)) deallocate(fstrHEAT%STEP_DELMAX)
     if(associated(fstrHEAT%itmax)) deallocate(fstrHEAT%itmax)
     if(associated(fstrHEAT%eps)) deallocate(fstrHEAT%eps)
-    if(associated(fstrHEAT%mat_name)) deallocate(fstrHEAT%mat_name)
     if(associated(fstrHEAT%RHOtab)) deallocate(fstrHEAT%RHOtab)
     if(associated(fstrHEAT%CPtab)) deallocate(fstrHEAT%CPtab)
     if(associated(fstrHEAT%CONDtab)) deallocate(fstrHEAT%CONDtab)

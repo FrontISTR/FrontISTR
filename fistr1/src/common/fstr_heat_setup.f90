@@ -96,7 +96,6 @@ contains
       enddo
     enddo
 
-    if(associated(fstrHEAT%mat_name)) deallocate(fstrHEAT%mat_name)
     if(associated(fstrHEAT%RHOtab)) deallocate(fstrHEAT%RHOtab)
     if(associated(fstrHEAT%CPtab)) deallocate(fstrHEAT%CPtab)
     if(associated(fstrHEAT%CONDtab)) deallocate(fstrHEAT%CONDtab)
@@ -119,7 +118,6 @@ contains
       deallocate(fstrHEAT%materials)
     end if
 
-    allocate (fstrHEAT%mat_name(fstrHEAT%MATERIALtot) )
     allocate (fstrHEAT%RHOtab  (fstrHEAT%MATERIALtot) )
     allocate (fstrHEAT%CPtab   (fstrHEAT%MATERIALtot) )
     allocate (fstrHEAT%CONDtab (fstrHEAT%MATERIALtot) )
@@ -132,7 +130,6 @@ contains
     allocate (fstrHEAT%materials(fstrHEAT%MATERIALtot) )
 
     do im = 1, fstrHEAT%MATERIALtot
-      fstrHEAT%mat_name(im) = hecMESH%material%mat_name(im)
       fstrHEAT%materials(im)%name = hecMESH%material%mat_name(im)
     enddo
 

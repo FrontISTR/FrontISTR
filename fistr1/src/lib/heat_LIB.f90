@@ -50,14 +50,15 @@ contains
     real(kind=kreal), intent(out) :: den(3)
     real(kind=kreal) :: a(1), outa(1)
     logical :: ierr
-!    call heat_GET_coefficient(tpoi, den, &
-!      fstrHEAT%RHOtab(IMAT), fstrHEAT%RHOtemp(IMAT,:), &
-!      fstrHEAT%RHOfuncA(IMAT,:), fstrHEAT%RHOfuncB(IMAT,:))
+    call heat_GET_coefficient(tpoi, den, &
+      fstrHEAT%RHOtab(IMAT), fstrHEAT%RHOtemp(IMAT,:), &
+      fstrHEAT%RHOfuncA(IMAT,:), fstrHEAT%RHOfuncB(IMAT,:))
     a(1) = tpoi
     call fetch_TableData( MC_DENSITY, fstrHEAT%materials(IMAT)%dict, outa, ierr, a )
-    den(1) = outa(1)
-    den(2) = outa(1)
-    den(3) = outa(1)
+!    print *, "RHO", tpoi, den(1), outa(1), den(1)-outa(1)
+!    den(1) = outa(1)
+!    den(2) = outa(1)
+!    den(3) = outa(1)
   end subroutine
 
   subroutine heat_fetch_specheat(fstrHEAT,IMAT,tpoi,spe)
@@ -68,14 +69,15 @@ contains
     real(kind=kreal), intent(out) :: spe(3)
     real(kind=kreal) :: a(1), outa(1)
     logical :: ierr
-!    call heat_GET_coefficient(tpoi, spe, &
-!      fstrHEAT%CPtab(IMAT), fstrHEAT%CPtemp(IMAT,:), &
-!      fstrHEAT%CPfuncA(IMAT,:), fstrHEAT%CPfuncB(IMAT,:))
+    call heat_GET_coefficient(tpoi, spe, &
+      fstrHEAT%CPtab(IMAT), fstrHEAT%CPtemp(IMAT,:), &
+      fstrHEAT%CPfuncA(IMAT,:), fstrHEAT%CPfuncB(IMAT,:))
     a(1) = tpoi
     call fetch_TableData( MC_SPECIFIC_HEAT, fstrHEAT%materials(IMAT)%dict, outa, ierr, a )
-    spe(1) = outa(1)
-    spe(2) = outa(1)
-    spe(3) = outa(1)
+!    print *, "CP", tpoi, spe(1), outa(1), spe(1)-outa(1)
+!    spe(1) = outa(1)
+!    spe(2) = outa(1)
+!    spe(3) = outa(1)
   end subroutine
 
   subroutine heat_fetch_conductivity(fstrHEAT,IMAT,tpoi,cc)
@@ -86,14 +88,15 @@ contains
     real(kind=kreal), intent(out) :: cc(3)
     real(kind=kreal) :: a(1), outa(1)
     logical :: ierr
-!    call heat_GET_coefficient(tpoi, cc, &
-!      fstrHEAT%CONDtab(IMAT), fstrHEAT%CONDtemp(IMAT,:), &
-!      fstrHEAT%CONDfuncA(IMAT,:), fstrHEAT%CONDfuncB(IMAT,:))
+    call heat_GET_coefficient(tpoi, cc, &
+      fstrHEAT%CONDtab(IMAT), fstrHEAT%CONDtemp(IMAT,:), &
+      fstrHEAT%CONDfuncA(IMAT,:), fstrHEAT%CONDfuncB(IMAT,:))
     a(1) = tpoi
     call fetch_TableData( MC_CONDUCTIVITY, fstrHEAT%materials(IMAT)%dict, outa, ierr, a )
-    cc(1) = outa(1)
-    cc(2) = outa(1)
-    cc(3) = outa(1)
+!    print *, "COND", tpoi, cc(1), outa(1), cc(1)-outa(1)
+!    cc(1) = outa(1)
+!    cc(2) = outa(1)
+!    cc(3) = outa(1)
   end subroutine
 
 end module m_heat_LIB
