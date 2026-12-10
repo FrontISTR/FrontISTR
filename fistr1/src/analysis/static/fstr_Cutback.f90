@@ -56,7 +56,7 @@ contains
         fstrSOLID%elements_bkup(i)%gausses(j)%pMaterial => fstrSOLID%elements(i)%gausses(j)%pMaterial
         call fstr_init_gauss( fstrSOLID%elements_bkup(i)%gausses(j) )
       end do
-      nthick = fstr_shell_num_thickness_points( fstrSOLID%elements(i)%etype )
+      nthick = fstrSOLID%elements(i)%shell_nthick
       if( nthick > 0 ) call fstr_init_shell_layer_gausses( fstrSOLID%elements_bkup(i), ng, &
         fstrSOLID%elements(i)%shell_nlayer, nthick )
       if( associated( fstrSOLID%elements(i)%aux ) ) then

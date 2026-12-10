@@ -361,7 +361,9 @@ contains
     type(fstr_solid)                :: fstrSOLID
     integer(kind=kint), intent(in)  :: solution_type
 
-    integer :: i, j, ng, isect, ndof, id, nn, n_elem, nthick
+    integer :: i, j, ng, isect, ndof, id, nn, n_elem, nthick, ihead
+    character(*), parameter :: j2_points_error = &
+      'Elastoplastic MITC4 shells require 2 to 15 thickness integration points in !SECTION'
 
     if( hecMESH%n_elem <=0 ) then
       stop "no element defined!"
@@ -408,10 +410,15 @@ contains
         call fstr_init_gauss( fstrSOLID%elements(i)%gausses( j )  )
       enddo
       nthick = 0
-      if( fstr_uses_finite_rotation_kinematics( fstrSOLID%elements(i)%etype, nn, &
-          fstrSOLID%materials(id) ) .or. &
-          fstr_uses_plane_stress_j2_shell(fstrSOLID%elements(i)%etype, nn, &
-          fstrSOLID%materials(id)) ) then
+      if( fstr_uses_plane_stress_j2_shell(fstrSOLID%elements(i)%etype, nn, fstrSOLID%materials(id)) ) then
+        ihead = hecMESH%section%sect_I_index(isect-1)
+        if( hecMESH%section%sect_I_index(isect)-ihead == 1 ) nthick = hecMESH%section%sect_I_item(ihead+1)
+        if( nthick < 2 .or. nthick > max_shell_thickness_points ) then
+          write(*,'(a,i0,a,i0,a)') ' ###ERROR### : '//j2_points_error//' ', isect, ' (INTEGPOINTS=', nthick, ')'
+          write(ILOG,'(a,i0,a,i0,a)') ' ###ERROR### : '//j2_points_error//' ', isect, ' (INTEGPOINTS=', nthick, ')'
+          call fstr_abort(HECMW_EXIT_MODEL)
+        endif
+      else if( fstr_uses_finite_rotation_kinematics(fstrSOLID%elements(i)%etype, nn, fstrSOLID%materials(id)) ) then
         nthick = fstr_shell_num_thickness_points( fstrSOLID%elements(i)%etype )
       endif
       if( nthick > 0 ) call fstr_init_shell_layer_gausses( fstrSOLID%elements(i), ng, &
