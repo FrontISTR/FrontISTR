@@ -214,11 +214,14 @@ contains
   end function fstr_ctrl_get_ELASTICITY
 
   !----------------------------------------------------------------------
-  !> Store !ELASTIC of TYPE=ISOTROPIC (ipt=1) or ORTHOTROPIC (ipt=2) in the material.
+  !> Store !ELASTIC of TYPE=ISOTROPIC (ipt=1) or ORTHOTROPIC (ipt=2) in the material, or an orthotropic material
+  !> given by its stiffness (ipt=4), which a cnt file does not give: D1111, D1122, D2222, D1133, D2233, D3333,
+  !> D1212, D1313 and D2323 of the material axes, the last three for the engineering shear strains.
+  !> An orthotropic material holds one of the two forms, that of the last one stored.
   !> fval(:,i) holds the i-th data line, ending with the temperature if depends=1,
   !> or with the temperature and the degree of cure if depends=2 (ISOTROPIC only).
   !> Returns 1 if ipt, depends or the shape of fval is out of these. Writes the reason and returns 1
-  !> if fval has no line, or if a constant of ORTHOTROPIC is not positive.
+  !> if fval has no line, if a constant of ORTHOTROPIC is not positive, or if a stiffness is not positive definite.
   integer function fstr_ctrl_set_ELASTICITY( mattype, matval, dict, ipt, depends, fval )
     integer(kind=kint), intent(inout) :: mattype
     real(kind=kreal),intent(inout)    :: matval(:)
@@ -228,6 +231,7 @@ contains
     real(kind=kreal), intent(in)      :: fval(:,:)
 
     integer(kind=kint) :: i, n
+    real(kind=kreal)   :: minor2, det
     type( tTable )        :: mattable
 
     fstr_ctrl_set_ELASTICITY = 1
@@ -235,7 +239,7 @@ contains
     if( depends<0 ) return
     if( ipt==1 ) then
       if( depends>2 .or. size(fval,1)/=2+depends ) return
-    else if( ipt==2 ) then
+    else if( ipt==2 .or. ipt==4 ) then
       if( depends>1 .or. size(fval,1)/=9+depends ) return
     else
       return
@@ -256,7 +260,7 @@ contains
       mattype = ELASTIC
 
       ! ORTHOTROPIC
-    else
+    else if( ipt==2 ) then
       do i=1,n
         if( fval(1,i)<=0.d0 .or. fval(2,i)<=0.d0 .or. fval(3,i)<=0.d0  .or.  &
             fval(7,i)<=0.d0 .or. fval(8,i)<=0.d0 .or. fval(9,i)<=0.d0 ) then
@@ -267,6 +271,27 @@ contains
       enddo
       call init_table( mattable, depends, 9+depends,n, fval )
       call dict_add_key( dict, MC_ORTHOELASTIC, mattable )
+      call dict_delete_key( dict, MC_ORTHOSTIFFNESS )
+      mattype = MN_ORTHOELASTIC
+
+      ! orthotropic stiffness
+    else
+      do i=1,n
+        ! the leading principal minors of the stiffness of the normal stresses
+        minor2 = fval(1,i)*fval(3,i) - fval(2,i)*fval(2,i)
+        det = fval(1,i)*( fval(3,i)*fval(6,i) - fval(5,i)*fval(5,i) ) &
+          - fval(2,i)*( fval(2,i)*fval(6,i) - fval(5,i)*fval(4,i) ) &
+          + fval(4,i)*( fval(2,i)*fval(5,i) - fval(3,i)*fval(4,i) )
+        if( fval(1,i)<=0.d0 .or. minor2<=0.d0 .or. det<=0.d0 .or. &
+            fval(7,i)<=0.d0 .or. fval(8,i)<=0.d0 .or. fval(9,i)<=0.d0 ) then
+          call write_store_error( 'ELASTIC : the orthotropic stiffness must be positive definite.' )
+          fstr_ctrl_set_ELASTICITY = 1
+          return
+        endif
+      enddo
+      call init_table( mattable, depends, 9+depends,n, fval )
+      call dict_add_key( dict, MC_ORTHOSTIFFNESS, mattable )
+      call dict_delete_key( dict, MC_ORTHOELASTIC )
       mattype = MN_ORTHOELASTIC
     endif
 

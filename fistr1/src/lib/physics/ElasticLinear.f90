@@ -110,7 +110,8 @@ contains
   end subroutine
 
 
-  !> Calculate orthotropic elastic matrix
+  !> Calculate orthotropic elastic matrix, from the stiffness of the material axes if the material holds it,
+  !> and from the engineering constants of !ELASTIC, TYPE=ORTHOTROPIC otherwise
   !> bij: rotation matrix from material axes to global axes, supplied via !SECTION ORIENTATION= (mandatory)
   !> hdflag: 0=full, 1=deviatoric only (edge-smoothed, etype=891), 2=volumetric only (node-smoothed, etype=881)
   !>   volumetric part uses projector split: c = 1 / sum(S(1:3,1:3)), D_vol = c * m*m^T
@@ -129,35 +130,52 @@ contains
     logical :: ierr
 
     ina(1) = temp
-    call fetch_TableData( MC_ORTHOELASTIC, matl%dict, outa, ierr, ina )
-    if( ierr ) then
-      stop "Fails in fetching orthotropic elastic constants!"
-    endif
-
-    E1    = outa(1)
-    E2    = outa(2)
-    E3    = outa(3)
-    nyu12 = outa(4)
-    nyu13 = outa(5)
-    nyu23 = outa(6)
-    G12   = outa(7)
-    G13   = outa(8)
-    G23   = outa(9)
-    nyu21 = E2/E1*nyu12
-    nyu32 = E3/E2*nyu23
-    nyu31 = E3/E1*nyu13
-    delta1 = 1.d0/(1.d0 -nyu12*nyu21 -nyu23*nyu32 -nyu31*nyu13 -2.d0*nyu21*nyu32*nyu13)
-
     DMAT(:,:)=0.d0
-    DMAT(1,1) = E1*(1.d0-nyu23*nyu32)*delta1
-    DMAT(2,2) = E2*(1.d0-nyu13*nyu31)*delta1
-    DMAT(3,3) = E3*(1.d0-nyu12*nyu21)*delta1
-    DMAT(1,2) = E1*(nyu21+nyu31*nyu23)*delta1
-    DMAT(1,3) = E1*(nyu31+nyu21*nyu32)*delta1
-    DMAT(2,3) = E2*(nyu32+nyu12*nyu31)*delta1
-    DMAT(4,4) = G12
-    DMAT(5,5) = G23
-    DMAT(6,6) = G13
+    if( dict_has_key( matl%dict, MC_ORTHOSTIFFNESS ) ) then
+      ! the stiffness D1111, D1122, D2222, D1133, D2233, D3333, D1212, D1313 and D2323
+      call fetch_TableData( MC_ORTHOSTIFFNESS, matl%dict, outa, ierr, ina )
+      if( ierr ) then
+        stop "Fails in fetching orthotropic elastic constants!"
+      endif
+      DMAT(1,1) = outa(1)
+      DMAT(1,2) = outa(2)
+      DMAT(2,2) = outa(3)
+      DMAT(1,3) = outa(4)
+      DMAT(2,3) = outa(5)
+      DMAT(3,3) = outa(6)
+      DMAT(4,4) = outa(7)
+      DMAT(6,6) = outa(8)
+      DMAT(5,5) = outa(9)
+    else
+      call fetch_TableData( MC_ORTHOELASTIC, matl%dict, outa, ierr, ina )
+      if( ierr ) then
+        stop "Fails in fetching orthotropic elastic constants!"
+      endif
+
+      E1    = outa(1)
+      E2    = outa(2)
+      E3    = outa(3)
+      nyu12 = outa(4)
+      nyu13 = outa(5)
+      nyu23 = outa(6)
+      G12   = outa(7)
+      G13   = outa(8)
+      G23   = outa(9)
+      nyu21 = E2/E1*nyu12
+      nyu32 = E3/E2*nyu23
+      nyu31 = E3/E1*nyu13
+      delta1 = 1.d0/(1.d0 -nyu12*nyu21 -nyu23*nyu32 -nyu31*nyu13 -2.d0*nyu21*nyu32*nyu13)
+
+      DMAT(1,1) = E1*(1.d0-nyu23*nyu32)*delta1
+      DMAT(2,2) = E2*(1.d0-nyu13*nyu31)*delta1
+      DMAT(3,3) = E3*(1.d0-nyu12*nyu21)*delta1
+      DMAT(1,2) = E1*(nyu21+nyu31*nyu23)*delta1
+      DMAT(1,3) = E1*(nyu31+nyu21*nyu32)*delta1
+      DMAT(2,3) = E2*(nyu32+nyu12*nyu31)*delta1
+      DMAT(4,4) = G12
+      DMAT(5,5) = G23
+      DMAT(6,6) = G13
+    endif
 
     DMAT(2,1) = DMAT(1,2)
     DMAT(3,2) = DMAT(2,3)
