@@ -28,6 +28,10 @@ module fstr_setup_util
     integer(kind=kint) :: step = 0     !< *STEP of an inp file the card is in, 0 before the first one
     !> step of an inp file from which each !BOUNDARY entry is not active, 0 if it is active to the end
     integer(kind=kint), pointer :: boundary_end(:) => null()
+    !> step of an inp file in which each !CLOAD entry is removed, 0 if it is active to the end
+    integer(kind=kint), pointer :: cload_end(:) => null()
+    !> step of an inp file in which each !DLOAD entry is removed, 0 if it is active to the end
+    integer(kind=kint), pointer :: dload_end(:) => null()
     integer(kind=kint) :: cload_new = 0  !< last *STEP of an inp file whose first *CLOAD has OP=NEW
     integer(kind=kint) :: dload_new = 0  !< last *STEP of an inp file whose first *DLOAD or *DSLOAD has OP=NEW
     integer(kind=kint) :: initial_velocities = 0  !< initial conditions of *INITIAL CONDITIONS, TYPE=VELOCITY, one per dof

@@ -28,8 +28,7 @@ module m_fstr_setup_inp
     , fstr_solid_append_acceleration &
     , fstr_solid_append_cload &
     , fstr_solid_append_dload &
-    , fstr_solid_append_temperature &
-    , fstr_expand_dload_array
+    , fstr_solid_append_temperature
   use m_fstr_param_setup, only &
     : fstr_setup_SOLVER &
     , fstr_setup_NONLINEAR_SOLVER &
@@ -831,16 +830,17 @@ contains
   !> Read in *CLOAD                                                             !
   !-----------------------------------------------------------------------------!
   !> A data line is a node or a node set, the dof and the value. The group (GRPID) of a load is the step it starts in,
-  !> and a load is active to the end, so that FrontISTR keeps its value in the later steps. The loads of a step
-  !> replace those of the earlier steps at their nodes and dof, and OP=NEW of the first *CLOAD in the step replaces
-  !> all of them, by the loads that cancel them, added at the end of the step (fstr_setup_inp_replace_cload).
-  !> The loads given at the same nodes and dof in a step are summed.
+  !> until fstr_setup_inp_groups, and a load is active to the end, so that FrontISTR keeps its value in the later
+  !> steps. The loads of a step replace those of the earlier steps at their nodes and dof, and OP=NEW of the first
+  !> *CLOAD in the step replaces all of them, at the end of the step (fstr_setup_inp_replace_cload): they decrease
+  !> linearly to zero in the step, which P%STATE%cload_end keeps. The loads given at the same nodes and dof in a step
+  !> are summed.
   subroutine fstr_setup_inp_CLOAD( ctrl, P )
     implicit none
     integer(kind=kint) :: ctrl
     type(fstr_param_pack) :: P
 
-    integer(kind=kint) :: rcode, n, op, step
+    integer(kind=kint) :: rcode, n, op, step, old_size
     character(len=HECMW_NAME_LEN) :: amp, rotc_name, data_fmt
     character(len=HECMW_NAME_LEN), allocatable :: grp_names(:)
     integer(kind=kint), allocatable :: dofs(:)
@@ -867,8 +867,10 @@ contains
     if( op == 2 .and. P%STATE%step > 1 ) &
       call fstr_setup_inp_first_op( ctrl, P, '*CLOAD', P%SOLID%CLOAD_ngrp_GRPID, P%SOLID%CLOAD_ngrp_tot, step, op )
     if( op == 2 .and. P%STATE%step > 1 ) P%STATE%cload_new = step
+    old_size = P%SOLID%CLOAD_ngrp_tot
     call fstr_solid_append_cload( P%MESH, P%SOLID, '*CLOAD', step, rotc_name, &
       amp, n, grp_names, dofs, vals )
+    call hecmw_expand_integer_array( P%STATE%cload_end, old_size, P%SOLID%CLOAD_ngrp_tot )
   end subroutine fstr_setup_inp_CLOAD
 
   !-----------------------------------------------------------------------------!
@@ -980,8 +982,9 @@ contains
   !> Appends the n loads of the *DLOAD or the *DSLOAD at the current header of ctrl to the loads of !DLOAD. The group
   !> (GRPID) of a load is the step it starts in, and a load is active to the end, as in fstr_setup_inp_CLOAD. The loads
   !> of a step replace those of the earlier steps, and OP=NEW of the first *DLOAD or *DSLOAD in the step replaces all
-  !> of them, by the loads that cancel them, added at the end of the step (fstr_setup_inp_replace_dload). The pressures
-  !> follow the deformation in a geometrically nonlinear analysis, as the default FOLLOW=YES of !DLOAD.
+  !> of them, at the end of the step (fstr_setup_inp_replace_dload): they decrease linearly to zero in the step, which
+  !> P%STATE%dload_end keeps. The pressures follow the deformation in a geometrically nonlinear analysis, as the default
+  !> FOLLOW=YES of !DLOAD.
   subroutine fstr_setup_inp_dload_append( ctrl, P, header_name, op_given, amp, n, grp_names, labels, lids, params )
     implicit none
     integer(kind=kint) :: ctrl
@@ -1003,6 +1006,7 @@ contains
       call fstr_setup_inp_first_op( ctrl, P, '*DLOAD or *DSLOAD', P%SOLID%DLOAD_ngrp_GRPID, old_size, step, op )
     if( op == 2 .and. P%STATE%step > 1 ) P%STATE%dload_new = step
     call fstr_solid_append_dload( P%MESH, P%SOLID, header_name, step, follow, amp, n, grp_names, lids, params )
+    call hecmw_expand_integer_array( P%STATE%dload_end, old_size, P%SOLID%DLOAD_ngrp_tot )
     call fstr_setup_inp_check_dload( ctrl, P, old_size, labels )
   end subroutine fstr_setup_inp_dload_append
 
@@ -1823,8 +1827,9 @@ contains
 
   !> After the first reading of an inp file of nstep steps, makes the conditions of the last step replace those of
   !> the earlier steps (fstr_setup_inp_replace), and sets the group (GRPID) of each !BOUNDARY entry to the pair of
-  !> the step it starts in and the step it stops in, which fstr_setup_inp_steps takes back. The entries of the model
-  !> data start in the first step, and are in the group 1 without *STEP. The !VELOCITY and !ACCELERATION entries
+  !> the step it starts in and the step it stops in, and that of each !CLOAD and !DLOAD entry to the pair of the step
+  !> it starts in and the step it is removed in, which fstr_setup_inp_steps takes back. The entries of the model data
+  !> start in the first step, and are in the group 1 without *STEP. The !VELOCITY and !ACCELERATION entries
   !> are active from the step they start in to the end.
   subroutine fstr_setup_inp_groups( P, nstep )
     implicit none
@@ -1846,6 +1851,8 @@ contains
         P%SOLID%BOUNDARY_ngrp_GRPID(e) = max( P%SOLID%BOUNDARY_ngrp_GRPID(e), 1 )
       enddo
       if( associated(P%STATE%boundary_end) ) deallocate( P%STATE%boundary_end )
+      if( associated(P%STATE%cload_end) ) deallocate( P%STATE%cload_end )
+      if( associated(P%STATE%dload_end) ) deallocate( P%STATE%dload_end )
       return
     endif
     call fstr_setup_inp_replace( P )
@@ -1856,7 +1863,15 @@ contains
       if( last == 0 ) last = nstep + 1
       P%SOLID%BOUNDARY_ngrp_GRPID(e) = fstr_setup_inp_group_id( s, last, nstep )
     enddo
+    do e = 1, P%SOLID%CLOAD_ngrp_tot
+      P%SOLID%CLOAD_ngrp_GRPID(e) = fstr_setup_inp_load_group_id( P%SOLID%CLOAD_ngrp_GRPID(e), P%STATE%cload_end(e), nstep )
+    enddo
+    do e = 1, P%SOLID%DLOAD_ngrp_tot
+      P%SOLID%DLOAD_ngrp_GRPID(e) = fstr_setup_inp_load_group_id( P%SOLID%DLOAD_ngrp_GRPID(e), P%STATE%dload_end(e), nstep )
+    enddo
     if( associated(P%STATE%boundary_end) ) deallocate( P%STATE%boundary_end )
+    if( associated(P%STATE%cload_end) ) deallocate( P%STATE%cload_end )
+    if( associated(P%STATE%dload_end) ) deallocate( P%STATE%dload_end )
   end subroutine fstr_setup_inp_groups
 
   !> Whether the sum val of loads, whose absolute values sum to scale, is zero up to the round-off of the loads
@@ -1876,14 +1891,25 @@ contains
     fstr_setup_inp_group_id = (last - 1)*nstep + first
   end function fstr_setup_inp_group_id
 
+  !> The group (GRPID) of a load starting in the step first and removed in the step last, or active to the end if last
+  !> is 0, of nstep steps. The group of a load not removed is the step first.
+  integer(kind=kint) function fstr_setup_inp_load_group_id( first, last, nstep )
+    implicit none
+    integer(kind=kint), intent(in) :: first, last, nstep
+
+    fstr_setup_inp_load_group_id = last*nstep + first
+  end function fstr_setup_inp_load_group_id
+
   !> Makes each step of the inp file take the conditions active in it: the !BOUNDARY, !VELOCITY and !ACCELERATION
-  !> entries by the steps in their groups (fstr_setup_inp_groups), and the loads of the step and the earlier steps.
+  !> entries by the steps in their groups (fstr_setup_inp_groups), the loads not removed of the step and the earlier
+  !> steps, and the loads removed in the step or a later step of the step and the earlier steps. The loads removed in
+  !> the step are also its LoadRemoved, which decrease linearly to zero in it.
   subroutine fstr_setup_inp_steps( P )
     implicit none
     type(fstr_param_pack) :: P
 
-    integer(kind=kint) :: nstep, k, e, g, n, i, nb, nv, na
-    integer(kind=kint), allocatable :: groups(:), grpid(:)
+    integer(kind=kint) :: nstep, k, e, g, n, i, nb, nv, na, nr, m
+    integer(kind=kint), allocatable :: groups(:), grpid(:), removed(:), active(:)
 
     if( .not. associated(P%SOLID%step_ctrl) ) return
     nstep = size(P%SOLID%step_ctrl)
@@ -1895,6 +1921,23 @@ contains
     if( nv > 0 ) grpid(nb+1:nb+nv) = P%SOLID%VELOCITY_ngrp_GRPID(1:nv)
     if( na > 0 ) grpid(nb+nv+1:nb+nv+na) = P%SOLID%ACCELERATION_ngrp_GRPID(1:na)
     allocate( groups(max(size(grpid), 1)) )
+
+    ! the groups of the loads removed in a step, which are above nstep (fstr_setup_inp_load_group_id)
+    allocate( removed(P%SOLID%CLOAD_ngrp_tot + P%SOLID%DLOAD_ngrp_tot + 1) )
+    nr = 0
+    do e = 1, P%SOLID%CLOAD_ngrp_tot + P%SOLID%DLOAD_ngrp_tot
+      if( e <= P%SOLID%CLOAD_ngrp_tot ) then
+        g = P%SOLID%CLOAD_ngrp_GRPID(e)
+      else
+        g = P%SOLID%DLOAD_ngrp_GRPID(e - P%SOLID%CLOAD_ngrp_tot)
+      endif
+      if( g <= nstep ) cycle
+      if( any( removed(1:nr) == g ) ) cycle
+      nr = nr + 1
+      removed(nr) = g
+    enddo
+    allocate( active(max(nr, 1)) )
+
     do k = 1, nstep
       n = 0
       do e = 1, size(grpid)
@@ -1909,10 +1952,24 @@ contains
         P%SOLID%step_ctrl(k)%Boundary(:) = groups(1:n)
       endif
       if( P%SOLID%CLOAD_ngrp_tot + P%SOLID%DLOAD_ngrp_tot + P%SOLID%TEMP_ngrp_tot + P%SOLID%SPRING_ngrp_tot > 0 ) then
-        allocate( P%SOLID%step_ctrl(k)%Load(k) )
+        n = 0
+        m = 0
+        do i = 1, nr
+          g = removed(i)
+          if( mod(g-1, nstep) + 1 > k .or. (g-1)/nstep < k ) cycle
+          n = n + 1
+          active(n) = g
+          if( (g-1)/nstep == k ) m = m + 1
+        enddo
+        allocate( P%SOLID%step_ctrl(k)%Load(k + n) )
         do i = 1, k
           P%SOLID%step_ctrl(k)%Load(i) = i
         enddo
+        P%SOLID%step_ctrl(k)%Load(k+1:k+n) = active(1:n)
+        if( m > 0 ) then
+          allocate( P%SOLID%step_ctrl(k)%LoadRemoved(m) )
+          P%SOLID%step_ctrl(k)%LoadRemoved(:) = pack( active(1:n), (active(1:n)-1)/nstep == k )
+        endif
       endif
     enddo
   end subroutine fstr_setup_inp_steps
@@ -2092,8 +2149,8 @@ contains
 
   !> At the end of the step P%STATE%step of an inp file, makes the conditions of the step replace those of the
   !> earlier steps at each of their nodes and dofs, as in the inp format: the !BOUNDARY entries stop there
-  !> (fstr_setup_inp_replace_boundary), the loads are cancelled there (fstr_setup_inp_replace_cload), and the
-  !> distributed loads are cancelled on the faces and the elements of the step (fstr_setup_inp_replace_dload).
+  !> (fstr_setup_inp_replace_boundary), the loads are removed there (fstr_setup_inp_replace_cload), and the
+  !> distributed loads are removed on the faces and the elements of the step (fstr_setup_inp_replace_dload).
   !> A node set given in part gets a new node group, made on all the ranks by the counts of fstr_setup_inp_split,
   !> so that all the ranks have the same conditions and node groups, as in a serial analysis.
   subroutine fstr_setup_inp_replace( P )
@@ -2174,17 +2231,17 @@ contains
     P%SOLID%BOUNDARY_ngrp_tot = n + m
   end subroutine fstr_setup_inp_replace_boundary
 
-  !> Adds in the step k the loads that cancel those of the earlier steps at the nodes and dofs of the loads of the
-  !> step k, or at all their nodes with OP=NEW of the step (P%STATE%cload_new). The earlier loads of a node group
-  !> and a dof are summed, and the load cancelling the sum is given to the group, or to a new node group of the nodes
-  !> of the group that the step k gives.
+  !> Removes in the step k the loads of the earlier steps active in it, at the nodes and dofs of the loads of the step k,
+  !> or all of them with OP=NEW of the step (P%STATE%cload_new), by setting their step P%STATE%cload_end to k. The
+  !> earlier loads of a node group and a dof of which the step k gives some of the nodes are followed by a load of their
+  !> sum from the step k, of a new node group of the rest of the nodes.
   subroutine fstr_setup_inp_replace_cload( P, k )
     implicit none
     type(fstr_param_pack) :: P
     integer(kind=kint), intent(in) :: k
 
     integer(kind=kint) :: n, m, e, f, i, j, nc
-    integer(kind=kint), allocatable :: cand(:), cgrp(:), cdof(:), part(:), first(:)
+    integer(kind=kint), allocatable :: cand(:), cgrp(:), cdof(:), part(:), first(:), map(:)
     real(kind=kreal), allocatable :: val(:), scale(:)
     logical, allocatable :: use(:), mark(:,:)
 
@@ -2193,13 +2250,13 @@ contains
     if( P%STATE%cload_new /= k .and. count( P%SOLID%CLOAD_ngrp_GRPID(1:n) == k ) == 0 ) return
     allocate( use(n), cand(n) )
     do e = 1, n
-      use(e) = P%SOLID%CLOAD_ngrp_GRPID(e) < k .and. P%SOLID%CLOAD_ngrp_DOF(e) > 0
+      use(e) = P%SOLID%CLOAD_ngrp_GRPID(e) < k .and. P%SOLID%CLOAD_ngrp_DOF(e) > 0 .and. P%STATE%cload_end(e) == 0
     enddo
     call fstr_setup_inp_pairs( P%MESH, n, P%SOLID%CLOAD_ngrp_ID, P%SOLID%CLOAD_ngrp_DOF, use, cand, nc, cgrp, cdof )
     if( nc == 0 ) return
 
-    ! the sum of the earlier loads of each pair, which is not cancelled if they cancel each other already
-    allocate( val(nc), scale(nc), first(nc) )
+    ! the sum of the earlier loads of each pair; the loads cancelling each other stay, since they give no load
+    allocate( val(nc), scale(nc), first(nc), map(nc) )
     val(:) = 0.0d0
     scale(:) = 0.0d0
     first(:) = 0
@@ -2212,8 +2269,10 @@ contains
     enddo
     m = 0
     do i = 1, nc
+      map(i) = 0
       if( fstr_setup_inp_cancelled( val(i), scale(i) ) ) cycle
       m = m + 1
+      map(i) = m
       cgrp(m) = cgrp(i)
       cdof(m) = cdof(i)
       val(m) = val(i)
@@ -2221,6 +2280,9 @@ contains
     enddo
     nc = m
     if( nc == 0 ) return
+    do e = 1, n
+      if( cand(e) > 0 ) cand(e) = map(cand(e))
+    enddo
 
     allocate( part(nc) )
     if( P%STATE%cload_new == k ) then
@@ -2236,10 +2298,14 @@ contains
           mark( P%SOLID%CLOAD_ngrp_DOF(e), P%MESH%node_group%grp_item(j) ) = .true.
         enddo
       enddo
-      call fstr_setup_inp_split( P%MESH, nc, cgrp, cdof, mark, .true., 'FSTR_INP_CLOAD_', k, part )
+      call fstr_setup_inp_split( P%MESH, nc, cgrp, cdof, mark, .false., 'FSTR_INP_CLOAD_', k, part )
     endif
 
-    m = count( part(1:nc) /= 0 )
+    do e = 1, n
+      if( cand(e) == 0 ) cycle
+      if( part(cand(e)) /= 0 ) P%STATE%cload_end(e) = k
+    enddo
+    m = count( part(1:nc) > 0 )
     if( m == 0 ) return
     call hecmw_expand_integer_array( P%SOLID%CLOAD_ngrp_GRPID, n, n + m )
     call hecmw_expand_integer_array( P%SOLID%CLOAD_ngrp_ID, n, n + m )
@@ -2248,15 +2314,15 @@ contains
     call hecmw_expand_integer_array( P%SOLID%CLOAD_ngrp_amp, n, n + m )
     call hecmw_expand_integer_array( P%SOLID%CLOAD_ngrp_rotID, n, n + m )
     call hecmw_expand_integer_array( P%SOLID%CLOAD_ngrp_centerID, n, n + m )
+    call hecmw_expand_integer_array( P%STATE%cload_end, n, n + m )
     f = n
     do i = 1, nc
-      if( part(i) == 0 ) cycle
+      if( part(i) <= 0 ) cycle
       f = f + 1
       P%SOLID%CLOAD_ngrp_GRPID(f) = k
-      P%SOLID%CLOAD_ngrp_ID(f) = cgrp(i)
-      if( part(i) > 0 ) P%SOLID%CLOAD_ngrp_ID(f) = part(i)
+      P%SOLID%CLOAD_ngrp_ID(f) = part(i)
       P%SOLID%CLOAD_ngrp_DOF(f) = cdof(i)
-      P%SOLID%CLOAD_ngrp_val(f) = -val(i)
+      P%SOLID%CLOAD_ngrp_val(f) = val(i)
       P%SOLID%CLOAD_ngrp_amp(f) = P%SOLID%CLOAD_ngrp_amp(first(i))
       P%SOLID%CLOAD_ngrp_rotID(f) = P%SOLID%CLOAD_ngrp_rotID(first(i))
       P%SOLID%CLOAD_ngrp_centerID(f) = P%SOLID%CLOAD_ngrp_centerID(first(i))
@@ -2264,23 +2330,22 @@ contains
     P%SOLID%CLOAD_ngrp_tot = n + m
   end subroutine fstr_setup_inp_replace_cload
 
-  !> Adds in the step k the loads that cancel the distributed loads of the earlier steps that the loads of the step k
-  !> replace (fstr_setup_inp_same_dload), or all of them with OP=NEW of the step (P%STATE%dload_new). The earlier loads
-  !> of a group, a label and the same direction or axis are summed (fstr_setup_inp_dload_value), and the load
-  !> cancelling the sum is given to the group if the step k gives all its faces or elements. Since a load of !DLOAD has
-  !> one value on all of its group, the analysis stops if the step k gives some of them. The faces are counted on the
-  !> ranks their elements are internal in, and summed over all the ranks in one allreduce, as in fstr_setup_inp_split,
-  !> so that all the ranks add the same loads or stop, as in a serial analysis.
-  !> DL_C2 and DL_Shell take the square of the rotational speed of CENTRIF, which a negative speed cannot cancel.
+  !> Removes in the step k the distributed loads of the earlier steps active in it that the loads of the step k replace
+  !> (fstr_setup_inp_same_dload), or all of them with OP=NEW of the step (P%STATE%dload_new), by setting their step
+  !> P%STATE%dload_end to k. The earlier loads of a group, a label and the same direction or axis make a sum
+  !> (fstr_setup_inp_dload_value), whose loads are removed if the step k gives all the faces or elements of the group.
+  !> Since a load of !DLOAD has one value on all of its group, the analysis stops if the step k gives some of them.
+  !> The faces are counted on the ranks their elements are internal in, and summed over all the ranks in one allreduce,
+  !> as in fstr_setup_inp_split, so that all the ranks remove the same loads or stop, as in a serial analysis.
   subroutine fstr_setup_inp_replace_dload( P, k )
     implicit none
     type(fstr_param_pack) :: P
     integer(kind=kint), intent(in) :: k
 
     integer(kind=kint) :: n, m, e, f, i, j, c, nc, nr, ig, etype
-    integer(kind=kint), allocatable :: first(:), next(:), head_e(:), head_s(:), rep(:), mark(:), cnt(:)
+    integer(kind=kint), allocatable :: first(:), next(:), head_e(:), head_s(:), rep(:), mark(:), cnt(:), owner(:)
     real(kind=kreal), allocatable :: val(:), scale(:)
-    logical, allocatable :: internal(:)
+    logical, allocatable :: internal(:), removed(:)
     character(len=HECMW_MSG_LEN) :: msg
     character(len=HECMW_NAME_LEN) :: what, items, header
 
@@ -2289,14 +2354,16 @@ contains
     if( P%STATE%dload_new /= k .and. count( P%SOLID%DLOAD_ngrp_GRPID(1:n) == k ) == 0 ) return
 
     ! the sums of the earlier loads of a group and the same label and parameters other than the value, from the load
-    ! first(c) of each sum c, found by the lists of the sums of each group (head_e, head_s and next)
-    allocate( first(n), next(n), val(n), scale(n) )
+    ! first(c) of each sum c, found by the lists of the sums of each group (head_e, head_s and next); owner(e) is the
+    ! load first(c) of the sum of the load e
+    allocate( first(n), next(n), val(n), scale(n), owner(n) )
     allocate( head_e(P%MESH%elem_group%n_grp), head_s(P%MESH%surf_group%n_grp) )
     head_e(:) = 0
     head_s(:) = 0
+    owner(:) = 0
     nc = 0
     do e = 1, n
-      if( P%SOLID%DLOAD_ngrp_GRPID(e) >= k ) cycle
+      if( P%SOLID%DLOAD_ngrp_GRPID(e) >= k .or. P%STATE%dload_end(e) /= 0 ) cycle
       ig = P%SOLID%DLOAD_ngrp_ID(e)
       if( P%SOLID%DLOAD_ngrp_LID(e) == 100 ) then
         c = head_s(ig)
@@ -2323,10 +2390,11 @@ contains
           head_e(ig) = c
         endif
       endif
+      owner(e) = first(c)
       val(c) = val(c) + fstr_setup_inp_dload_value( P, e )
       scale(c) = scale(c) + abs( fstr_setup_inp_dload_value( P, e ) )
     enddo
-    ! the sums not cancelled already
+    ! the sums of the loads not cancelling each other; the others stay, since they give no load
     m = 0
     do c = 1, nc
       if( fstr_setup_inp_cancelled( val(c), scale(c) ) ) cycle
@@ -2414,26 +2482,13 @@ contains
       enddo
     enddo
 
-    call hecmw_expand_integer_array( P%SOLID%DLOAD_ngrp_GRPID, n, n + nc )
-    call hecmw_expand_integer_array( P%SOLID%DLOAD_ngrp_ID, n, n + nc )
-    call hecmw_expand_integer_array( P%SOLID%DLOAD_ngrp_LID, n, n + nc )
-    call hecmw_expand_integer_array( P%SOLID%DLOAD_ngrp_amp, n, n + nc )
-    call fstr_expand_dload_array( P%SOLID%DLOAD_ngrp_params, n, n + nc )
-    do c = 1, nc
-      e = first(c)
-      f = n + c
-      P%SOLID%DLOAD_ngrp_GRPID(f) = k
-      P%SOLID%DLOAD_ngrp_ID(f) = P%SOLID%DLOAD_ngrp_ID(e)
-      P%SOLID%DLOAD_ngrp_LID(f) = P%SOLID%DLOAD_ngrp_LID(e)
-      P%SOLID%DLOAD_ngrp_amp(f) = P%SOLID%DLOAD_ngrp_amp(e)
-      P%SOLID%DLOAD_ngrp_params(:,f) = P%SOLID%DLOAD_ngrp_params(:,e)
-      if( P%SOLID%DLOAD_ngrp_LID(e) == 5 ) then
-        P%SOLID%DLOAD_ngrp_params(0,f) = -sign( sqrt( abs(val(c)) ), val(c) )
-      else
-        P%SOLID%DLOAD_ngrp_params(0,f) = -val(c)
-      endif
+    allocate( removed(n) )
+    removed(:) = .false.
+    removed( first(1:nc) ) = .true.
+    do e = 1, n
+      if( owner(e) == 0 ) cycle
+      if( removed( owner(e) ) ) P%STATE%dload_end(e) = k
     enddo
-    P%SOLID%DLOAD_ngrp_tot = n + nc
   end subroutine fstr_setup_inp_replace_dload
 
   !> Gives each condition e used (use(e)) of the n conditions of the node groups grp(:) and the dofs dof(:) the index
