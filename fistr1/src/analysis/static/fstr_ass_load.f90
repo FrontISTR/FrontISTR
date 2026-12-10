@@ -106,7 +106,9 @@ contains
       ! BUT only when no amplitude is given. An explicit AMP= prescribes the
       ! load's time history, so it is honored in every active step (consistent
       ! with the dynamic load path, which has no such override).
+      ! A load removed in this step decreases linearly from it to zero, likewise.
       if (jj_n_amp <= 0 .and. fstr_isLoadActive(fstrSOLID, grpid, cstep-1)) aval = fval
+      if (jj_n_amp <= 0 .and. fstr_isLoadRemoved(fstrSOLID, grpid, cstep)) aval = (1.0d0 - fstrSOLID%FACTOR(2)) * fval
       iS0 = hecMESH%node_group%grp_index(ig-1) + 1
       iE0 = hecMESH%node_group%grp_index(ig)
 
@@ -219,6 +221,7 @@ contains
       ! Continuing load held at nominal only when no amplitude is given;
       ! an explicit AMP= is honored in every active step (see CLOAD above).
       if (jj_n_amp <= 0 .and. fstr_isLoadActive(fstrSOLID, grpid, cstep-1)) factor = 1.0d0
+      if (jj_n_amp <= 0 .and. fstr_isLoadRemoved(fstrSOLID, grpid, cstep)) factor = 1.0d0 - fstrSOLID%FACTOR(2)
       ! ----- START & END
       fg_surf = (ltype == 100)
       if( fg_surf ) then                  ! surface group

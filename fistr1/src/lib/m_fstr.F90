@@ -1344,6 +1344,16 @@ contains
     endif
   end function
 
+  logical function fstr_isLoadRemoved( fstrSOLID, nbc, cstep )
+    type(fstr_solid)    :: fstrSOLID
+    integer, intent(in) :: nbc    !< group id of boundary condition
+    integer, intent(in) :: cstep  !< current step number
+    fstr_isLoadRemoved = .false.
+    if( .not. associated(fstrSOLID%step_ctrl) ) return
+    if( cstep<1 .or. cstep>fstrSOLID%nstep_tot ) return
+    fstr_isLoadRemoved = isLoadRemoved( nbc, fstrSOLID%step_ctrl(cstep) )
+  end function
+
   logical function fstr_isContactActive( fstrSOLID, nbc, cstep )
     type(fstr_solid)     :: fstrSOLID !< type fstr_solid
     integer, intent(in) :: nbc       !< group id of boundary condition
