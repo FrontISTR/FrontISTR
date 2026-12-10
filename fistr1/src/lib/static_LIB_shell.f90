@@ -1454,6 +1454,19 @@ contains
     call ShellMITC_TensorToStrainVector(local_tensor, local_strain)
   end subroutine ShellMITC_ShellStrainToLocal
 
+  !> In-plane trace of a shell strain in the local Cartesian material frame.
+  !! The shell strain components are covariant, so they scale with the squared
+  !! lengths of the natural base vectors and their plain sum is not the trace.
+  pure function ShellMITC_InPlaneStrainTrace(strain, transform) result(trace)
+    real(kind=kreal), intent(in) :: strain(6), transform(3,3)
+    real(kind=kreal) :: trace
+    real(kind=kreal) :: tensor(3,3), local_tensor(3,3)
+
+    call ShellMITC_StrainVectorToTensor(strain, tensor)
+    local_tensor = matmul(transform, matmul(tensor, transpose(transform)))
+    trace = local_tensor(1,1)+local_tensor(2,2)
+  end function ShellMITC_InPlaneStrainTrace
+
   subroutine ShellMITC_LocalStrainToShell(local_strain, transform_inverse, strain)
     real(kind=kreal), intent(in) :: local_strain(6), transform_inverse(3,3)
     real(kind=kreal), intent(out) :: strain(6)
@@ -1588,6 +1601,7 @@ contains
 
     real(kind=kreal) :: D(5, 5), strain(5), stress_shell(5)
     real(kind=kreal) :: dstress(6), dstress_trace(6), trace_coeff
+    real(kind=kreal) :: trace_transform(3, 3), trace_transform_inverse(3, 3)
     if( isElastoplastic(gauss%pMaterial%mtype) ) then
       if( .not.associated(gauss%fstatus) .or. .not.associated(gauss%istatus) ) then
         call ShellMITC_AbortMaterialError(etype, J2_BAD_STATE)
@@ -1640,7 +1654,10 @@ contains
 
     if( flag == UPDATELAG ) then
       trace_coeff = ShellPlaneStressTraceCoeff(gauss, n_layer)
-      call ShellObjectiveTraceStressIncrement(gauss%stress_bak(1:6), dstrain, dstress_trace, trace_coeff)
+      call ShellMITC_MaterialTransform(material_local_basis, material_reciprocal_basis, &
+        trace_transform, trace_transform_inverse)
+      call ShellObjectiveTraceStressIncrement(gauss%stress_bak(1:6), &
+        ShellMITC_InPlaneStrainTrace(dstrain, trace_transform), dstress_trace, trace_coeff)
       gauss%strain(1:6) = gauss%strain_bak(1:6)+dstrain
       gauss%stress(1:6) = gauss%stress_bak(1:6)+dstress_trace+dstress
       gauss%strain_energy = gauss%strain_energy_bak+dot_product(gauss%stress(1:6), dstrain)
@@ -1756,8 +1773,11 @@ contains
     stress(6) = tensor(3, 1)
   end subroutine ShellTensorToStressVector
 
-  pure subroutine ShellObjectiveTraceStressIncrement(stress_old, dstrain, dstress_trace, trace_coeff)
-    real(kind=kreal), intent(in) :: stress_old(6), dstrain(6)
+  !> Stress change -stress*tr(D) of the UL update.  inplane_trace is the in-plane
+  !! trace of the strain increment in the local Cartesian material frame;
+  !! trace_coeff adds the plane-stress thickness strain to it.
+  pure subroutine ShellObjectiveTraceStressIncrement(stress_old, inplane_trace, dstress_trace, trace_coeff)
+    real(kind=kreal), intent(in) :: stress_old(6), inplane_trace
     real(kind=kreal), intent(out) :: dstress_trace(6)
     real(kind=kreal), intent(in), optional :: trace_coeff
 
@@ -1767,24 +1787,25 @@ contains
     call ShellStressVectorToTensor(stress_old, stress_tensor)
     coeff = 1.0D0
     if (present(trace_coeff)) coeff = trace_coeff
-    trD = coeff*(dstrain(1)+dstrain(2))+dstrain(3)
+    trD = coeff*inplane_trace
     dstress_tensor = -stress_tensor*trD
     call ShellTensorToStressVector(dstress_tensor, dstress_trace)
   end subroutine ShellObjectiveTraceStressIncrement
 
-  pure subroutine ShellAddULObjectiveTraceTangent(stress_old, ncol, B, DB, trace_coeff)
+  pure subroutine ShellAddULObjectiveTraceTangent(stress_old, ncol, B, DB, transform, trace_coeff)
     integer(kind=kint), intent(in) :: ncol
     real(kind=kreal), intent(in) :: stress_old(6), B(5, ncol)
     real(kind=kreal), intent(inout) :: DB(5, ncol)
+    real(kind=kreal), intent(in) :: transform(3, 3)
     real(kind=kreal), intent(in), optional :: trace_coeff
 
     integer(kind=kint) :: j
     real(kind=kreal) :: dstrain_col(6), dstress_trace(6)
 
     do j = 1, ncol
-      dstrain_col = 0.0D0
-      dstrain_col(1:2) = B(1:2, j)
-      call ShellObjectiveTraceStressIncrement(stress_old, dstrain_col, dstress_trace, trace_coeff)
+      dstrain_col = (/ B(1, j), B(2, j), 0.0D0, B(3, j), B(4, j), B(5, j) /)
+      call ShellObjectiveTraceStressIncrement(stress_old, &
+        ShellMITC_InPlaneStrainTrace(dstrain_col, transform), dstress_trace, trace_coeff)
       DB(1, j) = DB(1, j)+dstress_trace(1)
       DB(2, j) = DB(2, j)+dstress_trace(2)
       DB(3, j) = DB(3, j)+dstress_trace(4)
@@ -1886,6 +1907,7 @@ contains
     real(kind=kreal) :: D(5, 5), B(5, ndof*nn), DB(5, ndof*nn)
     real(kind=kreal) :: basis_variation(3, ndof*nn, 3)
     real(kind=kreal) :: stress_vec(5), stress_old_vec(6), alpha, trace_coeff
+    real(kind=kreal) :: trace_transform(3, 3), trace_transform_inverse(3, 3)
     real(kind=kreal) :: point_triad(3, 3), covariant_basis(3, 3)
     real(kind=kreal) :: tangent_basis(3, 2), reciprocal_basis(3, 3), local_basis(3, 3)
     real(kind=kreal) :: material_reciprocal_basis(3, 3), material_local_basis(3, 3)
@@ -1990,7 +2012,10 @@ contains
             stress_old_vec = gausses(lx)%stress_bak(1:6)
             trace_coeff = ShellPlaneStressTraceCoeff(gausses(lx), ilayer)
           endif
-          call ShellAddULObjectiveTraceTangent(stress_old_vec, ndof*nn, B, DB, trace_coeff=trace_coeff)
+          call ShellMITC_MaterialTransform(material_local_basis, material_reciprocal_basis, &
+            trace_transform, trace_transform_inverse)
+          call ShellAddULObjectiveTraceTangent(stress_old_vec, ndof*nn, B, DB, trace_transform, &
+            trace_coeff=trace_coeff)
         endif
 
         do jsize = 1, ndof*nn
