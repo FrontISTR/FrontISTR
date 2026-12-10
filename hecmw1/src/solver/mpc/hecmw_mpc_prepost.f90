@@ -374,7 +374,6 @@ contains
       time_dumm = 0.d0
       do i = 1, neig
         call hecmw_tback_x(hecMESH, hecMAT%NDOF, eigvec(:,i), time_dumm)
-        !!! need normalization???
       enddo
     end select
   end subroutine hecmw_mpc_tback_eigvec

@@ -34,10 +34,10 @@ contains
     type(fstr_eigen_vec), pointer :: Q(:)
 
     integer(kind=kint), intent(in) :: iter
-    integer(kind=kint) :: N, NP, NDOF, NNDOF, NPNDOF
+    integer(kind=kint) :: NP, NDOF, NPNDOF
     integer(kind=kint) :: i, j, k, in, nget
     integer(kind=kint) :: ierr, maxiter
-    real(kind=kreal)   :: resid, chk, vmax, sigma, tolerance
+    real(kind=kreal)   :: resid, chk, sigma, tolerance
     real(kind=kreal), allocatable :: alpha(:), beta(:), temp(:)
     real(kind=kreal), allocatable :: L(:,:)
 
@@ -46,10 +46,8 @@ contains
     real(kind=kreal), pointer       :: eigval(:)
     logical :: is_converge
 
-    N      = hecMAT%N
     NP     = hecMAT%NP
     NDOF   = hecMESH%n_dof
-    NNDOF  = N *NDOF
     NPNDOF = NP*NDOF
     eigval => fstrEIG%eigval
     eigvec => fstrEIG%eigvec
@@ -138,26 +136,6 @@ contains
             eigvec(i, k) = eigvec(i, k) + Q(j)%q(i) * L(j, in)
           enddo
         enddo
-      enddo
-
-      do j=1, iter
-        chk  = 0.0d0
-        vmax = 0.0d0
-        do i = 1, NNDOF
-          chk  = max(chk,  dabs(eigvec(i,j)))
-          vmax = max(vmax, eigvec(i,j))
-        enddo
-        call hecmw_allreduce_R1(hecMESH, chk, hecmw_max)
-        call hecmw_allreduce_R1(hecMESH, vmax, hecmw_max)
-        if(chk /= 0.0d0)then
-          ! The largest component becomes +1. A tie between +a and -a goes to the
-          ! positive one so that serial and parallel runs pick the same sign.
-          if(vmax /= chk) chk = -chk
-          chk = 1.0d0/chk
-          do i = 1, NNDOF
-            eigvec(i,j) = eigvec(i,j) * chk
-          enddo
-        endif
       enddo
     endif
 
