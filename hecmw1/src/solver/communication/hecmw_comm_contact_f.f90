@@ -22,13 +22,13 @@ module m_hecmw_contact_comm
 
   type hecmwST_contact_comm
     private
-    integer(kind=kint) :: n_neighbor_pe
-    integer(kind=kint), pointer :: neighbor_pe(:)
+    integer(kind=kint) :: n_neighbor_pe = 0
+    integer(kind=kint), pointer :: neighbor_pe(:) => null()
     integer(kind=kint) :: MPI_COMM
-    integer(kind=kint), pointer :: ext_index(:)
-    integer(kind=kint), pointer :: ext_item(:)
-    integer(kind=kint), pointer :: int_index(:)
-    integer(kind=kint), pointer :: int_item(:)
+    integer(kind=kint), pointer :: ext_index(:) => null()
+    integer(kind=kint), pointer :: ext_item(:) => null()
+    integer(kind=kint), pointer :: int_index(:) => null()
+    integer(kind=kint), pointer :: int_item(:) => null()
   end type hecmwST_contact_comm
 
   integer(kind=kint), parameter :: op_overwrite = 46810
