@@ -6299,8 +6299,10 @@ contains
     enddo
   end subroutine mf_fwd_task
 
-  !> Backward-solve task of supernode s: solve the front, then a task per child, which depends
-  !> on its parent alone. The children use the arguments of this call, so it waits for them.
+  !> Backward-solve task of supernode s: solve the front, then a task per child but the last,
+  !> with which the task continues, so that a thread waiting below has itself solved the fronts
+  !> down to a leaf. A child depends on its parent alone. The children use the arguments of this
+  !> call, so it waits for them.
   recursive subroutine mf_bwd_task(sym, fct, s, z, xx)
     implicit none
     type(hecmwST_mf_symbolic), intent(in) :: sym
@@ -6308,14 +6310,19 @@ contains
     integer(kind=kint), intent(in) :: s
     real(kind=kreal), intent(in) :: z(:)
     real(kind=kreal), intent(inout) :: xx(:)
-    integer(kind=kint) :: j, c
+    integer(kind=kint) :: j, c, ss
 
-    call mf_super_bwd(sym, fct, fct%sn(s), s, z, xx)
-    do j = fct%cptr(s), fct%cptr(s+1) - 1
-      c = fct%clist(j)
-      !$omp task default(shared) firstprivate(c)
-      call mf_bwd_task(sym, fct, c, z, xx)
-      !$omp end task
+    ss = s
+    do
+      call mf_super_bwd(sym, fct, fct%sn(ss), ss, z, xx)
+      if (fct%cptr(ss+1) == fct%cptr(ss)) exit
+      do j = fct%cptr(ss), fct%cptr(ss+1) - 2
+        c = fct%clist(j)
+        !$omp task default(shared) firstprivate(c)
+        call mf_bwd_task(sym, fct, c, z, xx)
+        !$omp end task
+      enddo
+      ss = fct%clist(fct%cptr(ss+1) - 1)
     enddo
     !$omp taskwait
   end subroutine mf_bwd_task
