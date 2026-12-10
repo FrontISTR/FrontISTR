@@ -12,7 +12,10 @@ foreach(case data_line solver_twice parameters unknown_card static_frequency fre
     dload_overlap dload_grav_overlap dload_centrif_absolute dload_plane_thickness dload_centrif_plane_steps dsload_label
     surface_face surface_node_name elastic_orthotropic elastic_ortho elastic_descending elastic_initial_only
     elastic_frequency density_temperature expansion_ortho expansion_dependencies expansion_no_data
-    expansion_zero)
+    expansion_zero dynamic_warnings dynamic_alpha dynamic_relative dynamic_time static_dynamic
+    dynamic_steps dynamic_later damping_twice damping_before_material damping_material_twice damping_structural
+    damping_explicit static_dynamic_cards velocity_static boundary_type velocity_op_new op_new_after_velocity
+    velocity_input velocity_dof temperature_dynamic dynamic_no_step dynamic_after_end_step)
   add_test(NAME test_serial_unit/input/${case}
     COMMAND ${CMAKE_COMMAND}
       -DPROGRAM=$<TARGET_FILE:fistr1>

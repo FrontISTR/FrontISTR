@@ -1,0 +1,64 @@
+**
+** A time history analysis of the implicit integration read from this inp file alone: the HHT method of
+** ALPHA=-0.1 with 10 fixed increments of 0.01 (DIRECT), and the Rayleigh damping of *DAMPING, different in
+** the material M1 of the elements 1 and 2 and the material M2 of the elements 3 and 4. The load at the tip
+** in -z rises to 1.0 by the amplitude A1 at time 0.05.
+**
+*HEADING
+cantilever, 4 x 1 x 1 C3D8 elements of two materials
+*NODE, NSET=NALL
+1, 0.0, 0.0, 0.0
+2, 1.0, 0.0, 0.0
+3, 2.0, 0.0, 0.0
+4, 3.0, 0.0, 0.0
+5, 4.0, 0.0, 0.0
+6, 0.0, 1.0, 0.0
+7, 1.0, 1.0, 0.0
+8, 2.0, 1.0, 0.0
+9, 3.0, 1.0, 0.0
+10, 4.0, 1.0, 0.0
+11, 0.0, 0.0, 1.0
+12, 1.0, 0.0, 1.0
+13, 2.0, 0.0, 1.0
+14, 3.0, 0.0, 1.0
+15, 4.0, 0.0, 1.0
+16, 0.0, 1.0, 1.0
+17, 1.0, 1.0, 1.0
+18, 2.0, 1.0, 1.0
+19, 3.0, 1.0, 1.0
+20, 4.0, 1.0, 1.0
+*ELEMENT, TYPE=C3D8, ELSET=EA
+1, 1, 2, 7, 6, 11, 12, 17, 16
+2, 2, 3, 8, 7, 12, 13, 18, 17
+*ELEMENT, TYPE=C3D8, ELSET=EB
+3, 3, 4, 9, 8, 13, 14, 19, 18
+4, 4, 5, 10, 9, 14, 15, 20, 19
+*NSET, NSET=FIX
+1, 6, 11, 16
+*NSET, NSET=TIP
+5, 10, 15, 20
+*MATERIAL, NAME=M1
+*ELASTIC
+1000.0, 0.3
+*DENSITY
+0.01
+*DAMPING, ALPHA=0.5, BETA=0.002
+*MATERIAL, NAME=M2
+*ELASTIC
+1000.0, 0.3
+*DENSITY
+0.01
+*DAMPING, ALPHA=0.2, BETA=0.001
+*SOLID SECTION, ELSET=EA, MATERIAL=M1
+*SOLID SECTION, ELSET=EB, MATERIAL=M2
+*AMPLITUDE, NAME=A1
+0.0, 0.0, 0.05, 1.0, 1.0, 1.0
+*WRITE, RESULT, FREQUENCY=5
+*BOUNDARY
+FIX, 1, 3
+*STEP
+*DYNAMIC, DIRECT, ALPHA=-0.1
+0.01, 0.1
+*CLOAD, AMPLITUDE=A1
+TIP, 3, -1.0
+*END STEP

@@ -30,6 +30,8 @@ module fstr_setup_util
     integer(kind=kint), pointer :: boundary_end(:) => null()
     integer(kind=kint) :: cload_new = 0  !< last *STEP of an inp file whose first *CLOAD has OP=NEW
     integer(kind=kint) :: dload_new = 0  !< last *STEP of an inp file whose first *DLOAD or *DSLOAD has OP=NEW
+    integer(kind=kint) :: initial_velocities = 0  !< initial conditions of *INITIAL CONDITIONS, TYPE=VELOCITY, one per dof
+    logical :: in_step = .false.         !< the card of an inp file is between *STEP and *END STEP
   end type fstr_card_state
 
   !> Package of all data needs to initialize

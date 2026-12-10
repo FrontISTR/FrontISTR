@@ -382,6 +382,7 @@ contains
     logical :: yes
 
     if( mod(istep,fstrDYNAMIC%nout_monit)/=0 ) return
+    if( fstrDYNAMIC%ngrp_monit <= 0 ) return
 
     if( fstrDYNAMIC%idx_eqa/=11 .and. istep>0 ) then
       idx = 2

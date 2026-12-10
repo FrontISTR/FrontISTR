@@ -13,7 +13,9 @@ module m_fstr_setup_inp
   use hecmw_setup_util, only &
     : hecmw_expand_integer_array &
     , hecmw_expand_real_array &
-    , hecmw_streqr
+    , hecmw_streqr &
+    , node_grp_name_to_id_ex
+  use mMaterial, only : M_DAMPING_RM, M_DAMPING_RK
   use fstr_setup_util
   use m_fstr_solid_setup, only &
     : fstr_setup_SECTION &
@@ -21,6 +23,8 @@ module m_fstr_setup_inp
     , fstr_setup_WRITE_store &
     , fstr_setup_step_links &
     , fstr_solid_append_boundary &
+    , fstr_solid_append_velocity &
+    , fstr_solid_append_acceleration &
     , fstr_solid_append_cload &
     , fstr_solid_append_dload &
     , fstr_solid_append_temperature &
@@ -90,16 +94,24 @@ contains
     end if
 
     P%STATE%step = 0
+    P%STATE%in_step = .false.
     call fstr_setup_inp_read_cards( ctrl, T, 1, total, P )
 
     ! ----- the other counts stay 0: the materials are those of the mesh,
     ! and the other cards are not stored in the arrays that fstr_setup_prepare allocates.
-    ! The steps are those of a static analysis. An eigen analysis takes the default step, as without *STEP.
-    if( P%PARAM%solution_type == kstSTATIC ) counts%steps = fstr_card_total( T, total, 'STEP' )
+    ! The steps are those of a static or a dynamic analysis. An eigen analysis takes the default step, as without *STEP.
+    if( P%PARAM%solution_type == kstSTATIC .or. P%PARAM%solution_type == kstDYNAMIC ) &
+      counts%steps = fstr_card_total( T, total, 'STEP' )
     counts%autoinc_params = fstr_card_total( T, total, 'AUTOINC_PARAM' )
     counts%converg_params = fstr_card_total( T, total, 'CONVERG_PARAM' )
+    if( P%PARAM%solution_type == kstDYNAMIC ) counts%initial_conditions = P%STATE%initial_velocities
     if( counts%steps > 0 .and. fstr_card_total( T, total, 'analysis' ) /= counts%steps ) &
-      call fstr_setup_util_err_stop( '### Error: *STEP : each step needs one *STATIC' )
+      call fstr_setup_util_err_stop( '### Error: *STEP : each step needs one *STATIC or *DYNAMIC' )
+    if( P%PARAM%solution_type /= kstDYNAMIC .and. P%SOLID%VELOCITY_ngrp_tot + P%SOLID%ACCELERATION_ngrp_tot > 0 ) &
+      call fstr_setup_util_err_stop( '### Error: *BOUNDARY : TYPE=VELOCITY and TYPE=ACCELERATION need *DYNAMIC' )
+    ! A dynamic analysis stops at any temperatures given, with or without a thermal expansion (dynamic_mat_ass_load)
+    if( P%PARAM%solution_type == kstDYNAMIC .and. P%SOLID%TEMP_ngrp_tot > 0 ) &
+      call fstr_setup_util_err_stop( '### Error: *TEMPERATURE : the temperatures are not supported yet with *DYNAMIC' )
     call fstr_setup_inp_groups( P, counts%steps )
     call fstr_setup_prepare( P, counts )
     call fstr_setup_inp_formulation( P )
@@ -107,6 +119,7 @@ contains
     ! -----
     rcode = fstr_ctrl_rewind( ctrl )
     P%STATE%step = 0
+    P%STATE%initial_velocities = 0
     call fstr_setup_inp_read_cards( ctrl, T, 2, total, P )
     call fstr_setup_inp_steps( P )
 
@@ -130,12 +143,14 @@ contains
     call fstr_card_add( T, 'END STEP' )
     call fstr_card_add( T, 'STATIC',   first=fstr_setup_inp_STATIC, second=fstr_setup_inp_STATIC_store, seq='analysis' )
     call fstr_card_add( T, 'FREQUENCY', first=fstr_setup_inp_FREQUENCY, seq='analysis' )
+    call fstr_card_add( T, 'DYNAMIC',  first=fstr_setup_inp_DYNAMIC, second=fstr_setup_inp_DYNAMIC_store, seq='analysis' )
     call fstr_card_add( T, 'BOUNDARY', first=fstr_setup_inp_BOUNDARY )
     call fstr_card_add( T, 'CLOAD',    first=fstr_setup_inp_CLOAD )
     call fstr_card_add( T, 'DLOAD',    first=fstr_setup_inp_DLOAD )
     call fstr_card_add( T, 'DSLOAD',   first=fstr_setup_inp_DSLOAD )
     call fstr_card_add( T, 'TEMPERATURE', first=fstr_setup_inp_TEMPERATURE )
-    call fstr_card_add( T, 'INITIAL CONDITIONS', first=fstr_setup_inp_INITIAL_CONDITIONS )
+    call fstr_card_add( T, 'INITIAL CONDITIONS', first=fstr_setup_inp_INITIAL_CONDITIONS, &
+      second=fstr_setup_inp_INITIAL_VELOCITY )
 
     ! The material constants, stored in the material of the last *MATERIAL. hecmw1 also reads *ELASTIC
     ! and *DENSITY into the materials of the mesh.
@@ -143,6 +158,7 @@ contains
     call fstr_card_add( T, 'ELASTIC',   second=fstr_setup_inp_ELASTIC )
     call fstr_card_add( T, 'DENSITY',   second=fstr_setup_inp_DENSITY )
     call fstr_card_add( T, 'EXPANSION', second=fstr_setup_inp_EXPANSION )
+    call fstr_card_add( T, 'DAMPING',   second=fstr_setup_inp_DAMPING )
 
     ! FrontISTR's own cards, read as the cnt cards
     call fstr_card_add( T, 'SOLVER',   first=fstr_setup_SOLVER )
@@ -207,9 +223,11 @@ contains
     do
       rcode = fstr_ctrl_get_c_h_name_inp( ctrl, header_name, HECMW_NAME_LEN )
       if( ipass == 1 ) then
+        if( header_name == '*STEP' ) P%STATE%in_step = .true.
+        if( header_name == '*END STEP' ) P%STATE%in_step = .false.
         select case( trim(header_name) )
-        case( '*STEP', '*END STEP', '*STATIC', '*FREQUENCY', '*BOUNDARY', '*CLOAD', '*DLOAD', '*DSLOAD', &
-            '*TEMPERATURE', '*INITIAL CONDITIONS', '*ELASTIC', '*EXPANSION' )
+        case( '*STEP', '*END STEP', '*STATIC', '*FREQUENCY', '*DYNAMIC', '*BOUNDARY', '*CLOAD', '*DLOAD', '*DSLOAD', &
+            '*TEMPERATURE', '*INITIAL CONDITIONS', '*ELASTIC', '*EXPANSION', '*DAMPING' )
           rcode = fstr_ctrl_get_line( ctrl, fstr_ctrl_get_c_h_pos(ctrl), header, len(header) )
           if( rcode /= 0 ) call fstr_ctrl_err_stop
           comma = index( header, ',' )
@@ -234,8 +252,10 @@ contains
                 supported = param == 'DIRECT'
               case( '*FREQUENCY' )
                 supported = param == 'SOLVER' .or. param == 'STORAGE'
+              case( '*DYNAMIC' )
+                supported = param == 'DIRECT' .or. param == 'EXPLICIT' .or. param == 'ALPHA' .or. param == 'SOLVER'
               case( '*BOUNDARY' )
-                supported = param == 'AMPLITUDE' .or. param == 'OP' .or. param == 'FIXED'
+                supported = param == 'AMPLITUDE' .or. param == 'OP' .or. param == 'FIXED' .or. param == 'TYPE'
               case( '*CLOAD', '*DLOAD' )
                 supported = param == 'AMPLITUDE' .or. param == 'OP'
               case( '*DSLOAD' )
@@ -249,13 +269,16 @@ contains
                 supported = param == 'TYPE'
               case( '*EXPANSION' )
                 supported = param == 'TYPE' .or. param == 'ZERO'
+              case( '*DAMPING' )
+                supported = param == 'ALPHA' .or. param == 'BETA' .or. param == 'STRUCTURAL'
               end select
               ! FrontISTR cannot shift the time of an amplitude
               if( param == 'TIME DELAY' .and. ( header_name == '*BOUNDARY' .or. header_name == '*CLOAD' &
                 .or. header_name == '*DLOAD' .or. header_name == '*DSLOAD' ) ) &
                 call fstr_setup_inp_err_stop( ctrl, 'TIME DELAY is not supported yet' )
               if( ( header_name == '*DLOAD' .and. ( param == 'LOAD CASE' .or. param == 'SECTOR' ) ) .or. &
-                ( header_name == '*DSLOAD' .and. param == 'SUBMODEL' ) ) &
+                ( header_name == '*DSLOAD' .and. param == 'SUBMODEL' ) .or. &
+                ( header_name == '*DYNAMIC' .and. param == 'RELATIVE TO ABSOLUTE' ) ) &
                 call fstr_setup_inp_err_stop( ctrl, trim(param)//' is not supported yet' )
               ! the field variables are more columns of the data lines
               if( param == 'DEPENDENCIES' .and. header_name == '*EXPANSION' ) &
@@ -347,7 +370,8 @@ contains
   !> AMPLITUDE= of a condition stops with more than one step, since FrontISTR takes the amplitude again in each step
   !> a condition is active, while the inp format keeps the value at the end of the step in the later steps.
   !> *FREQUENCY stops with more than one step, since an eigen analysis takes the default step. So does *TEMPERATURE,
-  !> since the temperatures are not read in the later steps yet.
+  !> since the temperatures are not read in the later steps yet, and *DYNAMIC, since *BOUNDARY is not carried over
+  !> the steps of a dynamic analysis yet.
   subroutine fstr_setup_inp_STEP( ctrl, P )
     implicit none
     integer(kind=kint) :: ctrl
@@ -371,6 +395,7 @@ contains
           call fstr_setup_inp_steps_err_stop( ctrl, 'AMPLITUDE= of a condition' )
       endif
       if( P%PARAM%solution_type == kstEIGEN ) call fstr_setup_inp_steps_err_stop( ctrl, '*FREQUENCY' )
+      if( P%PARAM%solution_type == kstDYNAMIC ) call fstr_setup_inp_steps_err_stop( ctrl, '*DYNAMIC' )
       if( P%SOLID%TEMP_ngrp_tot > 0 ) call fstr_setup_inp_steps_err_stop( ctrl, '*TEMPERATURE' )
     endif
 
@@ -469,7 +494,7 @@ contains
     P%SOLID%step_ctrl(k)%initdt = dt
     if( is_direct == 1 ) then
       P%SOLID%step_ctrl(k)%inc_type = stepFixedInc
-      P%SOLID%step_ctrl(k)%num_substep = max( int( (period + 0.999999999d0*dt)/dt ), 1 )
+      P%SOLID%step_ctrl(k)%num_substep = fstr_setup_inp_increments( dt, period )
     else
       P%SOLID%step_ctrl(k)%inc_type = stepAutoInc
       P%SOLID%step_ctrl(k)%mindt = min( dtmin, dt )
@@ -524,6 +549,133 @@ contains
   end subroutine fstr_setup_inp_FREQUENCY
 
   !-----------------------------------------------------------------------------!
+  !> Read in *DYNAMIC                                                           !
+  !-----------------------------------------------------------------------------!
+  !> A time history analysis set as by !DYNAMIC: the implicit integration is the HHT method of ALPHA (-0.05 by
+  !> default), which is the Newmark-beta method for ALPHA=0, and EXPLICIT is the explicit integration. The mass is lumped.
+  !> The data line is the initial increment, the time period of the step, and the minimum and the maximum increments.
+  !> The increments are fixed to the initial one, with or without DIRECT, since FrontISTR changes the increments by
+  !> the iterations of the Newton method only, not by the accuracy of the time integration.
+  !> EXPLICIT extends a time period that is not a multiple of the increment with a warning (fstr_setup_inp_explicit_period).
+  !> *DYNAMIC stops outside *STEP and *END STEP, since the default step would extend the time period to whole
+  !> increments even in the implicit integration.
+  subroutine fstr_setup_inp_DYNAMIC( ctrl, P )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+
+    integer(kind=kint) :: rcode, is_direct, is_explicit, is_alpha
+    real(kind=kreal) :: dt, period, alpha
+    character(len=HECMW_NAME_LEN) :: solver
+    character(len=HECMW_MSG_LEN) :: msg
+
+    if( .not. P%STATE%in_step ) call fstr_setup_inp_err_stop( ctrl, 'must be given between *STEP and *END STEP' )
+    if( P%STATE%step > 1 ) call fstr_setup_inp_steps_err_stop( ctrl, '*DYNAMIC' )
+    if( P%STATE%slot%first > 1 ) call fstr_setup_inp_err_stop( ctrl, 'only one analysis card is allowed in a step' )
+
+    is_direct = 0
+    rcode = fstr_ctrl_get_param_ex( ctrl, 'DIRECT ', '# ', 0, 'E', is_direct )
+    is_explicit = 0
+    rcode = fstr_ctrl_get_param_ex( ctrl, 'EXPLICIT ', '# ', 0, 'E', is_explicit )
+    is_alpha = 0
+    rcode = fstr_ctrl_get_param_ex( ctrl, 'ALPHA ', '# ', 0, 'E', is_alpha )
+    alpha = -0.05d0
+    rcode = fstr_ctrl_get_param_ex( ctrl, 'ALPHA ', '# ', 0, 'R', alpha )
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
+    solver = ' '
+    rcode = fstr_ctrl_get_param_ex( ctrl, 'SOLVER ', '# ', 0, 'S', solver )
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
+    if( solver /= ' ' ) call fstr_setup_inp_warn( ctrl, P, 'SOLVER='//trim(solver)// &
+      ' is skipped. The linear solver is given by *SOLVER, DIRECTmf by default' )
+    call fstr_setup_inp_dynamic_time( ctrl, dt, period )
+    if( is_direct == 0 ) call fstr_setup_inp_warn( ctrl, P, &
+      'the increments are fixed to the initial increment, as with DIRECT' )
+
+    if( is_explicit == 1 ) then
+      if( is_alpha == 1 ) call fstr_setup_inp_warn( ctrl, P, 'ALPHA is not used with EXPLICIT' )
+      if( fstr_setup_inp_explicit_period( dt, period ) > period ) then
+        write( msg, '(a,i0,a)' ) 'the time period is extended to ', fstr_setup_inp_increments( dt, period ), &
+          ' increments, since EXPLICIT does not shorten the last increment'
+        call fstr_setup_inp_warn( ctrl, P, trim(msg) )
+      endif
+      P%DYN%idx_eqa = 11
+      P%DYN%alpha = 0.0d0
+    else
+      if( alpha < -1.0d0/3.0d0 .or. alpha > 0.0d0 ) &
+        call fstr_setup_inp_err_stop( ctrl, 'ALPHA must be from -1/3 to 0' )
+      P%DYN%idx_eqa = 2
+      if( alpha >= 0.0d0 ) P%DYN%idx_eqa = 1
+      P%DYN%alpha = alpha
+      P%DYN%beta  = 0.25d0*(1.0d0-alpha)**2
+      P%DYN%gamma = 0.5d0-alpha
+    endif
+    P%DYN%idx_resp = 1
+    P%DYN%t_delta = dt
+    P%DYN%n_step = fstr_setup_inp_increments( dt, period )
+    P%PARAM%solution_type = kstDYNAMIC
+  end subroutine fstr_setup_inp_DYNAMIC
+
+  !> Read in *DYNAMIC after fstr_setup_prepare and store its fixed increments in the step
+  subroutine fstr_setup_inp_DYNAMIC_store( ctrl, P )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+
+    integer(kind=kint) :: k
+    real(kind=kreal) :: dt, period
+
+    k = P%STATE%step
+    call fstr_setup_inp_dynamic_time( ctrl, dt, period )
+    if( P%DYN%idx_eqa == 11 ) period = fstr_setup_inp_explicit_period( dt, period )
+    P%SOLID%step_ctrl(k)%inc_type = stepFixedInc
+    P%SOLID%step_ctrl(k)%initdt = dt
+    P%SOLID%step_ctrl(k)%mindt = dt
+    P%SOLID%step_ctrl(k)%maxdt = dt
+    P%SOLID%step_ctrl(k)%elapsetime = period
+    P%SOLID%step_ctrl(k)%num_substep = fstr_setup_inp_increments( dt, period )
+  end subroutine fstr_setup_inp_DYNAMIC_store
+
+  !> The initial increment dt and the time period of the data line of *DYNAMIC, 1 if not given
+  subroutine fstr_setup_inp_dynamic_time( ctrl, dt, period )
+    implicit none
+    integer(kind=kint) :: ctrl
+    real(kind=kreal), intent(out) :: dt, period
+
+    integer(kind=kint) :: rcode
+    real(kind=kreal) :: dtmin, dtmax
+
+    dt = 1.0d0
+    period = 1.0d0
+    if( fstr_ctrl_get_data_line_n( ctrl ) > 0 ) then
+      rcode = fstr_ctrl_get_data_ex( ctrl, 1, 'rrrr ', dt, period, dtmin, dtmax )
+      if( rcode /= 0 ) call fstr_ctrl_err_stop
+    endif
+    if( dt <= 0.0d0 .or. period <= 0.0d0 ) &
+      call fstr_setup_inp_err_stop( ctrl, 'the time increment and the time period must be positive' )
+  end subroutine fstr_setup_inp_dynamic_time
+
+  !> The number of the fixed increments dt over the time period, the last of which may be shorter
+  integer(kind=kint) function fstr_setup_inp_increments( dt, period )
+    implicit none
+    real(kind=kreal), intent(in) :: dt, period
+
+    fstr_setup_inp_increments = max( int( (period + 0.999999999d0*dt)/dt ), 1 )
+  end function fstr_setup_inp_increments
+
+  !> The time period of a step of EXPLICIT: a period that is not a multiple of dt is extended to the whole increments,
+  !> since the explicit integration keeps dt to the end of the step, and does not shorten the last increment.
+  real(kind=kreal) function fstr_setup_inp_explicit_period( dt, period )
+    implicit none
+    real(kind=kreal), intent(in) :: dt, period
+
+    integer(kind=kint) :: n
+
+    n = fstr_setup_inp_increments( dt, period )
+    fstr_setup_inp_explicit_period = period
+    if( abs( dble(n)*dt - period ) > 1.0d-6*dt ) fstr_setup_inp_explicit_period = dble(n)*dt
+  end function fstr_setup_inp_explicit_period
+
+  !-----------------------------------------------------------------------------!
   !> Read in *BOUNDARY                                                          !
   !-----------------------------------------------------------------------------!
   !> A data line is a node or a node set, the first dof, the last dof (the first dof if omitted)
@@ -535,13 +687,15 @@ contains
   !> the entries of a step, at the end of the step (fstr_setup_inp_replace_boundary), and all of them with OP=NEW
   !> of the first *BOUNDARY in the step (fstr_setup_inp_first_op), in the first step as well.
   !> P%STATE%boundary_end keeps the step each entry stops in.
+  !> TYPE=VELOCITY and TYPE=ACCELERATION give the values of !VELOCITY and !ACCELERATION of TYPE=TRANSIT, whose entries
+  !> are grouped as those of the displacements. They need *DYNAMIC, which has one step (fstr_setup_inp_STEP).
   subroutine fstr_setup_inp_BOUNDARY( ctrl, P )
     implicit none
     integer(kind=kint) :: ctrl
     type(fstr_param_pack) :: P
 
     integer(kind=kint) :: rcode, n, m, i, d, op, is_fixed, istot, step, old_size, f
-    character(len=HECMW_NAME_LEN) :: amp, rotc_name, data_fmt
+    character(len=HECMW_NAME_LEN) :: amp, rotc_name, data_fmt, type_name
     character(len=HECMW_NAME_LEN), allocatable :: grp_names(:), names(:)
     integer(kind=kint), allocatable :: dof_ids(:), dof_ide(:), dofs(:)
     real(kind=kreal), allocatable :: vals(:), dof_vals(:)
@@ -556,6 +710,17 @@ contains
     is_fixed = 0
     rcode = fstr_ctrl_get_param_ex( ctrl, 'FIXED ', '# ', 0, 'E', is_fixed )
     rotc_name = ' '
+    type_name = 'DISPLACEMENT'
+    rcode = fstr_ctrl_get_param_ex( ctrl, 'TYPE ', '# ', 0, 'S', type_name )
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
+    select case( type_name )
+    case( 'DISPLACEMENT' )
+    case( 'VELOCITY', 'ACCELERATION' )
+      if( op == 2 .or. is_fixed == 1 ) &
+        call fstr_setup_inp_err_stop( ctrl, 'OP=NEW and FIXED are not supported yet with TYPE='//trim(type_name) )
+    case default
+      call fstr_setup_inp_err_stop( ctrl, 'TYPE='//trim(type_name)//' is not supported yet' )
+    end select
 
     n = fstr_ctrl_get_data_line_n( ctrl )
     allocate( grp_names(n), dof_ids(n), dof_ide(n), vals(n) )
@@ -586,9 +751,20 @@ contains
     enddo
 
     step = P%STATE%step
+    if( type_name == 'VELOCITY' ) then
+      call fstr_solid_append_velocity( P%MESH, P%SOLID, P%DYN, '*BOUNDARY', step, kbcTransit, rotc_name, &
+        amp, m, names, dofs, dofs, dof_vals )
+      return
+    else if( type_name == 'ACCELERATION' ) then
+      call fstr_solid_append_acceleration( P%MESH, P%SOLID, P%DYN, '*BOUNDARY', step, kbcTransit, &
+        amp, m, names, dofs, dofs, dof_vals )
+      return
+    endif
     old_size = P%SOLID%BOUNDARY_ngrp_tot
     if( op == 2 .and. step > 0 ) &
       call fstr_setup_inp_first_op( ctrl, P, '*BOUNDARY', P%SOLID%BOUNDARY_ngrp_GRPID, old_size, step, op )
+    if( op == 2 .and. step > 0 .and. P%SOLID%VELOCITY_ngrp_tot + P%SOLID%ACCELERATION_ngrp_tot > 0 ) &
+      call fstr_setup_inp_err_stop( ctrl, 'OP=NEW is not supported yet after TYPE=VELOCITY or TYPE=ACCELERATION' )
     if( op == 2 .and. step > 0 ) then
       do f = 1, old_size
         if( P%STATE%boundary_end(f) == 0 .and. P%SOLID%BOUNDARY_ngrp_GRPID(f) < step ) P%STATE%boundary_end(f) = step
@@ -977,17 +1153,25 @@ contains
   !> Read in *INITIAL CONDITIONS                                                !
   !-----------------------------------------------------------------------------!
   !> hecmw1 reads the initial temperatures of TYPE=TEMPERATURE into the mesh, and FrontISTR uses them as given to every node.
+  !> The initial conditions of TYPE=VELOCITY are counted here, one for each dof, and stored by fstr_setup_inp_INITIAL_VELOCITY.
   subroutine fstr_setup_inp_INITIAL_CONDITIONS( ctrl, P )
     implicit none
     integer(kind=kint) :: ctrl
     type(fstr_param_pack) :: P
 
-    integer(kind=kint) :: rcode, n
+    integer(kind=kint) :: rcode, n, is_input
     character(len=HECMW_NAME_LEN) :: type_name
 
     type_name = ' '
     rcode = fstr_ctrl_get_param_ex( ctrl, 'TYPE ', '# ', 0, 'S', type_name )
     if( rcode /= 0 ) call fstr_ctrl_err_stop
+    if( type_name == 'VELOCITY' ) then
+      is_input = 0
+      rcode = fstr_ctrl_get_param_ex( ctrl, 'INPUT ', '# ', 0, 'E', is_input )
+      if( is_input /= 0 ) call fstr_setup_inp_err_stop( ctrl, 'INPUT is not supported yet with TYPE=VELOCITY' )
+      if( fstr_ctrl_get_data_line_n( ctrl ) > 0 ) P%STATE%initial_velocities = P%STATE%initial_velocities + P%MESH%n_dof
+      return
+    endif
     if( type_name /= 'TEMPERATURE' ) &
       call fstr_setup_inp_err_stop( ctrl, 'TYPE='//trim(type_name)//' is not supported yet' )
 
@@ -995,6 +1179,60 @@ contains
     if( P%MESH%hecmw_flag_initcon == 1 ) n = P%MESH%node_init_val_index(P%MESH%n_node)
     if( n /= P%MESH%n_node ) call fstr_setup_inp_err_stop( ctrl, 'the initial temperature must be given to all the nodes' )
   end subroutine fstr_setup_inp_INITIAL_CONDITIONS
+
+  !> Read in *INITIAL CONDITIONS, TYPE=VELOCITY after fstr_setup_prepare. A data line is a node or a node set, the dof
+  !> and the velocity. Each dof of the card is stored as an initial condition of !INITIAL_CONDITION, TYPE=VELOCITY of
+  !> its own, since an initial condition has one dof at a node. The velocities are skipped with a warning without *DYNAMIC.
+  subroutine fstr_setup_inp_INITIAL_VELOCITY( ctrl, P )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+
+    integer(kind=kint) :: rcode, n, i, j, k, d, inode
+    character(len=HECMW_NAME_LEN) :: type_name, data_fmt
+    character(len=HECMW_NAME_LEN), allocatable :: grp_names(:)
+    integer(kind=kint), allocatable :: dofs(:), grp_ids(:)
+    real(kind=kreal), allocatable :: vals(:)
+    character(len=HECMW_MSG_LEN) :: msg
+
+    type_name = ' '
+    rcode = fstr_ctrl_get_param_ex( ctrl, 'TYPE ', '# ', 0, 'S', type_name )
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
+    if( type_name /= 'VELOCITY' ) return
+    if( P%PARAM%solution_type /= kstDYNAMIC ) then
+      call fstr_setup_inp_warn( ctrl, P, 'TYPE=VELOCITY is skipped without *DYNAMIC' )
+      return
+    endif
+
+    n = fstr_ctrl_get_data_line_n( ctrl )
+    if( n == 0 ) return
+    allocate( grp_names(n), dofs(n), vals(n), grp_ids(n) )
+    write( data_fmt, '(a,i0,a)' ) 'S', HECMW_NAME_LEN, 'IR '
+    rcode = fstr_ctrl_get_data_array_ex( ctrl, data_fmt, grp_names, dofs, vals )
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
+    if( any( dofs < 1 .or. dofs > P%MESH%n_dof ) ) then
+      write( msg, '(a,i0)' ) 'the dof must be from 1 to ', P%MESH%n_dof
+      call fstr_setup_inp_err_stop( ctrl, trim(msg) )
+    endif
+    call node_grp_name_to_id_ex( P%MESH, '*INITIAL CONDITIONS', n, grp_names, grp_ids )
+
+    k = P%STATE%initial_velocities
+    P%STATE%initial_velocities = k + P%MESH%n_dof
+    do d = 1, P%MESH%n_dof
+      g_InitialCnd(k+d)%cond_name = 'velocity'
+      allocate( g_InitialCnd(k+d)%intval(P%MESH%n_node), g_InitialCnd(k+d)%realval(P%MESH%n_node) )
+      g_InitialCnd(k+d)%intval(:) = -1
+      g_InitialCnd(k+d)%realval(:) = 0.0d0
+    enddo
+    do i = 1, n
+      d = dofs(i)
+      do j = P%MESH%node_group%grp_index(grp_ids(i)-1) + 1, P%MESH%node_group%grp_index(grp_ids(i))
+        inode = P%MESH%node_group%grp_item(j)
+        g_InitialCnd(k+d)%intval(inode) = d
+        g_InitialCnd(k+d)%realval(inode) = vals(i)
+      enddo
+    enddo
+  end subroutine fstr_setup_inp_INITIAL_VELOCITY
 
   !> P%STATE%cid is set to the material of the mesh with the name of this card, or to -1 for a material
   !> that hecmw1 skipped with a warning, whose material cards are not read
@@ -1022,7 +1260,7 @@ contains
   !> Stored as !ELASTIC of a cnt file in the material of the last *MATERIAL. Only an isotropic material is read.
   !> A table of temperatures is looked up at the temperatures of *TEMPERATURE in a static analysis, and at 0
   !> otherwise, so that it stops with the temperatures that would not be used: *INITIAL CONDITIONS alone, and
-  !> the temperatures in an eigen analysis.
+  !> the temperatures in an eigen or a dynamic analysis.
   subroutine fstr_setup_inp_ELASTIC( ctrl, P )
     implicit none
     integer(kind=kint) :: ctrl
@@ -1047,7 +1285,7 @@ contains
     if( depends == 1 .and. P%PARAM%solution_type /= kstSTATIC .and. &
         ( P%MESH%hecmw_flag_initcon == 1 .or. P%SOLID%TEMP_ngrp_tot > 0 ) ) &
       call fstr_setup_inp_err_stop( ctrl, 'a table of temperatures with the temperatures given is not supported yet' &
-        //' in an eigen analysis' )
+        //' in an eigen or a dynamic analysis' )
 
     rcode = fstr_ctrl_set_ELASTICITY( P%SOLID%materials(cid)%mtype, P%SOLID%materials(cid)%variables, &
       P%SOLID%materials(cid)%dict, 1, depends, fval )
@@ -1142,6 +1380,47 @@ contains
   end subroutine fstr_setup_inp_EXPANSION
 
   !-----------------------------------------------------------------------------!
+  !> Read in *DAMPING                                                           !
+  !-----------------------------------------------------------------------------!
+  !> ALPHA and BETA (0 if omitted) are the mass and the stiffness proportional factors of the Rayleigh damping, stored
+  !> as by !DAMPING in the material of the last *MATERIAL, as *ELASTIC and *EXPANSION are. The explicit integration
+  !> stops at a damping other than 0, since it takes the mass proportional damping of !DYNAMIC only, not that of the
+  !> materials. The card is skipped with a warning without *DYNAMIC.
+  subroutine fstr_setup_inp_DAMPING( ctrl, P )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+
+    integer(kind=kint) :: rcode, is_structural, cid
+    real(kind=kreal) :: alpha, beta
+
+    if( P%PARAM%solution_type /= kstDYNAMIC ) then
+      call fstr_setup_inp_warn( ctrl, P, 'the damping is skipped without *DYNAMIC' )
+      return
+    endif
+    is_structural = 0
+    rcode = fstr_ctrl_get_param_ex( ctrl, 'STRUCTURAL ', '# ', 0, 'E', is_structural )
+    if( is_structural /= 0 ) call fstr_setup_inp_err_stop( ctrl, 'STRUCTURAL is not supported yet' )
+    alpha = 0.0d0
+    rcode = fstr_ctrl_get_param_ex( ctrl, 'ALPHA ', '# ', 0, 'R', alpha )
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
+    beta = 0.0d0
+    rcode = fstr_ctrl_get_param_ex( ctrl, 'BETA ', '# ', 0, 'R', beta )
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
+    if( P%DYN%idx_eqa == 11 .and. abs(alpha) + abs(beta) > 0.0d0 ) &
+      call fstr_setup_inp_err_stop( ctrl, 'a damping other than 0 is not supported yet with EXPLICIT' )
+
+    cid = P%STATE%cid
+    if( cid == 0 ) call fstr_setup_inp_err_stop( ctrl, 'given before *MATERIAL' )
+    if( cid < 0 ) return
+    if( P%SOLID%materials(cid)%is_elem_Rayleigh_damping ) &
+      call fstr_setup_inp_err_stop( ctrl, 'given twice in a material' )
+    P%SOLID%materials(cid)%variables(M_DAMPING_RM) = alpha
+    P%SOLID%materials(cid)%variables(M_DAMPING_RK) = beta
+    P%SOLID%materials(cid)%is_elem_Rayleigh_damping = .true.
+  end subroutine fstr_setup_inp_DAMPING
+
+  !-----------------------------------------------------------------------------!
   !> Read in *WRITE                                                             !
   !-----------------------------------------------------------------------------!
   !> The same as !WRITE of a cnt file without VISUAL, since the visualization is set by !VISUAL of a cnt file.
@@ -1187,7 +1466,8 @@ contains
   !> After the first reading of an inp file of nstep steps, makes the conditions of the last step replace those of
   !> the earlier steps (fstr_setup_inp_replace), and sets the group (GRPID) of each !BOUNDARY entry to the pair of
   !> the step it starts in and the step it stops in, which fstr_setup_inp_steps takes back. The entries of the model
-  !> data start in the first step, and are in the group 1 without *STEP.
+  !> data start in the first step, and are in the group 1 without *STEP. The !VELOCITY and !ACCELERATION entries
+  !> are active from the step they start in to the end.
   subroutine fstr_setup_inp_groups( P, nstep )
     implicit none
     type(fstr_param_pack) :: P
@@ -1195,6 +1475,14 @@ contains
 
     integer(kind=kint) :: e, s, last
 
+    do e = 1, P%SOLID%VELOCITY_ngrp_tot
+      P%SOLID%VELOCITY_ngrp_GRPID(e) = fstr_setup_inp_group_id( max( P%SOLID%VELOCITY_ngrp_GRPID(e), 1 ), &
+        nstep + 1, max( nstep, 1 ) )
+    enddo
+    do e = 1, P%SOLID%ACCELERATION_ngrp_tot
+      P%SOLID%ACCELERATION_ngrp_GRPID(e) = fstr_setup_inp_group_id( max( P%SOLID%ACCELERATION_ngrp_GRPID(e), 1 ), &
+        nstep + 1, max( nstep, 1 ) )
+    enddo
     if( nstep == 0 ) then
       do e = 1, P%SOLID%BOUNDARY_ngrp_tot
         P%SOLID%BOUNDARY_ngrp_GRPID(e) = max( P%SOLID%BOUNDARY_ngrp_GRPID(e), 1 )
@@ -1230,22 +1518,29 @@ contains
     fstr_setup_inp_group_id = (last - 1)*nstep + first
   end function fstr_setup_inp_group_id
 
-  !> Makes each step of the inp file take the conditions active in it: the !BOUNDARY entries by the steps in their
-  !> groups (fstr_setup_inp_groups), and the loads of the step and the earlier steps.
+  !> Makes each step of the inp file take the conditions active in it: the !BOUNDARY, !VELOCITY and !ACCELERATION
+  !> entries by the steps in their groups (fstr_setup_inp_groups), and the loads of the step and the earlier steps.
   subroutine fstr_setup_inp_steps( P )
     implicit none
     type(fstr_param_pack) :: P
 
-    integer(kind=kint) :: nstep, k, e, g, n, i
-    integer(kind=kint), allocatable :: groups(:)
+    integer(kind=kint) :: nstep, k, e, g, n, i, nb, nv, na
+    integer(kind=kint), allocatable :: groups(:), grpid(:)
 
     if( .not. associated(P%SOLID%step_ctrl) ) return
     nstep = size(P%SOLID%step_ctrl)
-    allocate( groups(max(P%SOLID%BOUNDARY_ngrp_tot, 1)) )
+    nb = P%SOLID%BOUNDARY_ngrp_tot
+    nv = P%SOLID%VELOCITY_ngrp_tot
+    na = P%SOLID%ACCELERATION_ngrp_tot
+    allocate( grpid(nb + nv + na) )
+    if( nb > 0 ) grpid(1:nb) = P%SOLID%BOUNDARY_ngrp_GRPID(1:nb)
+    if( nv > 0 ) grpid(nb+1:nb+nv) = P%SOLID%VELOCITY_ngrp_GRPID(1:nv)
+    if( na > 0 ) grpid(nb+nv+1:nb+nv+na) = P%SOLID%ACCELERATION_ngrp_GRPID(1:na)
+    allocate( groups(max(size(grpid), 1)) )
     do k = 1, nstep
       n = 0
-      do e = 1, P%SOLID%BOUNDARY_ngrp_tot
-        g = P%SOLID%BOUNDARY_ngrp_GRPID(e)
+      do e = 1, size(grpid)
+        g = grpid(e)
         if( any( groups(1:n) == g ) ) cycle
         if( mod(g-1, nstep) + 1 > k .or. (g-1)/nstep + 1 <= k ) cycle
         n = n + 1
