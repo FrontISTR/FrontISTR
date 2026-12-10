@@ -164,6 +164,7 @@ contains
     call fstr_setup_inp_contacts( P, fstr_card_total( T, total, 'CONTACT_ALGO' ) > 0 )
     call fstr_setup_inp_materials_end( P )
     call fstr_setup_inp_steps( P )
+    call fstr_setup_inp_orthotropic( P )
 
     call fstr_setup_finish( P, counts )
     rcode = fstr_ctrl_close( ctrl )
@@ -1434,7 +1435,6 @@ contains
     character(len=HECMW_NAME_LEN) :: system, definition
     real(kind=kreal) :: angle, ej(3), ek(3)
     type(tLocalCoordSys) :: coordsys
-    type(tLocalCoordSys), pointer :: old(:)
     logical :: given
 
     call fstr_setup_inp_get_param( ctrl, 'SYSTEM', system, given )
@@ -1464,19 +1464,11 @@ contains
       coordsys%CoordSys(k,:) = -sin(angle)*ej(:) + cos(angle)*ek(:)
     endif
 
-    n = 0
-    if( associated(g_LocalCoordSys) ) n = size(g_LocalCoordSys)
-    if( n > 0 ) then
+    if( associated(g_LocalCoordSys) ) then
       if( any( g_LocalCoordSys(:)%sys_name == coordsys%sys_name ) ) &
         call fstr_setup_inp_err_stop( ctrl, 'NAME='//trim(coordsys%sys_name)//' is given twice' )
     endif
-    old => g_LocalCoordSys
-    allocate( g_LocalCoordSys(n+1) )
-    if( n > 0 ) then
-      g_LocalCoordSys(1:n) = old(:)
-      deallocate( old )
-    endif
-    g_LocalCoordSys(n+1) = coordsys
+    n = fstr_setup_inp_append_system( coordsys )
   end subroutine fstr_setup_inp_ORIENTATION
 
   !> Read in *SOLID SECTION, whose section hecmw1 reads. The orientation of ORIENTATION= is given to the sections of
@@ -1568,18 +1560,20 @@ contains
   !-----------------------------------------------------------------------------!
   !> Read in *ELASTIC                                                           !
   !-----------------------------------------------------------------------------!
-  !> Stored as !ELASTIC of a cnt file in the material of the last *MATERIAL. Only an isotropic material is read.
-  !> A table of temperatures is looked up at the temperatures of *TEMPERATURE in a static analysis, and at 0
-  !> otherwise, so that it stops with the temperatures that would not be used: *INITIAL CONDITIONS alone, and
-  !> the temperatures in an eigen or a dynamic analysis.
+  !> Stored as !ELASTIC of a cnt file in the material of the last *MATERIAL: an isotropic material, and an
+  !> orthotropic one of TYPE=ENGINEERING CONSTANTS. The stiffness of TYPE=ORTHOTROPIC is stored as it is, so that
+  !> a table of it is interpolated in the stiffness. A table of temperatures is looked up at the
+  !> temperatures of *TEMPERATURE in a static analysis, and at 0 otherwise, so that it stops with the temperatures
+  !> that would not be used: *INITIAL CONDITIONS alone, and the temperatures in an eigen or a dynamic analysis.
   subroutine fstr_setup_inp_ELASTIC( ctrl, P )
     implicit none
     integer(kind=kint) :: ctrl
     type(fstr_param_pack) :: P
 
-    integer(kind=kint) :: rcode, depends, cid
+    integer(kind=kint) :: rcode, depends, cid, ipt, ncol
     character(len=HECMW_NAME_LEN) :: type_name
     real(kind=kreal), allocatable :: fval(:,:)
+    logical :: given
 
     cid = P%STATE%cid
     if( cid <= 0 ) return
@@ -1589,13 +1583,23 @@ contains
       call fstr_setup_inp_err_stop( ctrl, 'must be before *PLASTIC in the material' )
     if( isCreep( P%SOLID%materials(cid)%mtype ) ) &
       call fstr_setup_inp_err_stop( ctrl, 'must be before *CREEP in the material' )
-    type_name = 'ISOTROPIC'
-    rcode = fstr_ctrl_get_param_ex( ctrl, 'TYPE ', '# ', 0, 'S', type_name )
-    if( rcode /= 0 ) call fstr_ctrl_err_stop
-    if( type_name /= 'ISOTROPIC' .and. type_name /= 'ISO' ) &
-      call fstr_setup_inp_err_stop( ctrl, 'only an isotropic material is supported yet' )
+    call fstr_setup_inp_get_param( ctrl, 'TYPE', type_name, given )
+    if( .not. given ) type_name = 'ISOTROPIC'
+    select case( type_name )
+    case( 'ISOTROPIC', 'ISO' )
+      ipt = 1
+      ncol = 2
+    case( 'ENGINEERING CONSTANTS' )
+      ipt = 2
+      ncol = 9
+    case( 'ORTHOTROPIC' )
+      ipt = 4
+      ncol = 9
+    case default
+      call fstr_setup_inp_err_stop( ctrl, 'TYPE='//trim(type_name)//' is not supported yet' )
+    end select
 
-    call fstr_setup_inp_material_table( ctrl, 2, fval, depends )
+    call fstr_setup_inp_material_table( ctrl, ncol, fval, depends )
     if( depends == 1 .and. P%MESH%hecmw_flag_initcon == 1 .and. P%SOLID%TEMP_ngrp_tot == 0 ) &
       call fstr_setup_inp_err_stop( ctrl, &
         'a table of temperatures with *INITIAL CONDITIONS and without *TEMPERATURE is not supported yet' )
@@ -1605,7 +1609,7 @@ contains
         //' in an eigen or a dynamic analysis' )
 
     rcode = fstr_ctrl_set_ELASTICITY( P%SOLID%materials(cid)%mtype, P%SOLID%materials(cid)%variables, &
-      P%SOLID%materials(cid)%dict, 1, depends, fval )
+      P%SOLID%materials(cid)%dict, ipt, depends, fval )
     if( rcode /= 0 ) call fstr_setup_inp_err_stop( ctrl, 'the data lines are not stored' )
   end subroutine fstr_setup_inp_ELASTIC
 
@@ -1622,9 +1626,11 @@ contains
       call fstr_setup_inp_err_stop( ctrl, 'a table of temperatures with the temperatures given is not supported yet' )
   end subroutine fstr_setup_inp_DENSITY
 
-  !> Reads the n data lines of a material card of ncol (1 to 3) constants, followed by the temperature, into fval as the
-  !> stores of the cnt cards take them. One line is a constant independent of the temperature (depends = 0), and
-  !> more lines are a table of temperatures (depends = 1), which must be in ascending order to be looked up.
+  !> Reads the data lines of a material card of ncol constants, followed by the temperature, into fval as the
+  !> stores of the cnt cards take them. A set of the constants and the temperature is on a line, or on two lines
+  !> of 8 values and the rest for 9 constants, as hecmw1 reads them. One set is a constant independent of the
+  !> temperature (depends = 0), and more sets are a table of temperatures (depends = 1), which must be in ascending
+  !> order to be looked up.
   subroutine fstr_setup_inp_material_table( ctrl, ncol, fval, depends )
     implicit none
     integer(kind=kint) :: ctrl
@@ -1632,35 +1638,40 @@ contains
     real(kind=kreal), allocatable, intent(out) :: fval(:,:)
     integer(kind=kint), intent(out) :: depends
 
-    integer(kind=kint) :: rcode, n, m
+    integer(kind=kint) :: rcode, n, m, nl, k, i
     character(len=8) :: data_fmt
-    real(kind=kreal), allocatable :: c1(:), c2(:), c3(:), c4(:)
+    character(len=256) :: extra
+    real(kind=kreal) :: v(12)
 
+    nl = 1
+    if( ncol > 7 ) nl = 2
     n = fstr_ctrl_get_data_line_n( ctrl )
+    if( mod( n, nl ) /= 0 ) &
+      call fstr_setup_inp_err_stop( ctrl, 'a set of the constants must be on 2 lines, the first of 8 values' )
+    n = n / nl
     depends = 0
     if( n > 1 ) depends = 1
-    data_fmt = repeat( 'R', ncol )//'r '
-    if( depends == 1 ) data_fmt = repeat( 'R', ncol+1 )//' '
-    allocate( c1(n), c2(n), c3(n), c4(n) )
-    c2(:) = 0.d0
-    c3(:) = 0.d0
-    c4(:) = 0.d0
-    select case( ncol )
-    case( 1 )
-      rcode = fstr_ctrl_get_data_array_ex( ctrl, data_fmt, c1, c2 )
-    case( 2 )
-      rcode = fstr_ctrl_get_data_array_ex( ctrl, data_fmt, c1, c2, c3 )
-    case default
-      rcode = fstr_ctrl_get_data_array_ex( ctrl, data_fmt, c1, c2, c3, c4 )
-    end select
-    if( rcode /= 0 ) call fstr_ctrl_err_stop
-
     m = ncol + depends
+    ! the last line of a set, with the temperature after the values from i+1
+    i = 8*(nl-1)
+    data_fmt = repeat( 'R', ncol-i )//'r '
+    if( depends == 1 ) data_fmt = repeat( 'R', ncol-i+1 )//' '
     allocate( fval(m,n) )
-    fval(1,:) = c1
-    if( m > 1 ) fval(2,:) = c2
-    if( m > 2 ) fval(3,:) = c3
-    if( m > 3 ) fval(4,:) = c4
+    do k = 1, n
+      v(:) = 0.d0
+      if( nl == 2 ) then
+        ! hecmw1 reads the values after the 8th of the first line into the set, and the second line as the next set
+        extra = ' '
+        rcode = fstr_ctrl_get_data_ex( ctrl, 2*k-1, 'RRRRRRRRs256 ', v(1), v(2), v(3), v(4), v(5), v(6), v(7), v(8), &
+          extra )
+        if( rcode /= 0 ) call fstr_ctrl_err_stop
+        if( extra /= ' ' ) &
+          call fstr_setup_inp_err_stop( ctrl, 'a set of the constants must be on 2 lines, the first of 8 values' )
+      endif
+      rcode = fstr_ctrl_get_data_ex( ctrl, nl*k, data_fmt, v(i+1), v(i+2), v(i+3), v(i+4) )
+      if( rcode /= 0 ) call fstr_ctrl_err_stop
+      fval(:,k) = v(1:m)
+    enddo
     if( any( fval(m,2:n) <= fval(m,1:n-1) ) ) &
       call fstr_setup_inp_err_stop( ctrl, 'the temperatures of a table must be in ascending order' )
   end subroutine fstr_setup_inp_material_table
@@ -1668,16 +1679,16 @@ contains
   !-----------------------------------------------------------------------------!
   !> Read in *EXPANSION                                                         !
   !-----------------------------------------------------------------------------!
-  !> Stored as !EXPANSION_COEF of a cnt file in the material of the last *MATERIAL. Only an isotropic coefficient
-  !> is read. The thermal strain alpha(T) (T - Tref) - alpha(T0) (T0 - Tref) takes Tref of !REFTEMP, 0 in an inp
-  !> file, for all the materials, and ZERO is Tref of the material. ZERO does not change the strain of a constant
-  !> coefficient, and stops with a table of temperatures unless it is 0.
+  !> Stored as !EXPANSION_COEF of a cnt file in the material of the last *MATERIAL: an isotropic coefficient, and
+  !> the coefficients of the material axes of TYPE=ORTHO. The thermal strain alpha(T) (T - Tref) - alpha(T0) (T0 - Tref)
+  !> takes Tref of !REFTEMP, 0 in an inp file, for all the materials, and ZERO is Tref of the material. ZERO does not
+  !> change the strain of a constant coefficient, and stops with a table of temperatures unless it is 0.
   subroutine fstr_setup_inp_EXPANSION( ctrl, P )
     implicit none
     integer(kind=kint) :: ctrl
     type(fstr_param_pack) :: P
 
-    integer(kind=kint) :: rcode, depends, cid
+    integer(kind=kint) :: rcode, depends, cid, ipt, ncol
     character(len=HECMW_NAME_LEN) :: type_name
     real(kind=kreal) :: zero
     real(kind=kreal), allocatable :: fval(:,:)
@@ -1688,16 +1699,25 @@ contains
     type_name = 'ISO'
     rcode = fstr_ctrl_get_param_ex( ctrl, 'TYPE ', '# ', 0, 'S', type_name )
     if( rcode /= 0 ) call fstr_ctrl_err_stop
-    if( type_name /= 'ISO' ) call fstr_setup_inp_err_stop( ctrl, 'only an isotropic coefficient is supported yet' )
+    select case( type_name )
+    case( 'ISO' )
+      ipt = 1
+      ncol = 1
+    case( 'ORTHO' )
+      ipt = 2
+      ncol = 3
+    case default
+      call fstr_setup_inp_err_stop( ctrl, 'TYPE='//trim(type_name)//' is not supported yet' )
+    end select
     zero = 0.d0
     rcode = fstr_ctrl_get_param_ex( ctrl, 'ZERO ', '# ', 0, 'R', zero )
     if( rcode /= 0 ) call fstr_ctrl_err_stop
 
-    call fstr_setup_inp_material_table( ctrl, 1, fval, depends )
+    call fstr_setup_inp_material_table( ctrl, ncol, fval, depends )
     if( depends == 1 .and. abs( zero ) > 0.d0 ) &
       call fstr_setup_inp_err_stop( ctrl, 'ZERO other than 0 with a table of temperatures is not supported yet' )
     rcode = fstr_ctrl_set_EXPANSION_COEFF( P%SOLID%materials(cid)%variables, P%SOLID%materials(cid)%dict, &
-      1, depends, fval )
+      ipt, depends, fval )
     if( rcode /= 0 ) call fstr_setup_inp_err_stop( ctrl, 'the data lines are not stored' )
   end subroutine fstr_setup_inp_EXPANSION
 
@@ -3137,6 +3157,68 @@ contains
       if( part(i) > 0 ) part(i) = part(i) + first_id - 1
     enddo
   end subroutine fstr_setup_inp_split
+
+  !> Checks the elements of the orthotropic materials, of an orthotropic *ELASTIC or *EXPANSION, which the elements
+  !> rotate by the orientation of their section: they must be the solid elements in 3D, other than those of
+  !> FORM361=UP, whose bulk modulus is taken from E and nu. A section of them without an orientation is given the
+  !> global system, appended to g_LocalCoordSys, since an element does not rotate the material without a system.
+  subroutine fstr_setup_inp_orthotropic( P )
+    implicit none
+    type(fstr_param_pack) :: P
+
+    integer(kind=kint) :: i, isect, cid, etype, global_id
+    type(tLocalCoordSys) :: global
+
+    global_id = 0
+    do i = 1, P%MESH%n_elem
+      etype = P%MESH%elem_type(i)
+      if( hecmw_is_etype_link(etype) .or. hecmw_is_etype_patch(etype) ) cycle
+      isect = P%MESH%section_ID(i)
+      if( P%MESH%section%sect_type(isect) == HECMW_SECT_TYPE_INTERFACE ) cycle
+      cid = P%MESH%section%sect_mat_ID_item(isect)
+      if( P%SOLID%materials(cid)%mtype /= MN_ORTHOELASTIC .and. &
+          .not. dict_has_key( P%SOLID%materials(cid)%dict, MC_ORTHOEXP ) ) cycle
+      if( .not. hecmw_is_etype_solid(etype) .or. getSpaceDimension(etype) /= 3 ) &
+        call fstr_setup_util_err_stop( '### Error: material '//trim(P%MESH%material%mat_name(cid))// &
+        ' : an orthotropic material is supported only in the solid elements in 3D yet' )
+      if( etype == 361 .and. P%SOLID%sections(isect)%elemopt361 == kel361UP ) &
+        call fstr_setup_util_err_stop( '### Error: material '//trim(P%MESH%material%mat_name(cid))// &
+        ' : an orthotropic material is not supported with FORM361=UP yet' )
+      if( P%MESH%section%sect_orien_ID(isect) > 0 ) cycle
+
+      if( global_id == 0 ) then
+        global%sys_name = 'FSTR_INP_GLOBAL'
+        global%sys_type = 10
+        global%node_ID(:) = 0
+        global%CoordSys(:,:) = 0.0d0
+        global%CoordSys(1,1) = 1.0d0
+        global%CoordSys(2,2) = 1.0d0
+        global%CoordSys(3,3) = 1.0d0
+        global_id = fstr_setup_inp_append_system( global )
+      endif
+      P%MESH%section%sect_orien_ID(isect) = global_id
+    enddo
+  end subroutine fstr_setup_inp_orthotropic
+
+  !> Appends coordsys to g_LocalCoordSys, and returns its index
+  integer(kind=kint) function fstr_setup_inp_append_system( coordsys )
+    implicit none
+    type(tLocalCoordSys), intent(in) :: coordsys
+
+    integer(kind=kint) :: n
+    type(tLocalCoordSys), pointer :: old(:)
+
+    n = 0
+    if( associated(g_LocalCoordSys) ) n = size(g_LocalCoordSys)
+    old => g_LocalCoordSys
+    allocate( g_LocalCoordSys(n+1) )
+    if( n > 0 ) then
+      g_LocalCoordSys(1:n) = old(:)
+      deallocate( old )
+    endif
+    g_LocalCoordSys(n+1) = coordsys
+    fstr_setup_inp_append_system = n + 1
+  end function fstr_setup_inp_append_system
 
   !> Sets the formulation of the sections by the inp element names, which hecmw1 keeps in sect_opt:
   !> C3D8 is computed with FBAR, C3D8I with IC, C3D20 with FI, and C3D8R, C3D20R, CPS4R, CPE4R, CPS8R and CPE8R
