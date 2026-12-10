@@ -261,6 +261,12 @@ contains
       enddo
       deallocate(contact%master)
     endif
+    if( associated( contact%slave_surf ) ) then
+      do i=1,size( contact%slave_surf )
+        call finalize_csurf( contact%slave_surf(i) )
+      enddo
+      deallocate(contact%slave_surf)
+    endif
     if( associated(contact%states) ) deallocate(contact%states)
     if( associated(contact%slave_area) ) deallocate(contact%slave_area)
     call hecmw_contact_comm_finalize(contact%comm)
@@ -751,6 +757,22 @@ contains
     allocate( surf%lam_begin_fstate(n,surf%n_intp), surf%lam_work_fstate(n,surf%n_intp) )
     surf%lam_begin_t(:,:,:) = 0.0d0; surf%lam_work_t(:,:,:) = 0.0d0
     surf%lam_begin_fstate(:,:) = CONTACTSTICK; surf%lam_work_fstate(:,:) = CONTACTSTICK
+  end subroutine
+
+  !> Finalizer of a slave surface segment (SURF-SURF mortar)
+  subroutine finalize_csurf( surf )
+    type(tContactSurf), intent(inout) :: surf   !< surface element
+    if( associated(surf%nodes) ) deallocate( surf%nodes )
+    if( associated(surf%states) ) deallocate( surf%states )
+    if( associated(surf%nslave_index) ) deallocate( surf%nslave_index )
+    if( associated(surf%lam_begin_id) ) deallocate( surf%lam_begin_id )
+    if( associated(surf%lam_begin_val) ) deallocate( surf%lam_begin_val )
+    if( associated(surf%lam_work_id) ) deallocate( surf%lam_work_id )
+    if( associated(surf%lam_work_val) ) deallocate( surf%lam_work_val )
+    if( associated(surf%lam_begin_t) ) deallocate( surf%lam_begin_t )
+    if( associated(surf%lam_work_t) ) deallocate( surf%lam_work_t )
+    if( associated(surf%lam_begin_fstate) ) deallocate( surf%lam_begin_fstate )
+    if( associated(surf%lam_work_fstate) ) deallocate( surf%lam_work_fstate )
   end subroutine
 
 
