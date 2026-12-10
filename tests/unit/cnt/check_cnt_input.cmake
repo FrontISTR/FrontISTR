@@ -215,6 +215,14 @@ elseif(CASE STREQUAL "card_after_visual")
   set(found "FrontISTR Completed !!")
   set(absent "ZERO RHS norm" "unknown card")
   set(in_msg FALSE)
+elseif(CASE STREQUAL "visual_exponent_d")
+  set(test analysis/static/exC/C341)
+  set(from "!WRITE,RESULT\n")
+  # the visualizer writes the iso value it has read when it makes the iso-surface of AVS, the default output_type
+  set(to "!WRITE,RESULT\n!WRITE,VISUAL\n!VISUAL, method=PSR\n!surface_num=1\n!surface 1\n!surface_style=2\n!data_comp_name=DISPLACEMENT\n!data_subcomp=3\n!iso_value=5.0D-6\n")
+  set(status 0)
+  set(found "iso surface parameters: 0 0.000005")
+  set(in_msg FALSE)
 elseif(CASE STREQUAL "dflux_type")
   set(test analysis/heat/exM/C)
   set(from "XMAX, S4,")
@@ -271,7 +279,7 @@ foreach(ext cnt msh)
 endforeach()
 file(WRITE "${WORK_DIR}/hecmw_ctrl.dat"
   "!MESH, NAME=fstrMSH, TYPE=HECMW-ENTIRE\n${name}.msh\n!CONTROL, NAME=fstrCNT\n${name}.cnt\n"
-  "!RESULT, NAME=fstrRES, IO=OUT\n${name}.res\n")
+  "!RESULT, NAME=fstrRES, IO=OUT\n${name}.res\n!RESULT, NAME=vis_out, IO=OUT\n${name}_vis\n")
 execute_process(COMMAND "${PROGRAM}" -t 1 WORKING_DIRECTORY "${WORK_DIR}"
   RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE errors)
 file(WRITE "${WORK_DIR}/solver.log" "${output}${errors}")
