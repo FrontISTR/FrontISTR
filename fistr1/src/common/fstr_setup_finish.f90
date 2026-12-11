@@ -373,6 +373,7 @@ contains
   !> Curing materials are supported by 3D solid elements in the nonlinear static analysis whose steps are
   !> all TYPE=VISCO, since the cure advances with the time increment, which is 0 in TYPE=STATIC
   subroutine fstr_check_curing_inputs(hecMESH, fstrSOLID, fstrPARAM)
+    use mMaterial
     type(hecmwST_local_mesh), intent(in) :: hecMESH
     type(fstr_solid), intent(in) :: fstrSOLID
     type(fstr_param), intent(in) :: fstrPARAM
