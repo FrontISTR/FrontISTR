@@ -11,6 +11,41 @@ module fstr_api_material
 
 contains
 
+  !> @brief Retrieve number of material properties
+  !! @param[in] solid : A solid analysis handler
+  !! @return Number of material properties
+  integer(c_int) function fstr_api_solid_nmaterial_tot(solid) &
+    bind(C,name='fstr_api_solid_nmaterial_tot')
+    use m_fstr, only : fstr_solid
+    implicit none
+    type(c_ptr), value :: solid
+    type(fstr_solid), pointer :: fstrSOLID
+    call c_f_pointer(cptr=solid, fptr=fstrSOLID)
+    fstr_api_solid_nmaterial_tot = 0
+    if( associated(fstrSOLID%materials) ) then
+      fstr_api_solid_nmaterial_tot = size(fstrSOLID%materials)
+    endif
+  end function
+
+  !> @brief Generate and initialize material properties
+  !! @param[in] solid : A solid analysis handler
+  !! @param[in] n : Number of materials
+  subroutine fstr_api_solid_init_material(solid,n) &
+    bind(C,name='fstr_api_solid_init_material')
+    use m_fstr, only : fstr_solid, initMaterial
+    implicit none
+    type(c_ptr), value :: solid
+    integer(c_int), value, intent(in) :: n
+    type(fstr_solid), pointer :: fstrSOLID
+    integer :: i
+
+    call c_f_pointer(cptr=solid, fptr=fstrSOLID)
+    allocate( fstrSOLID%materials( n ) )
+    do i = 1, n
+      call initMaterial(fstrSOLID%materials(i))
+    enddo
+  end subroutine
+
   !> @brief Retrive material handler from the solid analysis derived type
   !! @param[in] solid : A solid analysis handler
   !! @param[in] cid : Index of material property
