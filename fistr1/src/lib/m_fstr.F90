@@ -21,6 +21,7 @@ module m_fstr
   use m_elemact
   use mMechGauss
   use mContactDef
+  use m_fstr_fe2_types
 
   implicit none
 
@@ -226,6 +227,7 @@ module m_fstr
   end type fstr_solid_physic_val
 
   type fstr_solid
+    type(fe2_system) :: fe2
     integer(kind=kint) :: file_type=0         ! kbcfFSTR or kbcfNASTRAN
     integer(kind=kint) :: StaticType=0        ! 1:Total, 2:Updated, 3:Infinitesimal
     integer(kind=kint) :: nstep_tot=0

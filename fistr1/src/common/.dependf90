@@ -2,7 +2,7 @@ fstr_ctrl_common.o : fstr_ctrl_common.f90 ../../include/fstr_ctrl_util_f.mod fst
 fstr_ctrl_dynamic.o : fstr_ctrl_dynamic.f90 ../../include/fstr_ctrl_util_f.mod 
 fstr_ctrl_eigen.o : fstr_ctrl_eigen.f90 ../../include/fstr_ctrl_util_f.mod 
 fstr_ctrl_heat.o : fstr_ctrl_heat.f90 ../../include/fstr_ctrl_util_f.mod fstr_setup_util.o 
-fstr_ctrl_material.o : fstr_ctrl_material.f90 ../../include/fstr_ctrl_util_f.mod 
+fstr_ctrl_material.o : fstr_ctrl_material.f90 ../../include/fstr_ctrl_util_f.mod $(FSTRINCDIR)/mmaterial.$(F90MODULEPOSTFIX) $(FSTRINCDIR)/mevppower.$(F90MODULEPOSTFIX)
 fstr_ctrl_modifier.o : fstr_ctrl_modifier.f90 fstr_setup_util.o 
 fstr_ctrl_static.o : fstr_ctrl_static.f90 ../../include/fstr_ctrl_util_f.mod 
 fstr_dynamic_setup.o : fstr_dynamic_setup.f90 fstr_setup_util.o fstr_ctrl_dynamic.o
@@ -13,9 +13,10 @@ fstr_get_prop.o : fstr_get_prop.f90
 fstr_heat_setup.o : fstr_heat_setup.f90 ../../include/fstr_ctrl_util_f.mod fstr_setup_util.o fstr_ctrl_heat.o
 fstr_param_setup.o : fstr_param_setup.f90 ../../include/fstr_ctrl_util_f.mod fstr_setup_util.o fstr_ctrl_common.o fstr_ctrl_static.o
 fstr_rcap_io.o : fstr_rcap_io.F90
-fstr_setup.o : fstr_setup.f90 ../../include/fstr_ctrl_util_f.mod fstr_get_prop.o fstr_ctrl_material.o fstr_ctrl_dynamic.o fstr_ctrl_eigen.o fstr_ctrl_heat.o fstr_ctrl_static.o fstr_ctrl_common.o fstr_setup_util.o fstr_solid_setup.o fstr_heat_setup.o fstr_freq_setup.o fstr_eigen_setup.o fstr_dynamic_setup.o fstr_param_setup.o fstr_setup_finish.o
+fstr_setup.o : fstr_setup.f90 ../../include/fstr_ctrl_util_f.mod fstr_get_prop.o fstr_ctrl_material.o fstr_ctrl_dynamic.o fstr_ctrl_eigen.o fstr_ctrl_heat.o fstr_ctrl_static.o fstr_ctrl_common.o fstr_setup_util.o fstr_solid_setup.o fstr_heat_setup.o fstr_freq_setup.o fstr_eigen_setup.o fstr_dynamic_setup.o fstr_param_setup.o fstr_setup_finish.o fstr_fe2_input.o
 fstr_setup_finish.o : fstr_setup_finish.f90 fstr_get_prop.o fstr_setup_util.o fstr_solid_setup.o
 fstr_setup_inp.o : fstr_setup_inp.f90 ../../include/fstr_ctrl_util_f.mod fstr_setup_util.o fstr_solid_setup.o fstr_param_setup.o fstr_setup_finish.o
 fstr_setup_util.o : fstr_setup_util.f90 ../../include/fstr_ctrl_util_f.mod 
-fstr_solid_setup.o : fstr_solid_setup.f90 ../../include/fstr_ctrl_util_f.mod fstr_setup_util.o fstr_ctrl_common.o fstr_ctrl_static.o fstr_ctrl_dynamic.o fstr_ctrl_material.o
+fstr_solid_setup.o : fstr_solid_setup.f90 ../../include/fstr_ctrl_util_f.mod fstr_setup_util.o fstr_ctrl_common.o fstr_ctrl_static.o fstr_ctrl_dynamic.o fstr_ctrl_material.o $(FSTRINCDIR)/m_fstr_fe2_types.$(F90MODULEPOSTFIX)
 hecmw2fstr_mesh_conv.o : hecmw2fstr_mesh_conv.f90 
+fstr_fe2_input.o : fstr_fe2_input.f90 fstr_setup_util.o $(FSTRINCDIR)/m_fstr.$(F90MODULEPOSTFIX) $(FSTRINCDIR)/mmaterial.$(F90MODULEPOSTFIX) $(FSTRINCDIR)/m_fstr_fe2_micro.$(F90MODULEPOSTFIX) $(FSTRINCDIR)/mevppower.$(F90MODULEPOSTFIX) $(FSTRINCDIR)/m_step.$(F90MODULEPOSTFIX) $(FSTRINCDIR)/fstr_ctrl_util_f.$(F90MODULEPOSTFIX)

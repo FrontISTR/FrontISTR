@@ -105,6 +105,9 @@ F90OBJFILEPOSTFIX       = @f90objfilepostfix@
 OBJS =
 
 OBJSF = \
+        fe2_linear.@f90objfilepostfix@ \
+        fe2_micro.@f90objfilepostfix@ \
+        fe2_types.@f90objfilepostfix@ \
         m_step.@f90objfilepostfix@ \
         m_element_activation.@f90objfilepostfix@ \
         m_timepoint.@f90objfilepostfix@ \

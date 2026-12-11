@@ -83,6 +83,8 @@ F90OBJFILEPOSTFIX       = @f90objfilepostfix@
 OBJS =
 
 OBJSF = \
+        fstr_fe2.@f90objfilepostfix@ \
+        fstr_fe2_restart.@f90objfilepostfix@ \
         fstr_Ctrl_TimeInc.@f90objfilepostfix@ \
         fstr_Cutback.@f90objfilepostfix@ \
         fstr_Spring.@f90objfilepostfix@ \

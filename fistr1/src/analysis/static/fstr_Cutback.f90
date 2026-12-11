@@ -6,6 +6,7 @@
 
 module m_fstr_Cutback
   use m_fstr
+  use m_fstr_fe2, only: fstr_fe2_rollback
   use elementInfo
   use mMechGauss
   use mContactDef
@@ -254,10 +255,15 @@ contains
 
     if( .not. is_cutback_active ) return
 
+    call fstr_fe2_rollback(fstrSOLID)
+
     !(1)nodal values
     do i=1,size(fstrSOLID%unode)
       fstrSOLID%unode(i) = fstrSOLID%unode_bkup(i)
     end do
+    ! Contact can be searched before fstr_init_Newton on a retry of the first
+    ! substep. Do not let that search use the rejected increment with U_n.
+    fstrSOLID%dunode = 0.0d0
     do i=1,size(fstrSOLID%QFORCE)
       fstrSOLID%QFORCE(i) = fstrSOLID%QFORCE_bkup(i)
     end do

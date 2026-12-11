@@ -128,6 +128,12 @@ contains
       allocate( gauss%fstatus(2) )        ! (1) updated eq. stress, (2) converged eq. creep strain
       gauss%fstatus = 0.d0
       gauss%plstrain = 0.d0
+    else if( gauss%pMaterial%mtype==EVP_POWER ) then
+      ! committed ep(6), p; trial ep(6), p; tangent(36); cache strain(6), dt, valid.
+      ! Keep all state in the existing copied/restarted status arrays.
+      allocate( gauss%fstatus(58), gauss%istatus(2) )
+      gauss%fstatus = 0.d0
+      gauss%istatus = 0 ! (1) material error, (2) valid trial pending commit
     endif
   end subroutine fstr_init_gauss
 

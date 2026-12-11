@@ -615,6 +615,16 @@ contains
 
     mtype = gauss%pMaterial%mtype
 
+    if( mtype==EVP_POWER ) then
+      call StressUpdate( gauss, D3, dstrain, gauss%stress, coordsys, time, tincr, ttc, ttn, hdflag=0 )
+      if( gauss%istatus(1)==0 ) then
+        gauss%strain_energy = 0.5d0*dot_product(gauss%stress,dstrain-gauss%fstatus(8:13))
+      endif
+      ! The power-law model consumes total strain and maintains its own committed
+      ! inelastic strain. Do not apply the generic elastic predictor a second time.
+      goto 900
+    endif
+
     if( isElastoplastic(mtype) .OR. isCreep(mtype) )then
       isEp = 1
     else
@@ -703,6 +713,7 @@ contains
       gauss%strain_energy = gauss%strain_energy+gauss%plpotential
     end if
 
+900 continue
     !convert stress/strain measure for output
     if( OPSSTYPE == kOPSS_SOLUTION ) then
 

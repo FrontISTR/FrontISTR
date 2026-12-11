@@ -6,6 +6,7 @@
 
 module m_fstr_solve_NLGEOM
   use m_fstr
+  use m_fstr_fe2
   use m_static_lib
   use m_static_output
   use m_fstr_NonLinearMethod
@@ -42,6 +43,8 @@ contains
     real(kind=kreal)   :: ctime, dtime, factor
     real(kind=kreal)   :: time_1, time_2
     logical            :: is_OutPoint, is_interaction_active
+
+    call fstr_fe2_prepare(hecMESH,fstrSOLID,fstrPARAM)
 
     if(hecMESH%my_rank==0) call fstr_TimeInc_PrintSTATUS_init
 
@@ -100,6 +103,7 @@ contains
       fstrSOLID%restart_nout = - fstrSOLID%restart_nout
     else
       call fstr_static_Output( 1, 0, 0.d0, hecMESH, fstrSOLID, fstrPARAM, fstrPARAM%solution_type, .true., 0.d0 )
+      call fstr_fe2_output(hecMESH,fstrSOLID,0,0.d0)
     endif
 
     fstrSOLID%FACTOR = 0.0d0
@@ -239,6 +243,7 @@ contains
           & .or. fstr_TimeInc_isStepFinished( fstrSOLID%step_ctrl(tot_step) )
         call fstr_static_Output( tot_step, step_count, fstr_get_time(), hecMESH, fstrSOLID, fstrPARAM, &
           &                      fstrPARAM%solution_type, is_OutPoint, fstr_get_timeinc() )
+        call fstr_fe2_output(hecMESH,fstrSOLID,step_count,fstr_get_time())
 
         time_2 = hecmw_Wtime()
         if( hecMESH%my_rank==0 ) then

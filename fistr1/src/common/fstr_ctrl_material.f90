@@ -6,6 +6,7 @@
 module fstr_ctrl_material
   use hecmw
   use mMaterial
+  use mEvpPower, only: evp_validate
   use m_table
   use fstr_ctrl_util_f
   implicit none
@@ -13,6 +14,32 @@ module fstr_ctrl_material
   private :: read_user_matl
 
 contains
+
+  integer function fstr_ctrl_get_EVP_POWER_LAW(ctrl,material) result(status)
+    integer(kint),intent(in) :: ctrl
+    type(tMaterial),intent(inout) :: material
+    real(kreal) :: rate(1),exponent(1),a(1),b(1),c(1)
+    logical :: ok
+    status=-1
+    if(fstr_ctrl_get_data_line_n(ctrl)/=1) return
+    if(material%mtype/=ELASTIC.or.material%nlgeom_flag/=INFINITESIMAL) return
+    if(len_trim(material%fe2_model_name)>0) return
+    status=fstr_ctrl_get_data_array_ex(ctrl,'RRRRR ',rate,exponent,a,b,c)
+    if(status/=0) return
+    material%evp%E=material%variables(M_YOUNGS)
+    material%evp%nu=material%variables(M_POISSON)
+    material%evp%rate=rate(1)
+    material%evp%exponent=exponent(1)
+    material%evp%a=a(1)
+    material%evp%b=b(1)
+    material%evp%c=c(1)
+    call evp_validate(material%evp,ok)
+    if(.not.ok) then
+      status=-1
+      return
+    endif
+    material%mtype=EVP_POWER
+  end function fstr_ctrl_get_EVP_POWER_LAW
 
 
   !----------------------------------------------------------------------

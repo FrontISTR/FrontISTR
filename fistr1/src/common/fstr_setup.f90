@@ -19,6 +19,7 @@ module m_fstr_setup
   use m_fstr_dynamic_setup
   use m_fstr_param_setup
   use m_fstr_setup_finish
+  use m_fstr_fe2_input
   use fstr_ctrl_common
   use fstr_ctrl_static
   use fstr_ctrl_heat
@@ -90,6 +91,7 @@ contains
     call fstr_setup_read_cards( ctrl, T, 2, total, P )
 
     call fstr_setup_finish( P, counts )
+    call fstr_fe2_setup_inputs(hecMESH,fstrSOLID,fstrPARAM,cntl_filename)
     if( P%PARAM%fg_visual == kON ) call fstr_setup_visualize( ctrl, P%MESH )
     rcode = fstr_ctrl_close( ctrl )
 
@@ -159,6 +161,10 @@ contains
     call fstr_card_add( T, 'INITIAL_CONDITION',    second=fstr_setup_INITIAL_CONDITION )
     call fstr_card_add( T, 'WELD_LINE',            second=fstr_setup_WELD_LINE )
     call fstr_card_add( T, 'MATERIAL',             second=fstr_setup_MATERIAL )
+    call fstr_card_add( T, 'MICRO_MODEL',          second=fstr_setup_MICRO_MODEL )
+    call fstr_card_add( T, 'MICRO_OUTPUT',         second=fstr_setup_MICRO_OUTPUT )
+    call fstr_card_add( T, 'HOMOGENIZATION',        second=fstr_setup_HOMOGENIZATION )
+    call fstr_card_add( T, 'EVP_POWER_LAW',         second=fstr_setup_EVP_POWER_LAW )
     ! !ISTEP also refers by name to !AUTOINC_PARAM, !CONVERG_PARAM and !TIME_POINTS read before it.
     ! !STEP of !VERSION 0 is read in the first reading. !STEP of !VERSION 1 or later is a step like !ISTEP,
     ! stored in the same array. !STEP of a negative !VERSION is not read, but is counted as a step in the first reading.

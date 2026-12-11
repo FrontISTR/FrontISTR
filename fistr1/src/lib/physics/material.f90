@@ -7,6 +7,7 @@ module mMaterial
   use hecmw_util
   use m_table
   use Table_DICTS
+  use mEvpPower, only: tEvpPower
   implicit none
 
   ! Following algorithm type
@@ -79,6 +80,7 @@ module mMaterial
 
   integer(kind=kint), parameter :: VISCOELASTIC          = 140000
   integer(kind=kint), parameter :: NORTON                = 150000
+  integer(kind=kint), parameter :: EVP_POWER             = 150001
 
   integer(kind=kint), parameter :: INCOMP_NEWTONIAN      = 160000
   integer(kind=kint), parameter :: CONNECTOR             = 170000
@@ -171,6 +173,8 @@ module mMaterial
     integer(kind=kint)         :: mtype             !< material type
     integer(kind=kint)         :: nfstatus          !< number of status variables
     character(len=HECMW_NAME_LEN) :: name           !< material name
+    character(len=HECMW_NAME_LEN) :: fe2_model_name = '' !< periodic micro model, if assigned
+    type(tEvpPower)            :: evp              !< power-law viscoplastic material
     real(kind=kreal)           :: variables(200)    !< material properties
     integer(kind=kint)         :: variables_i(200)  !< material properties(integer)
     type(tshellmat), pointer   :: shell_var(:) => null() !< material properties for shell
@@ -190,6 +194,8 @@ contains
   subroutine initMaterial( material )
     type( tMaterial ), intent(inout) :: material
     material%mtype = -1                  ! not defined yet
+    material%fe2_model_name = ''
+    material%evp = tEvpPower()
     material%nfstatus = 0                ! Default: no status
     material%nlgeom_flag = INFINITESIMAL ! Default: INFINITESIMAL ANALYSIS
     material%variables = 0.d0           ! not defined yet

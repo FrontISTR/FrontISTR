@@ -5,6 +5,7 @@
 !> \brief  This module provides function to calculate to do updates
 module m_fstr_Update
   use m_fstr
+  use m_fstr_fe2
   implicit none
 
   private :: Update_abort
@@ -60,6 +61,12 @@ contains
     ndof = hecMAT%NDOF
     fstrSOLID%QFORCE=0.0d0
     call fstr_ensure_finite_rotation_state( hecMESH, fstrSOLID, ndof )
+    call fstr_fe2_evaluate(hecMESH, fstrSOLID, time, tincr)
+    if (fstrSOLID%fe2%error /= 0) then
+      ! Match the normal end-of-update communication on every rank.
+      call hecmw_update_R(hecMESH,fstrSOLID%QFORCE,hecMESH%n_node,ndof)
+      return
+    endif
 
     tt0 = 0.d0
     ttn = 0.d0
@@ -172,7 +179,10 @@ contains
         endif
 
         ! ===== calculate the Internal Force
-        if( ic_type == 241 .or. ic_type == 242 .or. ic_type == 231 .or. ic_type == 232 .or. ic_type == 2322 ) then
+        if (fstr_fe2_is_element(fstrSOLID,icel)) then
+          call fstr_fe2_element(fstrSOLID,icel,ecoord(:,1:nn),force=qf)
+
+        elseif( ic_type == 241 .or. ic_type == 242 .or. ic_type == 231 .or. ic_type == 232 .or. ic_type == 2322 ) then
           call UPDATE_C2( ic_type,nn,ecoord(1:3,1:nn),fstrSOLID%elements(icel)%gausses(:), &
             thick,fstrSOLID%elements(icel)%iset,                             &
             total_disp(1:2,1:nn), ddu(1:2,1:nn), qf(1:nn*ndof),              &
@@ -330,6 +340,8 @@ contains
     real(kind=kreal) :: tincr
     integer(kind=kint) :: itype, is, iE, ic_type, icel, ngauss, i
     integer(kind=kint) :: ishell
+
+    call fstr_fe2_commit(fstrSOLID,tincr)
 
     if( associated( fstrSOLID%temperature ) ) then
       do i = 1, hecMESH%n_node

@@ -79,6 +79,7 @@ F90OBJFILEPOSTFIX       = @f90objfilepostfix@
 OBJS =
 
 OBJSF = \
+	evp_power.@f90objfilepostfix@ \
 	material.@f90objfilepostfix@ \
 	mechgauss.@f90objfilepostfix@ \
 	ElasticLinear.@f90objfilepostfix@ \

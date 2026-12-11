@@ -14,6 +14,7 @@ module m_MatMatrix
   use mCreep
   use mUElastic
   use mUmat
+  use mEvpPower, only: evp_update, evp_elastic
 
   implicit none
 
@@ -37,9 +38,10 @@ contains
     integer(kind=kint), intent(in), optional :: isEp
     integer(kind=kint), intent(in), optional :: hdflag  !> return only hyd and dev term if specified
 
-    integer :: i
+    integer :: i, evp_error
     integer :: flag, hdflag_in
     real(kind=kreal)            :: cijkl(3,3,3,3)
+    real(kind=kreal)            :: evp_stress(6), evp_ep(6), evp_p, evp_tangent(6,6)
     type( tMaterial ), pointer  :: matl
     matl=>gauss%pMaterial
 
@@ -51,7 +53,18 @@ contains
     hdflag_in = 0
     if( present(hdflag) ) hdflag_in = hdflag
 
-    if( matl%mtype==USERELASTIC ) then
+    if( matl%mtype==EVP_POWER ) then
+      ! A cache hit returns the tangent of the very same trial stress. A changed dt
+      ! (including the first evaluation of a new increment) is evaluated from committed state.
+      if( gauss%fstatus(58)==1.d0 .and. gauss%fstatus(57)==dtime .and. &
+          all(gauss%fstatus(51:56)==gauss%strain) ) then
+        matrix = reshape(gauss%fstatus(15:50), [6,6])
+      else
+        call evp_update(matl%evp,gauss%strain,dtime,gauss%fstatus(1:6),gauss%fstatus(7), &
+          evp_stress,evp_tangent,evp_ep,evp_p,evp_error)
+        matrix = evp_tangent
+      endif
+    elseif( matl%mtype==USERELASTIC ) then
       call uElasticMatrix( matl%variables(101:), gauss%strain, matrix )
     elseif( isViscoelastic(matl%mtype) ) then
       call calViscoelasticMatrix( matl, dtime, matrix, temperature )
@@ -112,8 +125,30 @@ contains
     real(kind=kreal), intent(in)        :: temp       !> current temperature
     real(kind=kreal), intent(in)        :: tempn      !> temperature at last step
     integer(kind=kint), intent(in)      :: hdflag  !> return only hyd and dev term if specified
+    integer :: evp_error
+    real(kind=kreal) :: evp_dt, evp_ep(6), evp_p, evp_tangent(6,6)
 
-    if( gauss%pMaterial%mtype==NEOHOOKE .or. gauss%pMaterial%mtype==MOONEYRIVLIN ) then
+    if( gauss%pMaterial%mtype==EVP_POWER ) then
+      gauss%istatus = 0
+      gauss%fstatus(58) = 0.d0
+      if( .not.present(dtime) .or. sectType/=D3 .or. &
+          gauss%pMaterial%nlgeom_flag/=INFINITESIMAL .or. hdflag/=0 ) then
+        gauss%istatus(1) = 1
+        return
+      endif
+      evp_dt = dtime
+      call evp_update(gauss%pMaterial%evp,strain,evp_dt,gauss%fstatus(1:6),gauss%fstatus(7), &
+        stress,evp_tangent,evp_ep,evp_p,evp_error)
+      gauss%istatus(1) = evp_error
+      if( evp_error/=0 ) return
+      gauss%fstatus(8:13) = evp_ep
+      gauss%fstatus(14) = evp_p
+      gauss%fstatus(15:50) = reshape(evp_tangent, [36])
+      gauss%fstatus(51:56) = strain
+      gauss%fstatus(57) = evp_dt
+      gauss%fstatus(58) = 1.d0
+      gauss%istatus(2) = 1
+    elseif( gauss%pMaterial%mtype==NEOHOOKE .or. gauss%pMaterial%mtype==MOONEYRIVLIN ) then
       call calUpdateElasticMooneyRivlin( gauss%pMaterial, strain, stress, gauss%strain_energy, hdflag=hdflag )
     elseif( gauss%pMaterial%mtype==ARRUDABOYCE ) then ! Arruda-Boyce Hyperelastic material
       call calUpdateElasticArrudaBoyce( gauss%pMaterial, strain, stress )
@@ -143,7 +178,14 @@ contains
     type( tGaussStatus ), intent(inout) :: gauss  !> status of qudrature point
     real(kind=kreal), intent(in)        :: tincr  !> time increment
 
-    if( isElastoplastic( gauss%pMaterial%mtype ) ) then
+    if( gauss%pMaterial%mtype==EVP_POWER ) then
+      if( tincr>0.d0 .and. gauss%istatus(1)==0 .and. gauss%istatus(2)==1 ) then
+        gauss%fstatus(1:7) = gauss%fstatus(8:14)
+        gauss%plstrain = gauss%fstatus(7)
+      endif
+      gauss%istatus(2) = 0
+      gauss%fstatus(58) = 0.d0
+    elseif( isElastoplastic( gauss%pMaterial%mtype ) ) then
       call updateEPState( gauss )
     elseif( gauss%pMaterial%mtype==NORTON ) then
       if( tincr>0.d0 ) call updateViscoState( gauss )

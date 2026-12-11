@@ -10,6 +10,9 @@ add_subdirectory(user)
 add_subdirectory(utilities)
 
 target_sources(fistr PRIVATE
+  ${CMAKE_CURRENT_LIST_DIR}/fe2_linear.f90
+  ${CMAKE_CURRENT_LIST_DIR}/fe2_micro.f90
+  ${CMAKE_CURRENT_LIST_DIR}/fe2_types.f90
   ${CMAKE_CURRENT_LIST_DIR}/dynamic_mass.f90
   ${CMAKE_CURRENT_LIST_DIR}/eigen_LIB.f90
   ${CMAKE_CURRENT_LIST_DIR}/fstr_FiniteRotationKinematics.f90

@@ -40,7 +40,7 @@ module m_solve_LINEQ_contact_elim
   ! matrix objects.
   integer(kind=kint), save :: PREV_SIG(4) = -1   !< [N, NP, NPL, NPU] of previous system
   integer(kind=8),    save :: PREV_HASH = 0      !< pattern hash of previous system
-  integer(kind=kint), save :: PREV_BRANCH = 0    !< 0=none, 1=no-contact, 2=contact
+  integer(kind=kint), save :: PREV_BRANCH = 0    !< 0=none, 1=no-contact, 2=elimination, 3=serial no multiplier
 
   integer, parameter :: CONTACT_DEBUG = 0  ! 0: no message, 1: some messages, 2: more messages, 3: even more messages
   logical, parameter :: DEBUG_VECTOR = .false.
@@ -107,6 +107,13 @@ contains
         ! restore solver setting
         call hecmw_mat_set_method(hecMAT, method_org)
       endif
+    else if (hecmw_comm_get_size() == 1 .and. hecMAT%lagmat%num_lagrange == 0) then
+      ! ALAGRANGE has no multiplier unknowns: T is the identity. On one rank,
+      ! assemble the same K + Kcontact directly and release its local-matrix
+      ! storage before the solve, without forming or retaining T^t K T copies.
+      if (PREV_BRANCH /= 3) then; PREV_SIG = -1; PREV_HASH = 0; end if
+      PREV_BRANCH = 3
+      call solve_serial_no_multiplier(hecMESH, hecMAT, hecEBC)
     else
       if ((CONTACT_DEBUG >= 1 .and. myrank==0) .or. CONTACT_DEBUG >= 2) write(0,*) 'DEBUG: with contact'
       ! switching from the no-contact branch: invalidate the stored signature so the
@@ -118,6 +125,43 @@ contains
 
     istat = hecmw_mat_get_flag_diverged(hecMAT)
   end subroutine solve_LINEQ_contact_elim
+
+  !> Solve serial contact with no multiplier unknowns (the elimination transform
+  !! is the identity). Keep hecMAT and conmat unchanged for the caller's residual
+  !! and subsequent Newton assembly, and retain the usual MPC/EBC processing.
+  subroutine solve_serial_no_multiplier(hecMESH, hecMAT, hecEBC)
+    type(hecmwST_local_mesh), intent(inout) :: hecMESH
+    type(hecmwST_matrix), intent(inout) :: hecMAT
+    type(hecmwST_ebc), intent(inout) :: hecEBC
+    type(hecmwST_local_matrix) :: Kmat
+    type(hecmwST_matrix) :: hecSUM
+    integer(kind=kint) :: npndof, nndof
+
+    ! Passing num_lagrange=0 preserves the same zero-block filtering of conmat
+    ! used by assemble_matrix, including its potentially different sparsity.
+    call hecmw_localmat_init_with_hecmat(Kmat, hecMAT%conmat, 0)
+    call hecmw_localmat_add_hecmat(Kmat, hecMAT)
+    call hecmw_mat_init(hecSUM)
+    call hecmw_localmat_make_hecmat(hecMAT, Kmat, hecSUM)
+    call hecmw_localmat_free(Kmat)
+
+    npndof = hecSUM%NP * hecSUM%NDOF
+    nndof = hecSUM%N * hecSUM%NDOF
+    allocate(hecSUM%B(npndof), hecSUM%X(npndof))
+    hecSUM%B = hecMAT%conmat%B
+    hecSUM%B(1:nndof) = hecSUM%B(1:nndof) + hecMAT%B(1:nndof)
+    hecSUM%X = 0.0d0
+    call notify_structure_change(hecMESH, hecSUM)
+    hecSUM%symmetric = (SymType == 1)
+    call solve_with_MPC(hecMESH, hecSUM, hecEBC)
+
+    ! Same solver settings, recycle flags and convergence verdict as the
+    ! ordinary recover_solution path; no multiplier recovery is necessary.
+    hecMAT%Iarray = hecSUM%Iarray
+    hecMAT%Rarray = hecSUM%Rarray
+    hecMAT%X = hecSUM%X
+    call hecmw_mat_finalize(hecSUM)
+  end subroutine solve_serial_no_multiplier
 
   subroutine solve_with_MPC(hecMESH, hecMAT, hecEBC)
     type(hecmwST_local_mesh),      intent(inout) :: hecMESH           !< mesh

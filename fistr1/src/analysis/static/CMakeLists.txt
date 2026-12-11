@@ -4,6 +4,8 @@
 ###############################################################################
 
 target_sources(fistr PRIVATE
+  ${CMAKE_CURRENT_LIST_DIR}/fstr_fe2.f90
+  ${CMAKE_CURRENT_LIST_DIR}/fstr_fe2_restart.f90
   ${CMAKE_CURRENT_LIST_DIR}/fstr_CheckConvergence.f90
   ${CMAKE_CURRENT_LIST_DIR}/fstr_Ctrl_TimeInc.f90
   ${CMAKE_CURRENT_LIST_DIR}/fstr_Cutback.f90

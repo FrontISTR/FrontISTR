@@ -453,10 +453,12 @@ contains
 
   !> Finalizer of fstr_solid
   subroutine fstr_solid_finalize( fstrSOLID )
+    use m_fstr_fe2_types, only: fe2_system_finalize
     use mMechGauss, only: fstr_finalize_shell_layer_gausses
     implicit none
     type(fstr_solid) :: fstrSOLID
     integer :: i, j, ierror
+    call fe2_system_finalize(fstrSOLID%fe2)
     if( associated(fstrSOLID%materials) ) then
       do j=1,size(fstrSOLID%materials)
         call finalizeMaterial(fstrSOLID%materials(j))
@@ -1792,6 +1794,16 @@ contains
       stop HECMW_EXIT_INPUT
     endif
   end subroutine fstr_setup_ELASTIC
+
+  subroutine fstr_setup_EVP_POWER_LAW(ctrl,P)
+    integer(kint) :: ctrl
+    type(fstr_param_pack) :: P
+    integer(kint) :: cid
+    cid=fstr_setup_current_material(ctrl,P)
+    if(fstr_ctrl_get_EVP_POWER_LAW(ctrl,P%SOLID%materials(cid))/=0) then
+      call fstr_setup_util_err_stop('EVP_POWER_LAW needs valid rate,n,a,b,c after ELASTIC, INFINITESIMAL')
+    endif
+  end subroutine fstr_setup_EVP_POWER_LAW
 
   !-----------------------------------------------------------------------------!
   !> Read in !PLASTIC                                                           !

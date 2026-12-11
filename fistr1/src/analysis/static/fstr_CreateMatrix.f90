@@ -9,6 +9,7 @@
 
 module m_fstr_CreateMatrix_and_DampingForce
   use m_fstr
+  use m_fstr_fe2
   implicit none
 
   private
@@ -88,6 +89,8 @@ contains
 
     ndof = hecMAT%NDOF
     call fstr_ensure_finite_rotation_state( hecMESH, fstrSOLID, ndof )
+    call fstr_fe2_evaluate(hecMESH, fstrSOLID, time, tincr)
+    if (fstrSOLID%fe2%error /= 0) return
 
     do itype = 1, hecMESH%n_elem_type
       iS = hecMESH%elem_type_index(itype-1) + 1
@@ -448,7 +451,10 @@ contains
     material => fstrSOLID%elements(icel)%gausses(1)%pMaterial
     thick = hecMESH%section%sect_R_item(ihead+1)
 
-    if( ic_type==241 .or. ic_type==242 .or. ic_type==231 .or. ic_type==232 .or. ic_type==2322) then
+    if (fstr_fe2_is_element(fstrSOLID,icel)) then
+      call fstr_fe2_element(fstrSOLID,icel,ecoord(:,1:nn),stiff=stiff_mat)
+
+    elseif( ic_type==241 .or. ic_type==242 .or. ic_type==231 .or. ic_type==232 .or. ic_type==2322) then
       if( material%nlgeom_flag /= INFINITESIMAL ) call CreateMat_abort( ic_type, 2 )
       call STF_C2( ic_type, nn, ecoord(1:2,1:nn), fstrSOLID%elements(icel)%gausses(:), thick, &
         stiff_mat(1:nn*ndof,1:nn*ndof), fstrSOLID%elements(icel)%iset, u(1:2,1:nn) )

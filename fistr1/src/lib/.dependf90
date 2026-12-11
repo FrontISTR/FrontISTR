@@ -9,7 +9,7 @@ heat_LIB_FILM.o : heat_LIB_FILM.f90
 heat_LIB_RADIATE.o : heat_LIB_RADIATE.f90 
 m_common_struct.o : m_common_struct.f90 
 m_element_activation.o : m_element_activation.f90 
-m_fstr.o : m_fstr.F90 m_timepoint.o m_out.o m_step.o m_common_struct.o m_element_activation.o 
+m_fstr.o : m_fstr.F90 fe2_types.o m_timepoint.o m_out.o m_step.o m_common_struct.o m_element_activation.o
 m_out.o : m_out.f90 
 m_step.o : m_step.f90 
 m_timepoint.o : m_timepoint.f90 
@@ -26,3 +26,6 @@ static_LIB_C3D8.o : static_LIB_C3D8.f90 m_fstr.o static_LIB_3d.o m_common_struct
 static_LIB_Fbar.o : static_LIB_Fbar.f90 m_fstr.o static_LIB_3d.o m_common_struct.o 
 static_LIB_beam.o : static_LIB_beam.f90 m_fstr.o 
 static_LIB_shell.o : static_LIB_shell.f90 m_fstr.o fstr_FiniteRotationKinematics.o 
+fe2_linear.o : fe2_linear.f90 $(HECMWINCDIR)/hecmw_util.$(F90MODULEPOSTFIX) $(HECMWINCDIR)/hecmw_ordering.$(F90MODULEPOSTFIX) $(HECMWINCDIR)/hecmw_mf_graph.$(F90MODULEPOSTFIX) $(HECMWINCDIR)/hecmw_mf_symbolic.$(F90MODULEPOSTFIX) $(HECMWINCDIR)/hecmw_mf_numeric.$(F90MODULEPOSTFIX)
+fe2_micro.o : fe2_micro.f90 fe2_linear.o $(FSTRINCDIR)/mevppower.$(F90MODULEPOSTFIX)
+fe2_types.o : fe2_types.f90 fe2_micro.o

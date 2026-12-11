@@ -7,6 +7,7 @@
 module m_fstr_NonLinearMethod
 
   use m_fstr
+  use m_fstr_fe2
   use m_static_lib
   use m_static_output
 
@@ -61,7 +62,8 @@ contains
 
     call fstr_ass_load(cstep, ctime+dtime, hecMESH, hecMAT, fstrSOLID, fstrPARAM)
 
-    if( fstrSOLID%elemact%ELEMACT_egrp_tot > 0 ) then
+    if( fstrSOLID%elemact%ELEMACT_egrp_tot > 0 .or. fstr_fe2_has_rate_material(fstrSOLID) ) then
+      if (fstr_fe2_has_rate_material(fstrSOLID)) hecMAT%X=0.d0
       call fstr_UpdateNewton(hecMESH, hecMAT, fstrSOLID, fstrPARAM, ctime, tincr, 0)
       call fstr_Update_NDForce(cstep, hecMESH, hecMAT, fstrSOLID)
     endif
@@ -106,11 +108,15 @@ contains
 
     call hecmw_mpc_mat_init(hecMESH, hecMAT, hecMESHmpc, hecMATmpc)
 
-    if(.not. fstrPARAM%nlgeom)then
-      isLinear = .true.
-    endif
+    isLinear = .not.fstrPARAM%nlgeom .and. .not.fstr_fe2_has_rate_material(fstrSOLID)
 
     call fstr_init_Newton(hecMESH, hecMAT, fstrSOLID, ctime, tincr, cstep, dtime, fstrPARAM, ndof, 0)
+    if (fstr_fe2_has_rate_material(fstrSOLID)) then
+      if (fstr_fe2_failed(hecMESH,fstrSOLID)) then
+        call hecmw_mpc_mat_finalize(hecMESH,hecMAT,hecMESHmpc,hecMATmpc)
+        return
+      endif
+    endif
 
     allocate(P(hecMESH%n_node*NDOF))
     allocate(coord(hecMESH%n_node*ndof))
@@ -122,6 +128,12 @@ contains
       stepcnt = stepcnt+1
 
       call fstr_CreateMatrix_and_DampingForce( hecMESH, hecMAT, fstrSOLID, ctime, tincr )
+      if (fstr_fe2_has_rate_material(fstrSOLID)) then
+        if (fstr_fe2_failed(hecMESH,fstrSOLID)) then
+          call hecmw_mpc_mat_finalize(hecMESH,hecMAT,hecMESHmpc,hecMATmpc)
+          return
+        endif
+      endif
       call fstr_AddSPRING(cstep, hecMESH, hecMAT, fstrSOLID)
 
       ! ----- Set Boundary condition
@@ -157,6 +169,13 @@ contains
       call fstr_apply_solution_increment( hecMESH, fstrSOLID, ndof, hecMAT%X )
 
       call fstr_calc_residual_vector(hecMESH, hecMAT, fstrSOLID, ctime, tincr, iter, cstep, dtime, fstrPARAM)
+      if (fstr_fe2_has_rate_material(fstrSOLID)) then
+        if (fstr_fe2_failed(hecMESH,fstrSOLID)) then
+          call hecmw_ebc_finalize(hecEBC)
+          call hecmw_mpc_mat_finalize(hecMESH,hecMAT,hecMESHmpc,hecMATmpc)
+          return
+        endif
+      endif
 
       if( isLinear ) exit
 
@@ -230,6 +249,11 @@ contains
     if( ctAlgo == kcaALagrange ) call fstr_begin_lambda_txn( fstrSOLID, cstep )
 
     call fstr_init_Newton(hecMESH, hecMAT, fstrSOLID, ctime, tincr, cstep, dtime, fstrPARAM, ndof, ctAlgo)
+    if (fstr_fe2_has_rate_material(fstrSOLID)) then
+      if (fstr_fe2_failed(hecMESH,fstrSOLID)) then
+        return
+      endif
+    endif
 
     if( cstep == 1 .and. sub_step == restart_substep_num ) then
       call fstr_save_originalMatrixStructure(hecMAT)
@@ -281,6 +305,11 @@ contains
           stepcnt = stepcnt+1
 
           call fstr_CreateMatrix_and_DampingForce( hecMESH, hecMAT, fstrSOLID, ctime, tincr )
+          if (fstr_fe2_has_rate_material(fstrSOLID)) then
+            if (fstr_fe2_failed(hecMESH,fstrSOLID)) then
+              return
+            endif
+          endif
           call fstr_AddSPRING(cstep, hecMESH, hecMAT, fstrSOLID)
 
           call hecmw_mat_clear( hecMAT%conmat )
@@ -322,6 +351,11 @@ contains
 
           ! ----- update the strain, stress, and internal force
           call fstr_UpdateNewton(hecMESH, hecMAT, fstrSOLID, fstrPARAM, ctime, tincr, iter)
+          if (fstr_fe2_has_rate_material(fstrSOLID)) then
+            if (fstr_fe2_failed(hecMESH,fstrSOLID)) then
+              return
+            endif
+          endif
 
           if( fstrSOLID%elemact%ELEMACT_egrp_tot > 0 ) then
             call fstr_update_elemact_solid_by_value( hecMESH, fstrSOLID, cstep, ctime+dtime )
@@ -502,6 +536,11 @@ contains
     endif
 
     call fstr_init_Newton(hecMESH, hecMAT, fstrSOLID, ctime, tincr, cstep, dtime, fstrPARAM, ndof, ctAlgo)
+    if (fstr_fe2_has_rate_material(fstrSOLID)) then
+      if (fstr_fe2_failed(hecMESH,fstrSOLID)) then
+        return
+      endif
+    endif
 
     stepcnt = 0
     count_step = 0
@@ -519,6 +558,11 @@ contains
         stepcnt = stepcnt+1
 
         call fstr_CreateMatrix_and_DampingForce(hecMESH, hecMAT, fstrSOLID, ctime, tincr)
+        if (fstr_fe2_has_rate_material(fstrSOLID)) then
+          if (fstr_fe2_failed(hecMESH,fstrSOLID)) then
+            return
+          endif
+        endif
         call fstr_AddSPRING(cstep, hecMESH, hecMAT, fstrSOLID)
 
           call hecmw_mat_clear( hecMAT%conmat )
@@ -558,6 +602,11 @@ contains
 
         ! ----- update the strain, stress, and internal force (only QFORCE)
         call fstr_UpdateNewton(hecMESH, hecMAT, fstrSOLID, fstrPARAM, ctime, tincr, iter)
+        if (fstr_fe2_has_rate_material(fstrSOLID)) then
+          if (fstr_fe2_failed(hecMESH,fstrSOLID)) then
+            return
+          endif
+        endif
 
         if( fstrSOLID%elemact%ELEMACT_egrp_tot > 0 ) then
           call fstr_update_elemact_solid_by_value( hecMESH, fstrSOLID, cstep, ctime+dtime )

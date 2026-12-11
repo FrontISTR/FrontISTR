@@ -4,6 +4,7 @@
 ###############################################################################
 
 target_sources(fistr PRIVATE
+  ${CMAKE_CURRENT_LIST_DIR}/evp_power.f90
   ${CMAKE_CURRENT_LIST_DIR}/material.f90
   ${CMAKE_CURRENT_LIST_DIR}/mechgauss.f90
   ${CMAKE_CURRENT_LIST_DIR}/ElasticLinear.f90

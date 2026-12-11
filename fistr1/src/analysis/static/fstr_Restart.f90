@@ -6,6 +6,7 @@
 !>         restart files
 
 module m_fstr_Restart
+  use m_fstr_fe2_restart
   use m_utilities
   use m_fstr
   use mMechGauss, only: tGaussStatus
@@ -295,8 +296,14 @@ contains
         call hecmw_restart_read_real(fstrSOLID%elements(i)%gausses(j)%stress_bak)
         if( nif(1)>0 ) call hecmw_restart_read_int(fstrSOLID%elements(i)%gausses(j)%istatus)
         if( nif(2)>0 ) call hecmw_restart_read_real(fstrSOLID%elements(i)%gausses(j)%fstatus)
+        if (fstrSOLID%elements(i)%gausses(j)%pMaterial%mtype==EVP_POWER) then
+          fstrSOLID%elements(i)%gausses(j)%plstrain=fstrSOLID%elements(i)%gausses(j)%fstatus(7)
+          fstrSOLID%elements(i)%gausses(j)%fstatus(58)=0.d0
+          fstrSOLID%elements(i)%gausses(j)%istatus(2)=0
+        endif
       enddo
       call hecmw_restart_read_int(naux)
+      call fstr_fe2_restart_element_tag(fstrSOLID,i,naux,.false.)
       do j= 1, naux(2)
         call hecmw_restart_read_real(fstrSOLID%elements(i)%aux(:,j))
       enddo
@@ -320,6 +327,8 @@ contains
         enddo
       enddo
     endif
+
+    call fstr_fe2_restart_io(hecMESH,fstrSOLID,.false.)
 
     call hecmw_restart_close()
 
@@ -363,7 +372,7 @@ contains
     logical, intent(in)                   :: is_StepFinished
     integer, intent(in)                   :: contactNode!< number of contact nodes
     type (hecmwST_local_mesh), intent(in) :: hecMESH    !< hecmw mesh
-    type (fstr_solid), intent(in)         :: fstrSOLID  !< fstr_solid
+    type (fstr_solid), intent(inout)         :: fstrSOLID  !< fstr_solid
     type(fstr_param), intent(in)          :: fstrPARAM
 
     integer :: i,j,restrt_step(3),nif(2),istat(1),nload_prev(1),naux(2)
@@ -431,6 +440,7 @@ contains
       enddo
       naux = 0
       if( associated(fstrSOLID%elements(i)%aux) ) naux=shape(fstrSOLID%elements(i)%aux)
+      call fstr_fe2_restart_element_tag(fstrSOLID,i,naux,.true.)
       call hecmw_restart_add_int(naux,size(naux))
       do j= 1, naux(2)
         call hecmw_restart_add_real(fstrSOLID%elements(i)%aux(:,j),naux(1))
@@ -455,6 +465,8 @@ contains
         enddo
       enddo
     endif
+
+    call fstr_fe2_restart_io(hecMESH,fstrSOLID,.true.)
 
     call hecmw_restart_write()
 
