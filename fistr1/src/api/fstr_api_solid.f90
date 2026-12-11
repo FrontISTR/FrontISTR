@@ -59,39 +59,6 @@ contains
     call fstr_solid_init_output(fstrSOLID)
   end subroutine
 
-  !> @brief Retrieve number of material properties
-  !! @param[in] solid : A solid analysis handler
-  !! @return Number of material properties
-  integer(c_int) function fstr_api_solid_nmaterial_tot(solid) &
-    bind(C,name='fstr_api_solid_nmaterial_tot')
-    implicit none
-    type(c_ptr), value :: solid
-    type(fstr_solid), pointer :: fstrSOLID
-    call c_f_pointer(cptr=solid, fptr=fstrSOLID)
-    fstr_api_solid_nmaterial_tot = 0
-    if( associated(fstrSOLID%materials) ) then
-      fstr_api_solid_nmaterial_tot = size(fstrSOLID%materials)
-    endif
-  end function
-
-  !> @brief Generate and initialize material properties
-  !! @param[in] solid : A solid analysis handler
-  !! @param[in] n : Number of materials
-  subroutine fstr_api_solid_init_material(solid,n) &
-    bind(C,name='fstr_api_solid_init_material')
-    implicit none
-    type(c_ptr), value :: solid
-    integer(c_int), value, intent(in) :: n
-    type(fstr_solid), pointer :: fstrSOLID
-    integer :: i
-
-    call c_f_pointer(cptr=solid, fptr=fstrSOLID)
-    allocate( fstrSOLID%materials( n ) )
-    do i = 1, n
-      call initMaterial(fstrSOLID%materials(i))
-    enddo
-  end subroutine
-
   !> @brief Retrieve number of boundary conditions
   !! @param[in] solid : A solid analysis handler
   !! @return Number of boundary conditions
