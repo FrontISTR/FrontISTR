@@ -34,7 +34,7 @@ fstr_step_handle fstr_api_solid_step_info(fstr_solid_handle solid,int cstep);
 fstr_step_type fstr_api_step_type(const fstr_step_handle step);
 void fstr_api_step_set_type(fstr_step_handle step,fstr_step_type type);
 
-fstr_step_amp_type fstr_api_amp_default_type(const fstr_step_handle step);
+fstr_step_amp_type fstr_api_step_amp_default_type(const fstr_step_handle step);
 void fstr_api_step_set_amp_default_type(fstr_step_handle step,fstr_step_amp_type atype);
 
 fstr_step_inc_type fstr_api_step_inc_type(const fstr_step_handle step);

@@ -71,6 +71,8 @@ contains
   !> @brief Set the step type
   !! @param[in] step : Step handler
   !! @param[in] stype : step type
+  !! @remark It does not change the default amplitude type.
+  !! To match !STEP, TYPE=VISCO of cnt, also set STEP_AMP_STEP to amp_default_type.
   subroutine fstr_api_step_set_type(step,stype) &
     bind(C,name='fstr_api_step_set_type')
     implicit none
@@ -84,13 +86,13 @@ contains
   !> @brief Retrieve the default amplitude type
   !! @param[in] step : Step handler
   !! @return default amplitude type
-  integer(c_int) function fstr_api_amp_default_type(step) &
-    bind(C,name='fstr_api_amp_default_type')
+  integer(c_int) function fstr_api_step_amp_default_type(step) &
+    bind(C,name='fstr_api_step_amp_default_type')
     implicit none
     type(c_ptr), value :: step
     type(step_info), pointer :: step_ctrl
     call c_f_pointer(cptr=step, fptr=step_ctrl)
-    fstr_api_amp_default_type = step_ctrl%amp_default_type
+    fstr_api_step_amp_default_type = step_ctrl%amp_default_type
   end function
 
   !> @brief Set the default amplitude type
