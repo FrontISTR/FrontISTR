@@ -319,15 +319,15 @@ contains
       p%HEAT%elemact = p%SOLID%elemact
     endif
 
-    n_totlyr = 1
-    do i=1,hecMESH%section%n_sect
-      cid = hecMESH%section%sect_mat_ID_item(i)
-      n  = fstrSOLID%materials(cid)%totallyr
-      if (n > n_totlyr)then
-        n_totlyr = n
-      endif
-    enddo
-    P%SOLID%max_lyr = n_totlyr
+!    n_totlyr = 1
+!    do i=1,hecMESH%section%n_sect
+!      cid = hecMESH%section%sect_mat_ID_item(i)
+!      n  = fstrSOLID%materials(cid)%totallyr
+!      if (n > n_totlyr)then
+!        n_totlyr = n
+!      endif
+!    enddo
+!    P%SOLID%max_lyr = n_totlyr
 
     call fstr_setup_post( P )
   end subroutine fstr_setup_finish
@@ -721,9 +721,9 @@ contains
       P%SOLID%EMISES  => phys%EMISES
       P%SOLID%EPLSTRAIN  => phys%EPLSTRAIN
       P%SOLID%ENQM    => phys%ENQM
-      allocate( P%SOLID%REACTION( P%MESH%n_dof*P%MESH%n_node ), stat=i )
-      if( i /= 0 ) stop "Allocation error: REACTION"
-      P%SOLID%REACTION = 0.d0
+!      allocate( P%SOLID%REACTION( P%MESH%n_dof*P%MESH%n_node ), stat=i )
+!      if( i /= 0 ) stop "Allocation error: REACTION"
+!      P%SOLID%REACTION = 0.d0
     end if
 
     call hecmw_barrier( P%MESH ) ! JP-7
