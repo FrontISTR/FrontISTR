@@ -1,0 +1,7 @@
+# the contact is solved, with a warning, by the augmented Lagrangian without the augmentation, with the slope K and the
+# stick slope of the inp file as the stiffnesses per unit area
+^ Warning: \*SURFACE INTERACTION, NAME=ROUGH : PRESSURE-OVERCLOSURE=LINEAR is solved by the augmented Lagrangian
+no:HECMW-IO-INP-W
+Augmentation iter: +1
+no:Augmentation iter: +2
+Contact \[CONTACT1\] set penalty per unit area: normal & tied +1\.000E\+04, tangential +1\.000E\+03

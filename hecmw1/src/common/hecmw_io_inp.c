@@ -3870,6 +3870,48 @@ static void free_node_surf_data(void) {
   nodesurf = NULL;
 }
 
+/* The element surfaces with a face of a two-dimensional element, which cannot
+ * be the surfaces of a contact pair, since a contact pair is of the faces of
+ * solid elements */
+static struct plane_surf_data {
+  char name[HECMW_NAME_LEN + 1];
+  struct plane_surf_data *next;
+} * planesurf;
+
+static int is_plane_surf(const char *name) {
+  struct plane_surf_data *p;
+
+  for (p = planesurf; p; p = p->next) {
+    if (strcmp(p->name, name) == 0) return 1;
+  }
+  return 0;
+}
+
+static int add_plane_surf_data(const char *name) {
+  struct plane_surf_data *p;
+
+  if (is_plane_surf(name)) return 0;
+  p = HECMW_malloc(sizeof(*p));
+  if (p == NULL) {
+    set_err(errno, "");
+    return -1;
+  }
+  snprintf(p->name, sizeof(p->name), "%s", name);
+  p->next   = planesurf;
+  planesurf = p;
+  return 0;
+}
+
+static void free_plane_surf_data(void) {
+  struct plane_surf_data *p, *q;
+
+  for (p = planesurf; p; p = q) {
+    q = p->next;
+    HECMW_free(p);
+  }
+  planesurf = NULL;
+}
+
 /* TYPE=ELEMENT makes a surface group of the element faces, and TYPE=NODE a
  * node group. A data line is an element or an element set and the face label,
  * or a node or a node set. A card that cannot be made into a group stops the
@@ -3877,6 +3919,7 @@ static void free_node_surf_data(void) {
  * only the mesh of a cnt file, as every *SURFACE was skipped before. */
 static int read_surface(void) {
   int token, i, is_node = 0, rtc = -1, msgno = HECMW_IO_INP_E2900;
+  int is_plane = 0; /* a face of a two-dimensional element */
   size_t n;
   struct hecmw_varray_int item, surf;
   char name[HECMW_NAME_LEN + 1]  = "";
@@ -4016,6 +4059,7 @@ static int read_surface(void) {
                    eid, get_HECMW_etype(type->i));
           goto problem;
         }
+        if (HECMW_is_etype_surface(get_HECMW_etype(type->i))) is_plane = 1;
         if (HECMW_varray_int_append(&surf, face) != HECMW_SUCCESS)
           goto alloc_error;
       }
@@ -4038,7 +4082,8 @@ static int read_surface(void) {
     if (add_node_surf_data(name, &item) == 0) rtc = 0;
   } else {
     if (HECMW_io_add_sgrp(name, (int)n, HECMW_varray_int_get_v(&item),
-                          HECMW_varray_int_get_v(&surf)) >= 0)
+                          HECMW_varray_int_get_v(&surf)) >= 0 &&
+        (!is_plane || add_plane_surf_data(name) == 0))
       rtc = 0;
   }
   goto finalize;
@@ -4066,6 +4111,326 @@ finalize:
     HECMW_free(ids);
   }
   return rtc;
+}
+
+/*----------------------------------------------------------------------------*/
+
+/* The contact pairs of *CONTACT PAIR and *TIE, added in post_inp, so that the
+ * surfaces defined after the card are found too. The pairs are made only when
+ * the inp file is read alone; the parameters are read by fistr1. */
+static struct contact_pair_data {
+  char name[HECMW_NAME_LEN + 1];
+  char slave[HECMW_NAME_LEN + 1];
+  char master[HECMW_NAME_LEN + 1];
+  char loc[HECMW_FILENAME_LEN + 16]; /* file and line of the data line */
+  int msgno;
+  struct contact_pair_data *next;
+} *cpair, *cpair_last;
+
+static int n_contact_pair_line; /* data lines of *CONTACT PAIR read so far */
+
+static int add_contact_pair_data(const char *name, const char *slave,
+                                 const char *master, const char *loc,
+                                 int msgno) {
+  struct contact_pair_data *p = HECMW_malloc(sizeof(*p));
+
+  if (p == NULL) {
+    set_err(errno, "");
+    return -1;
+  }
+  snprintf(p->name, sizeof(p->name), "%s", name);
+  snprintf(p->slave, sizeof(p->slave), "%s", slave);
+  snprintf(p->master, sizeof(p->master), "%s", master);
+  snprintf(p->loc, sizeof(p->loc), "%s", loc);
+  p->msgno = msgno;
+  p->next  = NULL;
+  if (cpair_last) {
+    cpair_last->next = p;
+  } else {
+    cpair = p;
+  }
+  cpair_last = p;
+  return 0;
+}
+
+static int is_node_surf(const char *name) {
+  struct node_surf_data *p;
+
+  for (p = nodesurf; p; p = p->next) {
+    if (strcmp(p->name, name) == 0) return 1;
+  }
+  return 0;
+}
+
+/* A slave surface of element faces makes a SURF-SURF pair, and one of nodes a
+ * NODE-SURF pair. The master surface must be of element faces, and the element
+ * faces of the solid elements. Called before free_node_surf_data. */
+static int set_contact_pair_data(void) {
+  struct contact_pair_data *p, *q;
+  int type;
+
+  for (p = cpair; p; p = p->next) {
+    if (is_plane_surf(p->slave) || is_plane_surf(p->master)) {
+      set_err_noloc(p->msgno,
+                    "%s: the surface %s has a face of a two-dimensional "
+                    "element, but the contact is solved on the faces of "
+                    "solid elements only",
+                    p->loc, is_plane_surf(p->slave) ? p->slave : p->master);
+      return -1;
+    }
+    for (q = cpair; q != p; q = q->next) {
+      if (strcmp(q->name, p->name) == 0) {
+        set_err_noloc(p->msgno,
+                      "%s: the contact pair %s is defined twice, where the "
+                      "pair of the k-th data line of *CONTACT PAIR is "
+                      "CONTACT<k>",
+                      p->loc, p->name);
+        return -1;
+      }
+    }
+    if (HECMW_io_get_sgrp(p->slave)) {
+      type = HECMW_CONTACT_TYPE_SURF_SURF;
+    } else if (is_node_surf(p->slave)) {
+      type = HECMW_CONTACT_TYPE_NODE_SURF;
+    } else {
+      set_err_noloc(p->msgno, "%s: the slave surface %s is not defined", p->loc,
+                    p->slave);
+      return -1;
+    }
+    if (HECMW_io_get_sgrp(p->master) == NULL) {
+      set_err_noloc(p->msgno, "%s: the master surface %s %s", p->loc,
+                    p->master,
+                    is_node_surf(p->master) ? "is not of element faces"
+                                            : "is not defined");
+      return -1;
+    }
+    if (HECMW_io_add_contact(p->name, type, p->slave, p->master) == NULL)
+      return -1;
+  }
+  return 0;
+}
+
+static void free_contact_pair_data(void) {
+  struct contact_pair_data *p, *q;
+
+  for (p = cpair; p; p = q) {
+    q = p->next;
+    HECMW_free(p);
+  }
+  cpair               = NULL;
+  cpair_last          = NULL;
+  n_contact_pair_line = 0;
+}
+
+/* Reads the words of a parameter name up to '=', ',' or NL, joined by a space
+ * in upper case, and returns the token after them. A ',' at the end of the
+ * keyword line continues it on the next line. */
+static int read_contact_param_name(char *name, size_t name_len) {
+  int token;
+  size_t n = 0;
+  char *p;
+
+  name[0] = '\0';
+  while ((token = HECMW_inplex_next_token()) == HECMW_INPLEX_NL)
+    ;
+  while (token && token != '=' && token != ',' && token != HECMW_INPLEX_NL) {
+    p = HECMW_inplex_get_text();
+    if (n > 0 && n + 1 < name_len) name[n++] = ' ';
+    while (*p && n + 1 < name_len) name[n++] = *p++;
+    name[n] = '\0';
+    token   = HECMW_inplex_next_token();
+  }
+  HECMW_toupper(name);
+  return token;
+}
+
+/* Skips the value of a parameter after '=', and returns the token after it */
+static int skip_contact_param_value(void) {
+  int token;
+
+  while ((token = HECMW_inplex_next_token()) && token != ',' &&
+         token != HECMW_INPLEX_NL)
+    ;
+  return token;
+}
+
+/* Reads a data line of the slave and the master surfaces. Returns 1 if it is
+ * read, 0 at the next keyword or the end of the file, and -1 at an error,
+ * with msg. */
+static int read_contact_pair_data(char *slave, char *master, char *loc,
+                                  size_t loc_len, char *msg, size_t msg_len) {
+  int token, i;
+  char *p;
+  char *name[2] = {slave, master};
+
+  do {
+    token = HECMW_inplex_next_token();
+  } while (token == HECMW_INPLEX_NL);
+  if (token == 0) return 0;
+  if (HECMW_inplex_get_text()[0] == '*') {
+    HECMW_inplex_unput_token();
+    return 0;
+  }
+  snprintf(loc, loc_len, "%s:%d",
+           HECMW_inplex_is_including() ? include_filename : grid_filename,
+           HECMW_inplex_get_lineno());
+  for (i = 0; i < 2; i++) {
+    if (i == 1) token = HECMW_inplex_next_token();
+    if (token == 0 || token == ',' || token == HECMW_INPLEX_NL) {
+      snprintf(msg, msg_len, "%s surface required",
+               i == 0 ? "Slave" : "Master");
+      return -1;
+    }
+    p = HECMW_inplex_get_text();
+    if (strlen(p) > HECMW_NAME_LEN) {
+      snprintf(msg, msg_len, "Surface name is too long: %s", p);
+      return -1;
+    }
+    snprintf(name[i], HECMW_NAME_LEN + 1, "%s", p);
+    HECMW_toupper(name[i]);
+    token = HECMW_inplex_next_token();
+    if (i == 0 && token != ',') {
+      snprintf(msg, msg_len, "',' required after the slave surface");
+      return -1;
+    }
+  }
+  if (token == ',') token = HECMW_inplex_next_token();
+  if (token != HECMW_INPLEX_NL && token != 0) {
+    snprintf(msg, msg_len, "NL required after the master surface");
+    return -1;
+  }
+  return 1;
+}
+
+/* Each data line makes a contact pair named CONTACT<k> for the k-th data line
+ * of the cards in the file */
+static int read_contact_pair(void) {
+  int token, rc;
+  char slave[HECMW_NAME_LEN + 1], master[HECMW_NAME_LEN + 1];
+  char name[HECMW_NAME_LEN + 1], pname[HECMW_NAME_LEN + 1];
+  char loc[HECMW_FILENAME_LEN + 16];
+  char msg[HECMW_MSG_LEN + 1];
+
+  /* *CONTACT PAIR */
+  token = HECMW_inplex_next_token();
+  HECMW_assert(token == HECMW_INPLEX_H_CONTACT_PAIR);
+  if (!is_control_input) {
+    HECMW_print_msg(HECMW_LOG_WARN, HECMW_IO_INP_W0099, "%s",
+                    HECMW_inplex_get_text());
+    skip_to_next_keyword();
+    return 0;
+  }
+  token = HECMW_inplex_next_token();
+  while (token == ',') {
+    token = read_contact_param_name(pname, sizeof(pname));
+    if (token == '=') token = skip_contact_param_value();
+  }
+  if (token != HECMW_INPLEX_NL) {
+    set_err_token(token, HECMW_IO_INP_E3000, "',' or NL required");
+    return -1;
+  }
+
+  /* data lines */
+  while ((rc = read_contact_pair_data(slave, master, loc, sizeof(loc), msg,
+                                      sizeof(msg))) == 1) {
+    n_contact_pair_line++;
+    snprintf(name, sizeof(name), "CONTACT%d", n_contact_pair_line);
+    if (add_contact_pair_data(name, slave, master, loc, HECMW_IO_INP_E3001))
+      return -1;
+  }
+  if (rc < 0) {
+    set_err(HECMW_IO_INP_E3000, "%s", msg);
+    return -1;
+  }
+  return 0;
+}
+
+/* The data line makes a contact pair of the name NAME. A tie of CYCLIC
+ * SYMMETRY, MULTISTAGE, FLUID PERIODIC or FLUID CYCLIC makes no pair, and
+ * fistr1 stops at it. */
+static int read_tie(void) {
+  int token, rc, is_pair = 1;
+  char slave[HECMW_NAME_LEN + 1], master[HECMW_NAME_LEN + 1];
+  char name[HECMW_NAME_LEN + 1] = "";
+  char pname[HECMW_NAME_LEN + 1];
+  char loc[HECMW_FILENAME_LEN + 16];
+  char msg[HECMW_MSG_LEN + 1];
+  char *p;
+
+  /* *TIE */
+  token = HECMW_inplex_next_token();
+  HECMW_assert(token == HECMW_INPLEX_H_TIE);
+  if (!is_control_input) {
+    HECMW_print_msg(HECMW_LOG_WARN, HECMW_IO_INP_W0099, "%s",
+                    HECMW_inplex_get_text());
+    skip_to_next_keyword();
+    return 0;
+  }
+  token = HECMW_inplex_next_token();
+  while (token == ',') {
+    token = read_contact_param_name(pname, sizeof(pname));
+    if (strcmp(pname, "NAME") == 0) {
+      if (token != '=' || !HECMW_inplex_next_token()) {
+        set_err(HECMW_IO_INP_E3100, "'=' and a name required after NAME");
+        return -1;
+      }
+      p = HECMW_inplex_get_text();
+      if (strlen(p) > HECMW_NAME_LEN) {
+        set_err(HECMW_IO_INP_E3100, "NAME is too long: %s", p);
+        return -1;
+      }
+      snprintf(name, sizeof(name), "%s", p);
+      HECMW_toupper(name);
+      if (HECMW_io_is_reserved_name(name)) {
+        set_err(HECMW_IO_INP_E3100, "Reserved name: %s", name);
+        return -1;
+      }
+      token = HECMW_inplex_next_token();
+    } else {
+      if (strcmp(pname, "CYCLIC SYMMETRY") == 0 ||
+          strcmp(pname, "MULTISTAGE") == 0 ||
+          strcmp(pname, "FLUID PERIODIC") == 0 ||
+          strcmp(pname, "FLUID CYCLIC") == 0)
+        is_pair = 0;
+      if (token == '=') token = skip_contact_param_value();
+    }
+  }
+  if (token != HECMW_INPLEX_NL) {
+    set_err_token(token, HECMW_IO_INP_E3100, "',' or NL required");
+    return -1;
+  }
+  if (name[0] == '\0') {
+    set_err(HECMW_IO_INP_E3101, "");
+    return -1;
+  }
+
+  /* data line */
+  rc = read_contact_pair_data(slave, master, loc, sizeof(loc), msg,
+                              sizeof(msg));
+  if (rc == 0) {
+    set_err(HECMW_IO_INP_E3100,
+            "NAME=%s, a data line of the slave and the master surfaces "
+            "required",
+            name);
+    return -1;
+  }
+  if (rc == 1) {
+    rc = read_contact_pair_data(slave, master, loc, sizeof(loc), msg,
+                                sizeof(msg));
+    if (rc == 1) {
+      set_err(HECMW_IO_INP_E3100, "NAME=%s, only one data line is allowed",
+              name);
+      return -1;
+    }
+  }
+  if (rc < 0) {
+    set_err(HECMW_IO_INP_E3100, "%s", msg);
+    return -1;
+  }
+  if (is_pair && add_contact_pair_data(name, slave, master, loc,
+                                       HECMW_IO_INP_E3102))
+    return -1;
+  return 0;
 }
 
 /*----------------------------------------------------------------------------*/
@@ -4419,6 +4784,7 @@ static struct read_func_table {
     {HECMW_INPLEX_H_AMPLITUDE, read_amplitude},
     {HECMW_INPLEX_H_BOUNDARY, read_boundary},
     {HECMW_INPLEX_H_CONDUCTIVITY, read_conductivity},
+    {HECMW_INPLEX_H_CONTACT_PAIR, read_contact_pair},
     {HECMW_INPLEX_H_CLOAD, read_cload},
     {HECMW_INPLEX_H_DLOAD, read_dload},
     {HECMW_INPLEX_H_DENSITY, read_density},
@@ -4436,6 +4802,7 @@ static struct read_func_table {
     {HECMW_INPLEX_H_SOLID_SECTION, read_solid_section},
     {HECMW_INPLEX_H_SPECIFIC_HEAT, read_specific_heat},
     {HECMW_INPLEX_H_SURFACE, read_surface},
+    {HECMW_INPLEX_H_TIE, read_tie},
 };
 
 #define N_READ_FUNC (sizeof(read_func_table) / sizeof(read_func_table[0]))
@@ -4510,6 +4877,9 @@ static int post_inp(void) {
   free_solid_sect_data();
   n_split_egrp = 0;
   if (rtc == 0) rtc = set_node_surf_data();
+  if (rtc == 0) rtc = set_contact_pair_data();
+  free_contact_pair_data();
+  free_plane_surf_data();
   free_node_surf_data();
 
   if (elem_type) {

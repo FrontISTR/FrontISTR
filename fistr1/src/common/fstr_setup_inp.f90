@@ -19,6 +19,7 @@ module m_fstr_setup_inp
   use fstr_setup_util
   use m_fstr_solid_setup, only &
     : fstr_setup_SECTION &
+    , fstr_solid_init_contacts &
     , fstr_setup_WRITE_flags &
     , fstr_setup_WRITE_store &
     , fstr_setup_step_links &
@@ -33,13 +34,18 @@ module m_fstr_setup_inp
     : fstr_setup_SOLVER &
     , fstr_setup_NONLINEAR_SOLVER &
     , fstr_setup_AUTOINC_PARAM &
-    , fstr_setup_CONVERG_PARAM
+    , fstr_setup_CONVERG_PARAM &
+    , fstr_setup_CONTACTALGO &
+    , fstr_setup_CONTACT_PARAM
   use m_fstr_setup_finish
   use fstr_ctrl_util_f
   use fstr_ctrl_material, only : fstr_ctrl_get_MATERIAL, fstr_ctrl_set_ELASTICITY, fstr_ctrl_set_EXPANSION_COEFF
   implicit none
   private
   public :: fstr_setup_inp
+
+  !> pressure-overclosure of the *SURFACE BEHAVIOR of a *SURFACE INTERACTION, kpoNONE without the card
+  integer(kind=kint), parameter :: kpoNONE = 0, kpoHARD = 1, kpoLINEAR = 2, kpoTIED = 3
 
 contains
 
@@ -105,6 +111,10 @@ contains
     counts%autoinc_params = fstr_card_total( T, total, 'AUTOINC_PARAM' )
     counts%converg_params = fstr_card_total( T, total, 'CONVERG_PARAM' )
     if( P%PARAM%solution_type == kstDYNAMIC ) counts%initial_conditions = P%STATE%initial_velocities
+    counts%contact_params = fstr_card_total( T, total, 'CONTACT_PARAM' )
+    counts%interaction_properties = fstr_card_total( T, total, 'SURFACE INTERACTION' )
+    P%STATE%n_contact_pair = fstr_card_total( T, total, 'CONTACT PAIR' )
+    counts%contact_pairs  = P%STATE%n_contact_pair + fstr_card_total( T, total, 'TIE' )
     if( counts%steps > 0 .and. fstr_card_total( T, total, 'analysis' ) /= counts%steps ) &
       call fstr_setup_util_err_stop( '### Error: *STEP : each step needs one *STATIC or *DYNAMIC' )
     if( P%PARAM%solution_type /= kstDYNAMIC .and. P%SOLID%VELOCITY_ngrp_tot + P%SOLID%ACCELERATION_ngrp_tot > 0 ) &
@@ -115,12 +125,19 @@ contains
     call fstr_setup_inp_groups( P, counts%steps )
     call fstr_setup_prepare( P, counts )
     call fstr_setup_inp_formulation( P )
+    allocate( P%STATE%contact_iprop(counts%contact_pairs), P%STATE%contact_cparam(counts%contact_pairs) )
+    P%STATE%contact_iprop(:) = ' '
+    P%STATE%contact_cparam(:) = ' '
+    allocate( P%STATE%overclosure(counts%interaction_properties) )
+    P%STATE%overclosure(:) = kpoNONE
 
     ! -----
     rcode = fstr_ctrl_rewind( ctrl )
     P%STATE%step = 0
     P%STATE%initial_velocities = 0
+    P%STATE%ipid = 0
     call fstr_setup_inp_read_cards( ctrl, T, 2, total, P )
+    call fstr_setup_inp_contacts( P, fstr_card_total( T, total, 'CONTACT_ALGO' ) > 0 )
     call fstr_setup_inp_steps( P )
 
     call fstr_setup_finish( P, counts )
@@ -160,6 +177,17 @@ contains
     call fstr_card_add( T, 'EXPANSION', second=fstr_setup_inp_EXPANSION )
     call fstr_card_add( T, 'DAMPING',   second=fstr_setup_inp_DAMPING )
 
+    ! The contact. Each data line of *CONTACT PAIR and *TIE is a contact pair that hecmw1 made. The pairs are stored
+    ! in the second reading and initialized after it (fstr_setup_inp_contacts), since a pair refers by name to a
+    ! *SURFACE INTERACTION that can be read after it, and to *CONTACT_PARAM. *SURFACE BEHAVIOR and *FRICTION are
+    ! stored in the interaction property of the *SURFACE INTERACTION whose block they are in.
+    call fstr_card_add( T, 'CONTACT PAIR', first=fstr_setup_inp_CONTACT_PAIR, second=fstr_setup_inp_CONTACT_PAIR_store, &
+      by_line=.true. )
+    call fstr_card_add( T, 'TIE',      first=fstr_setup_inp_TIE, second=fstr_setup_inp_TIE_store, by_line=.true. )
+    call fstr_card_add( T, 'SURFACE INTERACTION', second=fstr_setup_inp_SURFACE_INTERACTION )
+    call fstr_card_add( T, 'SURFACE BEHAVIOR',    second=fstr_setup_inp_SURFACE_BEHAVIOR )
+    call fstr_card_add( T, 'FRICTION',            second=fstr_setup_inp_FRICTION )
+
     ! FrontISTR's own cards, read as the cnt cards
     call fstr_card_add( T, 'SOLVER',   first=fstr_setup_SOLVER )
     call fstr_card_add( T, 'NONLINEAR_SOLVER', first=fstr_setup_NONLINEAR_SOLVER )
@@ -167,6 +195,8 @@ contains
     call fstr_card_add( T, 'CONVERG_PARAM',    second=fstr_setup_CONVERG_PARAM )
     call fstr_card_add( T, 'SECTION',  second=fstr_setup_SECTION )
     call fstr_card_add( T, 'WRITE',    first=fstr_setup_inp_WRITE, second=fstr_setup_WRITE_store )
+    call fstr_card_add( T, 'CONTACT_ALGO',  first=fstr_setup_CONTACTALGO )
+    call fstr_card_add( T, 'CONTACT_PARAM', second=fstr_setup_CONTACT_PARAM )
 
     ! Read by hecmw1
     call fstr_card_add( T, 'HEADING' )
@@ -227,7 +257,8 @@ contains
         if( header_name == '*END STEP' ) P%STATE%in_step = .false.
         select case( trim(header_name) )
         case( '*STEP', '*END STEP', '*STATIC', '*FREQUENCY', '*DYNAMIC', '*BOUNDARY', '*CLOAD', '*DLOAD', '*DSLOAD', &
-            '*TEMPERATURE', '*INITIAL CONDITIONS', '*ELASTIC', '*EXPANSION', '*DAMPING' )
+            '*TEMPERATURE', '*INITIAL CONDITIONS', '*ELASTIC', '*EXPANSION', '*DAMPING', '*CONTACT PAIR', '*TIE', &
+            '*SURFACE INTERACTION', '*SURFACE BEHAVIOR', '*FRICTION' )
           rcode = fstr_ctrl_get_line( ctrl, fstr_ctrl_get_c_h_pos(ctrl), header, len(header) )
           if( rcode /= 0 ) call fstr_ctrl_err_stop
           comma = index( header, ',' )
@@ -271,6 +302,16 @@ contains
                 supported = param == 'TYPE' .or. param == 'ZERO'
               case( '*DAMPING' )
                 supported = param == 'ALPHA' .or. param == 'BETA' .or. param == 'STRUCTURAL'
+              case( '*CONTACT PAIR' )
+                supported = param == 'INTERACTION' .or. param == 'TYPE' .or. param == 'SMALL SLIDING' &
+                  .or. param == 'CONTACTPARAM'
+              case( '*TIE' )
+                supported = param == 'NAME' .or. param == 'ADJUST' .or. param == 'POSITION TOLERANCE' &
+                  .or. param == 'CONTACTPARAM'
+              case( '*SURFACE INTERACTION' )
+                supported = param == 'NAME'
+              case( '*SURFACE BEHAVIOR' )
+                supported = param == 'PRESSURE-OVERCLOSURE'
               end select
               ! FrontISTR cannot shift the time of an amplitude
               if( param == 'TIME DELAY' .and. ( header_name == '*BOUNDARY' .or. header_name == '*CLOAD' &
@@ -283,6 +324,11 @@ contains
               ! the field variables are more columns of the data lines
               if( param == 'DEPENDENCIES' .and. header_name == '*EXPANSION' ) &
                 call fstr_setup_inp_err_stop( ctrl, 'DEPENDENCIES is not supported yet' )
+              ! ADJUST moves the slave nodes, and the other kinds of a tie are not of the contact
+              if( ( header_name == '*CONTACT PAIR' .and. param == 'ADJUST' ) .or. ( header_name == '*TIE' .and. &
+                ( param == 'CYCLIC SYMMETRY' .or. param == 'MULTISTAGE' .or. param == 'FLUID PERIODIC' &
+                .or. param == 'FLUID CYCLIC' ) ) ) &
+                call fstr_setup_inp_err_stop( ctrl, trim(param)//' is not supported yet' )
               if( .not. supported ) call fstr_setup_inp_warn( ctrl, P, &
                 'unsupported parameter '//trim(param)//' is skipped' )
             endif
@@ -296,6 +342,12 @@ contains
       else if( ipass == 1 ) then
         call fstr_setup_inp_err_stop( ctrl, 'not supported in an inp file yet' )
       endif
+      ! the block of a *SURFACE INTERACTION ends at a card of another kind
+      select case( trim(header_name) )
+      case( '*SURFACE INTERACTION', '*SURFACE BEHAVIOR', '*FRICTION' )
+      case default
+        P%STATE%ipid = 0
+      end select
       if( fstr_ctrl_seek_next_header( ctrl ) == 0 ) exit
     end do
     if( ipass == 1 ) total(:) = pos(:)
@@ -1421,6 +1473,312 @@ contains
   end subroutine fstr_setup_inp_DAMPING
 
   !-----------------------------------------------------------------------------!
+  !> Read in *CONTACT PAIR                                                      !
+  !-----------------------------------------------------------------------------!
+  !> INTERACTION and TYPE are required. NODE TO SURFACE and SURFACE TO SURFACE are solved as node-to-surface contact,
+  !> and MORTAR, LINMORTAR and PGLINMORTAR by the mortar method of FrontISTR. MASSLESS of the explicit dynamics stops.
+  subroutine fstr_setup_inp_CONTACT_PAIR( ctrl, P )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+
+    character(len=HECMW_NAME_LEN) :: s
+    logical :: given
+
+    if( P%STATE%step > 0 ) call fstr_setup_inp_err_stop( ctrl, 'must be given before the first *STEP' )
+    call fstr_setup_inp_get_param( ctrl, 'INTERACTION', s, given )
+    if( s == ' ' ) call fstr_setup_inp_err_stop( ctrl, 'INTERACTION is required' )
+    call fstr_setup_inp_get_param( ctrl, 'TYPE', s, given )
+    select case( s )
+    case( 'NODE TO SURFACE', 'SURFACE TO SURFACE', 'MORTAR' )
+    case( 'LINMORTAR', 'PGLINMORTAR' )
+      call fstr_setup_inp_warn( ctrl, P, 'TYPE='//trim(s)//' is solved as TYPE=MORTAR' )
+    case( ' ' )
+      call fstr_setup_inp_err_stop( ctrl, 'TYPE is required' )
+    case default
+      call fstr_setup_inp_err_stop( ctrl, 'TYPE='//trim(s)//' is not supported yet' )
+    end select
+  end subroutine fstr_setup_inp_CONTACT_PAIR
+
+  !> Read in *CONTACT PAIR after fstr_setup_prepare. The data line k of the cards in the file is the contact pair
+  !> CONTACT<k> that hecmw1 made. The sliding is finite, and small with SMALL SLIDING of TYPE=NODE TO SURFACE, the only
+  !> type it applies to in the inp format. FrontISTR's own CONTACTPARAM refers to *CONTACT_PARAM.
+  subroutine fstr_setup_inp_CONTACT_PAIR_store( ctrl, P )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+
+    integer(kind=kint) :: i, algtype, method
+    character(len=HECMW_NAME_LEN) :: iprop, ctype, cparam, s
+    logical :: given, small
+
+    call fstr_setup_inp_get_param( ctrl, 'INTERACTION', iprop, given )
+    call fstr_setup_inp_get_param( ctrl, 'TYPE', ctype, given )
+    call fstr_setup_inp_get_param( ctrl, 'SMALL SLIDING', s, small )
+    call fstr_setup_inp_get_param( ctrl, 'CONTACTPARAM', cparam, given )
+    method = CONTACTN2S
+    if( ctype /= 'NODE TO SURFACE' .and. ctype /= 'SURFACE TO SURFACE' ) method = CONTACTS2S
+    algtype = CONTACTFSLID
+    if( small .and. ctype == 'NODE TO SURFACE' ) algtype = CONTACTSSLID
+    do i = P%STATE%slot%first, P%STATE%slot%last
+      write( P%SOLID%contacts(i)%pair_name, '(a,i0)' ) 'CONTACT', i
+      call fstr_setup_inp_pair( P%SOLID%contacts(i), algtype, method )
+      P%STATE%contact_iprop(i) = iprop
+      P%STATE%contact_cparam(i) = cparam
+    enddo
+  end subroutine fstr_setup_inp_CONTACT_PAIR_store
+
+  !-----------------------------------------------------------------------------!
+  !> Read in *TIE                                                               !
+  !-----------------------------------------------------------------------------!
+  !> The tie of two surfaces. The slave nodes are tied where they are, as with ADJUST=NO, while the inp format moves
+  !> them onto the master surface by default. The nodes tied are found by DISTCLR_INIT of *CONTACT_PARAM.
+  subroutine fstr_setup_inp_TIE( ctrl, P )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+
+    character(len=HECMW_NAME_LEN) :: s
+    logical :: given
+
+    if( P%STATE%step > 0 ) call fstr_setup_inp_err_stop( ctrl, 'must be given before the first *STEP' )
+    call fstr_setup_inp_get_param( ctrl, 'ADJUST', s, given )
+    if( s /= 'NO' ) call fstr_setup_inp_warn( ctrl, P, &
+      'the slave nodes are not moved onto the master surface, and are tied where they are as with ADJUST=NO' )
+    call fstr_setup_inp_get_param( ctrl, 'POSITION TOLERANCE', s, given )
+    if( given ) call fstr_setup_inp_warn( ctrl, P, &
+      'POSITION TOLERANCE is skipped. The nodes tied are found by DISTCLR_INIT of *CONTACT_PARAM' )
+  end subroutine fstr_setup_inp_TIE
+
+  !> Read in *TIE after fstr_setup_prepare. The data line is the contact pair of the name NAME that hecmw1 made,
+  !> stored after those of *CONTACT PAIR. FrontISTR's own CONTACTPARAM refers to *CONTACT_PARAM.
+  subroutine fstr_setup_inp_TIE_store( ctrl, P )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+
+    integer(kind=kint) :: rcode, i
+    logical :: given
+
+    i = P%STATE%n_contact_pair + P%STATE%slot%first
+    rcode = fstr_ctrl_get_param_ex( ctrl, 'NAME ', '# ', 1, 'S', P%SOLID%contacts(i)%pair_name )
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
+    call fstr_setup_inp_pair( P%SOLID%contacts(i), CONTACTTIED, CONTACTN2S )
+    call fstr_setup_inp_get_param( ctrl, 'CONTACTPARAM', P%STATE%contact_cparam(i), given )
+  end subroutine fstr_setup_inp_TIE_store
+
+  !> Sets a contact pair of an inp file as !CONTACT without NPENALTY, TPENALTY and the values of the data lines does:
+  !> a contact of group 1, which all the steps make active (fstr_setup_inp_contacts)
+  subroutine fstr_setup_inp_pair( contact, algtype, method )
+    implicit none
+    type(tContact), intent(inout) :: contact
+    integer(kind=kint), intent(in) :: algtype, method
+
+    contact%ctype = 1
+    contact%group = 1
+    contact%algtype = algtype
+    contact%method = method
+    contact%fcoeff = 0.d0
+    contact%nPenalty = 5.d0
+    contact%tPenalty = 0.5d0
+    if( algtype == CONTACTTIED ) contact%tPenalty = 1.d0
+    contact%refStiff = 1.d0
+    contact%damp_alpha = 0.d0
+    contact%damp_gact = 0.d0
+  end subroutine fstr_setup_inp_pair
+
+  !-----------------------------------------------------------------------------!
+  !> Read in *SURFACE INTERACTION                                               !
+  !-----------------------------------------------------------------------------!
+  !> Read after fstr_setup_prepare: the interaction property of the name NAME, whose block of the cards after it gives
+  !> the pressure-overclosure and the friction. Its stiffnesses are per unit area, by default 50 times and a half of
+  !> the first elastic constant of the first material for the normal and the tangential ones, as in the inp format.
+  subroutine fstr_setup_inp_SURFACE_INTERACTION( ctrl, P )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+
+    integer(kind=kint) :: rcode, i, k
+
+    k = P%STATE%slot%first
+    rcode = fstr_ctrl_get_param_ex( ctrl, 'NAME ', '# ', 1, 'S', P%PARAM%intprop(k)%name )
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
+    do i = 1, k-1
+      if( P%PARAM%intprop(i)%name == P%PARAM%intprop(k)%name ) &
+        call fstr_setup_inp_err_stop( ctrl, 'NAME='//trim(P%PARAM%intprop(k)%name)//' is defined twice' )
+    enddo
+    P%PARAM%intprop(k)%penalty_type = kcpABSOLUTE
+    P%PARAM%intprop(k)%nPenalty = 50.d0*fstr_setup_inp_first_elastic( ctrl, P )
+    P%PARAM%intprop(k)%tPenalty = 0.5d0*fstr_setup_inp_first_elastic( ctrl, P )
+    P%STATE%ipid = k
+  end subroutine fstr_setup_inp_SURFACE_INTERACTION
+
+  !> The first elastic constant of the first material, from which the inp format takes the default stiffnesses of
+  !> the contact. Stops if the first material has none.
+  real(kind=kreal) function fstr_setup_inp_first_elastic( ctrl, P )
+    use mMaterial, only : M_YOUNGS
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+
+    fstr_setup_inp_first_elastic = 0.d0
+    if( size(P%SOLID%materials) > 0 ) fstr_setup_inp_first_elastic = P%SOLID%materials(1)%variables(M_YOUNGS)
+    if( .not. fstr_setup_inp_first_elastic > 0.d0 ) call fstr_setup_inp_err_stop( ctrl, &
+      'the default stiffnesses of the contact need the elastic constant of the first *MATERIAL' )
+  end function fstr_setup_inp_first_elastic
+
+  !-----------------------------------------------------------------------------!
+  !> Read in *SURFACE BEHAVIOR                                                  !
+  !-----------------------------------------------------------------------------!
+  !> FrontISTR has HARD, and no contact whose pressure is a function of the overclosure. LINEAR and TIED are solved by
+  !> what is the nearest to them, with a warning after the second reading (fstr_setup_inp_contacts): LINEAR by the
+  !> augmented Lagrangian with the penalty K, and TIED as *TIE. EXPONENTIAL and TABULAR stop.
+  !> Read after fstr_setup_prepare, in the block of a *SURFACE INTERACTION, where the last one is used, as in the inp
+  !> format. The data line of LINEAR is the slope K per unit area, 50 times the first elastic constant by default, the
+  !> tension at large clearances and c0, which are skipped with a warning, since FrontISTR has no force out of contact.
+  subroutine fstr_setup_inp_SURFACE_BEHAVIOR( ctrl, P )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+
+    integer(kind=kint) :: rcode, k
+    real(kind=kreal) :: slope, tension, c0
+    character(len=HECMW_NAME_LEN) :: s
+    logical :: given
+
+    k = fstr_setup_inp_current_intprop( ctrl, P )
+    P%PARAM%intprop(k)%nPenalty = 50.d0*fstr_setup_inp_first_elastic( ctrl, P )
+    call fstr_setup_inp_get_param( ctrl, 'PRESSURE-OVERCLOSURE', s, given )
+    select case( s )
+    case( 'HARD' )
+      P%STATE%overclosure(k) = kpoHARD
+    case( 'LINEAR' )
+      P%STATE%overclosure(k) = kpoLINEAR
+      slope = 0.d0
+      tension = 0.d0
+      c0 = 0.d0
+      if( fstr_ctrl_get_data_line_n( ctrl ) > 0 ) then
+        rcode = fstr_ctrl_get_data_ex( ctrl, 1, 'rrr ', slope, tension, c0 )
+        if( rcode /= 0 ) call fstr_ctrl_err_stop
+      endif
+      if( slope < 0.d0 ) call fstr_setup_inp_err_stop( ctrl, 'the slope K must be positive' )
+      if( slope > 0.d0 ) P%PARAM%intprop(k)%nPenalty = slope
+      if( abs(tension) > 0.d0 .or. abs(c0) > 0.d0 ) call fstr_setup_inp_warn( ctrl, P, &
+        'the tension at large clearances and c0 are skipped' )
+    case( 'TIED' )
+      P%STATE%overclosure(k) = kpoTIED
+    case( ' ' )
+      call fstr_setup_inp_err_stop( ctrl, 'PRESSURE-OVERCLOSURE is required' )
+    case default
+      call fstr_setup_inp_err_stop( ctrl, 'PRESSURE-OVERCLOSURE='//trim(s)//' is not supported yet' )
+    end select
+  end subroutine fstr_setup_inp_SURFACE_BEHAVIOR
+
+  !-----------------------------------------------------------------------------!
+  !> Read in *FRICTION                                                          !
+  !-----------------------------------------------------------------------------!
+  !> Read after fstr_setup_prepare, in the block of a *SURFACE INTERACTION, where the last one is used. The data line
+  !> is the friction coefficient, 0 for no friction, and the stick slope per unit area, a half of the first elastic
+  !> constant by default.
+  subroutine fstr_setup_inp_FRICTION( ctrl, P )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+
+    integer(kind=kint) :: rcode, k
+    real(kind=kreal) :: mu, lambda
+
+    k = fstr_setup_inp_current_intprop( ctrl, P )
+    if( fstr_ctrl_get_data_line_n( ctrl ) == 0 ) &
+      call fstr_setup_inp_err_stop( ctrl, 'a data line of the friction coefficient is required' )
+    mu = 0.d0
+    lambda = 0.d0
+    rcode = fstr_ctrl_get_data_ex( ctrl, 1, 'Rr ', mu, lambda )
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
+    if( mu < 0.d0 ) call fstr_setup_inp_err_stop( ctrl, 'the friction coefficient must not be negative' )
+    if( lambda < 0.d0 ) call fstr_setup_inp_err_stop( ctrl, 'the stick slope must be positive' )
+    P%PARAM%intprop(k)%fcoeff = mu
+    P%PARAM%intprop(k)%tPenalty = 0.5d0*fstr_setup_inp_first_elastic( ctrl, P )
+    if( lambda > 0.d0 ) P%PARAM%intprop(k)%tPenalty = lambda
+  end subroutine fstr_setup_inp_FRICTION
+
+  !> Interaction property of the *SURFACE INTERACTION whose block the card at the current header of ctrl is in
+  integer(kind=kint) function fstr_setup_inp_current_intprop( ctrl, P )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+
+    if( P%STATE%ipid == 0 ) call fstr_setup_inp_err_stop( ctrl, &
+      'given outside the block of a *SURFACE INTERACTION; put it right after *SURFACE INTERACTION' )
+    fstr_setup_inp_current_intprop = P%STATE%ipid
+  end function fstr_setup_inp_current_intprop
+
+  !> Value of the parameter name of the card at the current header of ctrl, blank if it has none, and if the parameter
+  !> is given. The names and the values of the parameters of the inp format can have more than one word, as
+  !> SMALL SLIDING and TYPE=SURFACE TO SURFACE, so both are compared in fstr_setup_inp_words.
+  subroutine fstr_setup_inp_get_param( ctrl, name, value, given )
+    implicit none
+    integer(kind=kint) :: ctrl
+    character(len=*), intent(in) :: name
+    character(len=*), intent(out) :: value
+    logical, intent(out) :: given
+
+    integer(kind=kint) :: rcode, comma, i
+    character(len=256) :: header, param
+
+    value = ' '
+    given = .false.
+    rcode = fstr_ctrl_get_line( ctrl, fstr_ctrl_get_c_h_pos(ctrl), header, len(header) )
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
+    comma = index( header, ',' )
+    do while( comma > 0 )
+      header = header(comma+1:)
+      comma = index( header, ',' )
+      param = header
+      if( comma > 0 ) param = header(:comma-1)
+      call fstr_setup_inp_words( param )
+      i = index( param, '=' )
+      if( i == 0 ) i = len_trim(param) + 1
+      if( param(:i-1) /= name ) cycle
+      given = .true.
+      if( i < len_trim(param) ) value = param(i+1:)
+      return
+    enddo
+  end subroutine fstr_setup_inp_get_param
+
+  !> s in upper case without the blanks at the ends and around '=', and with one space between the words
+  subroutine fstr_setup_inp_words( s )
+    implicit none
+    character(len=*), intent(inout) :: s
+
+    character(len=len(s)) :: t
+    integer(kind=kint) :: i, n, c
+    logical :: blank
+
+    t = ' '
+    n = 0
+    blank = .false.
+    do i = 1, len_trim(s)
+      if( s(i:i) == ' ' .or. s(i:i) == achar(9) ) then
+        blank = .true.
+        cycle
+      endif
+      if( blank .and. n > 0 .and. s(i:i) /= '=' ) then
+        if( t(n:n) /= '=' ) then
+          n = n + 1
+          t(n:n) = ' '
+        endif
+      endif
+      blank = .false.
+      c = iachar( s(i:i) )
+      if( c >= iachar('a') .and. c <= iachar('z') ) c = c - iachar('a') + iachar('A')
+      n = n + 1
+      t(n:n) = achar( c )
+    enddo
+    s = t
+  end subroutine fstr_setup_inp_words
+
+  !-----------------------------------------------------------------------------!
   !> Read in *WRITE                                                             !
   !-----------------------------------------------------------------------------!
   !> The same as !WRITE of a cnt file without VISUAL, since the visualization is set by !VISUAL of a cnt file.
@@ -1558,6 +1916,179 @@ contains
       endif
     enddo
   end subroutine fstr_setup_inp_steps
+
+  !> Initializes the contact pairs of the inp file after the second reading, when the interaction properties they
+  !> refer to are read. Without a *SURFACE BEHAVIOR, the mortar method is HARD. A pair of PRESSURE-OVERCLOSURE=TIED is
+  !> solved as *TIE. FrontISTR solves all the contact by one method, chosen by the pairs unless *CONTACT_ALGO is given:
+  !> the Lagrange multipliers (SLAGRANGE) for HARD of the node-to-surface contact and for the ties, or the augmented
+  !> Lagrangian (ALAGRANGE) for all of them if any pair is LINEAR or of the mortar method.
+  !> The augmented Lagrangian adds K times the overclosure to the multipliers at each augmentation, contact iteration
+  !> and increment, so LINEAR gets harder than the slope K. LINEAR alone is solved without the augmentation (AUGITER=1),
+  !> which is the nearest to K, but HARD and the ties need it.
+  !> The Lagrange multipliers use the stiffnesses of the property only for the friction, and HARD without a friction
+  !> can do without them in the augmented Lagrangian too, so its slave surface can be of nodes. All the pairs are
+  !> active in all the steps.
+  !> A dynamic analysis has no mortar method. The explicit integration solves the contact by itself: it pushes the
+  !> surfaces apart by the normal multipliers alone (fstr_dynamic_nlexplicit), so it lets the ties separate and solves
+  !> LINEAR as HARD without the slope K, and both stop.
+  subroutine fstr_setup_inp_contacts( P, algo_given )
+    implicit none
+    type(fstr_param_pack) :: P
+    logical, intent(in) :: algo_given
+
+    integer(kind=kint) :: n, i, k
+    integer(kind=kint), allocatable :: iprop(:), slave_sgrp(:)
+    logical :: hard, mortar, linear, tie, slag, explicit
+    character(len=HECMW_NAME_LEN) :: ipname
+    character(len=HECMW_NAME_LEN), allocatable :: header(:)
+    character(len=HECMW_MSG_LEN) :: msg
+
+    n = P%SOLID%n_contacts
+    if( n > 0 ) then
+      if( P%PARAM%solution_type == kstEIGEN ) call fstr_setup_util_err_stop( &
+        '### Error: *FREQUENCY : the contact of *CONTACT PAIR and *TIE is not solved in a frequency analysis' )
+      if( .not. associated(P%SOLID%step_ctrl) ) &
+        call fstr_setup_util_err_stop( '### Error: *CONTACT PAIR, *TIE : the contact needs *STEP' )
+    endif
+    allocate( iprop(n), slave_sgrp(n), header(n) )
+    header(:) = '*TIE'
+    header(1:P%STATE%n_contact_pair) = '*CONTACT PAIR'
+    hard = .false.
+    mortar = .false.
+    linear = .false.
+    tie = n > P%STATE%n_contact_pair
+    do i = 1, n
+      iprop(i) = 0
+      if( P%STATE%contact_iprop(i) /= ' ' ) then
+        do k = 1, size(P%PARAM%intprop)
+          if( P%PARAM%intprop(k)%name == P%STATE%contact_iprop(i) ) iprop(i) = k
+        enddo
+        if( iprop(i) == 0 ) call fstr_setup_util_err_stop( '### Error: *CONTACT PAIR : INTERACTION='// &
+          trim(P%STATE%contact_iprop(i))//' is not defined by *SURFACE INTERACTION' )
+        select case( P%STATE%overclosure(iprop(i)) )
+        case( kpoTIED )
+          call fstr_setup_inp_pair( P%SOLID%contacts(i), CONTACTTIED, CONTACTN2S )
+          tie = .true.
+        case( kpoLINEAR )
+          linear = .true.
+        case default
+          if( P%SOLID%contacts(i)%method == CONTACTS2S ) then
+            mortar = .true.
+          else if( P%STATE%overclosure(iprop(i)) == kpoHARD ) then
+            hard = .true.
+          else
+            call fstr_setup_util_err_stop( '### Error: *SURFACE INTERACTION, NAME='// &
+              trim(P%STATE%contact_iprop(i))//' : *SURFACE BEHAVIOR is required unless TYPE=MORTAR' )
+          endif
+        end select
+      endif
+      slave_sgrp(i) = fstr_setup_inp_check_faces( P, i, header(i) )
+    enddo
+    explicit = .false.
+    if( P%PARAM%solution_type == kstDYNAMIC ) explicit = P%DYN%idx_eqa == 11
+    if( n > 0 .and. P%PARAM%solution_type == kstDYNAMIC ) then
+      if( any( P%SOLID%contacts(1:n)%method == CONTACTS2S ) ) call fstr_setup_util_err_stop( &
+        '### Error: *DYNAMIC : the contact of *CONTACT PAIR, TYPE=MORTAR is not solved in a dynamic analysis' )
+      if( explicit .and. tie ) call fstr_setup_util_err_stop( '### Error: *DYNAMIC : the ties of *TIE and of '// &
+        'PRESSURE-OVERCLOSURE=TIED are not supported yet with EXPLICIT, which lets the tied surfaces separate' )
+      if( explicit .and. linear ) call fstr_setup_util_err_stop( '### Error: *DYNAMIC : PRESSURE-OVERCLOSURE=LINEAR '// &
+        'is not supported yet with EXPLICIT, which solves the contact as HARD without the slope K' )
+    endif
+    if( .not. algo_given .and. n > 0 ) then
+      P%PARAM%contact_algo = kcaSLagrange
+      if( linear .or. mortar ) P%PARAM%contact_algo = kcaALagrange
+      if( linear .and. .not. ( hard .or. mortar .or. tie ) ) P%PARAM%augiter = 1
+      if( ( linear .or. mortar ) .and. ( hard .or. tie ) .and. P%MESH%my_rank == 0 ) &
+        write(*,'(a)') ' Warning: *CONTACT PAIR, *TIE : all the contact is solved by the augmented Lagrangian, as '// &
+        'TYPE=MORTAR and LINEAR need, so a small penetration remains in HARD and a small gap in the ties'
+      if( linear .and. ( hard .or. mortar .or. tie ) .and. P%MESH%my_rank == 0 ) write(*,'(a)') &
+        ' Warning: *CONTACT PAIR : PRESSURE-OVERCLOSURE=LINEAR is harder than in a model of LINEAR alone, since HARD '// &
+        'and the ties need the augmentation'
+    endif
+    slag = P%PARAM%contact_algo == kcaSLagrange
+
+    do k = 1, size(P%STATE%overclosure)
+      if( .not. any( iprop == k ) .or. P%MESH%my_rank /= 0 ) cycle
+      if( P%STATE%overclosure(k) == kpoLINEAR .and. slag ) write(*,'(a)') &
+        ' Warning: *SURFACE INTERACTION, NAME='//trim(P%PARAM%intprop(k)%name)// &
+        ' : PRESSURE-OVERCLOSURE=LINEAR is solved as HARD by *CONTACT_ALGO, TYPE=SLAGRANGE, and the slope K is not used'
+      if( P%STATE%overclosure(k) == kpoLINEAR .and. .not. slag ) write(*,'(a)') &
+        ' Warning: *SURFACE INTERACTION, NAME='//trim(P%PARAM%intprop(k)%name)// &
+        ' : PRESSURE-OVERCLOSURE=LINEAR is solved by the augmented Lagrangian with the penalty K, so the contact can '// &
+        'be harder than the slope K, and gets nearer to HARD with the increments'
+      if( P%STATE%overclosure(k) == kpoTIED ) write(*,'(a)') &
+        ' Warning: *SURFACE INTERACTION, NAME='//trim(P%PARAM%intprop(k)%name)// &
+        ' : PRESSURE-OVERCLOSURE=TIED is solved as *TIE, and the slope K and *FRICTION are not used'
+    enddo
+
+    do i = 1, n
+      if( P%STATE%contact_cparam(i) /= ' ' ) then
+        if( .not. any( P%PARAM%contactparam(1:)%name == P%STATE%contact_cparam(i) ) ) &
+          call fstr_setup_util_err_stop( '### Error: '//trim(header(i))//' : CONTACTPARAM='// &
+          trim(P%STATE%contact_cparam(i))//' is not defined by *CONTACT_PARAM' )
+      endif
+      ipname = P%STATE%contact_iprop(i)
+      if( iprop(i) > 0 ) then
+        if( P%STATE%overclosure(iprop(i)) == kpoTIED ) then
+          ipname = ' '
+        else if( .not. P%PARAM%intprop(iprop(i))%fcoeff > 0.d0 ) then
+          if( slag .or. ( P%STATE%overclosure(iprop(i)) == kpoHARD .and. slave_sgrp(i) <= 0 ) ) ipname = ' '
+        endif
+      endif
+      if( ipname /= ' ' .and. P%SOLID%contacts(i)%method == CONTACTN2S .and. slave_sgrp(i) <= 0 ) then
+        write( msg, '(a,a,a,a,a)' ) '### Error: *CONTACT PAIR : the pair ', trim(P%SOLID%contacts(i)%pair_name), &
+          ' needs a slave surface of element faces, since the stiffnesses of *SURFACE INTERACTION, NAME=', &
+          trim(ipname), ' are per unit area'
+        call fstr_setup_util_err_stop( trim(msg) )
+      endif
+      call fstr_solid_init_contacts( P%MESH, P%SOLID, P%PARAM, i-1, 1, P%STATE%contact_cparam(i), kcsNONE, ipname )
+    enddo
+    if( n > 0 ) then
+      do k = 1, size(P%SOLID%step_ctrl)
+        allocate( P%SOLID%step_ctrl(k)%Contact(1) )
+        P%SOLID%step_ctrl(k)%Contact(1) = 1
+      enddo
+    endif
+    deallocate( P%STATE%contact_iprop, P%STATE%contact_cparam, P%STATE%overclosure )
+  end subroutine fstr_setup_inp_contacts
+
+  !> The surface group of the slave surface of the contact pair i of the inp file, 0 for a slave surface of nodes.
+  !> Stops at a face of the master surface, or of the slave surface of the mortar method, that is not of a first-order
+  !> solid element, since the contact of FrontISTR is solved on the faces of the first-order solid elements only.
+  integer(kind=kint) function fstr_setup_inp_check_faces( P, i, header ) result( slave_sgrp )
+    use elementInfo, only : fe_tet4n, fe_prism6n, fe_hex8n
+    implicit none
+    type(fstr_param_pack) :: P
+    integer(kind=kint), intent(in) :: i
+    character(len=*), intent(in) :: header
+
+    integer(kind=kint) :: j, k, m, g, e, etype
+    character(len=HECMW_MSG_LEN) :: msg
+
+    slave_sgrp = 0
+    do j = 1, P%MESH%contact_pair%n_pair
+      if( P%MESH%contact_pair%name(j) /= P%SOLID%contacts(i)%pair_name ) cycle
+      slave_sgrp = max( P%MESH%contact_pair%slave_orisgrp_id(j), 0 )
+      do m = 1, 2
+        g = P%MESH%contact_pair%master_grp_id(j)
+        if( m == 2 ) then
+          if( P%SOLID%contacts(i)%method /= CONTACTS2S .or. slave_sgrp == 0 ) cycle
+          g = slave_sgrp
+        endif
+        do k = P%MESH%surf_group%grp_index(g-1)+1, P%MESH%surf_group%grp_index(g)
+          e = P%MESH%surf_group%grp_item(2*k-1)
+          etype = P%MESH%elem_type(e)
+          if( etype == fe_tet4n .or. etype == fe_prism6n .or. etype == fe_hex8n ) cycle
+          write( msg, '(a,a,a,a,a,a,i0,a,i0,a)' ) '### Error: ', trim(header), ' : the ', &
+            trim( merge( 'master', 'slave ', m == 1 ) ), ' surface of ', trim(P%SOLID%contacts(i)%pair_name)// &
+            ' has a face of element ', P%MESH%global_elem_ID(e), ' (type ', etype, &
+            '), but the contact is solved on the faces of the first-order solid elements only'
+          call fstr_setup_util_err_stop( trim(msg) )
+        enddo
+      enddo
+      return
+    enddo
+  end function fstr_setup_inp_check_faces
 
   !> At the end of the step P%STATE%step of an inp file, makes the conditions of the step replace those of the
   !> earlier steps at each of their nodes and dofs, as in the inp format: the !BOUNDARY entries stop there

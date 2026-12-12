@@ -70,6 +70,8 @@ file		([a-zA-Z]:)*[\\/._a-zA-Z0-9-]+
 "*"BOUNDARY		{ return flag_header ? HECMW_INPLEX_H_BOUNDARY : ' '; }
 ^"*"CONDUCTIVITY	{ set_flag_header(1); return HECMW_INPLEX_H_CONDUCTIVITY; }
 "*"CONDUCTIVITY		{ return flag_header ? HECMW_INPLEX_H_CONDUCTIVITY : ' '; }
+^"*"CONTACT" "?PAIR	{ set_flag_header(1); return HECMW_INPLEX_H_CONTACT_PAIR; }
+"*"CONTACT" "?PAIR		{ return flag_header ? HECMW_INPLEX_H_CONTACT_PAIR : ' '; }
 ^"*"CLOAD	{ set_flag_header(1); return HECMW_INPLEX_H_CLOAD; }
 "*"CLOAD		{ return flag_header ? HECMW_INPLEX_H_CLOAD : ' '; }
 ^"*"DLOAD	{ set_flag_header(1); return HECMW_INPLEX_H_DLOAD; }
