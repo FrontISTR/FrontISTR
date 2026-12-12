@@ -37,6 +37,64 @@ contains
 
   end subroutine hecmw_allocate_matrix
 
+  subroutine hecMAT_finalize( hecMAT )
+    use hecmw_util
+    implicit none
+    type( hecmwST_matrix ) :: hecMAT
+    integer ::  ndof, nn, ierror, idbg
+    ndof = hecMAT%NDOF
+    nn = ndof*ndof
+    idbg = 0
+    if( associated(hecMAT%AL) ) then
+      deallocate(hecMAT%AL                  ,stat=ierror)
+      if( ierror /= 0 ) then
+        write(idbg,*) 'stop due to deallocation error'
+        call flush(idbg)
+        call hecmw_abort( hecmw_comm_get_comm())
+      end if
+    endif
+    if( associated(hecMAT%AU) ) then
+      deallocate(hecMAT%AU                  ,stat=ierror)
+      if( ierror /= 0 ) then
+        write(idbg,*) 'stop due to deallocation error'
+        call flush(idbg)
+        call hecmw_abort( hecmw_comm_get_comm())
+      end if
+    endif
+    if( associated(hecMAT%B) ) then
+      deallocate(hecMAT%B                   ,stat=ierror)
+      if( ierror /= 0 ) then
+        write(idbg,*) 'stop due to deallocation error'
+        call flush(idbg)
+        call hecmw_abort( hecmw_comm_get_comm())
+      end if
+    endif
+    if( associated(hecMAT%D) ) then
+      deallocate(hecMAT%D                   ,stat=ierror)
+      if( ierror /= 0 ) then
+        write(idbg,*) 'stop due to deallocation error'
+        call flush(idbg)
+        call hecmw_abort( hecmw_comm_get_comm())
+      end if
+    endif
+    if( associated(HECMAT%X) ) then
+      deallocate(hecMAT%X                   ,stat=ierror)
+      if( ierror /= 0 ) then
+        write(idbg,*) 'stop due to deallocation error'
+        call flush(idbg)
+        call hecmw_abort( hecmw_comm_get_comm())
+      end if
+    endif
+    if( associated(hecMAT%A) ) then
+      deallocate(hecMAT%A                   ,stat=ierror)
+      if( ierror /= 0 ) then
+        write(idbg,*) 'stop due to deallocation error'
+        call flush(idbg)
+        call hecmw_abort( hecmw_comm_get_comm())
+      end if
+    endif
+  end subroutine hecMAT_finalize
+
   subroutine hecmw_allocate_vector_I(vector, size)
     use hecmw_util
     implicit none
