@@ -19,7 +19,7 @@ foreach(case data_line solver_twice parameters unknown_card static_frequency fre
   add_test(NAME test_serial_unit/input/${case}
     COMMAND ${CMAKE_COMMAND}
       -DPROGRAM=$<TARGET_FILE:fistr1>
-      -DINPUT=${FrontISTR_SOURCE_DIR}/tests/analysis/inp/standalone_static/standalone_static.inp
+      -DINPUT=${FrontISTR_SOURCE_DIR}/tests/feature/analysis/inp/standalone_static/standalone_static.inp
       -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/${case}
       -DCASE=${case}
       -P ${CMAKE_CURRENT_SOURCE_DIR}/check_inp_input.cmake)
@@ -31,8 +31,8 @@ foreach(case heat_conductivity_only)
   add_test(NAME test_serial_unit/input/${case}
     COMMAND ${CMAKE_COMMAND}
       -DPROGRAM=$<TARGET_FILE:fistr1>
-      -DINPUT=${FrontISTR_SOURCE_DIR}/tests/analysis/inp/heat_material/heat_material.inp
-      -DCNT=${FrontISTR_SOURCE_DIR}/tests/analysis/inp/heat_material/heat_material.cnt
+      -DINPUT=${FrontISTR_SOURCE_DIR}/tests/feature/analysis/inp/heat_material/heat_material.inp
+      -DCNT=${FrontISTR_SOURCE_DIR}/tests/feature/analysis/inp/heat_material/heat_material.cnt
       -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/${case}
       -DCASE=${case}
       -P ${CMAKE_CURRENT_SOURCE_DIR}/check_inp_input.cmake)

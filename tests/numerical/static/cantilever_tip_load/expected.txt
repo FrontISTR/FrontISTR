@@ -1,0 +1,18 @@
+# Cantilever with a tip load
+#   L = 10, b = h = 1 (I = 1/12), E = 4000, nu = 0.3
+#   clamped at x = 0, P = 1 at the free end in -z
+#   (in -y for the plane stress meshes 232 and 242, of thickness 1)
+#
+# Euler-Bernoulli beam theory
+#   delta = P L^3 / (3 E I) = 1.0
+#
+# Tolerances
+#   0.1 %  beam elements, which rest on the same assumptions
+#   2 %    the others. Shear adds P L / (k G A) = 0.8 % (k = 5/6), clamping the whole end
+#          section stiffens them, and the meshes are coarse.
+#
+# variant  step  item            at      reference  tolerance
+6??        1     DISPLACEMENT.3  maxabs  1.0        0.1%
+2??        1     DISPLACEMENT.2  maxabs  1.0        2%
+3??        1     DISPLACEMENT.3  maxabs  1.0        2%
+7??        1     DISPLACEMENT.3  maxabs  1.0        2%

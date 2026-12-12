@@ -1,4 +1,15 @@
 #!/usr/bin/perl
+#
+# Compare a result file of fistr1 with its reference result
+#
+# Usage: compare_res.pl REFERENCE RESULT
+#
+# Each item of the reference is reduced to the L2 norm of all its values (the square root
+# of the sum of their squares), N, and
+#   |N_ref - N_result| / N_ref < 1e-4     (without dividing when N_ref < 1e-8)
+# Items only in RESULT are ignored. An eigenvalue result is compared by EIGENVALUE only.
+# Values that move between nodes or change sign can go unnoticed, since only norms are compared.
+#
 
 my $path_ref  = shift;
 my $path_test = shift;
