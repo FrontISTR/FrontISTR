@@ -20,6 +20,7 @@ Tests that run fistr1 to check the input diagnostics (the error messages and how
 | `api/` | The API called from C |
 | `result/` | Writing result files |
 | `curing/` | Integration of the cure kinetics of curing materials |
+| `table/` | Interpolation of the material tables |
 | `input/` | Input diagnostics of inp files |
 | `cnt/` | Input diagnostics of control files and meshes |
 
