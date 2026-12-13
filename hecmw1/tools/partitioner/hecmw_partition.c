@@ -23,6 +23,7 @@
 #include "hecmw_partition.h"
 #include "hecmw_ucd_print.h"
 #include "hecmw_varray_idx.h"
+#include "hecmw_varray_int.h"
 #include "hecmw_graph.h"
 #include "hecmw_common_define.h"
 
@@ -216,6 +217,207 @@ static int get_boundary_nodelist(const struct hecmwST_local_mesh *global_mesh,
   n_bnd_nlist[2 * domain + 1] = i;
 
   return RTC_NORMAL;
+}
+
+static int make_node_elem_list(const struct hecmwST_local_mesh *global_mesh,
+                               long long **node_elem_index,
+                               int **node_elem_item) {
+  long long *index = NULL;
+  int *item        = NULL;
+  int i, node;
+  long long j;
+
+  index = (long long *)HECMW_calloc((size_t)global_mesh->n_node + 1,
+                                    sizeof(long long));
+  if (index == NULL) {
+    HECMW_set_error(errno, "");
+    goto error;
+  }
+  for (j = 0; j < global_mesh->elem_node_index[global_mesh->n_elem]; j++) {
+    node = global_mesh->elem_node_item[j];
+    index[node - 1]++;
+  }
+  for (i = 0; i < global_mesh->n_node; i++) {
+    index[i + 1] += index[i];
+  }
+
+  item = (int *)HECMW_malloc((size_t)index[global_mesh->n_node] * sizeof(int));
+  if (item == NULL) {
+    HECMW_set_error(errno, "");
+    goto error;
+  }
+  /* index[node - 1] goes down from the end to the beginning of its elements */
+  for (i = global_mesh->n_elem - 1; i >= 0; i--) {
+    for (j = global_mesh->elem_node_index[i];
+         j < global_mesh->elem_node_index[i + 1]; j++) {
+      node = global_mesh->elem_node_item[j];
+      index[node - 1]--;
+      item[index[node - 1]] = i + 1;
+    }
+  }
+
+  *node_elem_index = index;
+  *node_elem_item  = item;
+
+  return RTC_NORMAL;
+
+error:
+  HECMW_free(index);
+  HECMW_free(item);
+
+  return RTC_ERROR;
+}
+
+static int replace_bndlist(struct hecmw_varray_int *varray, int **list,
+                           int *n_list) {
+  int n, *new_list;
+
+  n        = (int)HECMW_varray_int_nval(varray);
+  new_list = (int *)HECMW_malloc((size_t)n * sizeof(int));
+  if (new_list == NULL) {
+    HECMW_set_error(errno, "");
+    return RTC_ERROR;
+  }
+  HECMW_varray_int_sort(varray);
+  memcpy(new_list, HECMW_varray_int_get_cv(varray), (size_t)n * sizeof(int));
+
+  HECMW_free(*list);
+  *list   = new_list;
+  *n_list = n;
+
+  return RTC_NORMAL;
+}
+
+static int append_unmarked(struct hecmw_varray_int *varray, char *flag, int id) {
+  if (EVAL_BIT(flag[id - 1], MARK)) return RTC_NORMAL;
+
+  MASK_BIT(flag[id - 1], MARK);
+  if (HECMW_varray_int_append(varray, id) != HECMW_SUCCESS) {
+    HECMW_set_error(errno, "");
+    return RTC_ERROR;
+  }
+
+  return RTC_NORMAL;
+}
+
+/* node_flag and elem_flag must be zero-cleared, and are so on normal return */
+static int extend_bndlist(const struct hecmwST_local_mesh *global_mesh,
+                          const long long *node_elem_index,
+                          const int *node_elem_item, char *node_flag,
+                          char *elem_flag, int domain) {
+  struct hecmw_varray_int nlist, elist;
+  int i, is, ie, js, je, depth, node, elem, rtc;
+  long long k;
+
+  if (n_bnd_elist[2 * domain + 1] == 0) return RTC_NORMAL;
+
+  HECMW_varray_int_init(&nlist);
+  HECMW_varray_int_init(&elist);
+
+  for (i = 0; i < n_bnd_nlist[2 * domain + 1]; i++) {
+    rtc = append_unmarked(&nlist, node_flag, bnd_nlist[domain][i]);
+    if (rtc != RTC_NORMAL) goto error;
+  }
+  for (i = 0; i < n_bnd_elist[2 * domain + 1]; i++) {
+    rtc = append_unmarked(&elist, elem_flag, bnd_elist[domain][i]);
+    if (rtc != RTC_NORMAL) goto error;
+  }
+
+  is = 0;
+  js = n_bnd_elist[2 * domain + 1];
+  for (depth = 1; depth < global_mesh->hecmw_flag_partdepth; depth++) {
+    /* elements, including the ones owned by the domain, around the last nodes */
+    ie = (int)HECMW_varray_int_nval(&nlist);
+    for (i = is; i < ie; i++) {
+      node = HECMW_varray_int_get(&nlist, i);
+      for (k = node_elem_index[node - 1]; k < node_elem_index[node]; k++) {
+        rtc = append_unmarked(&elist, elem_flag, node_elem_item[k]);
+        if (rtc != RTC_NORMAL) goto error;
+      }
+    }
+    is = ie;
+
+    /* nodes of the elements added above */
+    je = (int)HECMW_varray_int_nval(&elist);
+    for (i = js; i < je; i++) {
+      elem = HECMW_varray_int_get(&elist, i);
+      for (k = global_mesh->elem_node_index[elem - 1];
+           k < global_mesh->elem_node_index[elem]; k++) {
+        rtc = append_unmarked(&nlist, node_flag, global_mesh->elem_node_item[k]);
+        if (rtc != RTC_NORMAL) goto error;
+      }
+    }
+    js = je;
+  }
+
+  rtc = replace_bndlist(&nlist, &bnd_nlist[domain],
+                        &n_bnd_nlist[2 * domain + 1]);
+  if (rtc != RTC_NORMAL) goto error;
+  rtc = replace_bndlist(&elist, &bnd_elist[domain],
+                        &n_bnd_elist[2 * domain + 1]);
+  if (rtc != RTC_NORMAL) goto error;
+
+  for (i = 0; i < n_bnd_nlist[2 * domain + 1]; i++) {
+    CLEAR_BIT(node_flag[bnd_nlist[domain][i] - 1], MARK);
+  }
+  for (i = 0; i < n_bnd_elist[2 * domain + 1]; i++) {
+    CLEAR_BIT(elem_flag[bnd_elist[domain][i] - 1], MARK);
+  }
+
+  HECMW_varray_int_finalize(&nlist);
+  HECMW_varray_int_finalize(&elist);
+
+  return RTC_NORMAL;
+
+error:
+  HECMW_varray_int_finalize(&nlist);
+  HECMW_varray_int_finalize(&elist);
+
+  return RTC_ERROR;
+}
+
+/* extend the lists of the first overlapping layer to partdepth layers */
+static int spdup_extend_bndlist(const struct hecmwST_local_mesh *global_mesh) {
+  long long *node_elem_index = NULL;
+  int *node_elem_item        = NULL;
+  char *node_flag            = NULL;
+  char *elem_flag            = NULL;
+  int i, rtc;
+
+  rtc = make_node_elem_list(global_mesh, &node_elem_index, &node_elem_item);
+  if (rtc != RTC_NORMAL) goto error;
+
+  node_flag = (char *)HECMW_calloc(global_mesh->n_node, sizeof(char));
+  if (node_flag == NULL) {
+    HECMW_set_error(errno, "");
+    goto error;
+  }
+  elem_flag = (char *)HECMW_calloc(global_mesh->n_elem, sizeof(char));
+  if (elem_flag == NULL) {
+    HECMW_set_error(errno, "");
+    goto error;
+  }
+
+  for (i = 0; i < global_mesh->n_subdomain; i++) {
+    rtc = extend_bndlist(global_mesh, node_elem_index, node_elem_item,
+                         node_flag, elem_flag, i);
+    if (rtc != RTC_NORMAL) goto error;
+  }
+
+  HECMW_free(node_elem_index);
+  HECMW_free(node_elem_item);
+  HECMW_free(node_flag);
+  HECMW_free(elem_flag);
+
+  return RTC_NORMAL;
+
+error:
+  HECMW_free(node_elem_index);
+  HECMW_free(node_elem_item);
+  HECMW_free(node_flag);
+  HECMW_free(elem_flag);
+
+  return RTC_ERROR;
 }
 
 static int sort_and_resize_bndlist(const struct hecmwST_local_mesh *global_mesh,
@@ -432,6 +634,12 @@ static int spdup_make_list(const struct hecmwST_local_mesh *global_mesh) {
   /* boundary nodelist for each domain */
   for (i = 0; i < global_mesh->n_subdomain; i++) {
     rtc = get_boundary_nodelist(global_mesh, i);
+    if (rtc != RTC_NORMAL) goto error;
+  }
+
+  if (global_mesh->hecmw_flag_parttype == HECMW_FLAG_PARTTYPE_NODEBASED &&
+      global_mesh->hecmw_flag_partdepth > 1) {
+    rtc = spdup_extend_bndlist(global_mesh);
     if (rtc != RTC_NORMAL) goto error;
   }
 
@@ -731,7 +939,6 @@ static void spdup_freelist(const struct hecmwST_local_mesh *global_mesh) {
 
 static int is_spdup_available(const struct hecmwST_local_mesh *global_mesh) {
   return global_mesh->hecmw_flag_parttype == HECMW_FLAG_PARTTYPE_NODEBASED &&
-         global_mesh->hecmw_flag_partdepth == 1 &&
          global_mesh->mpc->n_mpc == 0 && global_mesh->contact_pair->n_pair == 0;
 }
 
@@ -3587,26 +3794,6 @@ static int mask_overlap_elem(char *elem_flag, int domain) {
   return RTC_NORMAL;
 }
 
-static int mask_boundary_node(const struct hecmwST_local_mesh *global_mesh,
-                              char *node_flag, const char *elem_flag) {
-  int node;
-  int i;
-  long long j;
-
-  for (i = 0; i < global_mesh->n_elem; i++) {
-    if (EVAL_BIT(elem_flag[i], BOUNDARY)) {
-      for (j = global_mesh->elem_node_index[i];
-           j < global_mesh->elem_node_index[i + 1]; j++) {
-        node = global_mesh->elem_node_item[j];
-        MASK_BIT(node_flag[node - 1], OVERLAP);
-        MASK_BIT(node_flag[node - 1], BOUNDARY);
-      }
-    }
-  }
-
-  return RTC_NORMAL;
-}
-
 static int mask_boundary_node_mod(char *node_flag, int domain) {
   int i, node;
 
@@ -3614,30 +3801,6 @@ static int mask_boundary_node_mod(char *node_flag, int domain) {
     node = bnd_nlist[domain][i];
     MASK_BIT(node_flag[node - 1], OVERLAP);
     MASK_BIT(node_flag[node - 1], BOUNDARY);
-  }
-
-  return RTC_NORMAL;
-}
-
-static int mask_additional_overlap_elem(
-    const struct hecmwST_local_mesh *global_mesh, const char *node_flag,
-    char *elem_flag) {
-  int node, evalsum;
-  int i;
-  long long j;
-
-  for (i = 0; i < global_mesh->n_elem; i++) {
-    evalsum = 0;
-    for (j = global_mesh->elem_node_index[i];
-         j < global_mesh->elem_node_index[i + 1]; j++) {
-      node = global_mesh->elem_node_item[j];
-      evalsum += (EVAL_BIT(node_flag[node - 1], BOUNDARY));
-    }
-
-    if (evalsum) {
-      MASK_BIT(elem_flag[i], OVERLAP);
-      MASK_BIT(elem_flag[i], BOUNDARY);
-    }
   }
 
   return RTC_NORMAL;
@@ -4016,7 +4179,6 @@ static int mask_mesh_status_nb(const struct hecmwST_local_mesh *global_mesh,
                                char *node_flag, char *elem_flag,
                                int current_domain) {
   int rtc;
-  int i;
 
   rtc = mask_node_by_domain(node_flag, current_domain);
   if (rtc != RTC_NORMAL) goto error;
@@ -4029,14 +4191,6 @@ static int mask_mesh_status_nb(const struct hecmwST_local_mesh *global_mesh,
 
   rtc = mask_boundary_node_mod(node_flag, current_domain);
   if (rtc != RTC_NORMAL) goto error;
-
-  for (i = 1; i < global_mesh->hecmw_flag_partdepth; i++) {
-    rtc = mask_additional_overlap_elem(global_mesh, node_flag, elem_flag);
-    if (rtc != RTC_NORMAL) goto error;
-
-    rtc = mask_boundary_node(global_mesh, node_flag, elem_flag);
-    if (rtc != RTC_NORMAL) goto error;
-  }
 
   if (global_mesh->contact_pair->n_pair > 0) {
     rtc = mask_contact_replicate_by_owner(global_mesh, elem_flag, node_flag);
