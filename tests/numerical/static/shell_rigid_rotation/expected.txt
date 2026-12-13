@@ -1,0 +1,20 @@
+# Rigid rotation of a free plate
+#   square plate 10 x 10 in the xy plane, t = 0.1, E = 1.0e7, nu = 0.3, no load
+#   the corner node at the origin is fixed except for the rotation about z,
+#   which is prescribed up to 30 deg in 10 increments
+#   731_tl, 741_tl: total Lagrangian, 741_ul: updated Lagrangian
+#
+# Rigid body motion
+#   The plate has no load and no other support, so it follows the corner without strain:
+#   u = R x - x. At the opposite corner (10, 10, 0)
+#     u_x = 10 (cos 30 - sin 30 - 1) = -6.339746
+#     u_y = 10 (sin 30 + cos 30 - 1) =  3.660254
+#
+# Tolerance
+#   1.0e-5 (absolute)  The elements represent a rigid motion exactly, so only the error of
+#                      the Newton iteration (CONVERG = 1.0e-8) and the digits of the
+#                      reference remain.
+#
+# variant  step  item            at        reference   tolerance
+7*         10    DISPLACEMENT.1  10,10,0   -6.339746   1.0e-5
+7*         10    DISPLACEMENT.2  10,10,0   3.660254    1.0e-5
