@@ -378,8 +378,9 @@ contains
   end subroutine fstr_check_freq_damping_inputs
 
   !> The explicit dynamic analysis builds the effective mass once from the time increment, and its
-  !> central difference assumes the same time increment throughout the analysis. The last increment
-  !> of a step is not shortened, so ETIME must be a multiple of the time increment.
+  !> central difference assumes the same time increment throughout the analysis. The increments are
+  !> neither changed by INC_TYPE=AUTO nor shortened at the end of a step, so ETIME must be a multiple
+  !> of the time increment.
   subroutine fstr_check_explicit_step_inputs(fstrSOLID, fstrDYNAMIC, solution_type)
     type(fstr_solid), intent(in) :: fstrSOLID
     type(fstr_dynamic), intent(in) :: fstrDYNAMIC
@@ -397,6 +398,11 @@ contains
       call fstr_abort( HECMW_EXIT_MODEL )
     enddo
     do i = 1, fstrSOLID%nstep_tot
+      if( fstrSOLID%step_ctrl(i)%inc_type == stepAutoInc ) then
+        write(*,'(a,i0)') '###ERROR### : Explicit dynamic analysis does not support INC_TYPE=AUTO in !STEP ', i
+        write(ILOG,'(a,i0)') '###ERROR### : Explicit dynamic analysis does not support INC_TYPE=AUTO in !STEP ', i
+        call fstr_abort( HECMW_EXIT_MODEL )
+      endif
       n = nint( fstrSOLID%step_ctrl(i)%elapsetime / fstrSOLID%step_ctrl(i)%initdt )
       if( dabs(dble(n)*fstrSOLID%step_ctrl(i)%initdt - fstrSOLID%step_ctrl(i)%elapsetime) &
         & <= 1.d-6*fstrSOLID%step_ctrl(i)%initdt ) cycle
