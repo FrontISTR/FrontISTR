@@ -10,6 +10,8 @@ module hecmw_api_matrix
 
 contains
 
+  !> @brief Generating matrix handler
+  !! @return Matrix handler of type(c_ptr)
   type(c_ptr) function hecmw_api_matrix_new() &
     bind(C,name='hecmw_api_matrix_new')
     use m_hecmw_solve_init, only : hecmw_solve_init
@@ -21,6 +23,8 @@ contains
     hecmw_api_matrix_new = c_loc(hecMAT)
   end function
 
+  !> @brief Destroying the matrix handler
+  !! @param[in] matrix : Matrix handler
   subroutine hecmw_api_matrix_delete(matrix) &
     bind(C,name='hecmw_api_matrix_delete')
     implicit none
@@ -30,7 +34,20 @@ contains
     call hecMAT_finalize(hecMAT)
   end subroutine
 
-  ! 非ゼロインデックスの構築
+  !> @brief Initialize solver parameter
+  !! @param[in] mesh : Mesh handler
+  !! @param[in] matrix : Matrix handler
+  subroutine hecmw_api_matrix_init_solver(matrix) &
+    bind(C,name='hecmw_api_matrix_init_solver')
+    type(c_ptr), value :: matrix
+    type(hecmwST_matrix), pointer :: hecMAT
+    call c_f_pointer(cptr=matrix, fptr=hecMAT)
+    call fstr_mat_init(hecMAT)
+  end subroutine
+
+  !> @brief Apply mesh connectivity to a matrix
+  !! @param[in] mesh : Mesh handler
+  !! @param[in] matrix : Matrix handler
   subroutine hecmw_api_matrix_construct(mesh,matrix) &
     bind(C,name='hecmw_api_matrix_construct')
     type(c_ptr), value :: mesh
@@ -39,10 +56,12 @@ contains
     type(hecmwST_matrix), pointer :: hecMAT
     call c_f_pointer(cptr=mesh, fptr=hecMESH)
     call c_f_pointer(cptr=matrix, fptr=hecMAT)
-    call fstr_mat_init(hecMAT)
     call hecmw_mat_con(hecMESH,hecMAT)
   end subroutine
 
+  !> @brief Allocate matrix component and initialize
+  !! @param[in] mesh : Mesh handler
+  !! @param[in] matrix : Matrix handler
   subroutine hecmw_api_matrix_init(matrix,ndof) &
     bind(C,name='hecmw_api_matrix_init')
     type(c_ptr), value :: matrix
@@ -53,6 +72,9 @@ contains
     call hecMAT_init(hecMAT) ! allocate (assume ndof is assigned)
   end subroutine
 
+  !> @brief Retrieve degrees of freedom
+  !! @param[in] matrix : Matrix handler
+  !! @return Degrees of freedom
   integer(c_int) function hecmw_api_matrix_ndof(matrix) &
     bind(C,name='hecmw_api_matrix_ndof')
     implicit none
@@ -62,6 +84,12 @@ contains
     hecmw_api_matrix_ndof = hecMAT%NDOF
   end function
 
+  !> @brief Set solver parameters
+  !! @param[in] matrix : Matrix handler
+  !! @param[in] method : Solver method
+  !! @param[in] precond : Solver preconditioner
+  !! @param[in] niter : Number of iteration
+  !! @param[in] residue : Residual threshold
   subroutine hecmw_api_matrix_set_solver(matrix,method,precond,niter,residue) &
     bind(C,name='hecmw_api_matrix_set_solver')
     use hecmw
@@ -81,6 +109,12 @@ contains
     call hecmw_mat_set_timelog(hecMAT,1)
   end subroutine
 
+  !> @brief Get solver parameters
+  !! @param[in] matrix : Matrix handler
+  !! @param[out] method : Solver method
+  !! @param[out] precond : Solver preconditioner
+  !! @param[out] niter : Number of iteration
+  !! @param[out] residue : Residual threshold
   subroutine hecmw_api_matrix_get_solver(matrix,method,precond,niter,residue) &
     bind(C,name='hecmw_api_matrix_get_solver')
     implicit none

@@ -22,6 +22,8 @@ int main(void)
 
     hecmw_api_matrix_construct(mesh1,matrix1);
     hecmw_api_matrix_construct(mesh2,matrix2);
+    hecmw_api_matrix_init_solver(matrix1);
+    hecmw_api_matrix_init_solver(matrix2);
 
     hecmw_solver_method method;
     hecmw_solver_precond precond;
