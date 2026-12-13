@@ -512,13 +512,9 @@ static int spdup_make_node_grouplist(
       goto error;
     }
   }
-  for (i = 0; i < node_group_global->n_grp; i++) { /*skip group "ALL" */
+  for (i = 0; i < node_group_global->n_grp; i++) {
     for (j = 0; j < global_mesh->n_subdomain; j++) {
       ngrp_idx[j][i + 1] = ngrp_idx[j][i];
-    }
-    if (node_group_global->grp_index[i + 1] - node_group_global->grp_index[i] ==
-        global_mesh->n_node) {
-      continue;
     }
     for (j = node_group_global->grp_index[i];
          j < node_group_global->grp_index[i + 1]; j++) {
@@ -545,11 +541,7 @@ static int spdup_make_node_grouplist(
     }
     counter[i] = 0;
   }
-  for (i = 0; i < node_group_global->n_grp; i++) { /*skip group "ALL" */
-    if (node_group_global->grp_index[i + 1] - node_group_global->grp_index[i] ==
-        global_mesh->n_node) {
-      continue;
-    }
+  for (i = 0; i < node_group_global->n_grp; i++) {
     for (j = node_group_global->grp_index[i];
          j < node_group_global->grp_index[i + 1]; j++) {
       node = node_group_global->grp_item[j];
@@ -638,13 +630,9 @@ static int spdup_make_element_grouplist(
       goto error;
     }
   }
-  for (i = 0; i < elem_group_global->n_grp; i++) { /*skip group "ALL" */
+  for (i = 0; i < elem_group_global->n_grp; i++) {
     for (j = 0; j < global_mesh->n_subdomain; j++) {
       egrp_idx[j][i + 1] = egrp_idx[j][i];
-    }
-    if (elem_group_global->grp_index[i + 1] - elem_group_global->grp_index[i] ==
-        global_mesh->n_elem) {
-      continue;
     }
     for (j = elem_group_global->grp_index[i];
          j < elem_group_global->grp_index[i + 1]; j++) {
@@ -671,11 +659,7 @@ static int spdup_make_element_grouplist(
     }
     counter[i] = 0;
   }
-  for (i = 0; i < elem_group_global->n_grp; i++) { /*skip group "ALL" */
-    if (elem_group_global->grp_index[i + 1] - elem_group_global->grp_index[i] ==
-        global_mesh->n_elem) {
-      continue;
-    }
+  for (i = 0; i < elem_group_global->n_grp; i++) {
     for (j = elem_group_global->grp_index[i];
          j < elem_group_global->grp_index[i + 1]; j++) {
       elem = elem_group_global->grp_item[j];
@@ -7972,15 +7956,7 @@ static int const_node_grp_index_mod(
 
   for (counter = 0, i = 0; i < node_group_global->n_grp; i++) {
     if (i != eqn_block_idx) {
-      if (node_group_global->grp_index[i + 1] -
-              node_group_global->grp_index[i] ==
-          global_mesh->n_node) {
-        counter += n_int_nlist[domain];
-        counter += n_bnd_nlist[2 * domain + 1] - n_bnd_nlist[2 * domain];
-      } else {
-        counter += ngrp_idx[domain][i + 1] - ngrp_idx[domain][i];
-      }
-
+      counter += ngrp_idx[domain][i + 1] - ngrp_idx[domain][i];
     } else {
       diff =
           node_group_global->grp_index[i + 1] - node_group_global->grp_index[i];
@@ -8066,7 +8042,6 @@ static int const_node_grp_item_mod(const struct hecmwST_local_mesh *global_mesh,
   int size;
   int counter;
   int i, j, k, js, je, ks, ls;
-  int idx1, idx2, node1, node2, n_int, n_bnd, n_out, maxn;
 
   size = sizeof(int) * node_group_local->grp_index[node_group_local->n_grp];
   node_group_local->grp_item = (int *)HECMW_malloc(size);
@@ -8075,39 +8050,11 @@ static int const_node_grp_item_mod(const struct hecmwST_local_mesh *global_mesh,
     goto error;
   }
 
-  n_int = n_int_nlist[domain];
-  n_bnd = n_bnd_nlist[2 * domain];
-  n_out = n_bnd_nlist[2 * domain + 1] - n_bnd_nlist[2 * domain];
-  maxn  = global_mesh->n_node + 1;
-
   for (counter = 0, i = 0; i < node_group_global->n_grp; i++) {
     if (i != eqn_block_idx) {
-      if (node_group_global->grp_index[i + 1] -
-              node_group_global->grp_index[i] ==
-          global_mesh->n_node) {
-        idx1  = 0;
-        idx2  = 0;
-        node1 = (n_int == 0) ? maxn : int_nlist[domain][0];
-        node2 = (n_out == 0) ? maxn : bnd_nlist[domain][n_bnd];
-        for (j = 0; j < n_int + n_out; j++) {
-          if (node1 < node2) {
-            node_group_local->grp_item[counter++] =
-                node_global2local[node1 - 1];
-            idx1++;
-            node1 = (idx1 == n_int) ? maxn : int_nlist[domain][idx1];
-          } else {
-            node_group_local->grp_item[counter++] =
-                node_global2local[node2 - 1];
-            idx2++;
-            node2 = (idx2 == n_out) ? maxn : bnd_nlist[domain][idx2 + n_bnd];
-          }
-        }
-      } else {
-        if (ngrp_idx[domain][i + 1] - ngrp_idx[domain][i] == 0) continue;
-        for (j = ngrp_idx[domain][i]; j < ngrp_idx[domain][i + 1]; j++) {
-          node                                  = ngrp_item[domain][j];
-          node_group_local->grp_item[counter++] = node_global2local[node - 1];
-        }
+      for (j = ngrp_idx[domain][i]; j < ngrp_idx[domain][i + 1]; j++) {
+        node                                  = ngrp_item[domain][j];
+        node_group_local->grp_item[counter++] = node_global2local[node - 1];
       }
     } else {
       js = node_group_global->grp_index[i];
@@ -8262,13 +8209,7 @@ static int const_elem_grp_index_mod(
   }
 
   for (counter = 0, i = 0; i < elem_group_global->n_grp; i++) {
-    if (elem_group_global->grp_index[i + 1] - elem_group_global->grp_index[i] ==
-        global_mesh->n_elem) {
-      counter += n_int_elist[domain];
-      counter += n_bnd_elist[2 * domain + 1] - n_bnd_elist[2 * domain];
-    } else {
-      counter += egrp_idx[domain][i + 1] - egrp_idx[domain][i];
-    }
+    counter += egrp_idx[domain][i + 1] - egrp_idx[domain][i];
     elem_group_local->grp_index[i + 1] = counter;
   }
 
@@ -8320,7 +8261,7 @@ static int const_elem_grp_item_mod(const struct hecmwST_local_mesh *global_mesh,
   int elem;
   int size;
   int counter;
-  int i, j, idx1, idx2, elem1, elem2, n_int, n_bnd, n_out, maxe;
+  int i, j;
 
   size = sizeof(int) * elem_group_local->grp_index[elem_group_local->n_grp];
   elem_group_local->grp_item = (int *)HECMW_malloc(size);
@@ -8329,33 +8270,10 @@ static int const_elem_grp_item_mod(const struct hecmwST_local_mesh *global_mesh,
     goto error;
   }
 
-  n_int = n_int_elist[domain];
-  n_bnd = n_bnd_elist[2 * domain];
-  n_out = n_bnd_elist[2 * domain + 1] - n_bnd_elist[2 * domain];
-  maxe  = global_mesh->n_elem + 1;
-
   for (counter = 0, i = 0; i < elem_group_global->n_grp; i++) {
-    if (elem_group_global->grp_index[i + 1] - elem_group_global->grp_index[i] ==
-        global_mesh->n_elem) {
-      elem1 = (n_int == 0) ? maxe : int_elist[domain][0];
-      elem2 = (n_out == 0) ? maxe : bnd_elist[domain][n_bnd];
-      for (idx1 = 0, idx2 = 0, j = 0; j < n_int + n_out; j++) {
-        if (elem1 < elem2) {
-          elem_group_local->grp_item[counter++] = elem_global2local[elem1 - 1];
-          idx1++;
-          elem1 = (idx1 == n_int) ? maxe : int_elist[domain][idx1];
-        } else {
-          elem_group_local->grp_item[counter++] = elem_global2local[elem2 - 1];
-          idx2++;
-          elem2 = (idx2 == n_out) ? maxe : bnd_elist[domain][idx2 + n_bnd];
-        }
-      }
-    } else {
-      if (egrp_idx[domain][i + 1] - egrp_idx[domain][i] == 0) continue;
-      for (j = egrp_idx[domain][i]; j < egrp_idx[domain][i + 1]; j++) {
-        elem                                  = egrp_item[domain][j];
-        elem_group_local->grp_item[counter++] = elem_global2local[elem - 1];
-      }
+    for (j = egrp_idx[domain][i]; j < egrp_idx[domain][i + 1]; j++) {
+      elem                                  = egrp_item[domain][j];
+      elem_group_local->grp_item[counter++] = elem_global2local[elem - 1];
     }
     HECMW_assert(counter == elem_group_local->grp_index[i + 1]);
   }
