@@ -368,12 +368,13 @@ contains
   end subroutine fstr_check_freq_damping_inputs
 
   !> The explicit dynamic analysis builds the effective mass once from the time increment, and its
-  !> central difference assumes the same time increment throughout the analysis.
+  !> central difference assumes the same time increment throughout the analysis. The last increment
+  !> of a step is not shortened, so ETIME must be a multiple of the time increment.
   subroutine fstr_check_explicit_step_inputs(fstrSOLID, fstrDYNAMIC, solution_type)
     type(fstr_solid), intent(in) :: fstrSOLID
     type(fstr_dynamic), intent(in) :: fstrDYNAMIC
     integer(kind=kint), intent(in) :: solution_type
-    integer(kind=kint) :: i
+    integer(kind=kint) :: i, n
     real(kind=kreal) :: dt1
 
     if( solution_type /= kstDYNAMIC ) return
@@ -383,7 +384,17 @@ contains
       if( dabs(fstrSOLID%step_ctrl(i)%initdt - dt1) <= 1.d-12*dabs(dt1) ) cycle
       write(*,*) '###ERROR### : Explicit dynamic analysis requires the same time increment in all steps'
       write(ILOG,*) '###ERROR### : Explicit dynamic analysis requires the same time increment in all steps'
-      call hecmw_abort(hecmw_comm_get_comm())
+      call fstr_abort( HECMW_EXIT_MODEL )
+    enddo
+    do i = 1, fstrSOLID%nstep_tot
+      n = nint( fstrSOLID%step_ctrl(i)%elapsetime / fstrSOLID%step_ctrl(i)%initdt )
+      if( dabs(dble(n)*fstrSOLID%step_ctrl(i)%initdt - fstrSOLID%step_ctrl(i)%elapsetime) &
+        & <= 1.d-6*fstrSOLID%step_ctrl(i)%initdt ) cycle
+      write(*,'(a,i0)') '###ERROR### : Explicit dynamic analysis requires ETIME to be a multiple of the time increment'// &
+        & ' in !STEP ', i
+      write(ILOG,'(a,i0)') '###ERROR### : Explicit dynamic analysis requires ETIME to be a multiple of the time increment'// &
+        & ' in !STEP ', i
+      call fstr_abort( HECMW_EXIT_MODEL )
     enddo
   end subroutine fstr_check_explicit_step_inputs
 
