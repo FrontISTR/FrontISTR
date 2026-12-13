@@ -220,13 +220,7 @@ contains
       fstrDYN%VEC1(j) = (a1 + a2 *fstrDYN%ray_m) * fstrEIG%mass(j)
       if(mark(j) == 1) fstrDYN%VEC1(j) = 1.d0
       if(dabs(fstrDYN%VEC1(j)) < 1.0e-20 .and. free_dof(j) == 0.d0) fstrDYN%VEC1(j) = 1.d0
-      if(dabs(fstrDYN%VEC1(j)) < 1.0e-20) then
-        if( hecMESH%my_rank == 0 ) then
-          write(*,*) 'stop due to fstrDYN%VEC(j) = 0 ,  j = ', j
-          write(imsg,*) 'stop due to fstrDYN%VEC(j) = 0 ,  j = ', j
-        end if
-        call hecmw_abort( hecmw_comm_get_comm())
-      endif
+      if(dabs(fstrDYN%VEC1(j)) < 1.0e-20) call explicit_massless_dof_err_stop(hecMESH, ndof, j)
     end do
 
     deallocate(mark, free_dof, free_in_step)
@@ -240,6 +234,52 @@ contains
     endif
 
   end subroutine fstr_prepare_dynamic_explicit
+
+  !> Stop at the DOF j without mass, told as the node and the DOF of the input
+  subroutine explicit_massless_dof_err_stop( hecMESH, ndof, j )
+    use hecmw_setup_util, only : get_grp_id
+    implicit none
+    type(hecmwST_local_mesh), intent(in) :: hecMESH
+    integer(kind=kint), intent(in)       :: ndof, j
+    integer(kind=kint) :: inode, idof, icel, is, nn, k, ig
+    logical :: is_rot, in_mesh
+    character(len=HECMW_MSG_LEN) :: msg
+    character(len=*), parameter :: ROT_NO_MASS = ' The rotations of 611 beams and the rotation about the normal of'// &
+      ' 731, 741 and 743 shells have no mass, and so do all the rotations of 611, 731 and 741 with solid elements'
+
+    inode = (j-1)/ndof+1
+    idof = mod(j-1,ndof)+1
+    is_rot = idof > 3
+    ! dof 1-3 of a dummy node of 641/761/781 is a rotation; the generated dummy nodes are not in ALL,
+    ! and are told as dof 4-6 of their paired nodes, as fstr_convert_rotation_dof moves them
+    in_mesh = .false.
+    ig = get_grp_id( hecMESH, 'node_grp', 'ALL' )
+    if( ig > 0 ) in_mesh = any( hecMESH%node_group%grp_item( &
+      & hecMESH%node_group%grp_index(ig-1)+1:hecMESH%node_group%grp_index(ig) ) == inode )
+    find_pair: do icel = 1, hecMESH%n_elem
+      if( .not. hecmw_is_etype_33struct(hecMESH%elem_type(icel)) ) cycle
+      nn = hecmw_get_max_node(hecMESH%elem_type(icel))/2
+      is = hecMESH%elem_node_index(icel-1)
+      do k = 1, nn
+        if( hecMESH%elem_node_item(is+nn+k) /= inode ) cycle
+        is_rot = .true.
+        if( .not. in_mesh ) then
+          inode = hecMESH%elem_node_item(is+k)
+          idof = idof + 3
+        endif
+        exit find_pair
+      enddo
+    enddo find_pair
+    write(msg,'(a,i0,a,i0)') '###ERROR### : Explicit dynamic analysis requires a mass at each DOF that is not '// &
+      'constrained in all the steps: node ', hecMESH%global_node_ID(inode), ', DOF ', idof
+    write(*,'(a)') trim(msg)
+    if( is_rot ) write(*,'(a)') ROT_NO_MASS
+    if( hecMESH%my_rank == 0 ) then
+      write(imsg,'(a)') trim(msg)
+      if( is_rot ) write(imsg,'(a)') ROT_NO_MASS
+    end if
+    call fstr_abort( HECMW_EXIT_MODEL )
+  end subroutine explicit_massless_dof_err_stop
 
   !> \brief Advance one time step of explicit dynamic analysis
   subroutine fstr_advance_dynamic_explicit( cstep, istep, &
