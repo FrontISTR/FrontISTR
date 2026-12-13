@@ -193,7 +193,8 @@ contains
     integer(kind=kint), intent(in)          :: restrt_step_count
 
     integer(kind=kint), allocatable :: mark(:)
-    integer(kind=kint) :: j
+    real(kind=kreal), allocatable :: free_dof(:), free_in_step(:)
+    integer(kind=kint) :: j, istep
     real(kind=kreal)   :: a1, a2
 
     a1 = 1.d0/fstrDYN%t_delta**2
@@ -205,9 +206,20 @@ contains
     allocate(mark(hecMAT%NP * hecMAT%NDOF))
     call hecmw_mpc_mark_slave(hecMESH, hecMAT, mark)
 
+    ! the boundary conditions give the displacement as B = u*VEC1, which needs no mass,
+    ! but VEC1 is built once, so a DOF without mass must be constrained in all the steps
+    allocate(free_dof(hecMAT%NP * hecMAT%NDOF), free_in_step(hecMAT%NP * hecMAT%NDOF))
+    free_dof(:) = 0.d0
+    do istep = 1, fstrSOLID%nstep_tot
+      free_in_step(:) = 1.d0
+      call mask_explicit_contact_constraints(istep, ndof, hecMESH, fstrSOLID, free_in_step)
+      free_dof(:) = max(free_dof(:), free_in_step(:))
+    enddo
+
     do j = 1 ,ndof*nnod
       fstrDYN%VEC1(j) = (a1 + a2 *fstrDYN%ray_m) * fstrEIG%mass(j)
       if(mark(j) == 1) fstrDYN%VEC1(j) = 1.d0
+      if(dabs(fstrDYN%VEC1(j)) < 1.0e-20 .and. free_dof(j) == 0.d0) fstrDYN%VEC1(j) = 1.d0
       if(dabs(fstrDYN%VEC1(j)) < 1.0e-20) then
         if( hecMESH%my_rank == 0 ) then
           write(*,*) 'stop due to fstrDYN%VEC(j) = 0 ,  j = ', j
@@ -217,7 +229,7 @@ contains
       endif
     end do
 
-    deallocate(mark)
+    deallocate(mark, free_dof, free_in_step)
 
     !C-- virtual past displacements for central-difference startup
     if( restrt_step_count == 0 ) then
