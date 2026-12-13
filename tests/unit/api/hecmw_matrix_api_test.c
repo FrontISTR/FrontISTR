@@ -6,6 +6,7 @@
 #undef NDEBUG
 #include <stdio.h>
 #include <string.h>
+#include <math.h>
 #include <assert.h>
 #include "fstr_api_test_common.h"
 #include "api/hecmw_api_matrix.h"
@@ -35,7 +36,7 @@ int main(void)
     assert(method==ksmCG);
     assert(precond==kpSSOR);
     assert(niter==100);
-    assert(residue==1.0e-8);
+    assert(fabs(residue-1.0e-8)<1.0e-16);
 
     hecmw_api_matrix_init(matrix1,3);
     hecmw_api_matrix_init(matrix2,1);
