@@ -14,8 +14,9 @@
 
 int main(void)
 {
-    void* mesh1 = create_mesh_361();
-    void* mesh2 = create_mesh_361();
+    printf("FrontISTR API Test : hecmwST_matrix\n");
+    hecmw_local_mesh_handle mesh1 = create_mesh_361();
+    hecmw_local_mesh_handle mesh2 = create_mesh_361();
     hecmw_matrix_handle matrix1 = hecmw_api_matrix_new();
     hecmw_matrix_handle matrix2 = hecmw_api_matrix_new();
 
@@ -53,6 +54,9 @@ int main(void)
 
     hecmw_api_matrix_delete(matrix1);
     hecmw_api_matrix_delete(matrix2);
+
+    hecmw_api_mesh_delete(mesh1);
+    hecmw_api_mesh_delete(mesh2);
 
     return 0;
 }

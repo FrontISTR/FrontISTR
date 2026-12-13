@@ -36,7 +36,7 @@ void hecmw_api_matrix_delete(hecmw_matrix_handle matrix);
 void hecmw_api_matrix_set_solver(hecmw_matrix_handle matrix,hecmw_solver_method method,hecmw_solver_precond precond,int niter,double residue);
 void hecmw_api_matrix_get_solver(const hecmw_matrix_handle matrix,hecmw_solver_method* method,hecmw_solver_precond* precond,int* niter,double* residue);
 
-void hecmw_api_matrix_construct(const void* mesh,hecmw_matrix_handle matrix);
+void hecmw_api_matrix_construct(const hecmw_local_mesh_handle mesh,hecmw_matrix_handle matrix);
 void hecmw_api_matrix_init(hecmw_matrix_handle matrix,int ndof);
 
 int hecmw_api_matrix_ndof(const hecmw_matrix_handle matrix);
