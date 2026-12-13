@@ -5531,6 +5531,7 @@ static int set_node_global2local_external_mod(
     node                        = bnd_nlist[domain][i];
     node_global2local[node - 1] = ++counter;
   }
+  local_mesh->nn_middle    = counter;
   local_mesh->n_node       = counter;
   local_mesh->n_node_gross = counter;
 
