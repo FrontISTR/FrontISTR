@@ -1,0 +1,16 @@
+# Free vibration of the cantilever of static/cantilever_tip_load
+#   L = 10, b = h = 1 (A = 1, I = 1/12), E = 4000, nu = 0.3, rho = 8.01e-10
+#   clamped at x = 0 (plane stress of thickness 1 for 232 and 242)
+#
+# Euler-Bernoulli beam theory (lambda = omega^2)
+#   lambda_n = (beta_n L)^4 E I / (rho A L^4),  beta_1 L = 1.87510
+#   lambda_1 = 5.1446e8  (f_1 = 3610 Hz)
+# In 3D, the first two modes bend in y and in z with this same value.
+#
+# The first mode is compared within 2 %, and in 3D the second mode as well.
+#   Shear and rotary inertia, which the theory neglects, lower lambda_1 by about 1.2 %
+#   (much more for higher modes). The coarse meshes raise it.
+#
+# variant  step  item        at      reference  tolerance
+*          1     EIGENVALUE  global  5.1446e8   2%
+3??        2     EIGENVALUE  global  5.1446e8   2%

@@ -17,7 +17,7 @@ foreach(case embed_smoothing hyperelastic_cauchy contact_algo_augiter contact_al
   add_test(NAME test_serial_unit/cnt/${case}
     COMMAND ${CMAKE_COMMAND}
       -DPROGRAM=$<TARGET_FILE:fistr1>
-      -DTESTS_DIR=${FrontISTR_SOURCE_DIR}/tests
+      -DTESTS_DIR=${FrontISTR_SOURCE_DIR}/tests/feature
       -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/${case}
       -DCASE=${case}
       -P ${CMAKE_CURRENT_SOURCE_DIR}/check_cnt_input.cmake)

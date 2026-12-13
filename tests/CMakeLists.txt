@@ -47,35 +47,54 @@ endif()
 IF(WITH_OPENMP AND WITH_MPI)
   list(APPEND parallels hybrid)
 endif()
+
+# A numerical test is decided by its expected.txt alone, so it needs expected.txt and has no reference results.
+AppendListTests("numerical/*" "" TEST_TARGETS)
+foreach(target ${TEST_TARGETS})
+  if(NOT EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/${target}/expected.txt)
+    message(SEND_ERROR "tests/${target} has no expected.txt (see tests/numerical/README.md)")
+  endif()
+  file(GLOB reference_results ${CMAKE_CURRENT_SOURCE_DIR}/${target}/*.res.*)
+  if(reference_results)
+    message(SEND_ERROR "tests/${target} has reference results (see tests/numerical/README.md)")
+  endif()
+endforeach()
+
+# Each directory under feature/ and numerical/ with a *.msh or *.inp is one test.sh test per mode:
+#   name   test_<mode>_<path>
+#   label  "<path>,<mode>"      (<path> is relative to tests/)
+# feature/with_<library>/ is registered only when WITH_<LIBRARY> is on.
+# unit/ registers its own tests.
 foreach(parallel IN LISTS parallels)
   GetProcThreads(${parallel} np nt)
 
   # Get the default list of tests
   set(TEST_TARGETS "")
-  AppendListTests("analysis/*" "${TEST_TARGETS}" TEST_TARGETS)
-  AppendListTests("lib/*" "${TEST_TARGETS}" TEST_TARGETS)
-  AppendListTests("solver/*" "${TEST_TARGETS}" TEST_TARGETS)
+  AppendListTests("feature/analysis/*" "${TEST_TARGETS}" TEST_TARGETS)
+  AppendListTests("feature/lib/*" "${TEST_TARGETS}" TEST_TARGETS)
+  AppendListTests("feature/solver/*" "${TEST_TARGETS}" TEST_TARGETS)
+  AppendListTests("numerical/*" "${TEST_TARGETS}" TEST_TARGETS)
 
   # Get the optional list of tests
   if(WITH_MUMPS)
-    AppendListTests("with_mumps/*" "${TEST_TARGETS}" TEST_TARGETS)
+    AppendListTests("feature/with_mumps/*" "${TEST_TARGETS}" TEST_TARGETS)
   endif()
   # Register against the configured build capabilities. MPI modes exercise
   # Cluster PARDISO; single-process modes exercise PARDISO.
   if(WITH_MKL)
-    AppendListTests("with_mkl/*" "${TEST_TARGETS}" TEST_TARGETS)
+    AppendListTests("feature/with_mkl/*" "${TEST_TARGETS}" TEST_TARGETS)
   endif()
   if(WITH_ML)
-    AppendListTests("with_ml/*" "${TEST_TARGETS}" TEST_TARGETS)
+    AppendListTests("feature/with_ml/*" "${TEST_TARGETS}" TEST_TARGETS)
   endif()
   if(WITH_REFINER)
-    AppendListTests("with_refiner/*" "${TEST_TARGETS}" TEST_TARGETS)
+    AppendListTests("feature/with_refiner/*" "${TEST_TARGETS}" TEST_TARGETS)
   endif()
   # the no-elimination contact path of DIRECTmf runs on a single process only
   if((parallel STREQUAL "mpi") OR (parallel STREQUAL "hybrid"))
     list(REMOVE_ITEM TEST_TARGETS
-      "solver/DIRECTmf/contact_slag"
-      "solver/DIRECTmf/contact_slag_mpc_pena")
+      "feature/solver/DIRECTmf/contact_slag"
+      "feature/solver/DIRECTmf/contact_slag_mpc_pena")
   endif()
 
   foreach(target ${TEST_TARGETS})
@@ -110,7 +129,7 @@ if(WITH_LAPACK AND NOT WINDOWS)
 endif()
 add_subdirectory(unit/result)
 
-add_subdirectory(api)
+add_subdirectory(unit/api)
 add_subdirectory(unit/input)
 add_subdirectory(unit/cnt)
 add_subdirectory(unit/curing)

@@ -15,11 +15,16 @@ foreach(case data_line solver_twice parameters unknown_card static_frequency fre
     expansion_zero dynamic_warnings dynamic_alpha dynamic_relative dynamic_time static_dynamic
     dynamic_steps dynamic_later damping_twice damping_before_material damping_material_twice damping_structural
     damping_explicit static_dynamic_cards velocity_static boundary_type velocity_op_new op_new_after_velocity
-    velocity_input velocity_dof temperature_dynamic dynamic_no_step dynamic_after_end_step)
+    velocity_input velocity_dof temperature_dynamic dynamic_no_step dynamic_after_end_step
+    contact_adjust contact_type contact_overclosure contact_mixed contact_mixed_linear
+    contact_linear contact_linear_slagrange contact_tied contact_frequency contact_dynamic_mortar contact_explicit_tie
+    contact_explicit_linear contact_interaction contact_behavior
+    contact_param contact_node_slave contact_surface contact_plane contact_second_order contact_warnings
+    tie_cyclic tie_warnings friction_outside)
   add_test(NAME test_serial_unit/input/${case}
     COMMAND ${CMAKE_COMMAND}
       -DPROGRAM=$<TARGET_FILE:fistr1>
-      -DINPUT=${FrontISTR_SOURCE_DIR}/tests/analysis/inp/standalone_static/standalone_static.inp
+      -DINPUT=${FrontISTR_SOURCE_DIR}/tests/feature/analysis/inp/standalone_static/standalone_static.inp
       -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/${case}
       -DCASE=${case}
       -P ${CMAKE_CURRENT_SOURCE_DIR}/check_inp_input.cmake)
@@ -31,8 +36,8 @@ foreach(case heat_conductivity_only)
   add_test(NAME test_serial_unit/input/${case}
     COMMAND ${CMAKE_COMMAND}
       -DPROGRAM=$<TARGET_FILE:fistr1>
-      -DINPUT=${FrontISTR_SOURCE_DIR}/tests/analysis/inp/heat_material/heat_material.inp
-      -DCNT=${FrontISTR_SOURCE_DIR}/tests/analysis/inp/heat_material/heat_material.cnt
+      -DINPUT=${FrontISTR_SOURCE_DIR}/tests/feature/analysis/inp/heat_material/heat_material.inp
+      -DCNT=${FrontISTR_SOURCE_DIR}/tests/feature/analysis/inp/heat_material/heat_material.cnt
       -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/${case}
       -DCASE=${case}
       -P ${CMAKE_CURRENT_SOURCE_DIR}/check_inp_input.cmake)

@@ -1,0 +1,24 @@
+[日本語版](./README.ja.md)
+
+# Tests of frequency response analysis
+
+The tests of frequency response analysis are separated into folders by the condition they vary.
+Every case changes only one condition from the base configuration below, and a new case should do the same.
+
+| Folder | Varied condition | Cases |
+|:--|:--|:--|
+| `element`  | element type     | `FQ341` `FQ342` `FQ351` `FQ352` `FQ361` `FQ362` |
+| `load`     | `!FLOAD`         | `FQL01` real, `FQL02` imaginary, `FQL03` complex on several groups and DOFs, `FQL04` traction on a surface group |
+| `boundary` | `!BOUNDARY`, `!FACCELERATION` | `FQB01` cantilever, `FQB02` additional sliding support, `FQB03` both ends fixed, `FQB04` acceleration at the free end, `FQB05` acceleration at the fixed end |
+| `modal`    | damping and mode range | `FQM01` mass proportional, `FQM02` mass and stiffness proportional, `FQM03` `!EIGENREAD` from the 2nd mode |
+| `output`   | `!OUTPUT_RES`    | `FQO01` nodal strain and principal values, `FQO02` elemental values |
+
+The base configuration is as follows.
+
+- A 1.0 x 0.2 x 0.1 cantilever of 361 elements, fixed at `FIX` and loaded at `LOADP` in the z direction
+- 5 modes, Rayleigh damping of alpha=0 and beta=1.0E-4
+- A sweep of 5 points up to 250 Hz
+
+Frequency response analysis superposes the modes of an eigenvalue analysis run before it.
+Each case therefore has the control file of the eigenvalue analysis, `<mesh>_eigen.cnt`, which `tests/test.sh` runs first.
+The response is complex, so every item of the result file is written twice, with `_real` and `_imag` added to the label.

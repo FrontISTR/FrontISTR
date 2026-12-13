@@ -22,6 +22,22 @@ Development takes place on GitLab: https://gitlab.com/FrontISTR-Commons/FrontIST
 4. Adding a small model (mesh / cnt) under `tests/` helps keep your change covered: a case that exercises a new feature, or the input that reproduced a fixed bug kept as a regression test. Encouraged, not required.
 5. Open a Merge Request against `master`.
 
+## CI
+
+CI runs on Merge Requests. Pushing to a branch does not start it.
+
+- A Merge Request from a branch of this project starts the pipeline each time it is opened or updated, Drafts included.
+- A Merge Request from a fork does not run CI in the fork. After reviewing the changes, a reviewer starts the pipeline in this project.
+- The pipeline builds and tests on Ubuntu 24.04 (serial, OpenMP, MPI and hybrid). The Merge Request needs it to pass on the latest commit. For a change that concerns the OS, compilers, libraries or performance, run or ask for the manual jobs `start/ubuntu2204`, `start/ubuntu2604` and `start/benchmark` (Ubuntu 22.04, Ubuntu 26.04 and the benchmark).
+- A branch based on an old `master` still runs CI with the old settings on every push. Merge or rebase the latest `master` first.
+- To run CI on a branch without a Merge Request, select the branch in **Build → Pipelines → New pipeline**. In a fork, this uses the fork's compute minutes.
+
+For reviewers:
+
+1. Before starting the pipeline for a fork, review the changes to the CI settings (`.gitlab-ci.yml`, `.ubuntu*.yml`) and to the scripts they call. For a private fork, you need access to the fork.
+2. In the Merge Request, open **Pipelines**, select **Run pipeline** and accept the warning. Start it again after each new push.
+3. Before merging, check that a pipeline in this project passed on the latest commit.
+
 ## Review
 
 How Merge Requests are reviewed, and what reviewers check, is described in [REVIEWING.md](REVIEWING.md).
@@ -59,6 +75,22 @@ FrontISTR への貢献に興味を持っていただきありがとうござい�
    同じテストが CI でも実行されるので、パスすることを確認してください。
 4. `tests/` に小さなモデル（mesh / cnt）を追加すると、変更がカバーされ続けます。新機能を動かすケースや、バグを再現した入力を回帰テストとして残すかたちです。必須ではありませんが、ぜひ。
 5. `master` 向けに Merge Request を作成する。
+
+## CI
+
+CI は Merge Request で動きます。ブランチへの push だけでは起動しません。
+
+- このプロジェクトのブランチからの Merge Request では、作成・更新のたびにパイプラインが起動します。Draft も同じです。
+- fork からの Merge Request では、fork 側で CI は動きません。レビュー担当が変更を確認してから、このプロジェクトでパイプラインを起動します。
+- パイプラインは Ubuntu 24.04 でビルドとテスト（serial・OpenMP・MPI・hybrid）を行います。マージには、最新のコミットでこれが通ることが必要です。OS・コンパイラ・ライブラリ・性能に関わる変更では、手動ジョブ `start/ubuntu2204`・`start/ubuntu2604`・`start/benchmark`（Ubuntu 22.04・Ubuntu 26.04・ベンチマーク）を実行するか、実行を依頼してください。
+- 古い `master` から分岐したブランチでは、push のたびに古い設定のまま CI が走ります。先に最新の `master` をマージかリベースしてください。
+- Merge Request 無しでブランチの CI を動かすときは、**Build → Pipelines → New pipeline** でブランチを選びます。fork では、fork の計算時間を使います。
+
+レビュー担当の方へ：
+
+1. fork のパイプラインを起動する前に、CI の設定（`.gitlab-ci.yml`・`.ubuntu*.yml`）と、そこから呼ぶスクリプトの変更を確認します。非公開の fork では、その fork の閲覧権限が必要です。
+2. Merge Request の **Pipelines** で **Run pipeline** を選び、警告に同意します。push のたびに起動し直します。
+3. マージの前に、最新のコミットでこのプロジェクトのパイプラインが成功したことを確認します。
 
 ## レビュー
 
