@@ -110,7 +110,8 @@ contains
     type(fstr_ctrl_choice), parameter :: DIRECT_METHODS(*) = [ &
       fstr_ctrl_choice('101', 106), &
       fstr_ctrl_choice('DIRECT', 106), fstr_ctrl_choice('DIRECTmkl', 102), fstr_ctrl_choice('DIRECTlag', 106), &
-      fstr_ctrl_choice('MUMPS', 104), fstr_ctrl_choice('MKL', 102), fstr_ctrl_choice('DIRECTmf', 106) ]
+      fstr_ctrl_choice('MUMPS', 104), fstr_ctrl_choice('MKL', 102), fstr_ctrl_choice('DIRECTmf', 106), &
+      fstr_ctrl_choice('HeteroSolver', 107) ]
     character(24) :: dlist = '0,1,2,3,NONE,MM,CSR,BSR '
 
     integer(kind=kint) :: iter, time, sclg, dmpt, dmpx, usjd, step, mtxfmt
