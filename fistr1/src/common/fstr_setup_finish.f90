@@ -299,7 +299,7 @@ contains
     endif
 
     call fstr_check_explicit_step_inputs(fstrSOLID, fstrDYNAMIC, p%PARAM%solution_type)
-    call fstr_check_freq_damping_inputs(P%FREQ, fstrDYNAMIC, p%PARAM%solution_type)
+    call fstr_check_freq_damping_inputs(fstrSOLID, P%FREQ, fstrDYNAMIC, p%PARAM%solution_type)
     call fstr_check_curing_inputs(hecMESH, fstrSOLID, fstrPARAM)
     call fstr_element_init( hecMESH, fstrSOLID, p%PARAM%solution_type )
     call fstr_init_cure_degree( hecMESH, fstrSOLID )
@@ -351,11 +351,14 @@ contains
     enddo
   end subroutine fstr_check_up_inputs
 
-  !> !MODAL_DAMPING damps the modes, which only the frequency response analysis superposes
-  subroutine fstr_check_freq_damping_inputs(fstrFREQ, fstrDYNAMIC, solution_type)
+  !> !MODAL_DAMPING damps the modes, which only the frequency response analysis superposes.
+  !> The frequency response analysis has no damping matrix, so the damping of the materials is not used.
+  subroutine fstr_check_freq_damping_inputs(fstrSOLID, fstrFREQ, fstrDYNAMIC, solution_type)
+    type(fstr_solid), intent(in) :: fstrSOLID
     type(fstr_freqanalysis), intent(in) :: fstrFREQ
     type(fstr_dynamic), intent(in) :: fstrDYNAMIC
     integer(kind=kint), intent(in) :: solution_type
+    integer(kind=kint) :: i
     logical :: is_freq
 
     is_freq = ( solution_type == kstDYNAMIC .and. fstrDYNAMIC%idx_resp == 2 )
@@ -363,6 +366,14 @@ contains
       write(*,*) '### WARNING: !MODAL_DAMPING is ignored except in the frequency response analysis'
       write(ILOG,*) '### WARNING: !MODAL_DAMPING is ignored except in the frequency response analysis'
     endif
+    if( .not.is_freq ) return
+    do i = 1, size(fstrSOLID%materials)
+      if( .not.fstrSOLID%materials(i)%is_elem_Rayleigh_damping ) cycle
+      write(*,*) '### WARNING: !DAMPING is ignored in the frequency response analysis: ', &
+        trim(fstrSOLID%materials(i)%name)
+      write(ILOG,*) '### WARNING: !DAMPING is ignored in the frequency response analysis: ', &
+        trim(fstrSOLID%materials(i)%name)
+    enddo
   end subroutine fstr_check_freq_damping_inputs
 
   !> The explicit dynamic analysis builds the effective mass once from the time increment, and its
