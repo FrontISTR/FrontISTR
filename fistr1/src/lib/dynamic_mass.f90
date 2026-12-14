@@ -188,29 +188,42 @@ contains
     enddo
   end subroutine mass_S4
 
-  subroutine mass_Beam(surf, length, rho, mass)
+  !> Lumped mass of 611 beams. The rotational inertia rho*(Iy+Iz)*length/2 is given about all
+  !> the three axes, so that the diagonal mass does not depend on the direction of the beam.
+  subroutine mass_Beam(surf, length, rho, Iy, Iz, mass)
     implicit none
     real(kind=kreal) :: surf
     real(kind=kreal) :: length
     real(kind=kreal) :: rho
+    real(kind=kreal) :: Iy, Iz
     real(kind=kreal), intent(out) :: mass(:,:)
     integer(kint) :: i
     mass = 0.0d0
     do i = 1, 12
-      mass(i,i) = 0.5d0*surf*length*rho
+      if( mod(i-1, 6) < 3 ) then
+        mass(i,i) = 0.5d0*surf*length*rho
+      else
+        mass(i,i) = 0.5d0*(Iy + Iz)*length*rho
+      endif
     enddo
   end subroutine mass_Beam
 
-  subroutine mass_Beam_33(surf, length, rho, mass)
+  !> Lumped mass of 641 beams, whose nodes 3 and 4 carry the rotations of the nodes 1 and 2
+  subroutine mass_Beam_33(surf, length, rho, Iy, Iz, mass)
     implicit none
     real(kind=kreal) :: surf
     real(kind=kreal) :: length
     real(kind=kreal) :: rho
+    real(kind=kreal) :: Iy, Iz
     real(kind=kreal), intent(out) :: mass(:,:)
     integer(kint) :: i
     mass = 0.0d0
     do i = 1, 12
-      mass(i,i) = 0.5d0*surf*length*rho
+      if( i <= 6 ) then
+        mass(i,i) = 0.5d0*surf*length*rho
+      else
+        mass(i,i) = 0.5d0*(Iy + Iz)*length*rho
+      endif
     enddo
   end subroutine mass_Beam_33
 

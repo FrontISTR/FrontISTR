@@ -40,6 +40,9 @@ contains
 
     allocate(fstrEIG%mass(NP*NDOF))
     fstrEIG%mass = 0.0d0
+    if(allocated(fstrEIG%is_dummy_node)) deallocate(fstrEIG%is_dummy_node)
+    allocate(fstrEIG%is_dummy_node(NP))
+    fstrEIG%is_dummy_node = .false.
     val    = 0.0d0
 
     do itype = 1, hecMESH%n_elem_type
@@ -94,11 +97,19 @@ contains
           thick = fstrSOLID%sections(isect)%thickness
           val = surf*thick*rho/4.0d0
 
-        elseif(ic_type == 611 .or. ic_type == 641)then
+        elseif(ic_type == 611)then
           surf = hecMESH%section%sect_R_item(ihead+4)
           length = get_length(ecoord(1:3,1:nn))
           rho = fstrSOLID%materials(cid)%variables(M_DENSITY)
-          val = 0.5d0*surf*length*rho
+          call mass_Beam(surf, length, rho, hecMESH%section%sect_R_item(ihead+5), &
+            hecMESH%section%sect_R_item(ihead+6), mass)
+
+        elseif(ic_type == 641)then
+          surf = hecMESH%section%sect_R_item(ihead+4)
+          length = get_length(ecoord(1:3,1:nn))
+          rho = fstrSOLID%materials(cid)%variables(M_DENSITY)
+          call mass_Beam_33(surf, length, rho, hecMESH%section%sect_R_item(ihead+5), &
+            hecMESH%section%sect_R_item(ihead+6), mass)
 
         elseif(ic_type == 301)then
           surf = hecMESH%section%sect_R_item(ihead+1)
@@ -116,25 +127,17 @@ contains
         do j = 1,nn
           jn = nodLOCAL(j)
           js = NDOF*(jn-1)
+          if(hecmw_is_etype_33struct(ic_type) .and. j > nn/2) fstrEIG%is_dummy_node(jn) = .true.
 
           if(ic_type == 611)then
-            fstrEIG%mass(js+1) = fstrEIG%mass(js+1) + val
-            fstrEIG%mass(js+2) = fstrEIG%mass(js+2) + val
-            fstrEIG%mass(js+3) = fstrEIG%mass(js+3) + val
-            fstrEIG%mass(js+4) = fstrEIG%mass(js+4) + 0.0d0
-            fstrEIG%mass(js+5) = fstrEIG%mass(js+5) + 0.0d0
-            fstrEIG%mass(js+6) = fstrEIG%mass(js+6) + 0.0d0
+            do k = 1, 6
+              fstrEIG%mass(js+k) = fstrEIG%mass(js+k) + mass(6*(j-1)+k, 6*(j-1)+k)
+            enddo
 
           elseif(ic_type == 641)then
-            if(j == 1 .or. j == 2)then
-              fstrEIG%mass(js+1) = fstrEIG%mass(js+1) + val
-              fstrEIG%mass(js+2) = fstrEIG%mass(js+2) + val
-              fstrEIG%mass(js+3) = fstrEIG%mass(js+3) + val
-            elseif(j == 3 .or. j == 4)then
-              fstrEIG%mass(js+1) = fstrEIG%mass(js+1) + 0.0d0
-              fstrEIG%mass(js+2) = fstrEIG%mass(js+2) + 0.0d0
-              fstrEIG%mass(js+3) = fstrEIG%mass(js+3) + 0.0d0
-            end if
+            do k = 1, 3
+              fstrEIG%mass(js+k) = fstrEIG%mass(js+k) + mass(3*(j-1)+k, 3*(j-1)+k)
+            enddo
 
           elseif(ic_type == 761)then
             if(j == 1 .or. j == 2 .or. j == 3)then
@@ -176,6 +179,7 @@ contains
 
     chkmass = 0.0d0
     do i = 1, N
+      if(fstrEIG%is_dummy_node(i)) cycle
       ii = NDOF*(i-1) + 1
       chkmass = chkmass + fstrEIG%mass(ii)
     end do

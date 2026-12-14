@@ -244,8 +244,8 @@ contains
     integer(kind=kint) :: inode, idof, icel, is, nn, k, ig
     logical :: is_rot, in_mesh
     character(len=HECMW_MSG_LEN) :: msg
-    character(len=*), parameter :: ROT_NO_MASS = ' The rotations of 611 beams and the rotation about the normal of'// &
-      ' 731, 741 and 743 shells have no mass, and so do all the rotations of 611, 731 and 741 with solid elements'
+    character(len=*), parameter :: ROT_NO_MASS = ' The rotation about the normal of 731, 741 and 743 shells and'// &
+      ' all the rotations of 731 and 741 with solid elements have no mass'
 
     inode = (j-1)/ndof+1
     idof = mod(j-1,ndof)+1

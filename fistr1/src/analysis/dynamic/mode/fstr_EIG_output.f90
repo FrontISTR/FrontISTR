@@ -126,7 +126,7 @@ contains
       do j = 1, N
         do k = 1, NDOF
           in = NDOF*(j-1) + k
-          r(k) = r(k) + mass(in)*eigvec(in,i)
+          if(.not. fstrEIG%is_dummy_node(j)) r(k) = r(k) + mass(in)*eigvec(in,i)
           gm   = gm   + mass(in)*eigvec(in,i)*eigvec(in,i)
         enddo
       enddo

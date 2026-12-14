@@ -1,0 +1,27 @@
+###############################################
+## Dynamic implicit analysis: rotary inertia of 641 beams (lumped mass)
+## The cantilever of beam611 given as 641 elements, whose nodes 4101-4121 carry the
+## rotations of the nodes 3101-3121. The step torque is given as the DOF 1 of the node 4121.
+## The nodes 4101-4121 have the rotary inertia of 611, so the twist of the free end is the
+## same as in beam611: 4.4752e-2 and 8.7448e-2 rad at steps 10 and 20.
+###############################################
+!SOLUTION, TYPE=DYNAMIC
+!DYNAMIC
+ 1, 1
+ 0.0, 1.6E-05, 20, 8.0E-07
+ 0.5, 0.25
+ 1, 1, 0.0, 0.0
+ 100, CL, 1
+ 1, 1, 1, 1, 1, 1
+!BOUNDARY
+ FIX, 1, 3, 0.0
+!CLOAD
+ CL, 1, 1.0
+!SOLVER,METHOD=CG,PRECOND=1,ITERLOG=NO,TIMELOG=NO
+ 10000, 1
+ 1.0e-10, 1.0, 0.0
+!STEP
+!WRITE,RESULT,FREQUENCY=10
+!OUTPUT_RES
+ DISP,ON
+!END

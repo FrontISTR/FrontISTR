@@ -616,13 +616,15 @@ contains
       surf = hecMESH%section%sect_R_item(ihead+4)
       length = get_length(ecoord(1:3,1:nn))
       rho = material%variables(M_DENSITY)
-      call mass_Beam(surf, length, rho, mass_mat)
+      call mass_Beam(surf, length, rho, hecMESH%section%sect_R_item(ihead+5), &
+        hecMESH%section%sect_R_item(ihead+6), mass_mat)
 
     else if( ic_type == 641 ) then
       surf = hecMESH%section%sect_R_item(ihead+4)
       length = get_length(ecoord(1:3,1:nn))
       rho = material%variables(M_DENSITY)
-      call mass_Beam_33(surf, length, rho, mass_mat)
+      call mass_Beam_33(surf, length, rho, hecMESH%section%sect_R_item(ihead+5), &
+        hecMESH%section%sect_R_item(ihead+6), mass_mat)
 
     else if( ic_type == 761 ) then   ! for shell-solid mixed analysis
       surf = get_face3(ecoord(1:3,1:nn))

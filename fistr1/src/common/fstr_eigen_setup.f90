@@ -38,6 +38,7 @@ contains
     if(associated(fstrEIG%mass)) deallocate(fstrEIG%mass)
     if(associated(fstrEIG%effmass)) deallocate(fstrEIG%effmass)
     if(associated(fstrEIG%partfactor)) deallocate(fstrEIG%partfactor)
+    if(allocated(fstrEIG%is_dummy_node)) deallocate(fstrEIG%is_dummy_node)
   end subroutine fstr_eigen_finalize
 
   !-----------------------------------------------------------------------------!

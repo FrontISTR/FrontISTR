@@ -634,6 +634,8 @@ module m_fstr
     real   (kind=kreal), pointer :: mass(:) => null()
     real   (kind=kreal), pointer :: effmass(:) => null()
     real   (kind=kreal), pointer :: partfactor(:) => null()
+    !> Rotational dummy nodes of 641/761/781, whose mass is a rotary inertia
+    logical, allocatable :: is_dummy_node(:)
     logical :: is_free = .false.
   end type fstr_eigen
 
