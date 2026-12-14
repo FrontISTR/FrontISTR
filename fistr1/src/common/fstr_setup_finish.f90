@@ -194,7 +194,7 @@ contains
     type(fstr_param), pointer :: fstrPARAM
     type(fstr_solid), pointer :: fstrSOLID
     type(fstr_dynamic), pointer :: fstrDYNAMIC
-    integer(kind=kint) :: n, i, cid, ierror, n_totlyr
+    integer(kind=kint) :: n, i, ierror
 
     hecMESH => P%MESH
     fstrPARAM => P%PARAM
@@ -318,16 +318,6 @@ contains
       p%PARAM%fg_iwres = fstrSOLID%output_ctrl(4)%frequency
       p%HEAT%elemact = p%SOLID%elemact
     endif
-
-!    n_totlyr = 1
-!    do i=1,hecMESH%section%n_sect
-!      cid = hecMESH%section%sect_mat_ID_item(i)
-!      n  = fstrSOLID%materials(cid)%totallyr
-!      if (n > n_totlyr)then
-!        n_totlyr = n
-!      endif
-!    enddo
-!    P%SOLID%max_lyr = n_totlyr
 
     call fstr_setup_post( P )
   end subroutine fstr_setup_finish
@@ -721,9 +711,6 @@ contains
       P%SOLID%EMISES  => phys%EMISES
       P%SOLID%EPLSTRAIN  => phys%EPLSTRAIN
       P%SOLID%ENQM    => phys%ENQM
-!      allocate( P%SOLID%REACTION( P%MESH%n_dof*P%MESH%n_node ), stat=i )
-!      if( i /= 0 ) stop "Allocation error: REACTION"
-!      P%SOLID%REACTION = 0.d0
     end if
 
     call hecmw_barrier( P%MESH ) ! JP-7
