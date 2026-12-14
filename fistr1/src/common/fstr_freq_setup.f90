@@ -36,6 +36,7 @@ contains
     if(associated(f%FACC_ngrp_type)) deallocate(f%FACC_ngrp_type)
     if(associated(f%FACC_ngrp_valre)) deallocate(f%FACC_ngrp_valre)
     if(associated(f%FACC_ngrp_valim)) deallocate(f%FACC_ngrp_valim)
+    if(associated(f%FACC_ngrp_loadcase)) deallocate(f%FACC_ngrp_loadcase)
   end subroutine fstr_freqanalysis_finalize
 
   subroutine fstr_freqanalysis_data_finalize( f )
@@ -298,6 +299,8 @@ contains
     call hecmw_expand_integer_array( fstrFREQ%FACC_ngrp_type,  old_size, new_size )
     call hecmw_expand_real_array   ( fstrFREQ%FACC_ngrp_valre, old_size, new_size )
     call hecmw_expand_real_array   ( fstrFREQ%FACC_ngrp_valim, old_size, new_size )
+    call hecmw_expand_integer_array( fstrFREQ%FACC_ngrp_loadcase, old_size, new_size )
+    fstrFREQ%FACC_ngrp_loadcase(old_size+1:new_size) = loadcase
 
     !node ID or node group name -> node group ID
     call node_grp_name_to_id_ex( hecMESH, header_name, n, grp_names, fstrFREQ%FACC_ngrp_ID(old_size+1:) )

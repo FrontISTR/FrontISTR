@@ -795,6 +795,7 @@ contains
     type(hecmwST_ebc)                 :: hecEBC
     integer(kind=kint)                :: ndof, ntotal, i, ig, ik, in, idof, idofS, idofE
     real(kind=kreal)                  :: val(fstrFREQ%FACC_ngrp_tot) !amplitude of each entry
+    integer(kind=kint), allocatable   :: excase(:) !0: not excited, 1: excited only by the other LOAD CASE, 2: by this
     !---- body
 
     ndof   = hecMESH%n_dof
@@ -825,19 +826,34 @@ contains
     call fstr_AddBC(1, hecMESH, hecMAT, fstrSOLID, fstrPARAM, 2, hecEBC)
     !!FACCELERATION: the amplitude is given as the displacement of the excited DOFs.
     !it overwrites the value of !BOUNDARY on the same DOF.
+    !an entry of the other LOAD CASE excites its DOFs with zero in this part, so it must not
+    !replace the value given to the same DOF by an entry of this LOAD CASE.
+    allocate( excase(ntotal) )
+    excase(:) = 0
     do i=1, fstrFREQ%FACC_ngrp_tot
       ig    = fstrFREQ%FACC_ngrp_ID(i)
-      !decode 10*dof_start + dof_end
+      !decode 10*dof_start + dof_end (DOFs beyond ndof are not constrained)
       idofS = fstrFREQ%FACC_ngrp_type(i)/10
-      idofE = fstrFREQ%FACC_ngrp_type(i) - idofS*10
+      idofE = min(fstrFREQ%FACC_ngrp_type(i) - idofS*10, ndof)
       !all nodes of the group, including the external nodes
       do ik=hecMESH%node_group%grp_index(ig-1)+1, hecMESH%node_group%grp_index(ig)
         in = hecMESH%node_group%grp_item(ik)
         do idof=idofS, idofE
-          call hecmw_ebc_set(hecEBC, in, idof, val(i))
+          if( fstrFREQ%FACC_ngrp_loadcase(i) == loadcase ) then
+            call hecmw_ebc_set(hecEBC, in, idof, val(i))
+            excase(ndof*(in-1)+idof) = 2
+          else
+            excase(ndof*(in-1)+idof) = max(excase(ndof*(in-1)+idof), 1)
+          end if
         end do
       end do
     end do
+    do in=1, hecMESH%n_node
+      do idof=1, ndof
+        if( excase(ndof*(in-1)+idof) == 1 ) call hecmw_ebc_set(hecEBC, in, idof, 0.0D0)
+      end do
+    end do
+    deallocate( excase )
     !apply the MPC and the prescribed displacements to the matrix and the right hand side
     call hecmw_mpc_mat_ass(hecMESH, hecMAT, hecMESHmpc, hecMATmpc)
     call hecmw_mpc_trans_rhs(hecMESH, hecMAT, hecMATmpc)

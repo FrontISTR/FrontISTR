@@ -599,6 +599,7 @@ module m_fstr
     integer(kind=kint), pointer       :: FACC_ngrp_type(:)   => null() !< 10*dof_start + dof_end (same as !ACCELERATION)
     real(kind=kreal), pointer         :: FACC_ngrp_valre(:)  => null() !< real part of the acceleration amplitude (LOAD CASE=1)
     real(kind=kreal), pointer         :: FACC_ngrp_valim(:)  => null() !< imaginary part of the acceleration amplitude (LOAD CASE=2)
+    integer(kind=kint), pointer       :: FACC_ngrp_loadcase(:) => null() !< LOAD CASE of the entry
     character(len=HECMW_FILENAME_LEN) :: eigenlog_filename = ""
     integer(kind=kint)                :: start_mode=0
     integer(kind=kint)                :: end_mode=0
@@ -1060,6 +1061,7 @@ contains
     nullify( f%FACC_ngrp_type )
     nullify( f%FACC_ngrp_valre )
     nullify( f%FACC_ngrp_valim )
+    nullify( f%FACC_ngrp_loadcase )
   end subroutine fstr_nullify_fstr_freqanalysis
 
   subroutine fstr_nullify_fstr_freqanalysis_data( f )
