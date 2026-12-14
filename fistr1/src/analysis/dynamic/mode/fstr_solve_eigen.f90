@@ -34,6 +34,7 @@ contains
     type(hecmwST_matrix), pointer :: hecMATmpc
     type(hecmwST_ebc) :: hecEBC
     real(kind=kreal), pointer :: mass_orig(:)
+    real(kind=kreal), allocatable :: coord(:)
     real(kind=kreal) :: t1, t2
 
     t1 = hecmw_Wtime()
@@ -56,7 +57,12 @@ contains
     fstrEIG%mass(:) = mass_orig(:)
     call hecmw_mpc_trans_mass(hecMESH, hecMAT, hecMATmpc, fstrEIG%mass)
 
+    ! after a static analysis the stiffness may be formed on the deformed configuration
+    allocate(coord(hecMESH%n_node*hecMESH%n_dof))
+    call fstr_set_current_config_to_mesh(hecMESHmpc, fstrSOLID, coord)
     call fstr_solve_lanczos(hecMESHmpc, hecMATmpc, fstrSOLID, fstrEIG, hecEBC)
+    call fstr_recover_initial_config_to_mesh(hecMESHmpc, coord)
+    deallocate(coord)
     call hecmw_ebc_finalize(hecEBC)
 
     call hecmw_mpc_tback_eigvec(hecMESH, hecMAT, fstrEIG%iter, fstrEIG%eigvec)
