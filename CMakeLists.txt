@@ -163,6 +163,7 @@ endif()
 # -DWITH_NETCDF      : compile with NetCDF (for Exodus II output)
 # -DARCH             : target architecture (GENERIC/FX64/SXAT)
 # -DUSE_NLC_SBLAS    : compute the matvec with NLC SBLAS (ARCH=SXAT)
+# -DUSE_HETERO_SOLVER: compile with the NEC HeteroSolver direct solver (ARCH=SXAT)
 
 ###################
 # Find external packages
@@ -441,7 +442,8 @@ endif()
 # The NEC libraries an SXAT build can use.  Each is asked for by a variable of its own,
 # and only an SXAT build may ask.
 option(USE_NLC_SBLAS "compute the matvec with NLC SBLAS (ARCH=SXAT)" OFF)
-set(ARCH_SXAT_OPTIONS USE_NLC_SBLAS)
+option(USE_HETERO_SOLVER "compile with the NEC HeteroSolver direct solver (ARCH=SXAT)" OFF)
+set(ARCH_SXAT_OPTIONS USE_NLC_SBLAS USE_HETERO_SOLVER)
 foreach(opt IN LISTS ARCH_SXAT_OPTIONS)
   if(${opt} AND NOT ARCH STREQUAL "SXAT")
     message(FATAL_ERROR "-D${opt}=ON requires -DARCH=SXAT")
@@ -453,6 +455,9 @@ endif()
 if(ARCH STREQUAL "SXAT")
   list(APPEND ARCH_TUNED_ITEMS "loop-exchanged multicolor SSOR preconditioner (NDOF=3)")
   list(APPEND ARCH_TUNED_ITEMS "loop-exchanged multicolor BILU(0) preconditioner (NDOF=3)")
+endif()
+if(USE_HETERO_SOLVER)
+  list(APPEND ARCH_TUNED_ITEMS "HeteroSolver direct solver (!SOLVER, METHOD=HeteroSolver)")
 endif()
 
 ###################

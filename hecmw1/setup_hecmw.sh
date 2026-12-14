@@ -88,6 +88,7 @@ LIBSRCDIRS="\
 	src/solver/solver_direct_mf \
 	src/solver/sparse_matrix \
 	src/solver/mumps \
+	src/solver/heterosolver \
 	src/solver/mkl \
 	src/solver/clustermkl \
 	src/solver/communication \

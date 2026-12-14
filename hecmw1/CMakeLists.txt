@@ -19,6 +19,9 @@ target_link_libraries(hecmw PRIVATE ${FrontISTR_LIBRARIES})
 if(USE_NLC_SBLAS)
   target_compile_definitions(hecmw PRIVATE USE_NLC_SBLAS)
 endif()
+if(USE_HETERO_SOLVER)
+  target_compile_definitions(hecmw PUBLIC HECMW_WITH_HETEROSOLVER)
+endif()
 
 #
 # Add subdirectories that will contribute sources to the hecmw target
