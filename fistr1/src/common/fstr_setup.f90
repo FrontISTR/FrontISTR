@@ -141,6 +141,7 @@ contains
     call fstr_card_add( T, 'RADIATE',            first=fstr_setup_RADIATE )
     call fstr_card_add( T, 'SRADIATE',           first=fstr_setup_SRADIATE )
     call fstr_card_add( T, 'EIGENREAD',          first=fstr_setup_eigenread )
+    call fstr_card_add( T, 'MODAL_DAMPING',      first=fstr_setup_MODAL_DAMPING )
     call fstr_card_add( T, 'COUPLE',             first=fstr_setup_COUPLE )
     call fstr_card_add( T, 'MPC',                first=fstr_setup_MPC )
 

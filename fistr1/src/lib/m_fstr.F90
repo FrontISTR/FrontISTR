@@ -600,6 +600,11 @@ module m_fstr
     real(kind=kreal), pointer         :: FACC_ngrp_valre(:)  => null() !< real part of the acceleration amplitude (LOAD CASE=1)
     real(kind=kreal), pointer         :: FACC_ngrp_valim(:)  => null() !< imaginary part of the acceleration amplitude (LOAD CASE=2)
     integer(kind=kint), pointer       :: FACC_ngrp_loadcase(:) => null() !< LOAD CASE of the entry
+    !modal damping ratios given by !MODAL_DAMPING (one entry per data line)
+    integer(kind=kint)                :: MDAMP_tot=0                     !< number of entries
+    integer(kind=kint), pointer       :: MDAMP_start(:)      => null() !< first mode of the entry
+    integer(kind=kint), pointer       :: MDAMP_end(:)        => null() !< last mode of the entry
+    real(kind=kreal), pointer         :: MDAMP_ratio(:)      => null() !< damping ratio of the modes of the entry
     character(len=HECMW_FILENAME_LEN) :: eigenlog_filename = ""
     integer(kind=kint)                :: start_mode=0
     integer(kind=kint)                :: end_mode=0
@@ -610,6 +615,7 @@ module m_fstr
     integer(kind=kint)        :: numNodeDOF=0
     real(kind=kreal), pointer :: eigOmega(:)    => null()
     real(kind=kreal), pointer :: eigVector(:,:) => null()
+    real(kind=kreal), pointer :: dampRatio(:)   => null() !< modal damping ratio of each mode
     real(kind=kreal)           :: rayAlpha=0.d0, rayBeta=0.d0
   end type fstr_freqanalysis_data
 
@@ -1062,6 +1068,10 @@ contains
     nullify( f%FACC_ngrp_valre )
     nullify( f%FACC_ngrp_valim )
     nullify( f%FACC_ngrp_loadcase )
+    f%MDAMP_tot = 0
+    nullify( f%MDAMP_start )
+    nullify( f%MDAMP_end )
+    nullify( f%MDAMP_ratio )
   end subroutine fstr_nullify_fstr_freqanalysis
 
   subroutine fstr_nullify_fstr_freqanalysis_data( f )
@@ -1069,6 +1079,7 @@ contains
     type( fstr_freqanalysis_data ), intent(inout) :: f
     nullify( f%eigOmega )
     nullify( f%eigVector )
+    nullify( f%dampRatio )
   end subroutine fstr_nullify_fstr_freqanalysis_data
 
   subroutine fstr_nullify_fstr_eigen( E )
