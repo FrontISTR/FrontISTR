@@ -9023,10 +9023,61 @@ error:
 
 /*- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - */
 
+/* mark the elements (node-based) or the nodes (element-based) in the overlap of any domain */
+static int mask_overlap_all_domains(
+    const struct hecmwST_local_mesh *global_mesh, char *node_flag,
+    char *elem_flag) {
+  int node;
+  int i, depth;
+  long long j;
+
+  /* an element belongs to the lowest domain of its nodes in node-based partitioning,
+   * and a node to the lowest domain of its elements in element-based partitioning */
+  for (i = 0; i < global_mesh->n_elem; i++) {
+    for (j = global_mesh->elem_node_index[i];
+         j < global_mesh->elem_node_index[i + 1]; j++) {
+      node = global_mesh->elem_node_item[j];
+      if (global_mesh->node_ID[2 * node - 1] !=
+          global_mesh->elem_ID[2 * i + 1]) {
+        MASK_BIT(node_flag[node - 1], OVERLAP);
+        MASK_BIT(elem_flag[i], OVERLAP);
+      }
+    }
+  }
+
+  if (global_mesh->hecmw_flag_parttype == HECMW_FLAG_PARTTYPE_ELEMBASED)
+    return RTC_NORMAL;
+
+  for (depth = 1; depth < global_mesh->hecmw_flag_partdepth; depth++) {
+    for (i = 0; i < global_mesh->n_elem; i++) {
+      if (EVAL_BIT(elem_flag[i], OVERLAP)) {
+        for (j = global_mesh->elem_node_index[i];
+             j < global_mesh->elem_node_index[i + 1]; j++) {
+          node = global_mesh->elem_node_item[j];
+          MASK_BIT(node_flag[node - 1], MARK);
+        }
+      }
+    }
+    for (i = 0; i < global_mesh->n_elem; i++) {
+      for (j = global_mesh->elem_node_index[i];
+           j < global_mesh->elem_node_index[i + 1]; j++) {
+        node = global_mesh->elem_node_item[j];
+        if (EVAL_BIT(node_flag[node - 1], MARK)) {
+          MASK_BIT(elem_flag[i], OVERLAP);
+          break;
+        }
+      }
+    }
+  }
+
+  return RTC_NORMAL;
+}
+
 static int print_ucd_entire(const struct hecmwST_local_mesh *global_mesh,
-                            const char *node_flag, const char *elem_flag,
                             const char *ofname) {
   struct hecmwST_result_data *result_data;
+  char *node_flag = NULL;
+  char *elem_flag = NULL;
 
   result_data = (struct hecmwST_result_data *)HECMW_malloc(
       sizeof(struct hecmwST_result_data));
@@ -9035,6 +9086,21 @@ static int print_ucd_entire(const struct hecmwST_local_mesh *global_mesh,
     goto error;
   } else {
     init_struct_result_data(result_data);
+  }
+
+  node_flag = (char *)HECMW_calloc(global_mesh->n_node, sizeof(char));
+  if (node_flag == NULL) {
+    HECMW_set_error(errno, "");
+    goto error;
+  }
+  elem_flag = (char *)HECMW_calloc(global_mesh->n_elem, sizeof(char));
+  if (elem_flag == NULL) {
+    HECMW_set_error(errno, "");
+    goto error;
+  }
+
+  if (mask_overlap_all_domains(global_mesh, node_flag, elem_flag)) {
+    goto error;
   }
 
   if (print_ucd_entire_set_node_data(global_mesh, result_data, node_flag)) {
@@ -9050,11 +9116,15 @@ static int print_ucd_entire(const struct hecmwST_local_mesh *global_mesh,
   }
 
   free_struct_result_data(result_data);
+  HECMW_free(node_flag);
+  HECMW_free(elem_flag);
 
   return RTC_NORMAL;
 
 error:
   free_struct_result_data(result_data);
+  HECMW_free(node_flag);
+  HECMW_free(elem_flag);
 
   return RTC_ERROR;
 }
@@ -9322,7 +9392,7 @@ extern struct hecmwST_local_mesh *HECMW_partition_inner(
             current_domain, rtc, ofheader, ofname),                     \
     private(node_global2local, elem_global2local,                       \
             node_flag_neighbor, elem_flag_neighbor),                    \
-    shared(global_mesh, cont_data, num_elem, num_node,                  \
+    shared(global_mesh, num_elem, num_node,                             \
            num_ielem, num_inode, num_nbpe, error_in_ompsection)
   {
 #endif /* _OPENMP */
@@ -9479,17 +9549,6 @@ extern struct hecmwST_local_mesh *HECMW_partition_inner(
         }
       }
     }
-#ifdef _OPENMP
-    if (error_in_ompsection) goto error_omp;
-
-#pragma omp single
-#endif
-    if (cont_data->is_print_ucd == 1) {
-      if (global_mesh->my_rank == 0) {
-        print_ucd_entire(global_mesh, node_flag, elem_flag,
-                         cont_data->ucd_file_name);
-      }
-    }
 
   error_omp:
     HECMW_dist_free(local_mesh);
@@ -9504,6 +9563,12 @@ extern struct hecmwST_local_mesh *HECMW_partition_inner(
   } /* omp end parallel */
   if (error_in_ompsection) goto error;
 #endif
+
+  if (cont_data->is_print_ucd == 1) {
+    if (global_mesh->my_rank == 0) {
+      print_ucd_entire(global_mesh, cont_data->ucd_file_name);
+    }
+  }
 
   rtc = HECMW_Allreduce(num_elem, sum_elem, global_mesh->n_subdomain, HECMW_INT,
                         HECMW_SUM, HECMW_comm_get_comm());
