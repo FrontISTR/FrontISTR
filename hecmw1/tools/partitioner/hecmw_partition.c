@@ -54,9 +54,9 @@
   ((map) |= (bit));         \
   ((map) ^= (bit))
 
-#define CLEAR_IEB(map) \
-  ((map) |= (7));      \
-  ((map) ^= (7))
+#define CLEAR_IEBO(map) \
+  ((map) |= (15));      \
+  ((map) ^= (15))
 
 #define CLEAR_MM(map) \
   ((map) |= (48));    \
@@ -119,25 +119,25 @@ static int spdup_clear_MMbnd(char *node_flag, char *elem_flag,
   return RTC_NORMAL;
 }
 
-static int spdup_clear_IEB(char *node_flag, char *elem_flag,
-                           int current_domain) {
+static int spdup_clear_IEBO(char *node_flag, char *elem_flag,
+                            int current_domain) {
   int i, node, elem;
 
   for (i = 0; i < n_int_nlist[current_domain]; i++) {
     node = int_nlist[current_domain][i];
-    CLEAR_IEB(node_flag[node - 1]);
+    CLEAR_IEBO(node_flag[node - 1]);
   }
   for (i = 0; i < n_bnd_nlist[2 * current_domain + 1]; i++) {
     node = bnd_nlist[current_domain][i];
-    CLEAR_IEB(node_flag[node - 1]);
+    CLEAR_IEBO(node_flag[node - 1]);
   }
   for (i = 0; i < n_int_elist[current_domain]; i++) {
     elem = int_elist[current_domain][i];
-    CLEAR_IEB(elem_flag[elem - 1]);
+    CLEAR_IEBO(elem_flag[elem - 1]);
   }
   for (i = 0; i < n_bnd_elist[2 * current_domain + 1]; i++) {
     elem = bnd_elist[current_domain][i];
-    CLEAR_IEB(elem_flag[elem - 1]);
+    CLEAR_IEBO(elem_flag[elem - 1]);
   }
 
   return RTC_NORMAL;
@@ -5019,7 +5019,7 @@ static int create_comm_info_nb(const struct hecmwST_local_mesh *global_mesh,
     if (rtc != RTC_NORMAL) goto error;
 
     if (is_spdup_available(global_mesh)) {
-            rtc = spdup_clear_IEB(node_flag_neighbor, elem_flag_neighbor,
+            rtc = spdup_clear_IEBO(node_flag_neighbor, elem_flag_neighbor,
                             neighbor_domain);
       if (rtc != RTC_NORMAL) goto error;
 
@@ -9538,14 +9538,14 @@ extern struct hecmwST_local_mesh *HECMW_partition_inner(
       ofheader = NULL;
 
       if (is_spdup_available(global_mesh)) {
-                spdup_clear_IEB(node_flag, elem_flag, current_domain);
+                spdup_clear_IEBO(node_flag, elem_flag, current_domain);
       } else {
         int j;
         for (j = 0; j < global_mesh->n_node; j++) {
-          CLEAR_IEB(node_flag[j]);
+          CLEAR_IEBO(node_flag[j]);
         }
         for (j = 0; j < global_mesh->n_elem; j++) {
-          CLEAR_IEB(elem_flag[j]);
+          CLEAR_IEBO(elem_flag[j]);
         }
       }
     }
