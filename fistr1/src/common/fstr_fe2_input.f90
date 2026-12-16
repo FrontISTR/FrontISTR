@@ -44,26 +44,18 @@ contains
     integer(kint) :: ctrl
     type(fstr_param_pack) :: P
     character(HECMW_NAME_LEN) :: name,kind
-    character(HECMW_FILENAME_LEN) :: mesh,control,periodic
-    integer :: i
+    integer(kind=kint) :: i,im
+    im=P%STATE%slot%first
     call require_param(ctrl,'NAME',name)
     call require_param(ctrl,'TYPE',kind)
     if(upper(kind)/='GPS_Q4') call fail('MICRO_MODEL only supports TYPE=GPS_Q4')
-    call require_param(ctrl,'MESH',mesh)
-    call require_param(ctrl,'CONTROL',control)
-    call require_param(ctrl,'PERIODIC',periodic)
-    do i=1,P%SOLID%fe2%nmodel
+    call require_param(ctrl,'MESH',P%SOLID%fe2%mesh_path(im))
+    call require_param(ctrl,'CONTROL',P%SOLID%fe2%control_path(im))
+    call require_param(ctrl,'PERIODIC',P%SOLID%fe2%periodic_path(im))
+    do i=1,im-1
       if(upper(P%SOLID%fe2%model_name(i))==upper(name)) call fail('duplicate MICRO_MODEL '//trim(name))
     enddo
-    if(.not.allocated(P%SOLID%fe2%model_name)) then
-      allocate(P%SOLID%fe2%model_name(0),P%SOLID%fe2%mesh_path(0), &
-        P%SOLID%fe2%control_path(0),P%SOLID%fe2%periodic_path(0))
-    endif
-    P%SOLID%fe2%model_name=[P%SOLID%fe2%model_name,name]
-    P%SOLID%fe2%mesh_path=[P%SOLID%fe2%mesh_path,mesh]
-    P%SOLID%fe2%control_path=[P%SOLID%fe2%control_path,control]
-    P%SOLID%fe2%periodic_path=[P%SOLID%fe2%periodic_path,periodic]
-    P%SOLID%fe2%nmodel=P%SOLID%fe2%nmodel+1
+    P%SOLID%fe2%model_name(im)=name
   end subroutine
 
   subroutine fstr_setup_HOMOGENIZATION(ctrl,P)
@@ -91,19 +83,14 @@ contains
   subroutine fstr_setup_MICRO_OUTPUT(ctrl,P)
     integer(kint) :: ctrl
     type(fstr_param_pack) :: P
-    integer(kint) :: element,gauss
-    integer :: i
+    integer(kint) :: element,gauss,i
     if(fstr_ctrl_get_param_ex(ctrl,'ELEMENT ','# ',1,'I',element)/=0) call fail('MICRO_OUTPUT requires ELEMENT')
     if(fstr_ctrl_get_param_ex(ctrl,'GAUSS ','# ',1,'I',gauss)/=0) call fail('MICRO_OUTPUT requires GAUSS')
     if(element<1.or.gauss<1.or.gauss>8) call fail('invalid MICRO_OUTPUT element or Gauss point')
-    if(.not.allocated(P%SOLID%fe2%output_elem)) then
-      allocate(P%SOLID%fe2%output_elem(0),P%SOLID%fe2%output_gauss(0))
-    endif
-    do i=1,size(P%SOLID%fe2%output_elem)
-      if(element==P%SOLID%fe2%output_elem(i).and.gauss==P%SOLID%fe2%output_gauss(i)) return
-    enddo
-    P%SOLID%fe2%output_elem=[P%SOLID%fe2%output_elem,element]
-    P%SOLID%fe2%output_gauss=[P%SOLID%fe2%output_gauss,gauss]
+    ! Output is selected once per point, even if the same point is requested twice.
+    i=P%STATE%slot%first
+    P%SOLID%fe2%output_elem(i)=element
+    P%SOLID%fe2%output_gauss(i)=gauss
   end subroutine
 
   subroutine fstr_fe2_setup_inputs(mesh,solid,param,filename)

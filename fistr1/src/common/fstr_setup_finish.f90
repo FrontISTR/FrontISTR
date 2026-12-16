@@ -37,6 +37,8 @@ module m_fstr_setup_finish
     integer(kind=kint) :: converg_params = 0
     integer(kind=kint) :: time_points = 0
     integer(kind=kint) :: materials = 0       !< materials defined in the input; the mesh can define more
+    integer(kind=kint) :: micro_models = 0
+    integer(kind=kint) :: micro_outputs = 0
   end type fstr_setup_counts
 
 contains
@@ -94,6 +96,14 @@ contains
       end do
     endif
     if( counts%local_coords>0 ) allocate( g_LocalCoordSys(counts%local_coords) )
+    n = counts%micro_models
+    fstrSOLID%fe2%nmodel = n
+    if( n>0 ) then
+      allocate( fstrSOLID%fe2%model_name(n), fstrSOLID%fe2%mesh_path(n), &
+                fstrSOLID%fe2%control_path(n), fstrSOLID%fe2%periodic_path(n) )
+    endif
+    n = counts%micro_outputs
+    if( n>0 ) allocate( fstrSOLID%fe2%output_elem(n), fstrSOLID%fe2%output_gauss(n) )
     allocate( fstrPARAM%ainc(0:counts%autoinc_params) )
     do i=0,counts%autoinc_params
       call init_AincParam( fstrPARAM%ainc(i) )

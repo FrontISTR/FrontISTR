@@ -227,6 +227,8 @@ contains
     counts%converg_params        = fstr_card_total( T, total, 'CONVERG_PARAM' )
     counts%time_points           = fstr_card_total( T, total, 'TIME_POINTS' )
     counts%materials             = fstr_card_total( T, total, 'MATERIAL' )
+    counts%micro_models          = fstr_card_total( T, total, 'MICRO_MODEL' )
+    counts%micro_outputs         = fstr_card_total( T, total, 'MICRO_OUTPUT' )
   end function fstr_setup_card_counts
 
   !> Reads the cards of the control file in order, opening the files of !INCLUDE and stopping at !END,
