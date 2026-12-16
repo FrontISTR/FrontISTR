@@ -235,7 +235,7 @@ contains
       call flush(idbg)
       call hecmw_abort( hecmw_comm_get_comm())
     end if
-    allocate( fstrSOLID%REACTION( hecMESH%n_dof*hecMESH%n_node ), stat=ierror )
+    allocate( fstrSOLID%REACTION( ntotal ), stat=ierror )
     if( ierror /= 0 ) then
       write(idbg,*) 'stop due to allocation error <FSTR_SOLID, REACTION>'
       write(idbg,*) '  rank = ', hecMESH%my_rank,'  ierror = ',ierror
