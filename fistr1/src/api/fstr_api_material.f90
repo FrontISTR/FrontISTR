@@ -32,7 +32,7 @@ contains
   !! @param[in] n : Number of materials
   subroutine fstr_api_solid_init_material(solid,n) &
     bind(C,name='fstr_api_solid_init_material')
-    use m_fstr, only : fstr_solid, initMaterial
+    use m_fstr, only : fstr_solid
     implicit none
     type(c_ptr), value :: solid
     integer(c_int), value, intent(in) :: n
