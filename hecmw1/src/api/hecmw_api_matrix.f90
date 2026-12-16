@@ -107,6 +107,11 @@ contains
     call hecmw_mat_set_resid(hecMAT,residue)
     call hecmw_mat_set_iterlog(hecMAT,1)
     call hecmw_mat_set_timelog(hecMAT,1)
+    if( hecMAT%Iarray(2) <= 100 ) then
+      hecMAT%Iarray(99) = 1  ! indirect method
+    else
+      hecMAT%Iarray(99) = hecMAT%Iarray(2)-99 !2  ! direct method
+    end if
   end subroutine
 
   !> @brief Get solver parameters
