@@ -6,6 +6,8 @@
 #ifndef HECMW_VARRAY_INT_INCLUDED
 #define HECMW_VARRAY_INT_INCLUDED
 
+#include <stddef.h>
+
 struct hecmw_varray_int {
   size_t n_val;
   size_t max_val;

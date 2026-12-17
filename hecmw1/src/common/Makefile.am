@@ -185,6 +185,7 @@ HEADERS = \
 	hecmw_map_int.h \
 	hecmw_set_int.h \
 	hecmw_varray_int.h \
+	hecmw_varray_template.h \
 	hecmw_common.h \
 	hecmw_common_define.h \
 	hecmw_etype.h \
