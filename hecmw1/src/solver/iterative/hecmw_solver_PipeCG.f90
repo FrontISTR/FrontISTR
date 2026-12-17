@@ -57,14 +57,19 @@ contains
     real(kind=kreal) :: BNRM2, DNRM2
     real(kind=kreal) :: ALPHA, ALPHA1, BETA
     real(kind=kreal) :: GAMMA, GAMMA1, DELTA, DENOM
-    real(kind=kreal) :: CG(3)
+    real(kind=kreal) :: CG(4)
     real(kind=kreal) :: t_max, t_min, t_avg, t_sd
     integer(kind=kint) :: ESTCOND
     real(kind=kreal), allocatable :: D(:), E(:)
     integer(kind=kint) :: n_indef_precond
+    logical :: restart_p
 
     integer(kind=kint) :: N_ITER_RECOMPUTE_R
     integer(kind=kint), parameter :: N_ITER_RECOMPUTE_R_DEFAULT = 50
+    !C----- a replaced {r} is not orthogonal to the old {p}, and near the attainable accuracy the iteration diverges if it keeps
+    !C----- that {p}.  The periodic replacement restarts {p} only when {r} moved by more than this ratio: restarting earlier slows
+    !C----- the iteration down
+    real(kind=kreal), parameter :: RESTART_GAP_RATIO = 0.1d0
 
     call hecmw_barrier(hecMESH)
     S_TIME = HECMW_WTIME()
@@ -91,6 +96,8 @@ contains
     error = 0
     ITER = 0
     n_indef_precond = 0
+    restart_p = .false.
+    CG(4) = 0.0d0
     GAMMA1 = 1.0d0
     ALPHA1 = 1.0d0
 
@@ -145,13 +152,14 @@ contains
       call hecmw_InnerProduct_R_nocomm(hecMESH, NDOF, WW(:,V), WW(:,U), CG(2))
       call hecmw_InnerProduct_R_nocomm(hecMESH, NDOF, WW(:,R), WW(:,R), CG(3))
       START_TIME = HECMW_WTIME()
-      call hecmw_allreduce_R(hecMESH, CG, 3, HECMW_SUM)
+      call hecmw_allreduce_R(hecMESH, CG, 4, HECMW_SUM)
       END_TIME = HECMW_WTIME()
       Tcomm = Tcomm + END_TIME-START_TIME
 
       GAMMA = CG(1)
       DELTA = CG(2)
       DNRM2 = CG(3)
+      restart_p = CG(4) > RESTART_GAP_RATIO**2 * DNRM2
       RESID = dsqrt(DNRM2/BNRM2)
 
       if (i.eq.1 .and. RESID.le.TOL) exit
@@ -165,6 +173,7 @@ contains
           call hecmw_InnerProduct_R(hecMESH, NDOF, WW(:,R), WW(:,R), DNRM2, Tcomm)
           RESID = dsqrt(DNRM2/BNRM2)
           if (RESID.le.TOL) exit
+          restart_p = .true.
 
           call hecmw_precond_apply(hecMESH, hecMAT, WW(:,R), WW(:,U), WW(:,WK), Tcomm)
           call hecmw_matvec(hecMESH, hecMAT, WW(:,U), WW(:,V), Tcomm)
@@ -199,12 +208,13 @@ contains
       call hecmw_precond_apply(hecMESH, hecMAT, WW(:,V), WW(:,M), WW(:,WK), Tcomm)
       call hecmw_matvec(hecMESH, hecMAT, WW(:,M), WW(:,L), Tcomm)
 
-      if (i.gt.1) then
+      if (i.gt.1 .and. .not.restart_p) then
         BETA = GAMMA/GAMMA1
         DENOM = DELTA-BETA*GAMMA/ALPHA1
       else
         BETA = 0.0d0
         DENOM = DELTA
+        restart_p = .false.
       endif
 
       if (DENOM.le.0.0d0) then
@@ -224,14 +234,19 @@ contains
       call hecmw_xpay_R(NNDOF, BETA, WW(:,U), WW(:,P))
 
       call hecmw_axpy_R(NNDOF, ALPHA, WW(:,P), X)
+      call hecmw_axpy_R(NNDOF, -ALPHA, WW(:,S), WW(:,R))
+      !C----- CG(4) is reduced with the inner products at the top of the next iteration
       if (mod(i,N_ITER_RECOMPUTE_R).eq.0) then
-        call hecmw_matresid(hecMESH, hecMAT, X, B, WW(:,R), Tcomm)
+        call hecmw_matresid(hecMESH, hecMAT, X, B, WW(:,WK), Tcomm)
+        call hecmw_axpy_R(NNDOF, -1.0d0, WW(:,WK), WW(:,R))
+        call hecmw_InnerProduct_R_nocomm(hecMESH, NDOF, WW(:,R), WW(:,R), CG(4))
+        call hecmw_copy_R(NNDOF, WW(:,WK), WW(:,R))
         call hecmw_precond_apply(hecMESH, hecMAT, WW(:,R), WW(:,U), WW(:,WK), Tcomm)
         call hecmw_matvec(hecMESH, hecMAT, WW(:,U), WW(:,V), Tcomm)
       else
-        call hecmw_axpy_R(NNDOF, -ALPHA, WW(:,S), WW(:,R))
         call hecmw_axpy_R(NNDOF, -ALPHA, WW(:,Q), WW(:,U))
         call hecmw_axpy_R(NNDOF, -ALPHA, WW(:,Z), WW(:,V))
+        CG(4) = 0.0d0
       endif
 
       ITER = i
