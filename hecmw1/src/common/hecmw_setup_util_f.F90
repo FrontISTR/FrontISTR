@@ -675,320 +675,43 @@ contains
 
   !------------------------------------------------------------------------------
 
-  subroutine hecmw_expand_index_array( array, old_size, new_size )
-    implicit none
-    integer(kind=kint), pointer :: array(:)
-    integer(kind=kint) :: old_size, new_size,i
-    integer(kind=kint), pointer :: temp(:)
+#define HECMW_ARRAY_TYPE integer(kind=kint)
+#define HECMW_ARRAY_ZERO 0
+#define HECMW_ARRAY_LB 0
+#define HECMW_EXPAND_ARRAY hecmw_expand_index_array
+#define HECMW_DELETE_ARRAY hecmw_delete_index_array
+#include "hecmw_setup_util_array_template.inc"
 
-    if( old_size >= new_size ) then
-      return
-    end if
+#define HECMW_ARRAY_TYPE character(len=HECMW_NAME_LEN)
+#define HECMW_ARRAY_ZERO ''
+#define HECMW_ARRAY_LB 1
+#define HECMW_EXPAND_ARRAY hecmw_expand_char_array
+#include "hecmw_setup_util_array_template.inc"
 
-    if( associated( array ) ) then
-      allocate(temp(0:old_size-1))
-      do i=0, old_size-1
-        temp(i) = array(i)
-      end do
-      deallocate(array)
-      allocate(array(0:new_size-1))
-      array = 0
-      do i=0, old_size-1
-        array(i) = temp(i)
-      end do
-      deallocate(temp)
-    else
-      allocate(array(0:new_size-1))
-      array = 0
-    end if
-  end subroutine hecmw_expand_index_array
+#define HECMW_ARRAY_TYPE integer(kind=kint)
+#define HECMW_ARRAY_ZERO 0
+#define HECMW_ARRAY_LB 1
+#define HECMW_EXPAND_ARRAY hecmw_expand_integer_array
+#define HECMW_EXPAND_ARRAY2 hecmw_expand_integer_array2
+#define HECMW_DELETE_ARRAY hecmw_delete_integer_array
+#define HECMW_REALLOCATE_ARRAY reallocate_integer
+#include "hecmw_setup_util_array_template.inc"
 
-  subroutine hecmw_expand_char_array( array, old_size, new_size )
-    implicit none
-    character(len=HECMW_NAME_LEN), pointer :: array(:)
-    integer(kind=kint) :: old_size, new_size,i
-    character(len=HECMW_NAME_LEN), pointer :: temp(:)
-
-    if( old_size >= new_size ) then
-      return
-    end if
-
-    if( associated( array ) ) then
-      allocate(temp(old_size))
-      do i=1, old_size
-        temp(i) = array(i)
-      end do
-      deallocate(array)
-      allocate(array(new_size))
-      array = ''
-      do i=1, old_size
-        array(i) = temp(i)
-      end do
-      deallocate(temp)
-    else
-      allocate(array(new_size))
-      array = ''
-    end if
-  end subroutine hecmw_expand_char_array
-
-  subroutine hecmw_expand_integer_array( array, old_size, new_size )
-    implicit none
-    integer(kind=kint), pointer :: array(:)
-    integer(kind=kint) :: old_size, new_size,i
-    integer(kind=kint), pointer :: temp(:)
-
-    if( old_size >= new_size ) then
-      return
-    end if
-
-    if( associated( array ) ) then
-      allocate(temp(old_size))
-      do i=1, old_size
-        temp(i) = array(i)
-      end do
-      deallocate(array)
-      allocate(array(new_size))
-      array = 0
-      do i=1, old_size
-        array(i) = temp(i)
-      end do
-      deallocate(temp)
-    else
-      allocate(array(new_size))
-      array = 0
-    end if
-  end subroutine hecmw_expand_integer_array
-
-  subroutine hecmw_expand_real_array( array, old_size, new_size )
-    implicit none
-    real(kind=kreal), pointer :: array(:)
-    integer(kind=kint) :: old_size, new_size, i
-    real(kind=kreal), pointer :: temp(:)
-
-    if( old_size >= new_size ) then
-      return
-    end if
-
-    if( associated( array ) ) then
-      allocate(temp(old_size))
-      do i=1, old_size
-        temp(i) = array(i)
-      end do
-      deallocate(array)
-      allocate(array(new_size))
-      array = 0
-      do i=1, old_size
-        array(i) = temp(i)
-      end do
-      deallocate(temp)
-    else
-      allocate(array(new_size))
-      array = 0
-    end if
-  end subroutine hecmw_expand_real_array
-
-  ! array( old_size, column ) -> array( new_size, column )
-  subroutine hecmw_expand_integer_array2( array, column, old_size, new_size )
-    implicit none
-    integer(kind=kint), pointer :: array(:,:)
-    integer(kind=kint) :: column, old_size, new_size, i,j
-    integer(kind=kint), pointer :: temp(:,:)
-
-    if( old_size >= new_size ) then
-      return
-    end if
-
-    if( associated( array ) ) then
-      allocate(temp(old_size,column))
-      do i=1, old_size
-        do j=1,column
-          temp(i,j) = array(i,j)
-        end do
-      end do
-      deallocate(array)
-      allocate(array(new_size,column))
-      array = 0
-      do i=1, old_size
-        do j=1,column
-          array(i,j) = temp(i,j)
-        end do
-      end do
-      deallocate(temp)
-    else
-      allocate(array(new_size, column))
-      array = 0
-    end if
-  end subroutine hecmw_expand_integer_array2
-
-
-  ! array( old_size, column ) -> array( new_size, column )
-
-  subroutine hecmw_expand_real_array2( array, column, old_size, new_size )
-    implicit none
-    real(kind=kreal), pointer :: array(:,:)
-    integer(kind=kint) :: column, old_size, new_size, i,j
-    real(kind=kreal), pointer :: temp(:,:)
-
-    if( old_size >= new_size ) then
-      return
-    end if
-
-    if( associated( array ) ) then
-      allocate(temp(old_size,column))
-      do i=1, old_size
-        do j=1,column
-          temp(i,j) = array(i,j)
-        end do
-      end do
-      deallocate(array)
-      allocate(array(new_size,column))
-      array = 0
-      do i=1, old_size
-        do j=1,column
-          array(i,j) = temp(i,j)
-        end do
-      end do
-      deallocate(temp)
-    else
-      allocate(array(new_size, column))
-      array = 0
-    end if
-  end subroutine hecmw_expand_real_array2
+#define HECMW_ARRAY_TYPE real(kind=kreal)
+#define HECMW_ARRAY_ZERO 0
+#define HECMW_ARRAY_LB 1
+#define HECMW_EXPAND_ARRAY hecmw_expand_real_array
+#define HECMW_EXPAND_ARRAY2 hecmw_expand_real_array2
+#define HECMW_DELETE_ARRAY hecmw_delete_real_array
+#define HECMW_REALLOCATE_ARRAY reallocate_real
+#include "hecmw_setup_util_array_template.inc"
 
   subroutine hecmw_expand_name_array( array, old_size, new_size )
     implicit none
     type(hecmw_str_arr) :: array
-    integer(kind=kint) :: old_size, new_size, i
-    character(len=HECMW_NAME_LEN), pointer :: temp(:)
+    integer(kind=kint) :: old_size, new_size
 
-    if( old_size >= new_size ) then
-      return
-    end if
-
-    if( associated( array%s ) ) then
-      allocate(temp(old_size))
-      do i=1, old_size
-        temp(i) = array%s(i)
-      end do
-      deallocate(array%s)
-      allocate(array%s(new_size))
-      do i=1, old_size
-        array%s(i) = temp(i)
-      end do
-      deallocate(temp)
-    else
-      allocate(array%s(new_size))
-    end if
+    call hecmw_expand_char_array( array%s, old_size, new_size )
   end subroutine hecmw_expand_name_array
-
-  subroutine hecmw_delete_index_array( array, old_size, nindex )
-    implicit none
-    integer(kind=kint), pointer    :: array(:)  !< array to be modified
-    integer(kind=kint), intent(in) :: old_size  !< current array size
-    integer(kind=kint), intent(in) :: nindex    !< number of items to be deleted
-    integer(kind=kint) :: i
-    integer(kind=kint), pointer :: temp(:)
-
-    if( old_size < nindex ) then
-      return
-    end if
-
-    if( old_size == nindex ) then
-      deallocate( array )
-      return
-    endif
-
-    allocate(temp(0:old_size-1))
-    do i=0, old_size-nindex-1
-      temp(i) = array(i)
-    end do
-    deallocate(array)
-    allocate(array(0:old_size-nindex-1))
-    array = 0
-    do i=0, old_size-nindex-1
-      array(i) = temp(i)
-    end do
-    deallocate(temp)
-  end subroutine hecmw_delete_index_array
-
-  subroutine hecmw_delete_integer_array( array, old_size, nitem )
-    implicit none
-    integer(kind=kint), pointer    :: array(:)  !< array to be modified
-    integer(kind=kint), intent(in) :: old_size  !< current array size
-    integer(kind=kint), intent(in) :: nitem     !< number of items to be deleted
-    integer(kind=kint) :: i
-    integer(kind=kint), pointer :: temp(:)
-
-    if( old_size < nitem ) then
-      return
-    end if
-
-    if( old_size == nitem ) then
-      deallocate( array )
-      return
-    endif
-
-    allocate(temp(old_size))
-    do i=1, old_size-nitem
-      temp(i) = array(i)
-    end do
-    deallocate(array)
-    allocate(array(old_size-nitem))
-    array = 0
-    do i=1, old_size-nitem
-      array(i) = temp(i)
-    end do
-    deallocate(temp)
-  end subroutine hecmw_delete_integer_array
-
-  subroutine hecmw_delete_real_array( array, old_size, nitem )
-    implicit none
-    real(kind=kreal), pointer :: array(:)!< array to be modified
-    integer(kind=kint), intent(in) :: old_size  !< current array size
-    integer(kind=kint), intent(in) :: nitem     !< number of items to be deleted
-    integer(kind=kint) :: i
-    real(kind=kreal), pointer :: temp(:)
-
-    if( old_size < nitem ) then
-      return
-    end if
-
-    if( old_size == nitem ) then
-      deallocate( array )
-      return
-    endif
-
-    allocate(temp(old_size))
-    do i=1, old_size-nitem
-      temp(i) = array(i)
-    end do
-    deallocate(array)
-    allocate(array(old_size-nitem))
-    array = 0
-    do i=1, old_size-nitem
-      array(i) = temp(i)
-    end do
-    deallocate(temp)
-  end subroutine hecmw_delete_real_array
-
-  !-----------------------------------------------------------------------------!
-
-  subroutine reallocate_integer( array, n )
-    implicit none
-    integer(kind=kint),pointer :: array(:)
-    integer(kind=kint) :: n;
-
-    if( associated( array )) deallocate(array)
-    allocate( array(n));
-  end subroutine reallocate_integer
-
-  subroutine reallocate_real( array, n )
-    implicit none
-    real(kind=kreal),pointer :: array(:)
-    integer(kind=kint) :: n;
-
-    if( associated( array )) deallocate(array)
-    allocate( array(n));
-  end subroutine reallocate_real
 
 end module
