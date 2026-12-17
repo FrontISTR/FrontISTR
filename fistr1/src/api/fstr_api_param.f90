@@ -40,7 +40,6 @@ contains
   subroutine fstr_api_param_init(param,mesh) bind(C,name='fstr_api_param_init')
     use m_fstr, only : fstr_param_init
     use hecmw, only : hecmwST_local_mesh
-    use fstr_setup_util, only : reallocate_real, reallocate_integer
     implicit none
     type(c_ptr), value :: param
     type(c_ptr), value :: mesh
