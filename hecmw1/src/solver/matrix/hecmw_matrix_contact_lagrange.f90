@@ -291,16 +291,18 @@ contains
 
     integer(kind=kint) :: num_node_org !< original number of related nodes
     !< before reallocation
-    integer(kind=kint) :: id_save(1000)
+    integer(kind=kint), allocatable :: id_save(:)
     integer(kind=kint) :: ierr
 
     num_node_org = size(list_node%id_node)
+    allocate(id_save(num_node_org))
     id_save(1:num_node_org) = list_node%id_node(1:num_node_org)
     deallocate(list_node%id_node)
     allocate(list_node%id_node(num_node_org+num),stat=ierr)
     if( ierr /= 0) stop " reAllocation error, list_nodeRelated%id_node "
     list_node%id_node = 0
     list_node%id_node(1:num_node_org) = id_save(1:num_node_org)
+    deallocate(id_save)
 
   end subroutine reallocate_memory
 
