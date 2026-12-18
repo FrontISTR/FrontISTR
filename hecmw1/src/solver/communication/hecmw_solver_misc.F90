@@ -122,10 +122,16 @@ contains
 
     integer(kind=kint) :: i
 
+    !$acc serial
     sum = 0.0d0
+    !$acc end serial
+
+    !$acc kernels
+    !$acc loop reduction(+:sum)
     do i = 1, hecMESH%nn_internal * ndof
       sum = sum + X(i)*Y(i)
     end do
+    !$acc end kernels
 
   end subroutine hecmw_innerProduct_R_nocomm
 
