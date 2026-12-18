@@ -17,7 +17,7 @@ foreach(case embed_smoothing hyperelastic_cauchy contact_algo_augiter contact_al
     shell_j2_integpoints_1 shell_j2_integpoints_16 explicit_rotation_mass
     explicit_rotation_mass_mix explicit_rotation_mass_dummy explicit_translation_mass
     explicit_step_etime explicit_step_dtime explicit_step_autoinc explicit_step_timepoints
-    dynamic_nonlinear_241)
+    dynamic_nonlinear_241 heat_itmax heat_dtmin heat_delmax)
   add_test(NAME test_serial_unit/cnt/${case}
     COMMAND ${CMAKE_COMMAND}
       -DPROGRAM=$<TARGET_FILE:fistr1>

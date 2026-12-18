@@ -102,7 +102,10 @@ contains
       endif
 
       if(delta_time_base < DELMIN .and. (.not. is_end))then
-        if(hecMESH%my_rank == 0) write(IMSG,*) ' !!! DELTA TIME EXCEEDED TOLERANCE OF TIME INCREMENT'
+        if(hecMESH%my_rank == 0)then
+          write(*,*)    ' !!! DELTA TIME BECAME SMALLER THAN THE MINIMUM TIME INCREMENT'
+          write(IMSG,*) ' !!! DELTA TIME BECAME SMALLER THAN THE MINIMUM TIME INCREMENT'
+        endif
         call fstr_abort( HECMW_EXIT_NOCONV )
       endif
 
@@ -127,8 +130,13 @@ contains
 
         if(DELMAX < tmpmax .or. fstrHEAT%is_iter_max_limit)then
           if(hecMESH%my_rank == 0)then
-            write(*,*) ' *** EXCEEDED TOLERANCE OF VARIATION IN TEMPERATUTE.'
-            write(*,*) ' : NODE NUMBER  = ', mnod, ' : DELTA TEMP   = ', tmpmax
+            ! the variation of an unconverged iteration means nothing, so the iteration limit is reported alone
+            if(fstrHEAT%is_iter_max_limit)then
+              write(*,*) ' *** EXCEEDED MAXIMUM NUMBER OF ITERATIONS.'
+            else
+              write(*,*) ' *** EXCEEDED TOLERANCE OF VARIATION IN TEMPERATURE.'
+              write(*,*) ' : NODE NUMBER  = ', mnod, ' : DELTA TEMP   = ', tmpmax
+            endif
           endif
           delta_time_base = 0.5d0*delta_time_base
           cycle tr_loop
