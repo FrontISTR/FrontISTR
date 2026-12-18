@@ -181,6 +181,7 @@ contains
       call hecmw_saamg_aggregate(g, min_size, max_size, aggr, naggr_local, order_mode=omode)
     end if
     call hecmw_saamg_nodegraph_free(g)
+    call attach_halo_only_nodes(A, aggr)
 
     ! 2. coarse global numbering: offset = sum of naggr_local over lower ranks
     nprocs = hecmw_saamg_comm_size(cmt)
@@ -301,6 +302,47 @@ contains
 
     deallocate(agg_global, counts, displs, halo_gid, cmark)
   end subroutine hecmw_saamg_coarsen_struct
+
+  !> An internal node whose off-diagonal blocks are all in halo columns has no edge
+  !! in the halo-free node graph, so hecmw_saamg_aggregate excludes it although it
+  !! is coupled.  Put it into the aggregate of an internal node coupled to one of
+  !! its halo neighbors (distance 2, as in the phase-1 cores); an aggregate of the
+  !! node alone would have fewer rows than m when nb < m.  A node none of whose
+  !! halo neighbors is coupled to an aggregated internal node stays excluded.
+  subroutine attach_halo_only_nodes(A, aggr)
+    type(hecmwST_saamg_bcsr), intent(in)    :: A
+    integer(kind=kint),     intent(inout) :: aggr(:)
+    integer(kind=kint), allocatable :: halo_agg(:)
+    integer(kind=kint) :: nint, nnode, i, t, jnode, agg
+    logical :: has_internal
+
+    nint  = A%nbrow
+    nnode = A%ncol / A%nb
+    if (nnode <= nint) return
+
+    allocate(halo_agg(nint+1:nnode)); halo_agg = 0
+    do i = 1, nint
+      if (aggr(i) <= 0) cycle
+      do t = A%browptr(i), A%browptr(i+1)-1
+        jnode = A%bcol(t)
+        if (jnode > nint) then
+          if (halo_agg(jnode) == 0) halo_agg(jnode) = aggr(i)
+        end if
+      end do
+    end do
+
+    do i = 1, nint
+      if (aggr(i) > 0) cycle
+      has_internal = .false.; agg = 0
+      do t = A%browptr(i), A%browptr(i+1)-1
+        jnode = A%bcol(t)
+        if (jnode /= i .and. jnode <= nint) has_internal = .true.
+        if (jnode > nint .and. agg == 0) agg = halo_agg(jnode)
+      end do
+      if (.not. has_internal .and. agg > 0) aggr(i) = agg
+    end do
+    deallocate(halo_agg)
+  end subroutine attach_halo_only_nodes
 
   !> Distributed tentative prolongator with halo-extended rows.
   !! Builds P-hat over this rank's internal aggregates (per-aggregate QR), then
