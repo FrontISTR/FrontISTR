@@ -9,6 +9,18 @@
 #include <stdio.h>
 
 /*---------------------------------------------------------------------------*/
+/* Buffered fwrite of the SXAT build; every other build writes with fwrite itself.
+ * bfwrite_flush must be called before the stream is closed or written to by
+ * anything else. */
+#ifdef HECMW_ARCH_SXAT
+void bfwrite(const void *data, size_t size, size_t nitems, FILE* stream);
+void bfwrite_flush(FILE* stream);
+#else
+#define bfwrite(data, size, nitems, stream) fwrite(data, size, nitems, stream)
+#define bfwrite_flush(stream) ((void)0)
+#endif
+
+/*---------------------------------------------------------------------------*/
 /* CAUTION) hecmw_set_endian_info must be executed before calling following
  * functions. */
 

@@ -15,6 +15,7 @@ contains
     use hecmw_solver_direct_MKL
     use hecmw_solver_direct_clusterMKL
     use hecmw_solver_direct_mf
+    use hecmw_solver_direct_heteroSolver
     use hecmw_matrix_misc
     use hecmw_matrix_dump
     use m_hecmw_comm_f
@@ -64,6 +65,8 @@ contains
           endif
         elseif (hecMAT%Iarray(2) .eq. 104) then
           call hecmw_solve_direct_MUMPS(hecMESH, hecMAT)
+        elseif (hecMAT%Iarray(2) .eq. 107) then
+          call hecmw_solve_direct_HeteroSolver(hecMESH, hecMAT)
         else
           call hecmw_solve_direct_mf(hecMESH,hecMAT,imsg)
         endif

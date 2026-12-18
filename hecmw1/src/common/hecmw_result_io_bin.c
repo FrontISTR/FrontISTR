@@ -360,6 +360,7 @@ int HECMW_result_io_bin_write_by_fname(char *filename) {
   if (write_bin_header(fp)) goto error;
   if (bin_output_result_data(fp)) goto error;
 
+  bfwrite_flush(fp);
   if (fclose(fp)) {
     HECMW_set_error(HECMW_UTIL_E0202, HECMW_strmsg(errno));
     goto error;
@@ -669,6 +670,7 @@ int HECMW_result_io_bin_write_ST_by_fname(char *filename,
   if (write_bin_header(fp)) goto error;
   if (bin_output_result_data_ST(result, n_node, n_elem, header, comment, fp)) goto error;
 
+  bfwrite_flush(fp);
   if (fclose(fp)) {
     HECMW_set_error(HECMW_UTIL_E0202, HECMW_strmsg(errno));
     goto error;
