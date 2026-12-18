@@ -8,15 +8,18 @@
 #include "api/hecmw_api_local_mesh.h"
 
 typedef enum{
-  ksmCG       = 1,
-  ksmBiCGSTAB = 2,
-  ksmGMRES    = 3,
-  ksmGPBiCG   = 4,
-  ksmGMRESR   = 5,
-  ksmGMRESREN = 6,
-  ksmPipeCG   = 8,
-  ksmGroppCG  = 9,
-  ksmDIRECT   = 101,
+  ksmCG        = 1,
+  ksmBiCGSTAB  = 2,
+  ksmGMRES     = 3,
+  ksmGPBiCG    = 4,
+  ksmGMRESR    = 5,
+  ksmGMRESREN  = 6,
+  ksmPipeCG    = 8,
+  ksmGroppCG   = 9,
+  ksmDIRECT    = 101,
+  ksmDIRECTmkl = 102,
+  ksmMUMPS     = 104,
+  ksmDIRECTmf  = 106,
 } hecmw_solver_method;
 
 typedef enum{
