@@ -23,6 +23,7 @@
 #include "hecmw_partition.h"
 #include "hecmw_ucd_print.h"
 #include "hecmw_varray_idx.h"
+#include "hecmw_varray_int.h"
 #include "hecmw_graph.h"
 #include "hecmw_common_define.h"
 
@@ -90,7 +91,12 @@ struct link_list {
   struct link_unit *last;
 };
 
-/*===== internal/boundary node/element list of each domain =======*/
+/*===== internal/boundary node/element list of each domain =======
+ * bnd_*list[domain]: all nodes/elements in the overlap of the domain, except the
+ * ones added for contact pairs. The first n_bnd_*list[2*domain] are owned by the
+ * domain, the rest up to n_bnd_*list[2*domain+1] by others, each in ascending
+ * order as *_mod require.
+ */
 static int *n_int_nlist = NULL;
 static int *n_bnd_nlist = NULL;
 static int *n_int_elist = NULL;
@@ -143,121 +149,26 @@ static int spdup_clear_IEB(char *node_flag, char *elem_flag,
   return RTC_NORMAL;
 }
 
-static int spdup_init_list(const struct hecmwST_local_mesh *global_mesh) {
-  int i;
-  long long j, k;
-  long long js, je;
-  int node, n_domain, domain[20], flag;
+/* get the domains which own the nodes of elem, and return their number */
+static int get_elem_domain(const struct hecmwST_local_mesh *global_mesh,
+                           int elem, int *domain) {
+  int i, node, node_domain, n_domain;
+  long long j;
 
-  /*init lists for count (calloc) */
-  n_int_nlist = (int *)HECMW_calloc(global_mesh->n_subdomain, sizeof(int));
-  if (n_int_nlist == NULL) {
-    HECMW_set_error(errno, "");
-    goto error;
-  }
-  n_bnd_nlist = (int *)HECMW_calloc(2 * global_mesh->n_subdomain, sizeof(int));
-  if (n_bnd_nlist == NULL) {
-    HECMW_set_error(errno, "");
-    goto error;
-  }
-  n_int_elist = (int *)HECMW_calloc(global_mesh->n_subdomain, sizeof(int));
-  if (n_int_elist == NULL) {
-    HECMW_set_error(errno, "");
-    goto error;
-  }
-  n_bnd_elist = (int *)HECMW_calloc(2 * global_mesh->n_subdomain, sizeof(int));
-  if (n_bnd_elist == NULL) {
-    HECMW_set_error(errno, "");
-    goto error;
-  }
-  int_nlist = (int **)HECMW_malloc((size_t)global_mesh->n_subdomain * sizeof(int *));
-  if (int_nlist == NULL) {
-    HECMW_set_error(errno, "");
-    goto error;
-  }
-  bnd_nlist = (int **)HECMW_malloc((size_t)global_mesh->n_subdomain * sizeof(int *));
-  if (bnd_nlist == NULL) {
-    HECMW_set_error(errno, "");
-    goto error;
-  }
-  int_elist = (int **)HECMW_malloc((size_t)global_mesh->n_subdomain * sizeof(int *));
-  if (int_elist == NULL) {
-    HECMW_set_error(errno, "");
-    goto error;
-  }
-  bnd_elist = (int **)HECMW_malloc((size_t)global_mesh->n_subdomain * sizeof(int *));
-  if (bnd_elist == NULL) {
-    HECMW_set_error(errno, "");
-    goto error;
-  }
-
-  /* count internal node */
-  for (i = 0; i < global_mesh->n_node; i++) {
-    n_int_nlist[global_mesh->node_ID[2 * i + 1]]++;
-  }
-
-  /*count internal elem */
-  for (i = 0; i < global_mesh->n_elem; i++) {
-    n_int_elist[global_mesh->elem_ID[2 * i + 1]]++;
-  }
-
-  /*count boundary node and elem */
-  for (i = 0; i < global_mesh->n_elem; i++) {
-    js        = global_mesh->elem_node_index[i];
-    je        = global_mesh->elem_node_index[i + 1];
-    node      = global_mesh->elem_node_item[js];
-    n_domain  = 1;
-    domain[0] = global_mesh->node_ID[2 * node - 1];
-    for (j = js + 1; j < je; j++) {
-      node = global_mesh->elem_node_item[j];
-      for (flag = 0, k = 0; k < n_domain; k++) {
-        if (global_mesh->node_ID[2 * node - 1] == domain[k]) {
-          flag++;
-          break;
-        }
-      }
-      if (flag == 0) {
-        domain[n_domain] = global_mesh->node_ID[2 * node - 1];
-        n_domain++;
-      }
+  for (n_domain = 0, j = global_mesh->elem_node_index[elem - 1];
+       j < global_mesh->elem_node_index[elem]; j++) {
+    node        = global_mesh->elem_node_item[j];
+    node_domain = global_mesh->node_ID[2 * node - 1];
+    for (i = 0; i < n_domain; i++) {
+      if (domain[i] == node_domain) break;
     }
-
-    if (n_domain > 1) {
-      for (j = 0; j < n_domain; j++) {
-        n_bnd_elist[domain[j]]++;
-        n_bnd_nlist[domain[j]] += (int)(je - js);
-      }
+    if (i == n_domain) {
+      domain[n_domain] = node_domain;
+      n_domain++;
     }
   }
 
-  /*allocate node/element list of each domain */
-  for (i = 0; i < global_mesh->n_subdomain; i++) {
-    int_nlist[i] = (int *)HECMW_calloc(n_int_nlist[i], sizeof(int));
-    if (int_nlist[i] == NULL) {
-      HECMW_set_error(errno, "");
-      goto error;
-    }
-    bnd_nlist[i] = (int *)HECMW_calloc(n_bnd_nlist[i], sizeof(int));
-    if (bnd_nlist[i] == NULL) {
-      HECMW_set_error(errno, "");
-      goto error;
-    }
-    int_elist[i] = (int *)HECMW_calloc(n_int_elist[i], sizeof(int));
-    if (int_elist[i] == NULL) {
-      HECMW_set_error(errno, "");
-      goto error;
-    }
-    bnd_elist[i] = (int *)HECMW_calloc(n_bnd_elist[i], sizeof(int));
-    if (bnd_elist[i] == NULL) {
-      HECMW_set_error(errno, "");
-      goto error;
-    }
-  }
-
-  return RTC_NORMAL;
-
-error:
-  return RTC_ERROR;
+  return n_domain;
 }
 
 static int int_cmp(const void *v1, const void *v2) {
@@ -306,6 +217,207 @@ static int get_boundary_nodelist(const struct hecmwST_local_mesh *global_mesh,
   n_bnd_nlist[2 * domain + 1] = i;
 
   return RTC_NORMAL;
+}
+
+static int make_node_elem_list(const struct hecmwST_local_mesh *global_mesh,
+                               long long **node_elem_index,
+                               int **node_elem_item) {
+  long long *index = NULL;
+  int *item        = NULL;
+  int i, node;
+  long long j;
+
+  index = (long long *)HECMW_calloc((size_t)global_mesh->n_node + 1,
+                                    sizeof(long long));
+  if (index == NULL) {
+    HECMW_set_error(errno, "");
+    goto error;
+  }
+  for (j = 0; j < global_mesh->elem_node_index[global_mesh->n_elem]; j++) {
+    node = global_mesh->elem_node_item[j];
+    index[node - 1]++;
+  }
+  for (i = 0; i < global_mesh->n_node; i++) {
+    index[i + 1] += index[i];
+  }
+
+  item = (int *)HECMW_malloc((size_t)index[global_mesh->n_node] * sizeof(int));
+  if (item == NULL) {
+    HECMW_set_error(errno, "");
+    goto error;
+  }
+  /* index[node - 1] goes down from the end to the beginning of its elements */
+  for (i = global_mesh->n_elem - 1; i >= 0; i--) {
+    for (j = global_mesh->elem_node_index[i];
+         j < global_mesh->elem_node_index[i + 1]; j++) {
+      node = global_mesh->elem_node_item[j];
+      index[node - 1]--;
+      item[index[node - 1]] = i + 1;
+    }
+  }
+
+  *node_elem_index = index;
+  *node_elem_item  = item;
+
+  return RTC_NORMAL;
+
+error:
+  HECMW_free(index);
+  HECMW_free(item);
+
+  return RTC_ERROR;
+}
+
+static int replace_bndlist(struct hecmw_varray_int *varray, int **list,
+                           int *n_list) {
+  int n, *new_list;
+
+  n        = (int)HECMW_varray_int_nval(varray);
+  new_list = (int *)HECMW_malloc((size_t)n * sizeof(int));
+  if (new_list == NULL) {
+    HECMW_set_error(errno, "");
+    return RTC_ERROR;
+  }
+  HECMW_varray_int_sort(varray);
+  memcpy(new_list, HECMW_varray_int_get_cv(varray), (size_t)n * sizeof(int));
+
+  HECMW_free(*list);
+  *list   = new_list;
+  *n_list = n;
+
+  return RTC_NORMAL;
+}
+
+static int append_unmarked(struct hecmw_varray_int *varray, char *flag, int id) {
+  if (EVAL_BIT(flag[id - 1], MARK)) return RTC_NORMAL;
+
+  MASK_BIT(flag[id - 1], MARK);
+  if (HECMW_varray_int_append(varray, id) != HECMW_SUCCESS) {
+    HECMW_set_error(errno, "");
+    return RTC_ERROR;
+  }
+
+  return RTC_NORMAL;
+}
+
+/* node_flag and elem_flag must be zero-cleared, and are so on normal return */
+static int extend_bndlist(const struct hecmwST_local_mesh *global_mesh,
+                          const long long *node_elem_index,
+                          const int *node_elem_item, char *node_flag,
+                          char *elem_flag, int domain) {
+  struct hecmw_varray_int nlist, elist;
+  int i, is, ie, js, je, depth, node, elem, rtc;
+  long long k;
+
+  if (n_bnd_elist[2 * domain + 1] == 0) return RTC_NORMAL;
+
+  HECMW_varray_int_init(&nlist);
+  HECMW_varray_int_init(&elist);
+
+  for (i = 0; i < n_bnd_nlist[2 * domain + 1]; i++) {
+    rtc = append_unmarked(&nlist, node_flag, bnd_nlist[domain][i]);
+    if (rtc != RTC_NORMAL) goto error;
+  }
+  for (i = 0; i < n_bnd_elist[2 * domain + 1]; i++) {
+    rtc = append_unmarked(&elist, elem_flag, bnd_elist[domain][i]);
+    if (rtc != RTC_NORMAL) goto error;
+  }
+
+  is = 0;
+  js = n_bnd_elist[2 * domain + 1];
+  for (depth = 1; depth < global_mesh->hecmw_flag_partdepth; depth++) {
+    /* elements, including the ones owned by the domain, around the last nodes */
+    ie = (int)HECMW_varray_int_nval(&nlist);
+    for (i = is; i < ie; i++) {
+      node = HECMW_varray_int_get(&nlist, i);
+      for (k = node_elem_index[node - 1]; k < node_elem_index[node]; k++) {
+        rtc = append_unmarked(&elist, elem_flag, node_elem_item[k]);
+        if (rtc != RTC_NORMAL) goto error;
+      }
+    }
+    is = ie;
+
+    /* nodes of the elements added above */
+    je = (int)HECMW_varray_int_nval(&elist);
+    for (i = js; i < je; i++) {
+      elem = HECMW_varray_int_get(&elist, i);
+      for (k = global_mesh->elem_node_index[elem - 1];
+           k < global_mesh->elem_node_index[elem]; k++) {
+        rtc = append_unmarked(&nlist, node_flag, global_mesh->elem_node_item[k]);
+        if (rtc != RTC_NORMAL) goto error;
+      }
+    }
+    js = je;
+  }
+
+  rtc = replace_bndlist(&nlist, &bnd_nlist[domain],
+                        &n_bnd_nlist[2 * domain + 1]);
+  if (rtc != RTC_NORMAL) goto error;
+  rtc = replace_bndlist(&elist, &bnd_elist[domain],
+                        &n_bnd_elist[2 * domain + 1]);
+  if (rtc != RTC_NORMAL) goto error;
+
+  for (i = 0; i < n_bnd_nlist[2 * domain + 1]; i++) {
+    CLEAR_BIT(node_flag[bnd_nlist[domain][i] - 1], MARK);
+  }
+  for (i = 0; i < n_bnd_elist[2 * domain + 1]; i++) {
+    CLEAR_BIT(elem_flag[bnd_elist[domain][i] - 1], MARK);
+  }
+
+  HECMW_varray_int_finalize(&nlist);
+  HECMW_varray_int_finalize(&elist);
+
+  return RTC_NORMAL;
+
+error:
+  HECMW_varray_int_finalize(&nlist);
+  HECMW_varray_int_finalize(&elist);
+
+  return RTC_ERROR;
+}
+
+/* extend the lists of the first overlapping layer to partdepth layers */
+static int spdup_extend_bndlist(const struct hecmwST_local_mesh *global_mesh) {
+  long long *node_elem_index = NULL;
+  int *node_elem_item        = NULL;
+  char *node_flag            = NULL;
+  char *elem_flag            = NULL;
+  int i, rtc;
+
+  rtc = make_node_elem_list(global_mesh, &node_elem_index, &node_elem_item);
+  if (rtc != RTC_NORMAL) goto error;
+
+  node_flag = (char *)HECMW_calloc(global_mesh->n_node, sizeof(char));
+  if (node_flag == NULL) {
+    HECMW_set_error(errno, "");
+    goto error;
+  }
+  elem_flag = (char *)HECMW_calloc(global_mesh->n_elem, sizeof(char));
+  if (elem_flag == NULL) {
+    HECMW_set_error(errno, "");
+    goto error;
+  }
+
+  for (i = 0; i < global_mesh->n_subdomain; i++) {
+    rtc = extend_bndlist(global_mesh, node_elem_index, node_elem_item,
+                         node_flag, elem_flag, i);
+    if (rtc != RTC_NORMAL) goto error;
+  }
+
+  HECMW_free(node_elem_index);
+  HECMW_free(node_elem_item);
+  HECMW_free(node_flag);
+  HECMW_free(elem_flag);
+
+  return RTC_NORMAL;
+
+error:
+  HECMW_free(node_elem_index);
+  HECMW_free(node_elem_item);
+  HECMW_free(node_flag);
+  HECMW_free(elem_flag);
+
+  return RTC_ERROR;
 }
 
 static int sort_and_resize_bndlist(const struct hecmwST_local_mesh *global_mesh,
@@ -396,20 +508,101 @@ error:
 }
 
 static int spdup_make_list(const struct hecmwST_local_mesh *global_mesh) {
-  int i;
-  long long j, k;
-  long long js, je;
-  int node, n_domain, domain[20], flag;
+  int i, j;
+  int n_domain, domain[HECMW_MAX_NODE_MAX];
   int current_domain;
   int rtc;
 
-  /*clear counters */
+  /*init lists for count (calloc) */
+  n_int_nlist = (int *)HECMW_calloc(global_mesh->n_subdomain, sizeof(int));
+  if (n_int_nlist == NULL) {
+    HECMW_set_error(errno, "");
+    goto error;
+  }
+  n_bnd_nlist = (int *)HECMW_calloc(2 * global_mesh->n_subdomain, sizeof(int));
+  if (n_bnd_nlist == NULL) {
+    HECMW_set_error(errno, "");
+    goto error;
+  }
+  n_int_elist = (int *)HECMW_calloc(global_mesh->n_subdomain, sizeof(int));
+  if (n_int_elist == NULL) {
+    HECMW_set_error(errno, "");
+    goto error;
+  }
+  n_bnd_elist = (int *)HECMW_calloc(2 * global_mesh->n_subdomain, sizeof(int));
+  if (n_bnd_elist == NULL) {
+    HECMW_set_error(errno, "");
+    goto error;
+  }
+  int_nlist = (int **)HECMW_malloc((size_t)global_mesh->n_subdomain * sizeof(int *));
+  if (int_nlist == NULL) {
+    HECMW_set_error(errno, "");
+    goto error;
+  }
+  bnd_nlist = (int **)HECMW_malloc((size_t)global_mesh->n_subdomain * sizeof(int *));
+  if (bnd_nlist == NULL) {
+    HECMW_set_error(errno, "");
+    goto error;
+  }
+  int_elist = (int **)HECMW_malloc((size_t)global_mesh->n_subdomain * sizeof(int *));
+  if (int_elist == NULL) {
+    HECMW_set_error(errno, "");
+    goto error;
+  }
+  bnd_elist = (int **)HECMW_malloc((size_t)global_mesh->n_subdomain * sizeof(int *));
+  if (bnd_elist == NULL) {
+    HECMW_set_error(errno, "");
+    goto error;
+  }
+
+  /* count internal node */
+  for (i = 0; i < global_mesh->n_node; i++) {
+    n_int_nlist[global_mesh->node_ID[2 * i + 1]]++;
+  }
+
+  /*count internal elem */
+  for (i = 0; i < global_mesh->n_elem; i++) {
+    n_int_elist[global_mesh->elem_ID[2 * i + 1]]++;
+  }
+
+  /*count boundary node (with duplication) and elem */
+  for (i = 0; i < global_mesh->n_elem; i++) {
+    n_domain = get_elem_domain(global_mesh, i + 1, domain);
+    if (n_domain > 1) {
+      for (j = 0; j < n_domain; j++) {
+        n_bnd_elist[2 * domain[j] + 1]++;
+        n_bnd_nlist[2 * domain[j] + 1] +=
+            (int)(global_mesh->elem_node_index[i + 1] -
+                  global_mesh->elem_node_index[i]);
+      }
+    }
+  }
+
+  /*allocate node/element list of each domain, and clear counters */
   for (i = 0; i < global_mesh->n_subdomain; i++) {
+    int_nlist[i] = (int *)HECMW_calloc(n_int_nlist[i], sizeof(int));
+    if (int_nlist[i] == NULL) {
+      HECMW_set_error(errno, "");
+      goto error;
+    }
+    bnd_nlist[i] = (int *)HECMW_calloc(n_bnd_nlist[2 * i + 1], sizeof(int));
+    if (bnd_nlist[i] == NULL) {
+      HECMW_set_error(errno, "");
+      goto error;
+    }
+    int_elist[i] = (int *)HECMW_calloc(n_int_elist[i], sizeof(int));
+    if (int_elist[i] == NULL) {
+      HECMW_set_error(errno, "");
+      goto error;
+    }
+    bnd_elist[i] = (int *)HECMW_calloc(n_bnd_elist[2 * i + 1], sizeof(int));
+    if (bnd_elist[i] == NULL) {
+      HECMW_set_error(errno, "");
+      goto error;
+    }
     n_int_nlist[i]         = 0;
-    n_bnd_nlist[2 * i]     = 0;
     n_bnd_nlist[2 * i + 1] = 0;
     n_int_elist[i]         = 0;
-    n_bnd_elist[2 * i]     = 0;
     n_bnd_elist[2 * i + 1] = 0;
   }
 
@@ -429,25 +622,7 @@ static int spdup_make_list(const struct hecmwST_local_mesh *global_mesh) {
 
   /* boundary elemlist for each domain */
   for (i = 0; i < global_mesh->n_elem; i++) {
-    js        = global_mesh->elem_node_index[i];
-    je        = global_mesh->elem_node_index[i + 1];
-    node      = global_mesh->elem_node_item[js];
-    n_domain  = 1;
-    domain[0] = global_mesh->node_ID[2 * node - 1];
-    for (j = js + 1; j < je; j++) {
-      node = global_mesh->elem_node_item[j];
-      for (flag = 0, k = 0; k < n_domain; k++) {
-        if (global_mesh->node_ID[2 * node - 1] == domain[k]) {
-          flag++;
-          break;
-        }
-      }
-      if (flag == 0) {
-        domain[n_domain] = global_mesh->node_ID[2 * node - 1];
-        n_domain++;
-      }
-    }
-
+    n_domain = get_elem_domain(global_mesh, i + 1, domain);
     if (n_domain > 1) {
       for (j = 0; j < n_domain; j++) {
         bnd_elist[domain[j]][n_bnd_elist[2 * domain[j] + 1]] = i + 1;
@@ -459,6 +634,12 @@ static int spdup_make_list(const struct hecmwST_local_mesh *global_mesh) {
   /* boundary nodelist for each domain */
   for (i = 0; i < global_mesh->n_subdomain; i++) {
     rtc = get_boundary_nodelist(global_mesh, i);
+    if (rtc != RTC_NORMAL) goto error;
+  }
+
+  if (global_mesh->hecmw_flag_parttype == HECMW_FLAG_PARTTYPE_NODEBASED &&
+      global_mesh->hecmw_flag_partdepth > 1) {
+    rtc = spdup_extend_bndlist(global_mesh);
     if (rtc != RTC_NORMAL) goto error;
   }
 
@@ -539,13 +720,9 @@ static int spdup_make_node_grouplist(
       goto error;
     }
   }
-  for (i = 0; i < node_group_global->n_grp; i++) { /*skip group "ALL" */
+  for (i = 0; i < node_group_global->n_grp; i++) {
     for (j = 0; j < global_mesh->n_subdomain; j++) {
       ngrp_idx[j][i + 1] = ngrp_idx[j][i];
-    }
-    if (node_group_global->grp_index[i + 1] - node_group_global->grp_index[i] ==
-        global_mesh->n_node) {
-      continue;
     }
     for (j = node_group_global->grp_index[i];
          j < node_group_global->grp_index[i + 1]; j++) {
@@ -572,11 +749,7 @@ static int spdup_make_node_grouplist(
     }
     counter[i] = 0;
   }
-  for (i = 0; i < node_group_global->n_grp; i++) { /*skip group "ALL" */
-    if (node_group_global->grp_index[i + 1] - node_group_global->grp_index[i] ==
-        global_mesh->n_node) {
-      continue;
-    }
+  for (i = 0; i < node_group_global->n_grp; i++) {
     for (j = node_group_global->grp_index[i];
          j < node_group_global->grp_index[i + 1]; j++) {
       node = node_group_global->grp_item[j];
@@ -665,13 +838,9 @@ static int spdup_make_element_grouplist(
       goto error;
     }
   }
-  for (i = 0; i < elem_group_global->n_grp; i++) { /*skip group "ALL" */
+  for (i = 0; i < elem_group_global->n_grp; i++) {
     for (j = 0; j < global_mesh->n_subdomain; j++) {
       egrp_idx[j][i + 1] = egrp_idx[j][i];
-    }
-    if (elem_group_global->grp_index[i + 1] - elem_group_global->grp_index[i] ==
-        global_mesh->n_elem) {
-      continue;
     }
     for (j = elem_group_global->grp_index[i];
          j < elem_group_global->grp_index[i + 1]; j++) {
@@ -698,11 +867,7 @@ static int spdup_make_element_grouplist(
     }
     counter[i] = 0;
   }
-  for (i = 0; i < elem_group_global->n_grp; i++) { /*skip group "ALL" */
-    if (elem_group_global->grp_index[i + 1] - elem_group_global->grp_index[i] ==
-        global_mesh->n_elem) {
-      continue;
-    }
+  for (i = 0; i < elem_group_global->n_grp; i++) {
     for (j = elem_group_global->grp_index[i];
          j < elem_group_global->grp_index[i + 1]; j++) {
       elem = elem_group_global->grp_item[j];
@@ -727,9 +892,6 @@ error:
 
 static int spdup_makelist_main(const struct hecmwST_local_mesh *global_mesh) {
   int rtc;
-
-  rtc = spdup_init_list(global_mesh);
-  if (rtc != RTC_NORMAL) goto error;
 
   rtc = spdup_make_list(global_mesh);
   if (rtc != RTC_NORMAL) goto error;
@@ -777,7 +939,6 @@ static void spdup_freelist(const struct hecmwST_local_mesh *global_mesh) {
 
 static int is_spdup_available(const struct hecmwST_local_mesh *global_mesh) {
   return global_mesh->hecmw_flag_parttype == HECMW_FLAG_PARTTYPE_NODEBASED &&
-         global_mesh->hecmw_flag_partdepth == 1 &&
          global_mesh->mpc->n_mpc == 0 && global_mesh->contact_pair->n_pair == 0;
 }
 
@@ -3633,26 +3794,6 @@ static int mask_overlap_elem(char *elem_flag, int domain) {
   return RTC_NORMAL;
 }
 
-static int mask_boundary_node(const struct hecmwST_local_mesh *global_mesh,
-                              char *node_flag, const char *elem_flag) {
-  int node;
-  int i;
-  long long j;
-
-  for (i = 0; i < global_mesh->n_elem; i++) {
-    if (EVAL_BIT(elem_flag[i], BOUNDARY)) {
-      for (j = global_mesh->elem_node_index[i];
-           j < global_mesh->elem_node_index[i + 1]; j++) {
-        node = global_mesh->elem_node_item[j];
-        MASK_BIT(node_flag[node - 1], OVERLAP);
-        MASK_BIT(node_flag[node - 1], BOUNDARY);
-      }
-    }
-  }
-
-  return RTC_NORMAL;
-}
-
 static int mask_boundary_node_mod(char *node_flag, int domain) {
   int i, node;
 
@@ -3660,30 +3801,6 @@ static int mask_boundary_node_mod(char *node_flag, int domain) {
     node = bnd_nlist[domain][i];
     MASK_BIT(node_flag[node - 1], OVERLAP);
     MASK_BIT(node_flag[node - 1], BOUNDARY);
-  }
-
-  return RTC_NORMAL;
-}
-
-static int mask_additional_overlap_elem(
-    const struct hecmwST_local_mesh *global_mesh, const char *node_flag,
-    char *elem_flag) {
-  int node, evalsum;
-  int i;
-  long long j;
-
-  for (i = 0; i < global_mesh->n_elem; i++) {
-    evalsum = 0;
-    for (j = global_mesh->elem_node_index[i];
-         j < global_mesh->elem_node_index[i + 1]; j++) {
-      node = global_mesh->elem_node_item[j];
-      evalsum += (EVAL_BIT(node_flag[node - 1], BOUNDARY));
-    }
-
-    if (evalsum) {
-      MASK_BIT(elem_flag[i], OVERLAP);
-      MASK_BIT(elem_flag[i], BOUNDARY);
-    }
   }
 
   return RTC_NORMAL;
@@ -4062,7 +4179,6 @@ static int mask_mesh_status_nb(const struct hecmwST_local_mesh *global_mesh,
                                char *node_flag, char *elem_flag,
                                int current_domain) {
   int rtc;
-  int i;
 
   rtc = mask_node_by_domain(node_flag, current_domain);
   if (rtc != RTC_NORMAL) goto error;
@@ -4075,14 +4191,6 @@ static int mask_mesh_status_nb(const struct hecmwST_local_mesh *global_mesh,
 
   rtc = mask_boundary_node_mod(node_flag, current_domain);
   if (rtc != RTC_NORMAL) goto error;
-
-  for (i = 1; i < global_mesh->hecmw_flag_partdepth; i++) {
-    rtc = mask_additional_overlap_elem(global_mesh, node_flag, elem_flag);
-    if (rtc != RTC_NORMAL) goto error;
-
-    rtc = mask_boundary_node(global_mesh, node_flag, elem_flag);
-    if (rtc != RTC_NORMAL) goto error;
-  }
 
   if (global_mesh->contact_pair->n_pair > 0) {
     rtc = mask_contact_replicate_by_owner(global_mesh, elem_flag, node_flag);
@@ -5561,6 +5669,7 @@ static int set_node_global2local_external_mod(
     node                        = bnd_nlist[domain][i];
     node_global2local[node - 1] = ++counter;
   }
+  local_mesh->nn_middle    = counter;
   local_mesh->n_node       = counter;
   local_mesh->n_node_gross = counter;
 
@@ -8001,15 +8110,7 @@ static int const_node_grp_index_mod(
 
   for (counter = 0, i = 0; i < node_group_global->n_grp; i++) {
     if (i != eqn_block_idx) {
-      if (node_group_global->grp_index[i + 1] -
-              node_group_global->grp_index[i] ==
-          global_mesh->n_node) {
-        counter += n_int_nlist[domain];
-        counter += n_bnd_nlist[2 * domain + 1] - n_bnd_nlist[2 * domain];
-      } else {
-        counter += ngrp_idx[domain][i + 1] - ngrp_idx[domain][i];
-      }
-
+      counter += ngrp_idx[domain][i + 1] - ngrp_idx[domain][i];
     } else {
       diff =
           node_group_global->grp_index[i + 1] - node_group_global->grp_index[i];
@@ -8095,7 +8196,6 @@ static int const_node_grp_item_mod(const struct hecmwST_local_mesh *global_mesh,
   int size;
   int counter;
   int i, j, k, js, je, ks, ls;
-  int idx1, idx2, node1, node2, n_int, n_bnd, n_out, maxn;
 
   size = sizeof(int) * node_group_local->grp_index[node_group_local->n_grp];
   node_group_local->grp_item = (int *)HECMW_malloc(size);
@@ -8104,39 +8204,11 @@ static int const_node_grp_item_mod(const struct hecmwST_local_mesh *global_mesh,
     goto error;
   }
 
-  n_int = n_int_nlist[domain];
-  n_bnd = n_bnd_nlist[2 * domain];
-  n_out = n_bnd_nlist[2 * domain + 1] - n_bnd_nlist[2 * domain];
-  maxn  = global_mesh->n_node + 1;
-
   for (counter = 0, i = 0; i < node_group_global->n_grp; i++) {
     if (i != eqn_block_idx) {
-      if (node_group_global->grp_index[i + 1] -
-              node_group_global->grp_index[i] ==
-          global_mesh->n_node) {
-        idx1  = 0;
-        idx2  = 0;
-        node1 = (n_int == 0) ? maxn : int_nlist[domain][0];
-        node2 = (n_out == 0) ? maxn : bnd_nlist[domain][n_bnd];
-        for (j = 0; j < n_int + n_out; j++) {
-          if (node1 < node2) {
-            node_group_local->grp_item[counter++] =
-                node_global2local[node1 - 1];
-            idx1++;
-            node1 = (idx1 == n_int) ? maxn : int_nlist[domain][idx1];
-          } else {
-            node_group_local->grp_item[counter++] =
-                node_global2local[node2 - 1];
-            idx2++;
-            node2 = (idx2 == n_out) ? maxn : bnd_nlist[domain][idx2 + n_bnd];
-          }
-        }
-      } else {
-        if (ngrp_idx[domain][i + 1] - ngrp_idx[domain][i] == 0) continue;
-        for (j = ngrp_idx[domain][i]; j < ngrp_idx[domain][i + 1]; j++) {
-          node                                  = ngrp_item[domain][j];
-          node_group_local->grp_item[counter++] = node_global2local[node - 1];
-        }
+      for (j = ngrp_idx[domain][i]; j < ngrp_idx[domain][i + 1]; j++) {
+        node                                  = ngrp_item[domain][j];
+        node_group_local->grp_item[counter++] = node_global2local[node - 1];
       }
     } else {
       js = node_group_global->grp_index[i];
@@ -8291,13 +8363,7 @@ static int const_elem_grp_index_mod(
   }
 
   for (counter = 0, i = 0; i < elem_group_global->n_grp; i++) {
-    if (elem_group_global->grp_index[i + 1] - elem_group_global->grp_index[i] ==
-        global_mesh->n_elem) {
-      counter += n_int_elist[domain];
-      counter += n_bnd_elist[2 * domain + 1] - n_bnd_elist[2 * domain];
-    } else {
-      counter += egrp_idx[domain][i + 1] - egrp_idx[domain][i];
-    }
+    counter += egrp_idx[domain][i + 1] - egrp_idx[domain][i];
     elem_group_local->grp_index[i + 1] = counter;
   }
 
@@ -8349,7 +8415,7 @@ static int const_elem_grp_item_mod(const struct hecmwST_local_mesh *global_mesh,
   int elem;
   int size;
   int counter;
-  int i, j, idx1, idx2, elem1, elem2, n_int, n_bnd, n_out, maxe;
+  int i, j;
 
   size = sizeof(int) * elem_group_local->grp_index[elem_group_local->n_grp];
   elem_group_local->grp_item = (int *)HECMW_malloc(size);
@@ -8358,33 +8424,10 @@ static int const_elem_grp_item_mod(const struct hecmwST_local_mesh *global_mesh,
     goto error;
   }
 
-  n_int = n_int_elist[domain];
-  n_bnd = n_bnd_elist[2 * domain];
-  n_out = n_bnd_elist[2 * domain + 1] - n_bnd_elist[2 * domain];
-  maxe  = global_mesh->n_elem + 1;
-
   for (counter = 0, i = 0; i < elem_group_global->n_grp; i++) {
-    if (elem_group_global->grp_index[i + 1] - elem_group_global->grp_index[i] ==
-        global_mesh->n_elem) {
-      elem1 = (n_int == 0) ? maxe : int_elist[domain][0];
-      elem2 = (n_out == 0) ? maxe : bnd_elist[domain][n_bnd];
-      for (idx1 = 0, idx2 = 0, j = 0; j < n_int + n_out; j++) {
-        if (elem1 < elem2) {
-          elem_group_local->grp_item[counter++] = elem_global2local[elem1 - 1];
-          idx1++;
-          elem1 = (idx1 == n_int) ? maxe : int_elist[domain][idx1];
-        } else {
-          elem_group_local->grp_item[counter++] = elem_global2local[elem2 - 1];
-          idx2++;
-          elem2 = (idx2 == n_out) ? maxe : bnd_elist[domain][idx2 + n_bnd];
-        }
-      }
-    } else {
-      if (egrp_idx[domain][i + 1] - egrp_idx[domain][i] == 0) continue;
-      for (j = egrp_idx[domain][i]; j < egrp_idx[domain][i + 1]; j++) {
-        elem                                  = egrp_item[domain][j];
-        elem_group_local->grp_item[counter++] = elem_global2local[elem - 1];
-      }
+    for (j = egrp_idx[domain][i]; j < egrp_idx[domain][i + 1]; j++) {
+      elem                                  = egrp_item[domain][j];
+      elem_group_local->grp_item[counter++] = elem_global2local[elem - 1];
     }
     HECMW_assert(counter == elem_group_local->grp_index[i + 1]);
   }
