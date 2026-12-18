@@ -180,6 +180,9 @@ void print_buildinfo(void) {
 #ifdef WITH_MKL
   printf("--with-mkl ");
 #endif
+#ifdef HECMW_WITH_HETEROSOLVER
+  printf("--with-heterosolver ");
+#endif
 #ifdef WITH_NETCDF
   printf("--with-netcdf ");
 #endif

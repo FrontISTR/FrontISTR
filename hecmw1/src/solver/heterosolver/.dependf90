@@ -1,0 +1,2 @@
+hecmw_heteroSolver_wrapper.o : hecmw_heteroSolver_wrapper.F90
+hecmw_solver_direct_heteroSolver.o : hecmw_solver_direct_heteroSolver.F90 hecmw_heteroSolver_wrapper.o
