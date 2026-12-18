@@ -4,7 +4,7 @@
 !-------------------------------------------------------------------------------
 !> \brief This module ...
 module m_static_LIB_shell
-  use hecmw, only : kint, kreal, hecmw_abort, hecmw_comm_get_comm
+  use hecmw, only : kint, kreal, hecmw_abort, hecmw_comm_get_comm, HECMW_EXIT_MODEL
   use elementInfo
   use MITC_Tying, only: NumOfTyingSets, NumOfTyingPoints, getTyingPoint, mitc9_xi_sign, mitc9_eta_sign
   use m_utilities, only: cross_product, calInverse
@@ -1842,10 +1842,10 @@ contains
     integer(kind=kint), intent(in) :: etype
 
     !$omp critical
-    write(*,*) '###ERROR### : Element type not supported for nonlinear static analysis'
+    write(*,*) '###ERROR### : Element type or material not supported for geometrically nonlinear analysis'
     write(*,*) ' ic_type = ', etype
     !$omp end critical
-    call hecmw_abort(hecmw_comm_get_comm())
+    call hecmw_abort(hecmw_comm_get_comm(), HECMW_EXIT_MODEL)
   end subroutine ShellMITC_AbortNonlinearUnsupported
 
   subroutine ShellMITC_AbortElastoplasticUnsupported(etype)
@@ -1856,7 +1856,7 @@ contains
     write(*,*) '                 with perfect plasticity'
     write(*,*) ' ic_type = ', etype
     !$omp end critical
-    call hecmw_abort(hecmw_comm_get_comm())
+    call hecmw_abort(hecmw_comm_get_comm(), HECMW_EXIT_MODEL)
   end subroutine ShellMITC_AbortElastoplasticUnsupported
 
   subroutine ShellMITC_AbortMaterialError(etype, ierr)
