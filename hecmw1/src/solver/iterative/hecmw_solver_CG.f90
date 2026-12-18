@@ -56,15 +56,19 @@ contains
     real   (kind=kreal) :: TOL
     real   (kind=kreal)::S_TIME,S1_TIME,E_TIME,E1_TIME, START_TIME, END_TIME
     real   (kind=kreal)::BNRM2
-    real   (kind=kreal)::RHO,RHO1,BETA,C1,ALPHA,DNRM2
+    real   (kind=kreal)::RHO,RHO1,BETA,C1,ALPHA,DNRM2,GAP_DNRM2(2)
     real   (kind=kreal)::t_max,t_min,t_avg,t_sd
     integer(kind=kint) ::ESTCOND
     real   (kind=kreal), allocatable::D(:),E(:)
     real   (kind=kreal)::ALPHA1
     integer(kind=kint) :: n_indef_precond
+    logical :: restart_p
 
     integer(kind=kint) :: N_ITER_RECOMPUTE_R
     integer(kind=kint), parameter :: N_ITER_RECOMPUTE_R_DEFAULT= 50
+    !C----- a replaced {r} is not orthogonal to the old {p}, and near the attainable accuracy CG diverges if it keeps that {p}.
+    !C----- The periodic replacement restarts {p} only when {r} moved by more than this ratio: restarting earlier slows CG down
+    real   (kind=kreal), parameter :: RESTART_GAP_RATIO = 0.1d0
 
     call hecmw_barrier(hecMESH)
     S_TIME= HECMW_WTIME()
@@ -95,6 +99,7 @@ contains
 
     error = 0
     n_indef_precond = 0
+    restart_p = .false.
     RHO1 = 0.0d0
     ALPHA1 = 0.0d0
     BETA = 0.0d0
@@ -202,13 +207,15 @@ contains
       endif
 
       !C===
-      !C +-----------------------------+
-      !C | {p} = {z} if      ITER=1    |
-      !C | BETA= RHO / RHO1  otherwise |
-      !C +-----------------------------+
+      !C +----------------------------------+
+      !C | {p} = {z} if ITER=1 or restarted |
+      !C | BETA= RHO / RHO1  otherwise      |
+      !C +----------------------------------+
       !C===
-      if ( ITER.eq.1 ) then
+      if ( ITER.eq.1 .or. restart_p ) then
         call hecmw_copy_R(NNDOF, WW(:,Z), WW(:,P))
+        BETA = 0.d0
+        restart_p = .false.
       else
         BETA = RHO / RHO1
         call hecmw_xpay_R(NNDOF, BETA, WW(:,Z), WW(:,P))
@@ -246,14 +253,23 @@ contains
       !C +----------------------+
       !C===
       call hecmw_axpy_R(NNDOF, ALPHA, WW(:,P), X)
+      call hecmw_axpy_R(NNDOF, -ALPHA, WW(:,Q), WW(:,R))
 
       if ( mod(ITER,N_ITER_RECOMPUTE_R)==0 ) then
-        call hecmw_matresid(hecMESH, hecMAT, X, B, WW(:,R), Tcomm)
+        call hecmw_matresid(hecMESH, hecMAT, X, B, WW(:,WK), Tcomm)
+        call hecmw_axpy_R(NNDOF, -1.d0, WW(:,WK), WW(:,R))
+        call hecmw_InnerProduct_R_nocomm(hecMESH, NDOF, WW(:,R), WW(:,R), GAP_DNRM2(1))
+        call hecmw_copy_R(NNDOF, WW(:,WK), WW(:,R))
+        call hecmw_InnerProduct_R_nocomm(hecMESH, NDOF, WW(:,R), WW(:,R), GAP_DNRM2(2))
+        START_TIME= HECMW_WTIME()
+        call hecmw_allreduce_R(hecMESH, GAP_DNRM2, 2, HECMW_SUM)
+        END_TIME= HECMW_WTIME()
+        Tcomm = Tcomm + END_TIME - START_TIME
+        DNRM2 = GAP_DNRM2(2)
+        restart_p = GAP_DNRM2(1) > RESTART_GAP_RATIO**2 * DNRM2
       else
-        call hecmw_axpy_R(NNDOF, -ALPHA, WW(:,Q), WW(:,R))
+        call hecmw_InnerProduct_R(hecMESH, NDOF, WW(:,R), WW(:,R), DNRM2, Tcomm)
       endif
-
-      call hecmw_InnerProduct_R(hecMESH, NDOF, WW(:,R), WW(:,R), DNRM2, Tcomm)
 
       RESID= dsqrt(DNRM2/BNRM2)
 
@@ -279,6 +295,7 @@ contains
         call hecmw_InnerProduct_R(hecMESH, NDOF, WW(:,R), WW(:,R), DNRM2, Tcomm)
         RESID= dsqrt(DNRM2/BNRM2)
         if ( RESID.le.TOL ) exit
+        restart_p = .true.
       endif
       if ( ITER .eq.MAXIT ) error = HECMW_SOLVER_ERROR_NOCONV_MAXIT
 
