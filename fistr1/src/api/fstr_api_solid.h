@@ -78,4 +78,7 @@ void fstr_api_solid_init_spring(fstr_solid_handle solid,int ngrp_tot);
 void fstr_api_solid_set_spring(fstr_solid_handle solid,int i,int grpid,int id,int dof,int amp,double val,int incremental);
 void fstr_api_solid_get_spring(const fstr_solid_handle solid,int i,int* grpid,int* id,int* dof,int* amp,double* val,int* incremental);
 
+double fstr_api_solid_ref_temp(const fstr_solid_handle solid);
+void fstr_api_solid_set_ref_temp(fstr_solid_handle solid,double rtemp);
+
 #endif

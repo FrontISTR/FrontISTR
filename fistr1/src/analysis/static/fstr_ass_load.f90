@@ -468,7 +468,7 @@ contains
             
             call TLOAD_Beam_641( nn, ndof, xx(1:nn), yy(1:nn), zz(1:nn), tt(1:nn), tt0(1:nn),    &
               fstrSOLID%elements(icel)%gausses, hecMESH%section%sect_R_item(ihead+1:), &
-              fstrPARAM%ref_temp, &
+              fstrSOLID%ref_temp, &
               vect(1:nn*ndof))
             
             do j = 1, ndof*nn
@@ -518,19 +518,19 @@ contains
     else if (ic_type == 361) then
       if (fstrSOLID%sections(isect)%elemopt361 == kel361FI) then
               call TLOAD_C3                                                          &
-                ( ic_type, nn, xx(1:nn), yy(1:nn), zz(1:nn), tt(1:nn), tt0(1:nn), fstrPARAM%ref_temp, &
+                ( ic_type, nn, xx(1:nn), yy(1:nn), zz(1:nn), tt(1:nn), tt0(1:nn), fstrSOLID%ref_temp, &
                      fstrSOLID%elements(icel)%gausses, vect(1:nn*ndof), cdsys_ID, coords)
       else if (fstrSOLID%sections(isect)%elemopt361 == kel361BBAR) then
               call TLOAD_C3D8Bbar                                                          &
-                ( ic_type, nn, xx(1:nn), yy(1:nn), zz(1:nn), tt(1:nn), tt0(1:nn), fstrPARAM%ref_temp, &
+                ( ic_type, nn, xx(1:nn), yy(1:nn), zz(1:nn), tt(1:nn), tt0(1:nn), fstrSOLID%ref_temp, &
                            fstrSOLID%elements(icel)%gausses, vect(1:nn*ndof), cdsys_ID, coords)
       else if (fstrSOLID%sections(isect)%elemopt361 == kel361IC) then
               call TLOAD_C3D8IC                                                            &
-                ( ic_type, nn, xx(1:nn), yy(1:nn), zz(1:nn), tt(1:nn), tt0(1:nn), fstrPARAM%ref_temp, &
+                ( ic_type, nn, xx(1:nn), yy(1:nn), zz(1:nn), tt(1:nn), tt0(1:nn), fstrSOLID%ref_temp, &
                          fstrSOLID%elements(icel)%gausses, vect(1:nn*ndof), cdsys_ID, coords)
       else if (fstrSOLID%sections(isect)%elemopt361 == kel361FBAR) then
               call TLOAD_C3D8Fbar                                                            &
-                ( ic_type, nn, xx(1:nn), yy(1:nn), zz(1:nn), tt(1:nn), tt0(1:nn), fstrPARAM%ref_temp, &
+                ( ic_type, nn, xx(1:nn), yy(1:nn), zz(1:nn), tt(1:nn), tt0(1:nn), fstrSOLID%ref_temp, &
                            fstrSOLID%elements(icel)%gausses, vect(1:nn*ndof), cdsys_ID, coords)
       else if (fstrSOLID%sections(isect)%elemopt361 == kel361UP) then
               ! UP element : reuse the standard C3 thermal load. Note the thermal
@@ -538,18 +538,18 @@ contains
               ! this is not strictly consistent with the u-p deviatoric/pressure
               ! split (see report); provided for basic thermal loading support.
               call TLOAD_C3                                                          &
-                ( ic_type, nn, xx(1:nn), yy(1:nn), zz(1:nn), tt(1:nn), tt0(1:nn), fstrPARAM%ref_temp, &
+                ( ic_type, nn, xx(1:nn), yy(1:nn), zz(1:nn), tt(1:nn), tt0(1:nn), fstrSOLID%ref_temp, &
                 fstrSOLID%elements(icel)%gausses, vect(1:nn*ndof), cdsys_ID, coords )
       else if (fstrSOLID%sections(isect)%elemopt361 == kel361RI) then
               call TLOAD_C3D8RI                                                      &
-                ( ic_type, nn, xx(1:nn), yy(1:nn), zz(1:nn), tt(1:nn), tt0(1:nn), fstrPARAM%ref_temp, &
+                ( ic_type, nn, xx(1:nn), yy(1:nn), zz(1:nn), tt(1:nn), tt0(1:nn), fstrSOLID%ref_temp, &
                 fstrSOLID%elements(icel)%gausses, vect(1:nn*ndof), cdsys_ID, coords )
       endif
 
     else if (ic_type == 341 .or. ic_type == 351 .or. &
              ic_type == 342 .or. ic_type == 352 .or. ic_type == 362) then
             call TLOAD_C3                                                                &
-              ( ic_type, nn, xx(1:nn), yy(1:nn), zz(1:nn), tt(1:nn), tt0(1:nn), fstrPARAM%ref_temp, &
+              ( ic_type, nn, xx(1:nn), yy(1:nn), zz(1:nn), tt(1:nn), tt0(1:nn), fstrSOLID%ref_temp, &
                    fstrSOLID%elements(icel)%gausses, vect(1:nn*ndof), cdsys_ID, coords)
     
     else if (ic_type == 741 .or. ic_type == 743 .or. ic_type == 731 .or. &

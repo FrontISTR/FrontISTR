@@ -31,8 +31,6 @@ contains
     write(ILOG,*)
     write(ILOG,*) 'solution_type ',p%solution_type
     write(ILOG,*)
-    write(ILOG,*) 'ref_temp ', p%ref_temp
-    write(ILOG,*)
     write(ILOG,*) 'output control'
     write(ILOG,*) 'fg_echo   ', p%fg_echo
     write(ILOG,*) 'fg_result ', p%fg_result

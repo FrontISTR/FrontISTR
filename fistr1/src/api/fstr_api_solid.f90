@@ -686,4 +686,30 @@ contains
     incremental = fstrSOLID%SPRING_incremental(i)
   end subroutine
 
+  !> @brief Retrieve reference temperature
+  !! @param[in] solid : A solid analysis handler
+  !! @return reference temperature
+  function fstr_api_solid_ref_temp(solid) &
+    bind(C,name='fstr_api_solid_ref_temp')
+    implicit none
+    real(c_double) :: fstr_api_solid_ref_temp
+    type(c_ptr), value :: solid
+    type(fstr_solid), pointer :: fstrSOLID
+    call c_f_pointer(cptr=solid, fptr=fstrSOLID)
+    fstr_api_solid_ref_temp = fstrSOLID%ref_temp
+  end function
+
+  !> @brief Set the reference temperature
+  !! @param[in] solid : A solid analysis handler
+  !! @param[in] rtemp : reference temperature
+  subroutine fstr_api_solid_set_ref_temp(solid,rtemp) &
+    bind(C,name='fstr_api_solid_set_ref_temp')
+    implicit none
+    type(c_ptr), value :: solid
+    real(c_double), value :: rtemp
+    type(fstr_solid), pointer :: fstrSOLID
+    call c_f_pointer(cptr=solid, fptr=fstrSOLID)
+    fstrSOLID%ref_temp = rtemp
+  end subroutine
+
 end module

@@ -186,6 +186,10 @@ int main(void)
     fstr_solid_handle solid2 = fstr_api_solid_new();
     fstr_api_solid_init(solid1,mesh1,param1);
     fstr_api_solid_init(solid2,mesh2,param2);
+
+    fstr_api_solid_set_ref_temp(solid2,123.0);
+    assert(fstr_api_solid_ref_temp(solid2)==123.0);
+
     fstr_api_solid_delete(solid1);
     fstr_api_solid_delete(solid2);
     fstr_api_param_delete(param1);

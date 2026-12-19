@@ -427,22 +427,6 @@ contains
   end subroutine fstr_setup_AMPLITUDE
 
   !-----------------------------------------------------------------------------!
-  !> Read in !REFTEMP                                                          !
-  !-----------------------------------------------------------------------------!
-
-  subroutine fstr_setup_REFTEMP( ctrl, P )
-    implicit none
-    integer(kind=kint) :: ctrl
-    type(fstr_param_pack) :: P
-
-    integer(kind=kint) :: rcode
-
-    rcode = fstr_ctrl_get_REFTEMP( ctrl, P%PARAM%ref_temp )
-    if( rcode /= 0 ) call fstr_ctrl_err_stop
-
-  end subroutine fstr_setup_REFTEMP
-
-  !-----------------------------------------------------------------------------!
   !> Read in !MPC                                                              !
   !-----------------------------------------------------------------------------!
 

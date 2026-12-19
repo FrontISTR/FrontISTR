@@ -53,7 +53,4 @@ void fstr_api_param_set_fg_visual(fstr_param_handle param,int fg_visual);
 fstr_contact_algorithm fstr_api_param_contact_algo(const fstr_param_handle param);
 void fstr_api_param_set_contact_algo(fstr_param_handle param,fstr_contact_algorithm calgo);
 
-double fstr_api_param_ref_temp(const fstr_param_handle param);
-void fstr_api_param_set_ref_temp(fstr_param_handle param,double rtemp);
-
 #endif
