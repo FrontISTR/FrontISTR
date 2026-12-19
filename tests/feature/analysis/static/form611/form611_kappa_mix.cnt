@@ -1,0 +1,27 @@
+## Shear correction factors KAPPA_Y and KAPPA_Z of FORM611=TIMOSHENKO with solid elements.
+## The beam of form611_kappa and a separate solid clamped at its bottom, with which 611 is solved as 641.
+## Cantilever L = 1, A = 1, Iy = Iz = 1/12, E = 120, nu = 0.2 (G = 50), tip load P = 1 in -y and 2 in -z.
+## The tip deflection is P*L^3/(3*E*I) + P*L/(kappa*G*A):
+##   y (shear area KAPPA_Y*A, bending with Iz): 1/30 + 1/(5/6*50) = 5.7333e-2
+##   z (shear area KAPPA_Z*A, bending with Iy): 2*(1/30 + 1/(0.5*50)) = 1.46667e-1
+## The loads differ so that KAPPA_Y and KAPPA_Z exchanged change the norms of the results.
+## The results agree with these to the digits written.
+## The reaction at the fixed end (forces P, moments P*L) checks the internal force, and BEAM_NQM (shear
+## force P, bending moment P*(L-x)) the section force.
+!SECTION, SECNUM=1, FORM611=TIMOSHENKO, KAPPA_Y=0.8333333333333333, KAPPA_Z=0.5
+!BOUNDARY
+FIX, 1, 6, 0.0
+FIXS, 1, 3, 0.0
+!CLOAD
+LOAD, 2, -1.0
+LOAD, 3, -2.0
+!SOLVER, METHOD=CG, PRECOND=1, ITERLOG=NO, TIMELOG=NO
+100, 1
+1.0e-10, 1.0, 0.0
+!WRITE, RESULT
+!OUTPUT_RES
+DISP, ON
+ROT, ON
+REACTION, ON
+BEAM_NQM, ON
+!END

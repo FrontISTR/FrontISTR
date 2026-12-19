@@ -209,7 +209,8 @@ contains
           end if
           call NodalStress_Beam( 2, ecoord(1:3,1:2), fstrSOLID%elements(icel)%gausses, &
             hecMESH%section%sect_R_item(ihead+1:), beam_disp, &
-            ndstrain(1:2,1:6), ndstress(1:2,1:6), fstrSOLID%sections(isect)%elemopt611 )
+            ndstrain(1:2,1:6), ndstress(1:2,1:6), fstrSOLID%sections(isect)%elemopt611, &
+            fstrSOLID%sections(isect)%kappa )
           call ElementalStress_Beam( fstrSOLID%elements(icel)%gausses, estrain, estress, enqm )
           fstrSOLID%ENQM(icel*12-11:icel*12) = enqm(1:12)
 
@@ -1367,7 +1368,8 @@ contains
           ndstress = 0.0d0
           call NodalStress_Beam( nn, ecoord, fstrSOLID%elements(icel)%gausses, &
             &     hecMESH%section%sect_R_item(ihead+1:), edisp(1:6,1:nn),                 &
-            &     ndstrain(1:nn,1:6), ndstress(1:nn,1:6), fstrSOLID%sections(isect)%elemopt611 )
+            &     ndstrain(1:nn,1:6), ndstress(1:nn,1:6), fstrSOLID%sections(isect)%elemopt611, &
+            &     fstrSOLID%sections(isect)%kappa )
           call ElementalStress_Beam( fstrSOLID%elements(icel)%gausses, estrain, estress, enqm )
           fstrSOLID%ENQM(icel*12-11:icel*12) = enqm(1:12)
         else if( fstr_uses_plane_stress_j2_shell(ic_type, nn, fstrSOLID%elements(icel)%gausses(1)%pMaterial) ) then

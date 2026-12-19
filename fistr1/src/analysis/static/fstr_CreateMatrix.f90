@@ -506,13 +506,13 @@ contains
       if( material%nlgeom_flag /= INFINITESIMAL ) call CreateMat_abort( ic_type, 2 )
       call STF_Beam(nn, ecoord, hecMESH%section%sect_R_item(ihead+1:), &
         material%variables(M_YOUNGS), material%variables(M_POISSON), stiff_mat(1:nn*ndof,1:nn*ndof), &
-        fstrSOLID%sections(isect)%elemopt611)
+        fstrSOLID%sections(isect)%elemopt611, fstrSOLID%sections(isect)%kappa)
 
     else if( ic_type == 641 ) then
       if( material%nlgeom_flag /= INFINITESIMAL ) call CreateMat_abort( 611, 2 )
       call STF_Beam_641_from_611(ecoord(1:3,1:4), fstrSOLID%elements(icel)%gausses(:), &
         hecMESH%section%sect_R_item(ihead+1:), stiff_mat(1:nn*ndof,1:nn*ndof), &
-        fstrSOLID%sections(isect)%elemopt611)
+        fstrSOLID%sections(isect)%elemopt611, fstrSOLID%sections(isect)%kappa)
 
     else if( ( ic_type == 741 ) .or. ( ic_type == 743 ) .or. ( ic_type == 731 ) ) then
       call STF_Shell_MITC(ic_type, nn, ndof, ecoord(1:3,1:nn), fstrSOLID%elements(icel)%gausses(:), &
