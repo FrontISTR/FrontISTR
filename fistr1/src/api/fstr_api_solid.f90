@@ -712,4 +712,196 @@ contains
     fstrSOLID%ref_temp = rtemp
   end subroutine
 
+  !> @brief Completion procedures for the assembly of solid type
+  !! @param[in] mesh : A mesh handler
+  !! @param[in] param : A parameter handler
+  !! @param[in] solid : A solid analysis handler
+  subroutine fstr_api_solid_setup_finish(mesh,param,solid) &
+    bind(C,name='fstr_api_solid_setup_finish')
+    use m_fstr_setup_finish
+    use m_fstr_solid_setup, only : fstr_solid_alloc
+    implicit none
+    type(c_ptr), value :: mesh
+    type(c_ptr), value :: param
+    type(c_ptr), value :: solid
+    type(hecmwST_local_mesh), pointer :: hecMESH
+    type(fstr_param), pointer :: fstrPARAM
+    type(fstr_solid), pointer :: fstrSOLID
+    call c_f_pointer(cptr=mesh, fptr=hecMESH)
+    call c_f_pointer(cptr=param, fptr=fstrPARAM)
+    call c_f_pointer(cptr=solid, fptr=fstrSOLID)
+
+    call fstr_check_material_inputs(hecMESH, fstrSOLID)
+    call fstr_check_curing_inputs(hecMESH, fstrSOLID, fstrPARAM)
+    call fstr_element_init( hecMESH, fstrSOLID, fstrPARAM%solution_type )
+    call fstr_init_cure_degree( hecMESH, fstrSOLID )
+    call fstr_check_shell_j2_inputs(hecMESH, fstrSOLID, fstrPARAM)
+    call fstr_check_up_inputs(hecMESH, fstrSOLID)
+    call fstr_check_reduced_inputs(hecMESH, fstrSOLID)
+    call fstr_check_ndof4_inputs(hecMESH, fstrPARAM%solution_type)
+    call fstr_check_shell_gauss_output(hecMESH, fstrSOLID)
+    call fstr_check_secopt_inputs(hecMESH, fstrPARAM%solution_type)
+    call fstr_solid_alloc(hecMESH, fstrSOLID)
+    if( associated(fstrSOLID%step_ctrl) )  then
+      call setup_stepInfo_starttime( fstrSOLID%step_ctrl )
+    endif
+
+    call fstr_setup_post_solid(hecMESH, fstrSOLID)
+  end subroutine
+
+  !> @brief Set time increment
+  !! @param[in] param : A parameter handler
+  !! @param[in] solid : A solid analysis handler
+  !! @param[in] step : A step info handler
+  !! @param[in] istep : Index of substep loop
+  subroutine fstr_api_solid_set_time_increment(param,solid,step,istep) &
+    bind(C,name='fstr_api_solid_set_time_increment')
+    use m_fstr, only : fstr_param, fstr_solid
+    use m_fstr_TimeInc, only : fstr_TimeInc_SetTimeIncrement
+    implicit none
+    type(c_ptr), value :: step
+    type(c_ptr), value :: param
+    type(c_ptr), value :: solid
+    integer(c_int), value :: istep
+    type(step_info), pointer :: fstrSTEP
+    type(fstr_param), pointer :: fstrPARAM
+    type(fstr_solid), pointer :: fstrSOLID
+
+    call c_f_pointer(cptr=step, fptr=fstrSTEP)
+    call c_f_pointer(cptr=param, fptr=fstrPARAM)
+    call c_f_pointer(cptr=solid, fptr=fstrSOLID)
+
+    call fstr_TimeInc_SetTimeIncrement( fstrSTEP, fstrPARAM, istep, fstrSOLID )
+  end subroutine
+
+  !> @brief Update state vector
+  !! @param[in] mesh : A mesh handler
+  !! @param[in] solid : A solid analysis handler
+  !! @param[in] tincr : Time increment
+  subroutine fstr_api_solid_update_state(mesh,solid,tincr) &
+    bind(C,name='fstr_api_solid_update_state')
+    use m_fstr_Update
+    implicit none
+    type(c_ptr), value :: mesh
+    type(c_ptr), value :: solid
+    real(kind=kreal), value :: tincr
+
+    type(hecmwST_local_mesh), pointer :: hecMESH
+    type(fstr_solid), pointer :: fstrSOLID
+
+    call c_f_pointer(cptr=mesh, fptr=hecMESH)
+    call c_f_pointer(cptr=solid, fptr=fstrSOLID)
+
+    call fstr_UpdateState( hecMESH, fstrSOLID, tincr )
+  end subroutine
+
+  !> @brief Copy unode vector to backup 
+  !! @param[in] solid : A solid analysis handler
+  subroutine fstr_api_solid_backup_unode(solid) &
+    bind(C,name='fstr_api_solid_backup_unode')
+    implicit none
+    type(c_ptr), value :: solid
+    type(fstr_solid), pointer :: fstrSOLID
+    call c_f_pointer(cptr=solid, fptr=fstrSOLID)
+    fstrSOLID%unode_bak(:) = fstrSOLID%unode(:)
+  end subroutine
+
+  !> @brief Calc Newton Rapson factors 
+  !! @param[in] mesh : A mesh analysis handler
+  !! @param[in] solid : A solid analysis handler
+  !! @param[in] cstep : Index of step
+  subroutine fstr_api_solid_update_factor(mesh,solid,cstep) &
+    bind(C,name='fstr_api_solid_update_factor')
+    use m_fstr_TimeInc
+    use m_fstr_solve_NLGEOM, only : update_factor
+    implicit none
+    type(c_ptr), value :: mesh
+    type(c_ptr), value :: solid
+    integer(c_int), value :: cstep
+    real(kind=kreal) :: factor
+
+    type(hecmwST_local_mesh), pointer :: hecMESH
+    type(fstr_solid), pointer :: fstrSOLID
+
+    call c_f_pointer(cptr=mesh, fptr=hecMESH)
+    call c_f_pointer(cptr=solid, fptr=fstrSOLID)
+
+    call update_factor(hecMESH, fstrSOLID, cstep)
+  end subroutine
+
+  !> @brief Calc Newton Rapson method 
+  !! @param[in] mesh : A mesh handler
+  !! @param[in] matrix : A matrix handler
+  !! @param[in] param : A parameter handler
+  !! @param[in] solid : A solid analysis handler
+  !! @param[in] cstep : Index of step
+  !! @param[in] sub_step : Index of substep
+  !! @param[in] restart_step_num : Restart index of step 
+  subroutine fstr_api_solid_newton(mesh,matrix,param,solid,cstep,sub_step,restart_step_num) &
+    bind(C,name='fstr_api_solid_newton')
+    use hecmw
+    use m_fstr_solve_NLGEOM, only : fstr_Newton
+    use m_fstr_TimeInc, only : fstr_get_time, fstr_get_timeinc
+    implicit none
+    type(c_ptr), value :: mesh
+    type(c_ptr), value :: matrix
+    type(c_ptr), value :: param
+    type(c_ptr), value :: solid
+    integer(c_int), value :: cstep
+    integer(c_int), value :: sub_step
+    integer(c_int), value :: restart_step_num
+
+    type(hecmwST_local_mesh), pointer :: hecMESH
+    type(hecmwST_matrix), pointer :: hecMAT
+    type(fstr_param), pointer :: fstrPARAM
+    type(fstr_solid), pointer :: fstrSOLID
+
+    call c_f_pointer(cptr=mesh, fptr=hecMESH)
+    call c_f_pointer(cptr=matrix, fptr=hecMAT)
+    call c_f_pointer(cptr=param, fptr=fstrPARAM)
+    call c_f_pointer(cptr=solid, fptr=fstrSOLID)
+
+    call fstr_Newton(cstep,hecMESH,hecMAT,fstrSOLID,fstrPARAM, &
+      restart_step_num,sub_step,fstr_get_time(),fstr_get_timeinc() )
+  end subroutine
+
+  !> @brief Construction of result data 
+  !! @param[in] mesh : A mesh handler
+  !! @param[in] solid : A solid analysis handler
+  !! @param[inout] result : A result data handler
+  !! @param[in] istep : Index of substep
+  subroutine fstr_api_solid_make_result(mesh,solid,result,istep) &
+    bind(C,name='fstr_api_solid_make_result')
+    use m_fstr_TimeInc
+    use m_fstr_NodalStress
+    use m_make_result
+    use hecmw_result
+    implicit none
+    type(c_ptr), value :: mesh
+    type(c_ptr), value :: solid
+    type(c_ptr), value :: result
+    integer(kind=kint), value, intent(in) :: istep
+
+    integer :: ndof
+
+    type(hecmwST_local_mesh), pointer :: hecMESH
+    type(fstr_solid), pointer :: fstrSOLID
+    type(hecmwST_result_data), pointer :: hecRESULT
+
+    call c_f_pointer(cptr=mesh, fptr=hecMESH)
+    call c_f_pointer(cptr=solid, fptr=fstrSOLID)
+    call c_f_pointer(cptr=result, fptr=hecResult)
+
+    ndof = hecMESH%n_dof
+
+    if( ndof==3 ) then
+      call fstr_NodalStress3D( hecMESH, fstrSOLID )
+    else if( ndof==2 ) then
+      call fstr_NodalStress2D( hecMESH, fstrSOLID )
+    else if( ndof==6 ) then
+      call fstr_NodalStress6D( hecMESH, fstrSOLID )
+    endif
+    call fstr_make_result( hecMESH, fstrSOLID, hecRESULT, istep, fstr_get_time() )
+  end subroutine
+
 end module

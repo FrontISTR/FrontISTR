@@ -561,7 +561,9 @@ contains
     endif
   end subroutine hecmw_comm_init
 
-  subroutine hecmw_init_nocontrol()
+  subroutine hecmw_init_nocontrol() &
+    bind(C,name='hecmw_init_nocontrol')
+    implicit none
     call hecmw_comm_init()
     call hecmw_comm_init_if(hecmw_comm, hecmw_PETOT, hecmw_rank, hecmw_group)
   end subroutine

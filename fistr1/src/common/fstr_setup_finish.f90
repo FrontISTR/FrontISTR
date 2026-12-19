@@ -1253,6 +1253,39 @@ contains
     if( istat /= 0 ) stop "Allocation error: phys%ENQM"
   end subroutine fstr_setup_post_phys_alloc
 
+  subroutine fstr_setup_post_solid( hecMESH, fstrSOLID )
+    implicit none
+    type(hecmwST_local_mesh) :: hecMESH
+    type(fstr_solid) :: fstrSOLID
+    integer(kind=kint) :: i
+    type(fstr_solid_physic_val), pointer :: phys => null()
+    ! Memory Allocation for Result Vectors ------------
+    if( hecMESH%n_dof == 6 .or. fstrSOLID%is_33shell == 1 ) then
+      allocate ( fstrSOLID%SHELL )
+      call fstr_setup_post_phys_alloc(fstrSOLID%SHELL,3, hecMESH%n_node,hecMESH%n_elem)
+      allocate ( fstrSOLID%SHELL%LAYER(fstrSOLID%max_lyr) )
+      do i=1,fstrSOLID%max_lyr
+        allocate ( fstrSOLID%SHELL%LAYER(i)%PLUS )
+        allocate ( fstrSOLID%SHELL%LAYER(i)%MINUS )
+        call fstr_setup_post_phys_alloc(fstrSOLID%SHELL%LAYER(i)%PLUS , 3, hecMESH%n_node, hecMESH%n_elem)
+        call fstr_setup_post_phys_alloc(fstrSOLID%SHELL%LAYER(i)%MINUS, 3, hecMESH%n_node, hecMESH%n_elem)
+      enddo
+      phys => fstrSOLID%SHELL
+    else
+      allocate ( fstrSOLID%SOLID )
+      phys => fstrSOLID%SOLID
+      call fstr_setup_post_phys_alloc(phys, hecMESH%n_dof, hecMESH%n_node,  hecMESH%n_elem)
+    end if
+    fstrSOLID%STRAIN => phys%STRAIN
+    fstrSOLID%STRESS => phys%STRESS
+    fstrSOLID%MISES  => phys%MISES
+    fstrSOLID%ESTRAIN => phys%ESTRAIN
+    fstrSOLID%ESTRESS => phys%ESTRESS
+    fstrSOLID%EMISES  => phys%EMISES
+    fstrSOLID%EPLSTRAIN  => phys%EPLSTRAIN
+    fstrSOLID%ENQM    => phys%ENQM
+  end subroutine
+
   subroutine fstr_setup_post( P )
     implicit none
     integer(kind=kint) :: i
@@ -1263,31 +1296,7 @@ contains
         .or. P%PARAM%solution_type == kstEIGEN  &
         .or. P%PARAM%solution_type == kstDYNAMIC &
         .or. P%PARAM%solution_type == kstSTATICEIGEN ) then
-      ! Memory Allocation for Result Vectors ------------
-      if( P%MESH%n_dof == 6 .or. P%SOLID%is_33shell == 1 ) then
-        allocate ( P%SOLID%SHELL )
-        call fstr_setup_post_phys_alloc(P%SOLID%SHELL,3, P%MESH%n_node,P%MESH%n_elem)
-        allocate ( P%SOLID%SHELL%LAYER(P%SOLID%max_lyr) )
-        do i=1,P%SOLID%max_lyr
-          allocate ( P%SOLID%SHELL%LAYER(i)%PLUS )
-          allocate ( P%SOLID%SHELL%LAYER(i)%MINUS )
-          call fstr_setup_post_phys_alloc(P%SOLID%SHELL%LAYER(i)%PLUS , 3, P%MESH%n_node, P%MESH%n_elem)
-          call fstr_setup_post_phys_alloc(P%SOLID%SHELL%LAYER(i)%MINUS, 3, P%MESH%n_node, P%MESH%n_elem)
-        enddo
-        phys => P%SOLID%SHELL
-      else
-        allocate ( P%SOLID%SOLID )
-        phys => P%SOLID%SOLID
-        call fstr_setup_post_phys_alloc(phys, P%MESH%n_dof, P%MESH%n_node,  P%MESH%n_elem)
-      end if
-      P%SOLID%STRAIN => phys%STRAIN
-      P%SOLID%STRESS => phys%STRESS
-      P%SOLID%MISES  => phys%MISES
-      P%SOLID%ESTRAIN => phys%ESTRAIN
-      P%SOLID%ESTRESS => phys%ESTRESS
-      P%SOLID%EMISES  => phys%EMISES
-      P%SOLID%EPLSTRAIN  => phys%EPLSTRAIN
-      P%SOLID%ENQM    => phys%ENQM
+      call fstr_setup_post_solid( P%MESH, P%SOLID )
     end if
 
     call hecmw_barrier( P%MESH ) ! JP-7

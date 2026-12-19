@@ -70,3 +70,12 @@ set_tests_properties(test_serial_unit/api/step
     LABELS unit/api/step,serial
     ENVIRONMENT CTEST_TEST_NAME=test_serial_unit/api/step
 )
+
+add_executable(fstr_static_api_test fstr_static_api_test.c)
+target_link_libraries(fstr_static_api_test PRIVATE fistr hecmw)
+add_test(NAME test_serial_unit/api/static_analysis COMMAND fstr_static_api_test)
+set_tests_properties(test_serial_unit/api/static_analysis
+  PROPERTIES
+    LABELS unit/api/static_analysis,serial
+    ENVIRONMENT CTEST_TEST_NAME=test_serial_unit/api/static_analysis
+)

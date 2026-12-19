@@ -195,4 +195,32 @@ contains
     fstrPARAM%contact_algo = calgo
   end subroutine
 
+  !> @brief Completion procedures for the assembly of parameter type
+  !! @param[in] param : Parameter handler
+  subroutine fstr_api_param_setup_finish(param) &
+    bind(C,name='fstr_api_param_setup_finish')
+    use m_step, only : &
+      init_AincParam, &
+      init_ConvergParam
+    use mContactParam, only : init_ContactParam
+    implicit none
+    type(c_ptr), value :: param
+    type(fstr_param), pointer :: fstrPARAM
+    call c_f_pointer(cptr=param, fptr=fstrPARAM)
+
+    if( .not. associated(fstrPARAM%ainc) ) then
+      allocate( fstrPARAM%ainc(0:0) )
+      call init_AincParam( fstrPARAM%ainc(0) )
+    end if
+    if( .not. associated(fstrPARAM%cnvparam) ) then
+      allocate( fstrPARAM%cnvparam(0:0) )
+      call init_ConvergParam( fstrPARAM%cnvparam(0) )
+    end if
+    if( .not. associated(fstrPARAM%contactparam) ) then
+      allocate( fstrPARAM%contactparam(0:0) )
+      call init_ContactParam( fstrPARAM%contactparam(0) )
+    end if
+
+  end subroutine
+
 end module

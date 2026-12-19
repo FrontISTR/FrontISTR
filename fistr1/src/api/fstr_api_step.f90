@@ -458,4 +458,12 @@ contains
     fstr_api_step_is_finished = fstr_TimeInc_isStepFinished(step_ctrl)
   end function
 
+  !> @brief Proceed simulation time
+  subroutine fstr_api_proceed_time() &
+    bind(C,name='fstr_api_proceed_time')
+    use m_fstr_TimeInc, only : fstr_proceed_time
+    implicit none
+    call fstr_proceed_time()
+  end subroutine
+
 end module
