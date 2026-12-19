@@ -16,6 +16,8 @@ foreach(case data_line solver_twice parameters unknown_card static_frequency fre
     dynamic_steps dynamic_later damping_twice damping_before_material damping_material_twice damping_structural
     damping_explicit static_dynamic_cards velocity_static boundary_type velocity_op_new op_new_after_velocity
     velocity_input velocity_dof temperature_dynamic dynamic_no_step dynamic_after_end_step
+    displacement_dynamic displacement_dynamic_model displacement_dynamic_amplitude displacement_dynamic_read
+    displacement_dynamic_replaced displacement_explicit
     contact_adjust contact_type contact_overclosure contact_mixed contact_mixed_linear
     contact_linear contact_linear_slagrange contact_tied contact_frequency contact_dynamic_mortar contact_explicit_tie
     contact_explicit_linear contact_interaction contact_behavior

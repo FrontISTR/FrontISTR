@@ -138,6 +138,7 @@ contains
     call fstr_setup_inp_read_cards( ctrl, T, 2, total, P )
     call fstr_setup_inp_contacts( P, fstr_card_total( T, total, 'CONTACT_ALGO' ) > 0 )
     call fstr_setup_inp_steps( P )
+    call fstr_setup_inp_check_displacements( P )
 
     call fstr_setup_finish( P, counts )
     rcode = fstr_ctrl_close( ctrl )
@@ -1974,6 +1975,36 @@ contains
       endif
     enddo
   end subroutine fstr_setup_inp_steps
+
+  !> Stops at a displacement of the step that is not 0 at the start of an implicit *DYNAMIC. The implicit integration
+  !> adds the increments of the displacements from the start (DYNAMIC_MAT_ASS_BC), which lack the value at the start.
+  !> The last of the active entries at a node and a dof is the one that the solver takes.
+  subroutine fstr_setup_inp_check_displacements( P )
+    implicit none
+    type(fstr_param_pack) :: P
+
+    integer(kind=kint) :: e, i, j, dof
+    real(kind=kreal) :: val
+    logical, allocatable :: given(:,:)
+
+    if( P%PARAM%solution_type /= kstDYNAMIC .or. P%DYN%idx_eqa == 11 ) return
+    allocate( given(P%MESH%n_dof, P%MESH%n_node) )
+    given(:,:) = .false.
+    do e = P%SOLID%BOUNDARY_ngrp_tot, 1, -1
+      if( .not. isBoundaryActive( P%SOLID%BOUNDARY_ngrp_GRPID(e), P%SOLID%step_ctrl(1) ) ) cycle
+      dof = mod( P%SOLID%BOUNDARY_ngrp_type(e), 10 )
+      if( dof < 1 .or. dof > P%MESH%n_dof ) cycle
+      val = P%SOLID%BOUNDARY_ngrp_val(e)
+      call hecmw_get_amplitude_value( P%MESH%amp, P%SOLID%BOUNDARY_ngrp_amp(e), 0.0d0, val )
+      i = P%SOLID%BOUNDARY_ngrp_ID(e)
+      do j = P%MESH%node_group%grp_index(i-1) + 1, P%MESH%node_group%grp_index(i)
+        if( given( dof, P%MESH%node_group%grp_item(j) ) ) cycle
+        if( val /= 0.0d0 ) call fstr_setup_util_err_stop( '### Error: *BOUNDARY : the implicit *DYNAMIC needs '// &
+          'AMPLITUDE= that starts from 0 for a displacement other than 0' )
+        given( dof, P%MESH%node_group%grp_item(j) ) = .true.
+      enddo
+    enddo
+  end subroutine fstr_setup_inp_check_displacements
 
   !> Initializes the contact pairs of the inp file after the second reading, when the interaction properties they
   !> refer to are read. Without a *SURFACE BEHAVIOR, the mortar method is HARD. A pair of PRESSURE-OVERCLOSURE=TIED is
