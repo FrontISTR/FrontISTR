@@ -111,7 +111,7 @@ contains
       do ik = iS0, iE0
         in = hecMESH%node_group%grp_item(ik)
         !
-        do idof = idofS, idofE
+        do idof = idofS, min(idofE, ndof)
           if( istot == 0 ) then
             RHS = RHS0*factor
           else
