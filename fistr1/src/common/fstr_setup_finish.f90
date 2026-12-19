@@ -184,7 +184,7 @@ contains
     call fstr_solid_init_output( fstrSOLID )
   end subroutine fstr_setup_prepare
 
-  !> Processing after all the cards are read: the temperature arrays, the default step,
+  !> Processing after all the cards are read: the default step,
   !> the element initialization and the checks, and the result arrays (fstr_setup_post).
   subroutine fstr_setup_finish( P, counts )
     implicit none
