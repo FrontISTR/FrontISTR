@@ -135,17 +135,7 @@ contains
 
         ! ----- time history of factor
         call fstr_TimeInc_SetTimeIncrement( fstrSOLID%step_ctrl(tot_step), fstrPARAM, sub_step, fstrSOLID )
-        if( fstrSOLID%TEMP_irres > 0 ) then
-          fstrSOLID%FACTOR(1) = 0.d0
-          fstrSOLID%FACTOR(2) = 1.d0
-          call table_nlsta(hecMESH,fstrSOLID,tot_step,fstr_get_time()+fstr_get_timeinc(), factor)
-          fstrSOLID%TEMP_FACTOR = factor
-        else
-          call table_nlsta(hecMESH,fstrSOLID,tot_step,fstr_get_time(),factor)
-          fstrSOLID%FACTOR(1) = factor
-          call table_nlsta(hecMESH,fstrSOLID,tot_step,fstr_get_time()+fstr_get_timeinc(), factor)
-          fstrSOLID%FACTOR(2) = factor
-        endif
+        call update_factor(hecMESH, fstrSOLID, tot_step)
 
         if(hecMESH%my_rank==0) then
           write(*,'(A,I0,2(A,E12.4))') ' sub_step= ',sub_step,', &
@@ -284,6 +274,26 @@ contains
     endif
 
   end subroutine FSTR_SOLVE_NLGEOM
+
+  subroutine update_factor(hecMESH, fstrSOLID, cstep)
+    implicit none
+    type(hecmwST_local_mesh), intent(in) :: hecMESH
+    type(fstr_solid), intent(inout) :: fstrSOLID
+    integer(kind=kint), intent(in) :: cstep
+    real(kind=kreal) :: factor
+
+    if( fstrSOLID%TEMP_irres > 0 ) then
+      fstrSOLID%FACTOR(1) = 0.d0
+      fstrSOLID%FACTOR(2) = 1.d0
+      call table_nlsta(hecMESH,fstrSOLID,cstep,fstr_get_time()+fstr_get_timeinc(), factor)
+      fstrSOLID%TEMP_FACTOR = factor
+    else
+      call table_nlsta(hecMESH,fstrSOLID,cstep,fstr_get_time(),factor)
+      fstrSOLID%FACTOR(1) = factor
+      call table_nlsta(hecMESH,fstrSOLID,cstep,fstr_get_time()+fstr_get_timeinc(), factor)
+      fstrSOLID%FACTOR(2) = factor
+    endif
+  end subroutine
 
   !C================================================================C
   !> \brief This subroutine decide the loading increment considering

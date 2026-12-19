@@ -7,6 +7,9 @@
 #define fstr_api_solidH
 
 #include "api/fstr_api_param.h"
+#include "api/hecmw_api_local_mesh.h"
+#include "api/hecmw_api_matrix.h"
+#include "api/hecmw_api_result_data.h"
 
 typedef enum{
   BC_INITIAL = 1,
@@ -38,6 +41,7 @@ typedef enum{
 } fstr_solid_read_result_rule;
 
 typedef struct fstr_solid_handle_t* fstr_solid_handle;
+typedef struct fstr_step_handle_t* fstr_step_handle;
 
 fstr_solid_handle fstr_api_solid_new(void);
 void fstr_api_solid_delete(fstr_solid_handle solid);
@@ -80,5 +84,22 @@ void fstr_api_solid_get_spring(const fstr_solid_handle solid,int i,int* grpid,in
 
 double fstr_api_solid_ref_temp(const fstr_solid_handle solid);
 void fstr_api_solid_set_ref_temp(fstr_solid_handle solid,double rtemp);
+
+void fstr_api_solid_setup_finish(const hecmw_local_mesh_handle mesh,const fstr_param_handle param,fstr_solid_handle solid);
+void fstr_api_solid_set_time_increment(const fstr_param_handle param,fstr_solid_handle solid,const fstr_step_handle step,int istep);
+void fstr_api_solid_update_state(const hecmw_local_mesh_handle mesh,fstr_solid_handle solid,double tincr);
+void fstr_api_solid_update_factor(const hecmw_local_mesh_handle mesh,fstr_solid_handle solid,int cstep);
+void fstr_api_solid_backup_unode(fstr_solid_handle solid);
+void fstr_api_solid_newton(
+  const hecmw_local_mesh_handle mesh,
+  const hecmw_matrix_handle matrix,
+  const fstr_param_handle param,
+  fstr_solid_handle solid,
+  int cstep,int istep,int restart_step);
+void fstr_api_solid_make_result(
+  const hecmw_local_mesh_handle mesh,
+  fstr_solid_handle solid,
+  hecmw_result_handle result,
+  int istep);
 
 #endif

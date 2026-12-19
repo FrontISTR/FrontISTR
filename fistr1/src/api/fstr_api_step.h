@@ -24,8 +24,6 @@ typedef enum {
   STEP_AUTO_INC  = 2,
 } fstr_step_inc_type;
 
-typedef struct fstr_step_handle_t* fstr_step_handle;
-
 int fstr_api_solid_nstep_tot(const fstr_solid_handle solid);
 void fstr_api_solid_init_step(fstr_solid_handle solid,int n);
 
@@ -66,5 +64,7 @@ void fstr_api_step_get_active_contact(const fstr_step_handle step,int** buf,int*
 void fstr_api_step_get_active_elemact(const fstr_step_handle step,int** buf,int* len);
 
 bool fstr_api_step_is_finished(fstr_step_handle step);
+
+void fstr_api_proceed_time();
 
 #endif
