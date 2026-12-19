@@ -215,7 +215,7 @@ contains
     ndof=hecMAT%NDOF
     if (CONTACT_DEBUG >= 2) write(0,*) '  DEBUG2[',myrank,']: num_lagrange',hecMAT%lagmat%num_lagrange
 
-    call copy_mesh(hecMESH, hecMESHtmp)
+    call hecmw_mpc_mesh_copy(hecMESH, hecMESHtmp)
 
     allocate(slaves4lag(hecMAT%lagmat%num_lagrange), BLs_inv(hecMAT%lagmat%num_lagrange), &
       BUs_inv(hecMAT%lagmat%num_lagrange))
@@ -286,97 +286,11 @@ contains
     call hecmw_mat_finalize(hecTKT)
     call hecmw_localmat_free(Kmat)
     call hecmw_contact_comm_finalize(conCOMM)
-    call free_mesh(hecMESHtmp)
+    call hecmw_mpc_mesh_free(hecMESHtmp)
     deallocate(slaves4lag)
     t2 = hecmw_wtime()
     if ((CONTACT_DEBUG >= 1 .and. myrank==0) .or. CONTACT_DEBUG >= 2) write(0,*) 'DEBUG: solve_eliminate end', t2-t0
   end subroutine solve_eliminate
-
-  !> \brief Copy mesh
-  !>
-  subroutine copy_mesh(src, dst)
-    type(hecmwST_local_mesh), intent(in)  :: src !< original mesh
-    type(hecmwST_local_mesh), intent(out) :: dst !< copy of the mesh
-
-    dst%zero          = src%zero
-    dst%MPI_COMM      = src%MPI_COMM
-    dst%PETOT         = src%PETOT
-    dst%PEsmpTOT      = src%PEsmpTOT
-    dst%my_rank       = src%my_rank
-    dst%n_subdomain   = src%n_subdomain
-    dst%n_node        = src%n_node
-    dst%nn_internal   = src%nn_internal
-    dst%n_elem        = src%n_elem
-    dst%ne_internal   = src%ne_internal
-    dst%n_elem_type   = src%n_elem_type
-    dst%n_dof         = src%n_dof
-    dst%n_neighbor_pe = src%n_neighbor_pe
-    if (src%n_neighbor_pe > 0) then
-      allocate(dst%neighbor_pe(dst%n_neighbor_pe))
-      dst%neighbor_pe(:) = src%neighbor_pe(:)
-      allocate(dst%import_index(0:dst%n_neighbor_pe))
-      dst%import_index(:)= src%import_index(:)
-      allocate(dst%export_index(0:dst%n_neighbor_pe))
-      dst%export_index(:)= src%export_index(:)
-      allocate(dst%import_item(dst%import_index(dst%n_neighbor_pe)))
-      dst%import_item(1:dst%import_index(dst%n_neighbor_pe)) = src%import_item(1:dst%import_index(dst%n_neighbor_pe))
-      allocate(dst%export_item(dst%export_index(dst%n_neighbor_pe)))
-      dst%export_item(1:dst%export_index(dst%n_neighbor_pe)) = src%export_item(1:dst%export_index(dst%n_neighbor_pe))
-    else
-      dst%neighbor_pe => null()
-      dst%import_index => null()
-      dst%export_index => null()
-      dst%import_item => null()
-      dst%export_item => null()
-    endif
-    allocate(dst%global_node_ID(dst%n_node))
-    dst%global_node_ID(1:dst%n_node) = src%global_node_ID(1:dst%n_node)
-    allocate(dst%node_ID(2*dst%n_node))
-    dst%node_ID(1:2*dst%n_node) = src%node_ID(1:2*dst%n_node)
-    allocate(dst%elem_type_item(dst%n_elem_type))
-    dst%elem_type_item(:) = src%elem_type_item(:)
-    !
-    dst%mpc%n_mpc =  src%mpc%n_mpc
-    dst%mpc%mpc_index => src%mpc%mpc_index
-    dst%mpc%mpc_item => src%mpc%mpc_item
-    dst%mpc%mpc_dof => src%mpc%mpc_dof
-    dst%mpc%mpc_val => src%mpc%mpc_val
-    dst%mpc%mpc_const => src%mpc%mpc_const
-    !
-    dst%node_group%n_grp = src%node_group%n_grp
-    dst%node_group%n_bc = src%node_group%n_bc
-    dst%node_group%grp_name => src%node_group%grp_name
-    dst%node_group%grp_index => src%node_group%grp_index
-    dst%node_group%grp_item => src%node_group%grp_item
-    dst%node_group%bc_grp_ID => src%node_group%bc_grp_ID
-    dst%node_group%bc_grp_type => src%node_group%bc_grp_type
-    dst%node_group%bc_grp_index => src%node_group%bc_grp_index
-    dst%node_group%bc_grp_dof => src%node_group%bc_grp_dof
-    dst%node_group%bc_grp_val => src%node_group%bc_grp_val
-    !
-    dst%node => src%node
-    dst%elem_type_index => src%elem_type_index
-    dst%elem_node_index => src%elem_node_index
-    dst%elem_node_item  => src%elem_node_item
-  end subroutine copy_mesh
-
-  !> \brief Free mesh
-  !>
-  subroutine free_mesh(hecMESH)
-    type(hecmwST_local_mesh), intent(inout) :: hecMESH  !< mesh
-
-    if (hecMESH%n_neighbor_pe > 0) then
-      deallocate(hecMESH%neighbor_pe)
-      deallocate(hecMESH%import_index)
-      deallocate(hecMESH%export_index)
-      deallocate(hecMESH%import_item)
-      deallocate(hecMESH%export_item)
-    endif
-    deallocate(hecMESH%global_node_ID)
-    deallocate(hecMESH%node_ID)
-    deallocate(hecMESH%elem_type_item)
-    !hecMESH%node => null()
-  end subroutine free_mesh
 
   !> \brief Make transformation matrices T and T^t
   !>

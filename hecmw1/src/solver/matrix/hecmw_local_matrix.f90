@@ -1464,9 +1464,6 @@ contains
     call allocate_BT_int(hecMESH, ndof, imp_rows_index, imp_rows_item, BT_int)
     if (LOCALMAT_DEBUG >= 2) write(0,*) '  DEBUG2: allocate BT_int done'
     !
-    ! call copy_mesh(hecMESH, hecMESHnew)
-    ! if (LOCALMAT_DEBUG >= 2) write(0,*) '  DEBUG2: copy mesh done'
-    !
     call map_imported_cols(hecMESHnew, imp_cols_index(hecMESH%n_neighbor_pe), &
          imp_cols_item, n_add_node, add_nodes, map, i0)
     if (LOCALMAT_DEBUG >= 2) write(0,*) '  DEBUG2: map imported cols done'
@@ -1644,38 +1641,6 @@ contains
     allocate(BT_int%A(BT_int%nnz * ndof2))
     BT_int%A(:) = 0.d0
   end subroutine allocate_BT_int
-
-  subroutine copy_mesh(src, dst)
-    implicit none
-    type (hecmwST_local_mesh), intent(in) :: src
-    type (hecmwST_local_mesh), intent(out) :: dst
-    dst%zero = src%zero
-    dst%MPI_COMM = src%MPI_COMM
-    dst%PETOT = src%PETOT
-    dst%PEsmpTOT = src%PEsmpTOT
-    dst%my_rank = src%my_rank
-    dst%n_subdomain = src%n_subdomain
-    dst%n_node = src%n_node
-    dst%nn_internal = src%nn_internal
-    dst%n_dof = src%n_dof
-    dst%n_neighbor_pe = src%n_neighbor_pe
-    allocate(dst%neighbor_pe(dst%n_neighbor_pe))
-    dst%neighbor_pe(:) = src%neighbor_pe(:)
-    allocate(dst%import_index(0:dst%n_neighbor_pe))
-    allocate(dst%export_index(0:dst%n_neighbor_pe))
-    dst%import_index(:)= src%import_index(:)
-    dst%export_index(:)= src%export_index(:)
-    allocate(dst%import_item(dst%import_index(dst%n_neighbor_pe)))
-    dst%import_item(:) = src%import_item(:)
-    allocate(dst%export_item(dst%export_index(dst%n_neighbor_pe)))
-    dst%export_item(:) = src%export_item(:)
-    allocate(dst%node_ID(2*dst%n_node))
-    dst%node_ID(1:2*dst%n_node) = src%node_ID(1:2*src%n_node)
-    allocate(dst%global_node_ID(dst%n_node))
-    dst%global_node_ID(1:dst%n_node) = src%global_node_ID(1:src%n_node)
-    dst%mpc%n_mpc = 0
-    dst%node => src%node
-  end subroutine copy_mesh
 
   subroutine map_imported_cols(hecMESHnew, ncols, cols, n_add_node, add_nodes, map, i0)
     implicit none
@@ -2540,7 +2505,6 @@ contains
     type (hecmwST_local_mesh), intent(inout) :: hecMESH
     type (hecmwST_local_matrix), intent(out) :: BKTmat
     type (hecmwST_matrix_comm) :: hecCOMM
-    type (hecmwST_local_mesh) :: hecMESHnew
     type (hecmwST_local_matrix), allocatable :: BT_exp(:)
     type (hecmwST_local_matrix) :: BT_imp, BT_all
     integer(kind=kint), allocatable :: exp_cols_index(:)
@@ -2574,7 +2538,7 @@ contains
       if (TIMER >= 2) write(0,'(A,f10.4)') '##### hecmw_localmat_multmat (3) : ',t1-t0
       t0 = hecmw_wtime()
       !
-      call send_BT_exp_and_recv_BT_imp(hecMESH, hecCOMM, BT_exp, exp_cols_index, exp_cols_item, BT_imp, hecMESHnew)
+      call send_BT_exp_and_recv_BT_imp(hecMESH, hecCOMM, BT_exp, exp_cols_index, exp_cols_item, BT_imp)
       if (LOCALMAT_DEBUG >= 1) write(0,*) 'DEBUG: hecmw_localmat_multmat: send BT_exp and recv BT_imp done'
       t1 = hecmw_wtime()
       if (TIMER >= 2) write(0,'(A,f10.4)') '##### hecmw_localmat_multmat (4) : ',t1-t0
@@ -2592,30 +2556,7 @@ contains
       if (LOCALMAT_DEBUG >= 1) write(0,*) 'DEBUG: hecmw_localmat_multmat: multiply BKmat and BT_all into BKTmat done'
       t1 = hecmw_wtime()
       if (TIMER >= 2) write(0,'(A,f10.4)') '##### hecmw_localmat_multmat (6) : ',t1-t0
-      t0 = hecmw_wtime()
       call hecmw_localmat_free(BT_all)
-      !
-      if (hecMESH%n_neighbor_pe > 0) then
-        hecMESH%n_node = hecMESHnew%n_node
-        hecMESH%n_neighbor_pe = hecMESHnew%n_neighbor_pe
-        deallocate(hecMESH%neighbor_pe)
-        deallocate(hecMESH%import_index)
-        deallocate(hecMESH%export_index)
-        deallocate(hecMESH%import_item)
-        deallocate(hecMESH%export_item)
-        deallocate(hecMESH%node_ID)
-        deallocate(hecMESH%global_node_ID)
-        hecMESH%neighbor_pe => hecMESHnew%neighbor_pe
-        hecMESH%import_index => hecMESHnew%import_index
-        hecMESH%export_index => hecMESHnew%export_index
-        hecMESH%import_item => hecMESHnew%import_item
-        hecMESH%export_item => hecMESHnew%export_item
-        hecMESH%node_ID => hecMESHnew%node_ID
-        hecMESH%global_node_ID => hecMESHnew%global_node_ID
-        if (LOCALMAT_DEBUG >= 1) write(0,*) 'DEBUG: hecmw_localmat_multmat: update hecMESH done'
-        t1 = hecmw_wtime()
-        if (TIMER >= 2) write(0,'(A,f10.4)') '##### hecmw_localmat_multmat (7) : ',t1-t0
-      endif
     else
       call multiply_mat_mat(BKmat, BTmat, BKTmat)
       if (LOCALMAT_DEBUG >= 1) write(0,*) 'DEBUG: hecmw_localmat_multmat: multiply BKmat and BTmat into BKTmat done'
@@ -2797,16 +2738,15 @@ contains
     enddo
   end subroutine extract_BT_exp
 
-  subroutine send_BT_exp_and_recv_BT_imp(hecMESH, hecCOMM, BT_exp, exp_cols_index, exp_cols_item, BT_imp, hecMESHnew)
+  subroutine send_BT_exp_and_recv_BT_imp(hecMESH, hecCOMM, BT_exp, exp_cols_index, exp_cols_item, BT_imp)
     use m_hecmw_comm_f
     implicit none
-    type (hecmwST_local_mesh), intent(in) :: hecMESH
+    type (hecmwST_local_mesh), intent(inout) :: hecMESH
     type (hecmwST_matrix_comm), intent(in) :: hecCOMM
     type (hecmwST_local_matrix), allocatable, intent(inout) :: BT_exp(:)
     integer(kind=kint), allocatable, intent(inout) :: exp_cols_index(:)
     integer(kind=kint), allocatable, intent(inout) :: exp_cols_item(:,:)
     type (hecmwST_local_matrix), intent(out) :: BT_imp
-    type (hecmwST_local_mesh), intent(inout) :: hecMESHnew
     integer(kind=kint), allocatable :: nnz_imp(:), cnt(:), index_imp(:)
     integer(kind=kint), allocatable :: imp_cols_index(:)
     integer(kind=kint), allocatable :: imp_cols_item(:,:)
@@ -2924,15 +2864,13 @@ contains
     deallocate(exp_cols_index)
     deallocate(exp_cols_item)
     !
-    call copy_mesh(hecMESH, hecMESHnew)
-    !
-    call map_imported_cols(hecMESHnew, imp_cols_index(nnb), imp_cols_item, n_add_node, add_nodes, map, i0)
+    call map_imported_cols(hecMESH, imp_cols_index(nnb), imp_cols_item, n_add_node, add_nodes, map, i0)
     if (LOCALMAT_DEBUG >= 2) write(0,*) '  DEBUG2: map imported cols done'
     !
-    call update_comm_table(hecMESHnew, n_add_node, add_nodes, i0)
+    call update_comm_table(hecMESH, n_add_node, add_nodes, i0)
     if (LOCALMAT_DEBUG >= 2) write(0,*) '  DEBUG2: update comm_table done'
     !
-    BT_imp%nc = hecMESHnew%n_node
+    BT_imp%nc = hecMESH%n_node
     !
     allocate(BT_imp%item(BT_imp%nnz))
     allocate(BT_imp%A(ndof2 * BT_imp%nnz))
