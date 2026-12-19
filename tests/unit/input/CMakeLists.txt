@@ -18,7 +18,7 @@ foreach(case data_line solver_twice parameters unknown_card static_frequency fre
     velocity_input velocity_dof temperature_dynamic dynamic_no_step dynamic_after_end_step
     contact_adjust contact_type contact_overclosure contact_mixed contact_mixed_linear
     contact_linear contact_linear_slagrange contact_tied contact_frequency contact_dynamic_mortar contact_explicit_tie
-    contact_explicit_linear contact_interaction contact_behavior
+    contact_explicit_linear contact_interaction contact_interaction_later contact_behavior
     contact_param contact_node_slave contact_surface contact_plane contact_second_order contact_second_order_slave
     contact_second_order_node_to_surface contact_second_order_nodes contact_second_order_some_nodes
     contact_second_order_tie contact_second_order_tied contact_warnings

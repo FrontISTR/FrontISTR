@@ -2044,6 +2044,7 @@ contains
 
     integer(kind=kint) :: rcode, i, k
 
+    if( P%STATE%step > 0 ) call fstr_setup_inp_err_stop( ctrl, 'must be given before the first *STEP' )
     k = P%STATE%slot%first
     rcode = fstr_ctrl_get_param_ex( ctrl, 'NAME ', '# ', 1, 'S', P%PARAM%intprop(k)%name )
     if( rcode /= 0 ) call fstr_ctrl_err_stop
