@@ -8,6 +8,7 @@
 #include <string.h>
 #include <assert.h>
 #include <errno.h>
+#include <float.h>
 #include <math.h>
 
 #include "hecmw_util.h"
@@ -9430,6 +9431,14 @@ extern struct hecmwST_local_mesh *HECMW_partition_inner(
   if (rtc != RTC_NORMAL) goto error;
 
 #ifdef _OPENMP
+  {
+    /* some C libraries (e.g. on macOS) build the tables of the decimal conversion
+     * of double on first use without a lock, and threads converting for the first
+     * time at once may write wrong digits: build all of them before the threads */
+    char buf[32];
+    snprintf(buf, sizeof(buf), "%.16E", DBL_MIN * DBL_EPSILON);
+    snprintf(buf, sizeof(buf), "%.16E", DBL_MAX);
+  }
 #pragma omp parallel default(none), \
     private(node_flag, elem_flag, local_mesh, nrank, iS, iE, i,         \
             current_domain, rtc, ofheader, ofname),                     \

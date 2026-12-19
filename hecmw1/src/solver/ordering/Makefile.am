@@ -19,12 +19,16 @@ REFINERINCDIR     = @refinerincdir@
 REFINERLIBDIR     = @refinerlibdir@
 REFINERLIBS       = @refinerlibs@
 
+METISDIR          = @metisdir@
+METISINCDIR       = @metisincdir@
+METIS_CFLAGS      = @metis_cflags@
+
 CC                = @cc@
 CFLAGS            = @cflags@
 BASE_CFLAGS       = @base_cflags@
 MPI_CFLAGS        = @mpi_cflags@
 HECMW_CFLAGS      = @hecmw_cflags@
-ALL_CFLAGS        = $(BASE_CFLAGS) $(HECMW_CFLAGS) $(MPI_CFLAGS) $(CFLAGS)
+ALL_CFLAGS        = $(METIS_CFLAGS) $(BASE_CFLAGS) $(HECMW_CFLAGS) $(MPI_CFLAGS) $(CFLAGS)
 LDFLAGS           = @ldflags@
 MPI_LDFLAGS       = @mpi_ldflags@
 HECMW_LDFLAGS     = @hecmw_ldflags@
@@ -75,7 +79,8 @@ F90OBJFILEPOSTFIX = @f90objfilepostfix@
 	$(F90) -c $< $(ALL_F90FLAGS) $(F90OPTFLAGS)
 
 #-----------------------------------------------------------------------------#
-OBJS =
+OBJS = \
+	hecmw_ordering_metis_c.@cobjfilepostfix@
 
 OBJSF = \
 	hecmw_ordering_qmd.@f90objfilepostfix@ \
