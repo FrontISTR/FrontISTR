@@ -7,6 +7,7 @@
 
 #include <stdbool.h>
 #include "api/fstr_api_solid.h"
+#include "api/hecmw_api_common.h"
 
 typedef enum {
   INFINITESIMAL = 0,
@@ -39,8 +40,8 @@ void fstr_api_solid_init_material(fstr_solid_handle solid,int n);
 
 fstr_material_handle fstr_api_solid_material(fstr_solid_handle solid,int cid);
 fstr_material_type fstr_api_material_type(const fstr_material_handle material);
-void fstr_api_material_get_name(const fstr_material_handle material,char* name,int len);
-void fstr_api_material_set_name(fstr_material_handle material,char* name);
+void fstr_api_material_get_name(const fstr_material_handle material,char name[HECMW_NAME_LEN_C]);
+void fstr_api_material_set_name(fstr_material_handle material,const char* name);
 
 bool fstr_api_material_isElastic(const fstr_material_handle material);
 bool fstr_api_material_isElastoplastic(const fstr_material_handle material);
@@ -60,19 +61,19 @@ void fstr_api_material_set_density(fstr_material_handle material,double density)
 double fstr_api_material_expansion(const fstr_material_handle material);
 void fstr_api_material_set_expansion(fstr_material_handle material,double expansion);
 
-void fstr_api_material_get_plastic_size(const fstr_material_handle material,char* yield,char* harden,int* nvar,int* rows,int* cols);
+void fstr_api_material_get_plastic_size(const fstr_material_handle material,char yield[HECMW_NAME_LEN_C],char harden[HECMW_NAME_LEN_C],int* nvar,int* rows,int* cols);
 void fstr_api_material_get_plastic_vars(const fstr_material_handle material,double* variables);
-void fstr_api_material_set_plastic(fstr_material_handle material,char* yield,char* harden,double* variables,int rows,int cols);
+void fstr_api_material_set_plastic(fstr_material_handle material,const char* yield,char* harden,double* variables,int rows,int cols);
 
-void fstr_api_material_get_hyperelastic(const fstr_material_handle material,char* type,double* variables);
-void fstr_api_material_set_hyperelastic(fstr_material_handle material,char* type,double* variables);
+void fstr_api_material_get_hyperelastic(const fstr_material_handle material,char type[HECMW_NAME_LEN_C],double* variables);
+void fstr_api_material_set_hyperelastic(fstr_material_handle material,const char* type,double* variables);
 
 void fstr_api_material_get_viscoelastic_size(const fstr_material_handle material,int* rows,int* cols);
 void fstr_api_material_get_viscoelastic_vars(const fstr_material_handle material,double* variables);
 void fstr_api_material_set_viscoelastic(fstr_material_handle material,double* variables,int rows,int cols);
 
-void fstr_api_material_get_creep_size(const fstr_material_handle material,char* type,int* rows,int* cols);
+void fstr_api_material_get_creep_size(const fstr_material_handle material,char type[HECMW_NAME_LEN_C],int* rows,int* cols);
 void fstr_api_material_get_creep_vars(const fstr_material_handle material,double* variables);
-void fstr_api_material_set_creep(fstr_material_handle material,char* type,double* variables,int rows,int cols);
+void fstr_api_material_set_creep(fstr_material_handle material,const char* type,double* variables,int rows,int cols);
 
 #endif

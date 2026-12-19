@@ -11,8 +11,8 @@
 int main()
 {
     printf("FrontISTR API Test : hecmwST_result_data\n");
-    void* result1 = hecmw_api_result_new();
-    void* result2 = hecmw_api_result_new();
+    hecmw_result_handle result1 = hecmw_api_result_new();
+    hecmw_result_handle result2 = hecmw_api_result_new();
     assert(result1 != 0);
     assert(result2 != 0);
     assert(hecmw_api_result_ng_component(result1)==0);

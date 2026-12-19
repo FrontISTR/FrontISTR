@@ -8,6 +8,7 @@
 #include <string.h>
 #include <assert.h>
 #include "api/hecmw_api_local_mesh.h"
+#include "api/hecmw_api_common.h"
 #include "api/fstr_api_param.h"
 #include "api/fstr_api_solid.h"
 #include "api/fstr_api_material.h"
@@ -15,8 +16,8 @@
 int main(void)
 {
     printf("FrontISTR API Test : fstr_material\n");
-    void* mesh1 = hecmw_api_mesh_new();
-    void* mesh2 = hecmw_api_mesh_new();
+    hecmw_local_mesh_handle mesh1 = hecmw_api_mesh_new();
+    hecmw_local_mesh_handle mesh2 = hecmw_api_mesh_new();
     fstr_param_handle param1 = fstr_api_param_new();
     fstr_param_handle param2 = fstr_api_param_new();
     fstr_api_param_init(param1,mesh1);
@@ -38,8 +39,8 @@ int main(void)
 
     // elastic
     fstr_api_material_set_name(mat1,"MAT1");
-    char buf[32];
-    fstr_api_material_get_name(mat1,buf,32);
+    char buf[HECMW_NAME_LEN_C];
+    fstr_api_material_get_name(mat1,buf);
     assert(strcmp("MAT1",buf)==0);
     fstr_api_material_set_elastic(mat1,1000.0,0.3);
     assert(fstr_api_material_type(mat1)==ELASTIC);
@@ -74,7 +75,7 @@ int main(void)
     assert(fstr_api_material_nlgeom(mat2)==INFINITESIMAL);
     fstr_api_material_set_nlgeom(mat2,UPDATELAG);
     assert(fstr_api_material_nlgeom(mat2)==UPDATELAG);
-    char yield[32], harden[32];
+    char yield[HECMW_NAME_LEN_C], harden[HECMW_NAME_LEN_C];
     int nvars, rows, cols;
     fstr_api_material_get_plastic_size(mat2,yield,harden,&nvars,&rows,&cols);
     assert(nvars==0);
@@ -118,7 +119,7 @@ int main(void)
     assert(fstr_api_material_nlgeom(mat5)==INFINITESIMAL);
     fstr_api_material_set_nlgeom(mat5,TOTALLAG);
     assert(fstr_api_material_nlgeom(mat5)==TOTALLAG);
-    char type[32];
+    char type[HECMW_NAME_LEN_C];
     fstr_api_material_get_hyperelastic(mat5,type,var);
     assert(strcmp("ARRUDA-BOYCE",type)==0);
     for(int i=0;i<3;i++){
