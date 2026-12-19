@@ -7,6 +7,7 @@
 #define fstr_api_paramH
 
 #include <stdbool.h>
+#include "api/hecmw_api_local_mesh.h"
 
 typedef enum {
   kstPRECHECK    = 0,
@@ -32,7 +33,7 @@ typedef struct fstr_param_handle_t* fstr_param_handle;
 
 fstr_param_handle fstr_api_param_new();
 void fstr_api_param_delete(fstr_param_handle param);
-void fstr_api_param_init(fstr_param_handle param,void* mesh);
+void fstr_api_param_init(fstr_param_handle param,hecmw_local_mesh_handle mesh);
 
 fstr_solution_type fstr_api_param_solution_type(const fstr_param_handle param);
 void fstr_api_param_set_solution_type(fstr_param_handle param,fstr_solution_type stype);

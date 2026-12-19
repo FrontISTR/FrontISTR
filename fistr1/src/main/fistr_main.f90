@@ -125,7 +125,9 @@ contains
     call fstr_init_file
 
     ! ------- initial value setting -------------
-    call fstr_mat_init  ( hecMAT   )
+    call hecmw_mat_init_param( hecMAT )
+    ! -1 = not given; fstr_mat_resolve_recyclepre sets the default
+    call hecmw_mat_set_maxrecycle_precond( hecMAT, -1 )
     call fstr_param_init( fstrPARAM, hecMESH )
 
     call fstr_solid_init( fstrSOLID )
