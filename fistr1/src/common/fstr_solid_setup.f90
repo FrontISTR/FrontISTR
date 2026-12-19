@@ -214,6 +214,34 @@ contains
         call hecmw_abort( hecmw_comm_get_comm())
       end if
     end if
+
+    if( fstrSOLID%TEMP_ngrp_tot > 0 .or. fstrSOLID%TEMP_irres > 0 ) then
+      allocate ( fstrSOLID%temperature( hecMESH%n_node )      ,stat=ierror )
+      if( ierror /= 0 ) then
+        write(idbg,*) 'stop due to allocation error <FSTR_SOLID, TEMPERATURE>'
+        write(idbg,*) '  rank = ', myrank,'  ierror = ',ierror
+        call flush(idbg)
+        call hecmw_abort( hecmw_comm_get_comm())
+      end if
+      fstrSOLID%temperature = fstrSOLID%ref_temp
+      allocate ( fstrSOLID%last_temp( hecMESH%n_node )      ,stat=ierror )
+      if( ierror /= 0 ) then
+        write(idbg,*) 'stop due to allocation error <FSTR_SOLID, LAST_TEMP>'
+        write(idbg,*) '  rank = ', myrank,'  ierror = ',ierror
+        call flush(idbg)
+        call hecmw_abort( hecmw_comm_get_comm())
+      end if
+      fstrSOLID%last_temp = 0.d0
+      allocate ( fstrSOLID%temp_bak( hecMESH%n_node )      ,stat=ierror )
+      if( ierror /= 0 ) then
+        write(idbg,*) 'stop due to allocation error <FSTR_SOLID, TEMP_BAK>'
+        write(idbg,*) '  rank = ', myrank,'  ierror = ',ierror
+        call flush(idbg)
+        call hecmw_abort( hecmw_comm_get_comm())
+      end if
+      fstrSOLID%temp_bak = 0.d0
+    endif
+
     allocate ( fstrSOLID%QFORCE( ntotal )      ,stat=ierror )
     if( ierror /= 0 ) then
       write(idbg,*) 'stop due to allocation error <FSTR_SOLID, QFORCE>'
