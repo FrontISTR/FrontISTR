@@ -1,0 +1,18 @@
+!!
+!! Non-structural mass NSM of MITC shells in eigen analysis.
+!! The cantilever plates of 741 and 731 elements of dynamic/section_nsm/mitc_lumped_nsm (t = 0.5,
+!! rho = 1.0e-3) with NSM = 5.0e-4 per unit area. The total mass 2.0e-2 is that of the density
+!! 2.0e-3 and no NSM. The eigenvalues 1.2823e1 and 1.3036e1 are 0.05 % above 1.2816e1 and 1.3030e1
+!! with that density, since NSM has no rotary inertia while the density doubles it.
+!!
+!SOLUTION, TYPE=EIGEN
+!SECTION, SECNUM=1, NSM=5.0E-04
+!EIGEN
+ 2
+!BOUNDARY
+ FIX, 1, 6, 0.0
+!SOLVER,METHOD=CG,PRECOND=3,ITERLOG=NO,TIMELOG=NO
+ 10000, 1
+ 1.0e-10, 1.0, 0.0
+!WRITE,RESULT
+!END

@@ -162,46 +162,52 @@ contains
     if(do_lumping) call get_lumped_mass(nn, ndof, mass, lumped)
   end subroutine mass_C3
 
-  subroutine mass_S3(surf, thick, rho, mass)
+  !> nsm is the non-structural mass per unit area
+  subroutine mass_S3(surf, thick, rho, nsm, mass)
     implicit none
     real(kind=kreal) :: surf
     real(kind=kreal) :: thick
     real(kind=kreal) :: rho
+    real(kind=kreal) :: nsm
     real(kind=kreal), intent(out) :: mass(:,:)
     integer(kint) :: i
     mass = 0.0d0
     do i = 1, 9
-      mass(i,i) = surf*thick*rho/3.0d0
+      mass(i,i) = surf*(thick*rho + nsm)/3.0d0
     enddo
   end subroutine mass_S3
 
-  subroutine mass_S4(surf, thick, rho, mass)
+  !> nsm is the non-structural mass per unit area
+  subroutine mass_S4(surf, thick, rho, nsm, mass)
     implicit none
     real(kind=kreal) :: surf
     real(kind=kreal) :: thick
     real(kind=kreal) :: rho
+    real(kind=kreal) :: nsm
     real(kind=kreal), intent(out) :: mass(:,:)
     integer(kint) :: i
     mass = 0.0d0
     do i = 1, 12
-      mass(i,i) = surf*thick*rho/4.0d0
+      mass(i,i) = surf*(thick*rho + nsm)/4.0d0
     enddo
   end subroutine mass_S4
 
   !> Lumped mass of 611 beams. The rotational inertia rho*(Iy+Iz)*length/2 is given about all
   !> the three axes, so that the diagonal mass does not depend on the direction of the beam.
-  subroutine mass_Beam(surf, length, rho, Iy, Iz, mass)
+  !> nsm is the non-structural mass per unit length, which has no rotational inertia.
+  subroutine mass_Beam(surf, length, rho, Iy, Iz, nsm, mass)
     implicit none
     real(kind=kreal) :: surf
     real(kind=kreal) :: length
     real(kind=kreal) :: rho
     real(kind=kreal) :: Iy, Iz
+    real(kind=kreal) :: nsm
     real(kind=kreal), intent(out) :: mass(:,:)
     integer(kint) :: i
     mass = 0.0d0
     do i = 1, 12
       if( mod(i-1, 6) < 3 ) then
-        mass(i,i) = 0.5d0*surf*length*rho
+        mass(i,i) = 0.5d0*(surf*rho + nsm)*length
       else
         mass(i,i) = 0.5d0*(Iy + Iz)*length*rho
       endif
@@ -209,23 +215,72 @@ contains
   end subroutine mass_Beam
 
   !> Lumped mass of 641 beams, whose nodes 3 and 4 carry the rotations of the nodes 1 and 2
-  subroutine mass_Beam_33(surf, length, rho, Iy, Iz, mass)
+  subroutine mass_Beam_33(surf, length, rho, Iy, Iz, nsm, mass)
     implicit none
     real(kind=kreal) :: surf
     real(kind=kreal) :: length
     real(kind=kreal) :: rho
     real(kind=kreal) :: Iy, Iz
+    real(kind=kreal) :: nsm
     real(kind=kreal), intent(out) :: mass(:,:)
     integer(kint) :: i
     mass = 0.0d0
     do i = 1, 12
       if( i <= 6 ) then
-        mass(i,i) = 0.5d0*surf*length*rho
+        mass(i,i) = 0.5d0*(surf*rho + nsm)*length
       else
         mass(i,i) = 0.5d0*(Iy + Iz)*length*rho
       endif
     enddo
   end subroutine mass_Beam_33
+
+  !> Add the non-structural mass nsm per unit area of 731, 741 and 743 shells to the translations.
+  !> The consistent mass integrates nsm*N^T*N on the reference surface, where the interpolation of
+  !> the translations has no term of the rotations. The lumped mass distributes nsm*(area) to the
+  !> nodes in proportion to the diagonal of the consistent mass, as mass_Shell does.
+  subroutine mass_Shell_nsm(etype, nn, elem, nsm, mass, lumped)
+    use elementInfo
+    implicit none
+    integer(kind=kint), intent(in) :: etype, nn
+    real(kind=kreal), intent(in) :: elem(3, nn), nsm
+    real(kind=kreal), intent(inout) :: mass(:, :), lumped(:)
+
+    integer(kind=kint), parameter :: ndof = 6
+    integer(kind=kint) :: lx, a, b, i
+    real(kind=kreal) :: naturalcoord(2), shapefunc(nn), shapederiv(nn, 2)
+    real(kind=kreal) :: g1(3), g2(3), g3(3), weight, area, totdiag, diag(nn)
+
+    area = 0.0d0
+    diag(:) = 0.0d0
+    do lx = 1, NumOfQuadPoints(etype)
+      call getQuadPoint(etype, lx, naturalcoord)
+      call getShapeFunc(etype, naturalcoord, shapefunc)
+      call getShapeDeriv(etype, naturalcoord, shapederiv)
+      g1 = matmul(elem, shapederiv(:, 1))
+      g2 = matmul(elem, shapederiv(:, 2))
+      g3(1) = g1(2)*g2(3) - g1(3)*g2(2)
+      g3(2) = g1(3)*g2(1) - g1(1)*g2(3)
+      g3(3) = g1(1)*g2(2) - g1(2)*g2(1)
+      weight = getWeight(etype, lx)*sqrt(dot_product(g3, g3))
+      area = area + weight
+      do a = 1, nn
+        diag(a) = diag(a) + nsm*weight*shapefunc(a)*shapefunc(a)
+        do b = 1, nn
+          do i = 1, 3
+            mass(ndof*(a-1)+i, ndof*(b-1)+i) = mass(ndof*(a-1)+i, ndof*(b-1)+i) &
+              + nsm*weight*shapefunc(a)*shapefunc(b)
+          enddo
+        enddo
+      enddo
+    enddo
+
+    totdiag = sum(diag)
+    do a = 1, nn
+      do i = 1, 3
+        lumped(ndof*(a-1)+i) = lumped(ndof*(a-1)+i) + diag(a)*nsm*area/totdiag
+      enddo
+    enddo
+  end subroutine mass_Shell_nsm
 
   subroutine get_lumped_mass(nn, ndof, mass, lumped)
     use hecmw

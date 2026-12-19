@@ -1,0 +1,23 @@
+!!
+!! Non-structural mass NSM of beam and shell sections with solid elements in eigen analysis.
+!! Cantilevers of 611, 731 and 741 elements (rho = 1.0e-3, A = 2.0, t = 0.5) and a separate solid clamped
+!! at its bottom, with which they are solved as 641, 761 and 781. NSM = 5.0e-4 of the shells and 2.0e-3
+!! of the beam double their mass. The total mass is 4.0e-2 (611) + 2.0e-2 (731, 741) + 1.0e-3 (361)
+!! = 6.1e-2. The modes 1 and 2, 1.2829e1 and 1.3043e1, are the bending of the 741 and 731 plates and
+!! agree with the density 2.0e-3 and no NSM. The modes 3 and 4, 2.4765e1 and 4.9530e1, are the bending
+!! of the beam about y and z (Iz = 2 Iy), 0.3 % above 2.4696e1 and 4.9391e1 with that density, since NSM
+!! has no rotary inertia.
+!!
+!SOLUTION, TYPE=EIGEN
+!SECTION, SECNUM=1, NSM=5.0E-04
+!SECTION, SECNUM=2, NSM=2.0E-03
+!EIGEN
+ 4
+!BOUNDARY
+ FIX, 1, 6, 0.0
+ FIXS, 1, 3, 0.0
+!SOLVER,METHOD=CG,PRECOND=3,ITERLOG=NO,TIMELOG=NO
+ 10000, 1
+ 1.0e-10, 1.0, 0.0
+!WRITE,RESULT
+!END

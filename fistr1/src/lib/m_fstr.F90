@@ -686,6 +686,8 @@ module m_fstr
     integer              :: elemopt611=0
     !> shear correction factors of 611 TIMOSHENKO beams in the local y and z directions
     real(kind=kreal)     :: kappa(2)=1.d0
+    !> non-structural mass per unit length of beams and per unit area of shells
+    real(kind=kreal)     :: nsm=0.d0
   end type tSection
 
   !> Integration points of the material state of a plane or solid element:

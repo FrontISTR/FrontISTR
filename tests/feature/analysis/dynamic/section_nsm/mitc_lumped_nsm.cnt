@@ -1,0 +1,34 @@
+###############################################
+## Dynamic implicit analysis: non-structural mass NSM of MITC shells with lumped mass (idx_mas=1)
+## The cantilever plates of 741 and 731 elements of shell_mass/mitc_lumped (rho = 1.0e-3) with t = 0.5
+## and NSM = 5.0e-4 per unit area, which doubles the translational mass.
+## The total mass 2.0e-2 is that of the density 2.0e-3 and no NSM, and the displacements agree with
+## it within 0.2 %, since NSM has no rotary inertia while the density doubles it.
+###############################################
+!SOLUTION, TYPE=DYNAMIC
+!SECTION, SECNUM=1, NSM=5.0E-04
+!DYNAMIC
+ 1, 1
+ 0.0, 0.4, 10, 0.04
+ 0.5, 0.25
+ 1, 1, 0.0, 0.0
+ 100, MON, 1
+ 1, 1, 1, 1, 0, 0
+!BOUNDARY
+ FIX, 1, 6, 0.0
+!CLOAD
+ TIP4, 3, -5.0E-03
+ TIP3, 3, -5.0E-03
+!MATERIAL, NAME=M1
+!ELASTIC
+ 1.00000000E+03, 3.00000000E-01
+!DENSITY
+ 1.00000000E-03
+!SOLVER,METHOD=CG,PRECOND=3,ITERLOG=NO,TIMELOG=NO
+ 10000, 1
+ 1.00e-10, 1.00, 0.0
+!STEP
+!WRITE,RESULT,FREQUENCY=5
+!OUTPUT_RES
+ DISP,ON
+!END

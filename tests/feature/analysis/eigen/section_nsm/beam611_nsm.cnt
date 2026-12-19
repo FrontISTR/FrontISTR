@@ -1,0 +1,18 @@
+!!
+!! Non-structural mass NSM of a 611 beam section in eigen analysis.
+!! The cantilever of numerical/eigen/cantilever_modes (rho = 8.01e-10) with A = 2 and Iz = 2 Iy, and
+!! NSM = 1.602e-9 per unit length. The total mass is 3.204e-8, the same as with the density 1.602e-9
+!! and no NSM. The first bending eigenvalues about y and z, 1.2708e8 and 2.5415e8, are 0.3 % above
+!! 1.2671e8 and 2.5342e8 with that density, since NSM has no rotary inertia while the density doubles it.
+!!
+!SOLUTION, TYPE=EIGEN
+!SECTION, SECNUM=1, NSM=1.602E-09
+!EIGEN
+ 3
+!BOUNDARY
+  FIX, 1, 6,   0.0
+!SOLVER,METHOD=CG,PRECOND=3,ITERLOG=NO,TIMELOG=NO
+ 10000, 1
+ 1.0e-8, 1.0, 0.0
+!WRITE,RESULT
+!END

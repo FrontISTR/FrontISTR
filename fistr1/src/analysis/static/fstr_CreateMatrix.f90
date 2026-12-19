@@ -601,6 +601,8 @@ contains
     else if( ( ic_type == 741 ) .or. ( ic_type == 743 ) .or. ( ic_type == 731 ) ) then
       rho = material%variables(M_DENSITY)
       call mass_shell(ic_type, nn, ecoord(1:3,1:nn), rho, thick, fstrSOLID%elements(icel)%gausses, mass_mat, lumped)
+      if( fstrSOLID%sections(isect)%nsm > 0.0d0 ) &
+        call mass_Shell_nsm(ic_type, nn, ecoord(1:3,1:nn), fstrSOLID%sections(isect)%nsm, mass_mat, lumped)
       if( use_lumped_mass ) call set_diagonal_mass(nn*ndof, lumped, mass_mat)
 
     elseif( ic_type==301 ) then
@@ -617,24 +619,24 @@ contains
       length = get_length(ecoord(1:3,1:nn))
       rho = material%variables(M_DENSITY)
       call mass_Beam(surf, length, rho, hecMESH%section%sect_R_item(ihead+5), &
-        hecMESH%section%sect_R_item(ihead+6), mass_mat)
+        hecMESH%section%sect_R_item(ihead+6), fstrSOLID%sections(isect)%nsm, mass_mat)
 
     else if( ic_type == 641 ) then
       surf = hecMESH%section%sect_R_item(ihead+4)
       length = get_length(ecoord(1:3,1:nn))
       rho = material%variables(M_DENSITY)
       call mass_Beam_33(surf, length, rho, hecMESH%section%sect_R_item(ihead+5), &
-        hecMESH%section%sect_R_item(ihead+6), mass_mat)
+        hecMESH%section%sect_R_item(ihead+6), fstrSOLID%sections(isect)%nsm, mass_mat)
 
     else if( ic_type == 761 ) then   ! for shell-solid mixed analysis
       surf = get_face3(ecoord(1:3,1:nn))
       rho = material%variables(M_DENSITY)
-      call mass_S3(surf, thick, rho, mass_mat)
+      call mass_S3(surf, thick, rho, fstrSOLID%sections(isect)%nsm, mass_mat)
 
     else if( ic_type == 781 ) then   ! for shell-solid mixed analysis
       surf = get_face4(ecoord(1:3,1:nn))
       rho = material%variables(M_DENSITY)
-      call mass_S4(surf, thick, rho, mass_mat)
+      call mass_S4(surf, thick, rho, fstrSOLID%sections(isect)%nsm, mass_mat)
 
     else if( ic_type == 511 .or. ic_type == 3414 .or. ic_type == 881 .or. ic_type == 891 ) then
       ! no element mass

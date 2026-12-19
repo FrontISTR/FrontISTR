@@ -1,0 +1,26 @@
+###############################################
+## Dynamic implicit analysis: gravity on the non-structural mass NSM of shells with solid elements
+## Plates of 741 and 731 elements, solved as 781 and 761, and a separate solid without supports fall
+## by the gravity. The acceleration of every node is -9.8 in the z direction, whatever NSM is, since
+## the load and the mass have the same NSM.
+###############################################
+!SOLUTION, TYPE=DYNAMIC
+!SECTION, SECNUM=1, NSM=5.0E-04
+!DYNAMIC
+ 1, 1
+ 0.0, 0.4, 10, 0.04
+ 0.5, 0.25
+ 1, 1, 0.0, 0.0
+ 100, MON, 1
+ 1, 1, 1, 1, 0, 0
+!DLOAD
+ ALL, GRAV, 9.8, 0.0, 0.0, -1.0
+!SOLVER,METHOD=CG,PRECOND=3,ITERLOG=NO,TIMELOG=NO
+ 10000, 1
+ 1.00e-10, 1.00, 0.0
+!STEP
+!WRITE,RESULT,FREQUENCY=5
+!OUTPUT_RES
+ DISP,ON
+ ACC,ON
+!END

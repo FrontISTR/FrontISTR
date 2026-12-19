@@ -412,8 +412,8 @@ contains
 
     integer(kind=kint)            :: i, j, k, sect_id, orien_id
     integer(kind=kint)            :: elemopt241, elemopt242, elemopt341, elemopt361, elemopt362, elemopt611
-    integer(kind=kint)            :: is_kappa
-    real(kind=kreal)              :: kappa(2)
+    integer(kind=kint)            :: is_kappa, is_nsm
+    real(kind=kreal)              :: kappa(2), nsm
     integer(kind=kint),save       :: cache = 1
     character(len=HECMW_NAME_LEN) :: sect_orien
     character(19) :: form241list = 'FI,RI '
@@ -460,6 +460,15 @@ contains
     if( minval(kappa) < epsilon(1.d0) ) &
       call fstr_setup_util_err_stop( 'fstr control file error : !SECTION : KAPPA_Y and KAPPA_Z must be positive.' )
 
+    if( fstr_ctrl_get_param_ex( ctrl, 'NSM ', '# ', 0, 'E', is_nsm )/= 0) return
+    nsm = 0.d0
+    if( fstr_ctrl_get_param_ex( ctrl, 'NSM ', '# ', 0, 'R', nsm )/= 0) return
+    if( is_nsm > 0 .and. hecMESH%section%sect_type(sect_id) /= HECMW_SECT_TYPE_BEAM .and. &
+        hecMESH%section%sect_type(sect_id) /= HECMW_SECT_TYPE_SHELL ) &
+      call fstr_setup_util_err_stop( 'fstr control file error : !SECTION : NSM requires a section of TYPE=BEAM or SHELL.' )
+    if( nsm < 0.d0 ) &
+      call fstr_setup_util_err_stop( 'fstr control file error : !SECTION : NSM must not be negative.' )
+
     ! sectional orientation ID
     orien_id = -1
     if( fstr_ctrl_get_param_ex( ctrl, 'ORIENTATION ',  '# ',  0, 'S', sect_orien )/= 0) return
@@ -494,6 +503,7 @@ contains
       if( elemopt362 > 0 ) sections(i)%elemopt362 = elemopt362
       if( elemopt611 > 0 ) sections(i)%elemopt611 = elemopt611
       if( is_kappa > 0 ) sections(i)%kappa(:) = kappa(:)
+      if( is_nsm > 0 ) sections(i)%nsm = nsm
       hecMESH%section%sect_orien_ID(i) = orien_id
     enddo
 

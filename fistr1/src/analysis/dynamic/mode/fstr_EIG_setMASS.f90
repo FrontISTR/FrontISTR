@@ -84,32 +84,34 @@ contains
           rho = fstrSOLID%materials(cid)%variables(M_DENSITY)
           thick = fstrSOLID%sections(isect)%thickness
           call mass_shell(ic_type, nn, ecoord(1:3,1:nn), rho, thick, fstrSOLID%elements(icel)%gausses, mass, lumped)
+          if( fstrSOLID%sections(isect)%nsm > 0.0d0 ) &
+            call mass_Shell_nsm(ic_type, nn, ecoord(1:3,1:nn), fstrSOLID%sections(isect)%nsm, mass, lumped)
 
         elseif(ic_type == 761)then
           surf = get_face3(ecoord(1:3,1:nn))
           rho = fstrSOLID%materials(cid)%variables(M_DENSITY)
           thick = fstrSOLID%sections(isect)%thickness
-          val = surf*thick*rho/3.0d0
+          val = surf*(thick*rho + fstrSOLID%sections(isect)%nsm)/3.0d0
 
         elseif(ic_type == 781)then
           surf = get_face4(ecoord(1:3,1:nn))
           rho = fstrSOLID%materials(cid)%variables(M_DENSITY)
           thick = fstrSOLID%sections(isect)%thickness
-          val = surf*thick*rho/4.0d0
+          val = surf*(thick*rho + fstrSOLID%sections(isect)%nsm)/4.0d0
 
         elseif(ic_type == 611)then
           surf = hecMESH%section%sect_R_item(ihead+4)
           length = get_length(ecoord(1:3,1:nn))
           rho = fstrSOLID%materials(cid)%variables(M_DENSITY)
           call mass_Beam(surf, length, rho, hecMESH%section%sect_R_item(ihead+5), &
-            hecMESH%section%sect_R_item(ihead+6), mass)
+            hecMESH%section%sect_R_item(ihead+6), fstrSOLID%sections(isect)%nsm, mass)
 
         elseif(ic_type == 641)then
           surf = hecMESH%section%sect_R_item(ihead+4)
           length = get_length(ecoord(1:3,1:nn))
           rho = fstrSOLID%materials(cid)%variables(M_DENSITY)
           call mass_Beam_33(surf, length, rho, hecMESH%section%sect_R_item(ihead+5), &
-            hecMESH%section%sect_R_item(ihead+6), mass)
+            hecMESH%section%sect_R_item(ihead+6), fstrSOLID%sections(isect)%nsm, mass)
 
         elseif(ic_type == 301)then
           surf = hecMESH%section%sect_R_item(ihead+1)
