@@ -25,9 +25,6 @@ int main(void)
     fstr_api_param_set_solution_type(param2,kstEIGEN);
     assert(fstr_api_param_solution_type(param2)==kstEIGEN);
 
-    fstr_api_param_set_ref_temp(param2,123.0);
-    assert(fstr_api_param_ref_temp(param2)==123.0);
-
     fstr_api_param_delete(param1);
     fstr_api_param_delete(param2);
     hecmw_api_mesh_delete(mesh1);

@@ -48,6 +48,7 @@ contains
     fstrSOLID%DLOAD_follow      = 1
     fstrSOLID%TEMP_ngrp_tot     = 0
     fstrSOLID%SPRING_ngrp_tot   = 0
+    fstrSOLID%ref_temp          = 0.d0
     fstrSOLID%TEMP_irres        = 0
     fstrSOLID%TEMP_tstep        = 1
     fstrSOLID%TEMP_interval     = 1
@@ -1246,6 +1247,22 @@ contains
     if( rcode /= 0 ) call fstr_ctrl_err_stop
 
   end subroutine fstr_setup_STATIC
+
+  !-----------------------------------------------------------------------------!
+  !> Read in !REFTEMP                                                          !
+  !-----------------------------------------------------------------------------!
+
+  subroutine fstr_setup_REFTEMP( ctrl, P )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+
+    integer(kind=kint) :: rcode
+
+    rcode = fstr_ctrl_get_REFTEMP( ctrl, P%SOLID%ref_temp )
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
+
+  end subroutine fstr_setup_REFTEMP
 
   !-----------------------------------------------------------------------------!
   !> Read in !BOUNDARY                                                    !

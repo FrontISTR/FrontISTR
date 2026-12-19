@@ -153,8 +153,6 @@ module m_fstr
     integer(kind=kint) :: nlsolver_method=0          !< solver method number for nonlinear equation
     logical            :: nlgeom=.false.             !< is geometrical nonlinearity considered
 
-    real(kind=kreal)   :: ref_temp=0.d0    !< 
-
     !> output control
     integer(kind=kint) :: fg_echo=kOFF       !< output echo   (kYES/kNO) (=IECHO)
     integer(kind=kint) :: fg_result=kOFF     !< output result (kYES/kNO) (=IRESULT)
@@ -285,6 +283,7 @@ module m_fstr
     real(kind=kreal), pointer   :: DLOAD_ngrp_params    (:,:) =>null()
 
     !> TEMPERATURE
+    real(kind=kreal)   :: ref_temp=0.d0
     integer(kind=kint) :: TEMP_ngrp_tot=0                        !< Following temperature conditions
     integer(kind=kint) :: TEMP_irres=0
     integer(kind=kint) :: TEMP_tstep=0
@@ -1116,8 +1115,6 @@ contains
     fstrPARAM%solution_type = kstSTATIC
     fstrPARAM%nlgeom        = .false.
     fstrPARAM%nlsolver_method = knsmNEWTON
-
-    fstrPARAM%ref_temp   = 0
 
     ! output control
     fstrPARAM%fg_echo       = kOFF
