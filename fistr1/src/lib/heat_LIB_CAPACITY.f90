@@ -10,20 +10,17 @@ contains
   subroutine heat_capacity_C1(etype, nn, ecoord, temperature, surf, lumped, &
       fstrHEAT, IMAT)
     use hecmw
-    use m_heat_LIB
     implicit none
     integer(kind=kint), intent(in) :: etype !< element type
     integer(kind=kint), intent(in) :: nn !< number of elemental nodes
     real(kind=kreal), intent(in) :: temperature(nn) !< temperature
     real(kind=kreal), intent(inout) :: lumped(:) !< mass matrix
-    ! integer(kind=kint) :: ntab1, ntab2
     real(kind=kreal) :: ecoord(3, nn)
-    real(kind=kreal) :: dx, dy, dz, surf, val, temp, length
-    real(kind=kreal) :: SPE(3), DEN(3)
-    ! real(kind=kreal) :: temp1(ntab1), funcA1(ntab1+1), funcB1(ntab1+1)
-    ! real(kind=kreal) :: temp2(ntab2), funcA2(ntab2+1), funcB2(ntab2+1)
+    real(kind=kreal) :: dx, dy, dz, surf, val, temp(1), length
+    real(kind=kreal) :: SPE(1), DEN(1)
     type(fstr_heat) :: fstrHEAT
     integer(kind=kint) :: IMAT
+    logical :: ierr
 
     if(etype == 611)then
       ecoord(1,2) = ecoord(1,3); ecoord(2,2) = ecoord(2,3); ecoord(3,2) = ecoord(3,3)
@@ -35,9 +32,9 @@ contains
     length = dsqrt(dx*dx + dy*dy + dz*dz)
     val = surf*length
 
-    temp = (temperature(1) + temperature(2))*0.5d0
-    call heat_fetch_specheat(fstrHEAT,IMAT,temp,SPE)
-    call heat_fetch_density(fstrHEAT,IMAT,temp,DEN)
+    temp(1) = (temperature(1) + temperature(2))*0.5d0
+    call fetch_TableData( MC_SPECIFIC_HEAT, fstrHEAT%materials(IMAT)%dict, SPE, ierr, temp )
+    call fetch_TableData( MC_DENSITY, fstrHEAT%materials(IMAT)%dict, DEN, ierr, temp )
 
     lumped(1) = val*SPE(1)*DEN(1)*0.5d0
     lumped(2) = val*SPE(1)*DEN(1)*0.5d0
@@ -48,7 +45,6 @@ contains
     use mMechGauss
     use m_MatMatrix
     use elementInfo
-    use m_heat_LIB
     implicit none
     !type(tGaussStatus), intent(in) :: gausses(:)             !< status of qudrature points
     integer(kind=kint), intent(in) :: etype                  !< element type
@@ -59,12 +55,12 @@ contains
     real(kind=kreal), intent(in) :: temperature(nn) !< temperature
     integer(kind=kint) :: i, j, LX ! , ntab1, ntab2
     real(kind=kreal) :: naturalCoord(2)
-    real(kind=kreal) :: func(nn), thick, temp
+    real(kind=kreal) :: func(nn), thick, temp(1)
     real(kind=kreal) :: det, wg
     real(kind=kreal) :: D(1,1), N(1,nn), DN(1,nn)
     real(kind=kreal) :: gderiv(nn,2)
-    real(kind=kreal) :: SPE(3), DEN(3)
-    logical :: is_lumped
+    real(kind=kreal) :: SPE(1), DEN(1)
+    logical :: is_lumped, ierr
     type(fstr_heat) :: fstrHEAT
     integer(kind=kint) :: IMAT
 
@@ -76,9 +72,9 @@ contains
       call getShapeFunc(etype, naturalCoord, func)
       call getGlobalDeriv(etype, nn, naturalcoord, ecoord, det, gderiv)
 
-      temp = dot_product(func, temperature)
-      call heat_fetch_specheat(fstrHEAT,IMAT,temp,SPE)
-      call heat_fetch_density(fstrHEAT,IMAT,temp,DEN)
+      temp(1) = dot_product(func, temperature)
+      call fetch_TableData( MC_SPECIFIC_HEAT, fstrHEAT%materials(IMAT)%dict, SPE, ierr, temp )
+      call fetch_TableData( MC_DENSITY, fstrHEAT%materials(IMAT)%dict, DEN, ierr, temp )
 
       D(1,1) = SPE(1)*DEN(1)*thick
       wg = getWeight(etype, LX)*det
@@ -105,7 +101,6 @@ contains
     use mMechGauss
     use m_MatMatrix
     use elementInfo
-    use m_heat_LIB
     implicit none
     !type(tGaussStatus), intent(in) :: gausses(:)             !< status of qudrature points
     integer(kind=kint), intent(in) :: etype                  !< element type
@@ -118,12 +113,12 @@ contains
     integer(kind=kint), intent(in) :: IMAT
     integer(kind=kint) :: i, j, LX
     real(kind=kreal) :: naturalCoord(3)
-    real(kind=kreal) :: func(nn), temp
+    real(kind=kreal) :: func(nn), temp(1)
     real(kind=kreal) :: det, wg
     real(kind=kreal) :: D(1, 1), N(1, nn), DN(1, nn)
     real(kind=kreal) :: gderiv(nn, 3)
-    real(kind=kreal) :: SPE(3), DEN(3)
-    logical :: is_lumped
+    real(kind=kreal) :: SPE(1), DEN(1)
+    logical :: is_lumped, ierr
 
     mass = 0.0d0
     lumped = 0.0d0
@@ -133,9 +128,9 @@ contains
       call getShapeFunc(etype, naturalCoord, func)
       call getGlobalDeriv(etype, nn, naturalcoord, ecoord, det, gderiv)
 
-      temp = dot_product(func, temperature)
-      call heat_fetch_specheat(fstrHEAT,IMAT,temp,SPE)
-      call heat_fetch_density(fstrHEAT,IMAT,temp,DEN)
+      temp(1) = dot_product(func, temperature)
+      call fetch_TableData( MC_SPECIFIC_HEAT, fstrHEAT%materials(IMAT)%dict, SPE, ierr, temp )
+      call fetch_TableData( MC_DENSITY, fstrHEAT%materials(IMAT)%dict, DEN, ierr, temp )
 
       D = 0.0d0
       D(1,1) = SPE(1)*DEN(1)
@@ -164,7 +159,6 @@ contains
     use m_MatMatrix
     use elementInfo
     use m_dynamic_mass
-    use m_heat_LIB
     implicit none
     !type(tGaussStatus), intent(in) :: gausses(:)             !< status of qudrature points
     integer(kind=kint), intent(in) :: nn                     !< number of elemental nodes
@@ -175,9 +169,9 @@ contains
     type(fstr_heat), intent(in) :: fstrHEAT
     integer(kind=kint), intent(in) :: IMAT
     integer(kind=kint) :: i
-    real(kind=kreal) :: surf, thick, temp
-    real(kind=kreal) :: SPE(3), DEN(3)
-    logical :: is_lumped
+    real(kind=kreal) :: surf, thick, temp(1)
+    real(kind=kreal) :: SPE(1), DEN(1)
+    logical :: is_lumped, ierr
 
     mass = 0.0d0
     lumped = 0.0d0
@@ -185,9 +179,9 @@ contains
     surf = get_face3(ecoord)
 
     do i = 1, nn
-      temp = temperature(i)
-      call heat_fetch_specheat(fstrHEAT,IMAT,temp,SPE)
-      call heat_fetch_density(fstrHEAT,IMAT,temp,DEN)
+      temp(1) = temperature(i)
+      call fetch_TableData( MC_SPECIFIC_HEAT, fstrHEAT%materials(IMAT)%dict, SPE, ierr, temp )
+      call fetch_TableData( MC_DENSITY, fstrHEAT%materials(IMAT)%dict, DEN, ierr, temp )
 
       mass(i,i) = mass(i,i) + surf*thick*SPE(1)*DEN(1)/3.0d0
     enddo
@@ -201,7 +195,6 @@ contains
     use mMechGauss
     use m_MatMatrix
     use elementInfo
-    use m_heat_LIB
     implicit none
     !type(tGaussStatus), intent(in) :: gausses(:)             !< status of qudrature points
     integer(kind=kint), intent(in) :: nn                     !< number of elemental nodes
@@ -212,13 +205,13 @@ contains
     type(fstr_heat), intent(in) :: fstrHEAT
     integer(kind=kint), intent(in) :: IMAT
     integer(kind=kint) :: i, LX, LY
-    real(kind=kreal) :: thick, temp
+    real(kind=kreal) :: thick, temp(1)
     real(kind=kreal) :: det
-    real(kind=kreal) :: SPE(3), DEN(3)
+    real(kind=kreal) :: SPE(1), DEN(1)
     real(kind=kreal) :: XG(2), RI, SI, RP, SP, RM, SM, HR(4), HS(4)
     real(kind=kreal) :: XR, XS, YR, YS, ZR, ZS
     real(kind=kreal) :: H(4), X(4), Y(4), Z(4)
-    logical :: is_lumped
+    logical :: is_lumped, ierr
 
     mass = 0.0d0
     lumped = 0.0d0
@@ -269,12 +262,12 @@ contains
         det = (YR*ZS - ZR*YS)**2 + (ZR*XS - XR*ZS)**2 + (XR*YS - YR*XS)**2
         det = dsqrt(det)
 
-        temp = 0.0d0
+        temp(1) = 0.0d0
         do i = 1, 4
-          temp = temp + temperature(i)*H(i)
+          temp(1) = temp(1) + temperature(i)*H(i)
         enddo
-        call heat_fetch_specheat(fstrHEAT,IMAT,temp,SPE)
-        call heat_fetch_density(fstrHEAT,IMAT,temp,DEN)
+        call fetch_TableData( MC_SPECIFIC_HEAT, fstrHEAT%materials(IMAT)%dict, SPE, ierr, temp )
+        call fetch_TableData( MC_DENSITY, fstrHEAT%materials(IMAT)%dict, DEN, ierr, temp )
 
         do i = 1, 4
           mass(i,i) = mass(i,i) + SPE(1)*DEN(1)*H(i)*det*thick

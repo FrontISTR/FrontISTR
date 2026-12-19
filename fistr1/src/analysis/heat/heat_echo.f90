@@ -122,29 +122,16 @@ contains
         jS= hecMESH%material%mat_TABLE_index(ic-1) + 1
         jE= hecMESH%material%mat_TABLE_index(ic  )
         nn= jE - jS + 1
-        if (jm.eq.1) write(ILOG,*) ' Density       Temperature   functionA     functionB'
-        if (jm.eq.2) write(ILOG,*) ' Specific heat Temperature   functionA     functionB'
-        if (jm.eq.3) write(ILOG,*) ' Conductivity  Temperature   functionA     functionB'
+        if (jm.eq.1) write(ILOG,*) ' Density       Temperature'
+        if (jm.eq.2) write(ILOG,*) ' Specific heat Temperature'
+        if (jm.eq.3) write(ILOG,*) ' Conductivity  Temperature'
         kc = 0
         do km = jS, jE
           kc = kc + 1
           val  = hecMESH%material%mat_VAL (km)
           temp = hecMESH%material%mat_TEMP(km)
-          if (jm.eq.1) aa = fstrHEAT%RHOfuncA(im,kc)
-          if (jm.eq.1) bb = fstrHEAT%RHOfuncB(im,kc)
-          if (jm.eq.2) aa = fstrHEAT%CPfuncA(im,kc)
-          if (jm.eq.2) bb = fstrHEAT%CPfuncB(im,kc)
-          if (jm.eq.3) aa = fstrHEAT%CONDfuncA(im,kc)
-          if (jm.eq.3) bb = fstrHEAT%CONDfuncB(im,kc)
-          write(ILOG,'(1p4e13.4)') val,temp,aa,bb
+          write(ILOG,'(1p2e13.4)') val,temp
         enddo
-        if (jm.eq.1) aa = fstrHEAT%RHOfuncA(im,kc+1)
-        if (jm.eq.1) bb = fstrHEAT%RHOfuncB(im,kc+1)
-        if (jm.eq.2) aa = fstrHEAT%CPfuncA(im,kc+1)
-        if (jm.eq.2) bb = fstrHEAT%CPfuncB(im,kc+1)
-        if (jm.eq.3) aa = fstrHEAT%CONDfuncA(im,kc+1)
-        if (jm.eq.3) bb = fstrHEAT%CONDfuncB(im,kc+1)
-        write(ILOG,'(26x,1p2e13.4)') aa,bb
       enddo
     enddo
 

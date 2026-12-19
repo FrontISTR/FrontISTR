@@ -15,9 +15,9 @@ contains
     type(hecmwST_matrix)     :: hecMAT
     type(fstr_solid)         :: fstrSOLID
     type(hecmwST_local_mesh) :: hecMESH
-    integer(kind=kint) :: itype, is, iE, ic_type, icel, isect, IMAT, ntab, itab, NDOF
+    integer(kind=kint) :: itype, is, iE, ic_type, icel, isect, IMAT, NDOF
     integer(kind=kint) :: in0, nn, i, in, j, nodLOCAL(20), jsect
-    real(kind=kreal)   :: beta, TZERO, ALPHA, temp(1000), funcA(1000), funcB(1000), TT(20), SS(400)
+    real(kind=kreal)   :: beta, TZERO, ALPHA, TT(20), SS(400)
     real(kind=kreal)   :: asect, thick, GTH, GHH, GR1, GR2
     real(kind=kreal) :: stiff(20, 20), ecoord(3,20)
     real(kind=kreal), allocatable :: S(:)
@@ -41,7 +41,7 @@ contains
       if (hecmw_is_etype_patch(ic_type)) cycle
 
       !$omp parallel default(none), &
-        !$omp&  private(icel,isect,IMAT,ntab,itab,temp,funcA,funcB,in0,nn,i,j,nodLOCAL,SS,TT,GTH,GHH,GR1,GR2,ecoord,&
+        !$omp&  private(icel,isect,IMAT,in0,nn,i,j,nodLOCAL,SS,TT,GTH,GHH,GR1,GR2,ecoord,&
         !$omp&          stiff,in,ASECT,thick,jsect), &
         !$omp&  shared(iS,iE,hecMESH,fstrSOLID,ic_type,hecMAT,fstrHEAT,TZERO)
       !$omp do
@@ -49,17 +49,6 @@ contains
         if( fstrSOLID%elements(icel)%elemact_flag == kELACT_INACTIVE ) cycle
         isect = hecMESH%section_ID(icel)
         IMAT = hecMESH%section%sect_mat_ID_item(isect)
-
-        if( hecMESH%section%sect_type(isect) .ne. 4 ) then
-          ntab = fstrHEAT%CONDtab(IMAT)
-          do itab = 1, ntab
-            temp(itab)  = fstrHEAT%CONDtemp (IMAT,itab)
-            funcA(itab) = fstrHEAT%CONDfuncA(IMAT,itab)
-            funcB(itab) = fstrHEAT%CONDfuncB(IMAT,itab)
-          enddo
-          funcA(ntab+1) = fstrHEAT%CONDfuncA(IMAT,ntab+1)
-          funcB(ntab+1) = fstrHEAT%CONDfuncB(IMAT,ntab+1)
-        endif
 
         in0 = hecMESH%elem_node_index(icel-1)
         nn = hecmw_get_max_node(ic_type)

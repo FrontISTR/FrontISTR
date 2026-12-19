@@ -9,17 +9,19 @@ contains
   subroutine heat_conductivity_C1(etype, nn, ecoord, temperature, surf, stiff, &
       fstrHEAT, IMAT)
     use hecmw
-    use m_heat_LIB
+    use m_fstr, only: fstr_heat
+    use mMaterial
     implicit none
     integer(kind=kint), intent(in) :: etype !< element type
     integer(kind=kint), intent(in) :: nn !< number of elemental nodes
     real(kind=kreal), intent(in) :: temperature(nn) !< temperature
     real(kind=kreal), intent(out) :: stiff(:,:) !< stiff matrix
     real(kind=kreal) :: ecoord(3, nn)
-    real(kind=kreal) :: dx, dy, dz, surf, val, temp_i, length
-    real(kind=kreal) :: CC(3)
+    real(kind=kreal) :: dx, dy, dz, surf, val, temp_i(1), length
+    real(kind=kreal) :: CC(1)
     type(fstr_heat) :: fstrHEAT
     integer(kind=kint) :: IMAT
+    logical :: ierr
 
     if(etype == 611)then
       ecoord(1,2) = ecoord(1,3); ecoord(2,2) = ecoord(2,3); ecoord(3,2) = ecoord(3,3)
@@ -31,8 +33,8 @@ contains
     length = dsqrt(dx*dx + dy*dy + dz*dz)
     val = surf*length
 
-    temp_i = (temperature(1) + temperature(2))*0.5d0
-    call heat_fetch_conductivity(fstrHEAT,IMAT,temp_i,CC)
+    temp_i(1) = (temperature(1) + temperature(2))*0.5d0
+    call fetch_TableData( MC_CONDUCTIVITY, fstrHEAT%materials(IMAT)%dict, CC, ierr, temp_i )
 
     stiff(1,1) =  val*CC(1)
     stiff(2,1) = -val*CC(1)
@@ -42,10 +44,10 @@ contains
 
   subroutine heat_conductivity_C2(etype, nn, ecoord, temperature, thick, stiff, &
       fstrHEAT, IMAT)
+    use m_fstr, only: fstr_heat
     use mMechGauss
     use m_MatMatrix
     use elementInfo
-    use m_heat_LIB
     implicit none
     !type(tGaussStatus), intent(in) :: gausses(:)             !< status of qudrature points
     integer(kind=kint), intent(in) :: etype                  !< element type
@@ -55,13 +57,14 @@ contains
     real(kind=kreal), intent(in) :: temperature(nn) !< temperature
     integer(kind=kint) :: i, j, LX
     real(kind=kreal) :: naturalCoord(2)
-    real(kind=kreal) :: func(nn), thick, temp_i
+    real(kind=kreal) :: func(nn), thick, temp_i(1)
     real(kind=kreal) :: det, wg
     real(kind=kreal) :: D(2,2), DN(2,nn)
     real(kind=kreal) :: gderiv(nn,2)
-    real(kind=kreal) :: CC(3)
+    real(kind=kreal) :: CC(1)
     type(fstr_heat) :: fstrHEAT
     integer(kind=kint) :: IMAT
+    logical :: ierr
 
     stiff = 0.0d0
 
@@ -70,8 +73,8 @@ contains
       call getShapeFunc(etype, naturalCoord, func)
       call getGlobalDeriv(etype, nn, naturalcoord, ecoord, det, gderiv)
 
-      temp_i = dot_product(func, temperature)
-      call heat_fetch_conductivity(fstrHEAT,IMAT,temp_i,CC)
+      temp_i(1) = dot_product(func, temperature)
+      call fetch_TableData( MC_CONDUCTIVITY, fstrHEAT%materials(IMAT)%dict, CC, ierr, temp_i )
 
       D = 0.0d0
       D(1,1) = CC(1)*thick
@@ -89,10 +92,10 @@ contains
 
   subroutine heat_conductivity_C3(etype, nn, ecoord, temperature, stiff, &
       fstrHEAT, IMAT)
+    use m_fstr, only: fstr_heat
     use mMechGauss
     use m_MatMatrix
     use elementInfo
-    use m_heat_LIB
     implicit none
     !type(tGaussStatus), intent(in) :: gausses(:)             !< status of qudrature points
     integer(kind=kint), intent(in) :: etype                  !< element type
@@ -102,13 +105,14 @@ contains
     real(kind=kreal), intent(in) :: temperature(nn) !< temperature
     integer(kind=kint) :: i, j, LX
     real(kind=kreal) :: naturalCoord(3)
-    real(kind=kreal) :: func(nn), temp_i
+    real(kind=kreal) :: func(nn), temp_i(1)
     real(kind=kreal) :: det, wg
     real(kind=kreal) :: D(3, 3), DN(3, nn)
     real(kind=kreal) :: gderiv(nn, 3)
-    real(kind=kreal) :: SPE(3)
+    real(kind=kreal) :: CC(1)
     type(fstr_heat) :: fstrHEAT
     integer(kind=kint) :: IMAT
+    logical :: ierr
 
     stiff = 0.0d0
 
@@ -117,13 +121,13 @@ contains
       call getShapeFunc(etype, naturalCoord, func)
       call getGlobalDeriv(etype, nn, naturalcoord, ecoord, det, gderiv)
 
-      temp_i = dot_product(func, temperature)
-      call heat_fetch_conductivity(fstrHEAT,IMAT,temp_i,SPE)
+      temp_i(1) = dot_product(func, temperature)
+      call fetch_TableData( MC_CONDUCTIVITY, fstrHEAT%materials(IMAT)%dict, CC, ierr, temp_i )
 
       D = 0.0d0
-      D(1,1) = SPE(1)
-      D(2,2) = SPE(1)
-      D(3,3) = SPE(1)
+      D(1,1) = CC(1)
+      D(2,2) = CC(1)
+      D(3,3) = CC(1)
       wg = getWeight(etype, LX)*det
 
       DN = matmul(D, transpose(gderiv))
@@ -143,7 +147,6 @@ contains
     use m_MatMatrix
     use elementInfo
     use m_dynamic_mass
-    use m_heat_LIB
     implicit none
     !type(tGaussStatus), intent(in) :: gausses(:)             !< status of qudrature points
     integer(kind=kint), intent(in) :: nn                     !< number of elemental nodes
@@ -156,7 +159,7 @@ contains
     real(kind=kreal) :: RI, RM, RP, SI, SM, SP, TI, VALX, VALY, VAR
     real(kind=kreal) :: XJ11, XJ12, XJ13, XJ21, XJ22, XJ23, XJ31, XJ32, XJ33, XSUM
     real(kind=kreal) :: det
-    real(kind=kreal) :: CC(3), CTEMP, DUM
+    real(kind=kreal) :: CC(1), CTEMP(1), DUM
     real(kind=kreal) ::  XG(2), WGT(2), H(4), HR(4), HS(4)
     real(kind=kreal) ::  COD(3, 4)
     real(kind=kreal) ::  G1(3), G2(3), G3(3), E1(3), E2(3), E3(3), REF(3)
@@ -164,6 +167,7 @@ contains
     real(kind=kreal) ::  DTDX(4), DTDY(4)
     type(fstr_heat) :: fstrHEAT
     integer(kind=kint) :: IMAT
+    logical :: ierr
     data XG/-0.5773502691896D0,0.5773502691896D0/
     data WGT/1.0D0,1.0D0/
 
@@ -347,15 +351,15 @@ contains
           enddo
 
           !*CONDUCTIVITY AT CURRENT TEMPERATURE
-          CTEMP=0.0
+          CTEMP(1)=0.0
           do I = 1, NN
-            CTEMP = CTEMP + H(I)*TT(I)
+            CTEMP(1) = CTEMP(1) + H(I)*TT(I)
           enddo
-          call heat_fetch_conductivity(fstrHEAT,IMAT,CTEMP,CC)
+          call fetch_TableData( MC_CONDUCTIVITY, fstrHEAT%materials(IMAT)%dict, CC, ierr, CTEMP )
 
           !* SET INTEGRATION WEIGHT
           VALX = CC(1)*WGT(IG1)*WGT(IG2)*WGT(IG3)*DET
-          VALY = CC(2)*WGT(IG1)*WGT(IG2)*WGT(IG3)*DET
+          VALY = CC(1)*WGT(IG1)*WGT(IG2)*WGT(IG3)*DET
           SS( 1) = SS( 1) + DTDX(1)*DTDX(1)*VALX  &
             + DTDY(1)*DTDY(1)*VALY
           SS( 2) = SS( 2) + DTDX(1)*DTDX(2)*VALX  &
@@ -398,10 +402,10 @@ contains
 
   subroutine heat_conductivity_shell_741(nn, ecoord, TT, thick, SS, &
       fstrHEAT, IMAT)
+    use m_fstr, only: fstr_heat
     use mMechGauss
     use m_MatMatrix
     use elementInfo
-    use m_heat_LIB
     implicit none
     !type(tGaussStatus), intent(in) :: gausses(:)             !< status of qudrature points
     integer(kind=kint), intent(in) :: nn                     !< number of elemental nodes
@@ -415,16 +419,17 @@ contains
     real(kind=kreal) :: XSUM
     real(kind=kreal) :: thick
     real(kind=kreal) :: det
-    real(kind=kreal) :: CC(3)
+    real(kind=kreal) :: CC(1)
     real(kind=kreal) :: XG(2), RI, SI, RP, SP, RM, SM, HR(4), HS(4)
     real(kind=kreal) :: H(4)
-    real(kind=kreal) ::  WGT(2), CTEMP, DUM
+    real(kind=kreal) ::  WGT(2), CTEMP(1), DUM
     real(kind=kreal) ::  COD(3, 4)
     real(kind=kreal) ::  G1(3), G2(3), G3(3), E1(3), E2(3), E3(3), REF(3)
     real(kind=kreal) ::  EN(3, 4), THE(3, 3), AMAT(3, 3), BV(3), WK(3)
     real(kind=kreal) ::  DTDX(4), DTDY(4)
     type(fstr_heat) :: fstrHEAT
     integer(kind=kint) :: IMAT
+    logical :: ierr
     data XG/-0.5773502691896D0,0.5773502691896D0/
     data WGT/1.0D0,1.0D0/
 
@@ -625,15 +630,15 @@ contains
           enddo
 
           !*CONDUCTIVITY AT CURRENT TEMPERATURE
-          CTEMP=0.0
+          CTEMP(1)=0.0
           do I = 1, NN
-            CTEMP = CTEMP + H(I)*TT(I)
+            CTEMP(1) = CTEMP(1) + H(I)*TT(I)
           enddo
-          call heat_fetch_conductivity(fstrHEAT,IMAT,CTEMP,CC)
+          call fetch_TableData( MC_CONDUCTIVITY, fstrHEAT%materials(IMAT)%dict, CC, ierr, CTEMP )
 
           !* SET INTEGRATION WEIGHT
           VALX = CC(1)*WGT(IG1)*WGT(IG2)*WGT(IG3)*DET
-          VALY = CC(2)*WGT(IG1)*WGT(IG2)*WGT(IG3)*DET
+          VALY = CC(1)*WGT(IG1)*WGT(IG2)*WGT(IG3)*DET
           SS( 1) = SS( 1) + DTDX(1)*DTDX(1)*VALX  &
             + DTDY(1)*DTDY(1)*VALY
           SS( 2) = SS( 2) + DTDX(1)*DTDX(2)*VALX  &
