@@ -126,7 +126,7 @@ extern int HECMW_get_etype_UTIL2HECMW(int etype) {
     case HECMW_MESH_ETYPE_LN41:
       return HECMW_ETYPE_LN41;
     case HECMW_MESH_ETYPE_LN42:
-      return HECMW_ETYPE_LN41;
+      return HECMW_ETYPE_LN42;
     case HECMW_MESH_ETYPE_LN43:
       return HECMW_ETYPE_LN43;
     case HECMW_MESH_ETYPE_LN44:
@@ -293,7 +293,7 @@ extern int HECMW_get_etype_HECMW2UTIL(int etype) {
     case HECMW_ETYPE_LN41:
       return HECMW_MESH_ETYPE_LN41;
     case HECMW_ETYPE_LN42:
-      return HECMW_MESH_ETYPE_LN41;
+      return HECMW_MESH_ETYPE_LN42;
     case HECMW_ETYPE_LN43:
       return HECMW_MESH_ETYPE_LN43;
     case HECMW_ETYPE_LN44:
