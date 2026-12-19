@@ -940,7 +940,7 @@ static void spdup_freelist(const struct hecmwST_local_mesh *global_mesh) {
 
 static int is_spdup_available(const struct hecmwST_local_mesh *global_mesh) {
   return global_mesh->hecmw_flag_parttype == HECMW_FLAG_PARTTYPE_NODEBASED &&
-         global_mesh->mpc->n_mpc == 0 && global_mesh->contact_pair->n_pair == 0;
+         global_mesh->contact_pair->n_pair == 0;
 }
 
 /*================================================================================================*/
