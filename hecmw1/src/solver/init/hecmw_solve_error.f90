@@ -8,6 +8,7 @@ module m_hecmw_solve_error
 
   integer(kind=kint), parameter :: &
     HECMW_SOLVER_ERROR_INCONS_PC = 1001, &
+    HECMW_SOLVER_ERROR_UNSYM_MAT = 1002, &
     HECMW_SOLVER_ERROR_ZERO_DIAG = 2001, &
     HECMW_SOLVER_ERROR_ZERO_RHS = 2002, &
     HECMW_SOLVER_ERROR_NOCONV_MAXIT = 3001, &
@@ -40,6 +41,13 @@ contains
       endif
       !        call MPI_ABORT (hecMESH%MPI_COMM, ierr)
       call hecmw_abort( hecmw_comm_get_comm(), HECMW_EXIT_SOLVER_SETUP)
+    endif
+
+    if (IFLAG.eq.HECMW_SOLVER_ERROR_UNSYM_MAT) then
+      if (hecMESH%zero.eq.1) then
+        write (*,'(/a )')'  #### HEC-MW-SOLVER-W-1002: '
+        write (*,'( a/)')'    METHOD is for symmetric matrices, but the matrix is unsymmetric; use BiCGSTAB, GMRES, etc.'
+      endif
     endif
 
     if (IFLAG.eq.HECMW_SOLVER_ERROR_ZERO_DIAG) then

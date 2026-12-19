@@ -49,8 +49,8 @@ contains
     ndof = hecMAT%ndof
 
     ! direct solvers choose their factorization mode from this flag (default .true.),
-    ! which nothing on the non-contact path would otherwise set; iterative solvers
-    ! overwrite it from the solution method
+    ! which nothing on the non-contact path would otherwise set; iterative solvers warn
+    ! when the method is for symmetric matrices and the flag is .false.
     hecMAT%symmetric = fstr_is_tangent_symmetric(fstrSOLID, hecMESH)
 
     tincr = dtime
