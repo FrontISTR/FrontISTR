@@ -1,0 +1,15 @@
+# Refers to the groups which the node and element numbers of *BOUNDARY, *CLOAD
+# and *DLOAD of the inp file make, by the names printed when the file is read.
+!VERSION
+ 3
+!SOLUTION, TYPE=STATIC
+!STATIC
+!BOUNDARY
+ FIX, 1, 3, 0.0
+ BND0, 2, 2, 0.0
+!CLOAD
+ CLOAD0, 2, -0.1
+!DLOAD
+ DLOAD0, P4, 1.0
+!SOLVER, METHOD=DIRECTmf
+!END
