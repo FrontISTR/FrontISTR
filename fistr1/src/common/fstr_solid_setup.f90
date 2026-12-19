@@ -2987,6 +2987,8 @@ contains
         call fstr_setup_util_err_stop( '### Error: !CONTACT refers to the embed pair : '// &
           trim(fstrSOLID%contacts(is+i)%pair_name) )
       else
+        if( fstrSOLID%contacts(is+i)%method == CONTACTN2S .and. fstrSOLID%contacts(is+i)%algtype /= CONTACTTIED ) &
+          call fstr_solid_check_slave_faces( hecMESH, fstrSOLID%contacts(is+i) )
         isOK = fstr_contact_init( fstrSOLID%contacts(is+i), hecMESH, fstrPARAM%contactparam(cparam_id))
         ! !CONTACT_ALGO, FRICTION_CONE=FOLLOW gives up the symmetry of the ALagrange
         ! friction terms; see getContactStiffness_Alag
@@ -3101,6 +3103,62 @@ contains
     enddo
 
   end subroutine fstr_solid_init_contacts
+
+  !> Stops if the slave surface of the node-to-surface contact has a face of a second-order solid element, or its
+  !> nodes have all the corner nodes of such a face. A pressure on the face can give tensile forces at its corner
+  !> nodes, which the contact would release from the master surface. A tie does not release them. Some of the corner
+  !> nodes alone do not stop, since they can be the nodes of a first-order element next to it.
+  subroutine fstr_solid_check_slave_faces( hecMESH, contact )
+    use elementInfo, only : fe_tet10n, fe_tet10nc, fe_prism15n, fe_hex20n, fe_tri6n, fe_tri6nc, &
+      getNumberOfSubface, getSubFace
+    implicit none
+    type(hecmwST_local_mesh), pointer :: hecMESH
+    type(tContact), intent(in)        :: contact
+
+    integer(kind=kint) :: k, e, etype, stype, ncorner, face(8)
+    logical, allocatable :: slave(:)
+
+    if( contact%surf_id1_sgrp > 0 ) then
+      do k = hecMESH%surf_group%grp_index(contact%surf_id1_sgrp-1)+1, hecMESH%surf_group%grp_index(contact%surf_id1_sgrp)
+        e = hecMESH%surf_group%grp_item(2*k-1)
+        if( is_second_order( hecMESH%elem_type(e) ) ) call err_stop( 'a face', e )
+      enddo
+      return
+    endif
+
+    allocate( slave(hecMESH%n_node) )
+    slave(:) = .false.
+    do k = hecMESH%node_group%grp_index(contact%surf_id1-1)+1, hecMESH%node_group%grp_index(contact%surf_id1)
+      slave( hecMESH%node_group%grp_item(k) ) = .true.
+    enddo
+    do e = 1, hecMESH%n_elem
+      etype = hecMESH%elem_type(e)
+      if( .not. is_second_order( etype ) ) cycle
+      do k = 1, getNumberOfSubface( etype )
+        call getSubFace( etype, k, stype, face )
+        ncorner = merge( 3, 4, stype == fe_tri6n .or. stype == fe_tri6nc )
+        if( all( slave( hecMESH%elem_node_item( hecMESH%elem_node_index(e-1) + face(1:ncorner) ) ) ) ) &
+          call err_stop( 'the corner nodes of a face', e )
+      enddo
+    enddo
+
+  contains
+
+    logical function is_second_order( etype )
+      integer(kind=kint), intent(in) :: etype
+      is_second_order = etype == fe_tet10n .or. etype == fe_tet10nc .or. etype == fe_prism15n .or. etype == fe_hex20n
+    end function is_second_order
+
+    subroutine err_stop( what, e )
+      character(len=*), intent(in)   :: what
+      integer(kind=kint), intent(in) :: e
+      character(len=HECMW_MSG_LEN) :: msg
+      write( msg, '(a,i0,a,i0,a)' ) '### Error: the slave surface of the contact pair '//trim(contact%pair_name)// &
+        ' has '//what//' of element ', hecMESH%global_elem_ID(e), ' (type ', hecMESH%elem_type(e), &
+        '), but a second-order face is supported only by the tied contact'
+      call fstr_setup_util_err_stop( trim(msg) )
+    end subroutine err_stop
+  end subroutine fstr_solid_check_slave_faces
 
   !-----------------------------------------------------------------------------!
   !> Initialize !EMBED                                                          !
