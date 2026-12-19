@@ -6,6 +6,8 @@
 #ifndef fstr_api_solidH
 #define fstr_api_solidH
 
+#include "api/fstr_api_param.h"
+
 typedef enum{
   BC_INITIAL = 1,
   BC_TRANSIT = 2,
@@ -39,7 +41,7 @@ typedef struct fstr_solid_handle_t* fstr_solid_handle;
 
 fstr_solid_handle fstr_api_solid_new(void);
 void fstr_api_solid_delete(fstr_solid_handle solid);
-void fstr_api_solid_init(fstr_solid_handle solid,void* mesh,void* param);
+void fstr_api_solid_init(fstr_solid_handle solid,const hecmw_local_mesh_handle mesh,const fstr_param_handle param);
 
 int fstr_api_solid_boundary_ngrp_tot(const fstr_solid_handle solid);
 void fstr_api_solid_init_boundary(fstr_solid_handle solid,int ngrp_tot);
@@ -75,5 +77,8 @@ int fstr_api_solid_spring_ngrp_tot(const fstr_solid_handle solid);
 void fstr_api_solid_init_spring(fstr_solid_handle solid,int ngrp_tot);
 void fstr_api_solid_set_spring(fstr_solid_handle solid,int i,int grpid,int id,int dof,int amp,double val,int incremental);
 void fstr_api_solid_get_spring(const fstr_solid_handle solid,int i,int* grpid,int* id,int* dof,int* amp,double* val,int* incremental);
+
+double fstr_api_solid_ref_temp(const fstr_solid_handle solid);
+void fstr_api_solid_set_ref_temp(fstr_solid_handle solid,double rtemp);
 
 #endif

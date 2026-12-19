@@ -75,18 +75,16 @@ contains
 
   !> @brief Retrive material name
   !! @param[in] material : A material property handler
-  !! @param[inout] name : A material name
-  !! @param[in] namelen : Length of name
-  subroutine fstr_api_material_get_name(material,name,namelen) &
+  !! @param[inout] name : A material name (size = 64)
+  subroutine fstr_api_material_get_name(material,name) &
     bind(C,name='fstr_api_material_get_name')
     use hecmw_api_common
     implicit none
     type(c_ptr), value :: material
     character(kind=c_char), intent(inout) :: name(*)
-    integer(c_int), value, intent(in) :: namelen
     type(tMaterial), pointer :: mat
     call c_f_pointer(cptr=material, fptr=mat)
-    call f_c_str_copy(mat%name, name, namelen)
+    call f_c_str_copy(mat%name, name, HECMW_NAME_LEN+1)
   end subroutine
 
   !> @brief Set material name
@@ -309,6 +307,7 @@ contains
   !! @param[out] cols : Number of cols in the table
   subroutine fstr_api_material_get_plastic_size(material,yield,harden,nvar,rows,cols) &
     bind(C,name='fstr_api_material_get_plastic_size')
+    use hecmw_util, only : HECMW_NAME_LEN
     use hecmw_api_common, only : f_c_str_copy
     implicit none
     type(c_ptr), value :: material
@@ -323,77 +322,77 @@ contains
 
     call c_f_pointer(cptr=material, fptr=mat)
     if(mat%mtype==120000) then
-      call f_c_str_copy("MISES",yield,32)
-      call f_c_str_copy("BILINEAR",harden,32)
+      call f_c_str_copy("MISES",yield,HECMW_NAME_LEN+1)
+      call f_c_str_copy("BILINEAR",harden,HECMW_NAME_LEN+1)
       nvar = 2
       rows = 0
       cols = 0
     else if(mat%mtype==120010) then
-      call f_c_str_copy("MISES",yield,32)
-      call f_c_str_copy("MULTILINEAR",harden,32)
+      call f_c_str_copy("MISES",yield,HECMW_NAME_LEN+1)
+      call f_c_str_copy("MULTILINEAR",harden,HECMW_NAME_LEN+1)
       dicval => dict_get_key( mat%dict, MC_YIELD )
       nvar = 0
       rows = dicval%tbrow
       cols = dicval%tbcol
     else if(mat%mtype==120020) then
-      call f_c_str_copy("MISES",yield,32)
-      call f_c_str_copy("SWIFT",harden,32)
+      call f_c_str_copy("MISES",yield,HECMW_NAME_LEN+1)
+      call f_c_str_copy("SWIFT",harden,HECMW_NAME_LEN+1)
       nvar = 3
       rows = 0
       cols = 0
     else if(mat%mtype==120030) then
-      call f_c_str_copy("MISES",yield,32)
-      call f_c_str_copy("RAMBERG-OSGOOD",harden,32)
+      call f_c_str_copy("MISES",yield,HECMW_NAME_LEN+1)
+      call f_c_str_copy("RAMBERG-OSGOOD",harden,HECMW_NAME_LEN+1)
       nvar = 3
       rows = 0
       cols = 0
     else if(mat%mtype==120040) then
-      call f_c_str_copy("MISES",yield,32)
-      call f_c_str_copy("KINEMATIC",harden,32)
+      call f_c_str_copy("MISES",yield,HECMW_NAME_LEN+1)
+      call f_c_str_copy("KINEMATIC",harden,HECMW_NAME_LEN+1)
       nvar = 2
       rows = 0
       cols = 0
     else if(mat%mtype==120050) then
-      call f_c_str_copy("MISES",yield,32)
-      call f_c_str_copy("COMBINED",harden,32)
+      call f_c_str_copy("MISES",yield,HECMW_NAME_LEN+1)
+      call f_c_str_copy("COMBINED",harden,HECMW_NAME_LEN+1)
       nvar = 3
       rows = 0
       cols = 0
     else if(mat%mtype==120100) then
-      call f_c_str_copy("MOHR-COULOMB",yield,32)
-      call f_c_str_copy("BILINEAR",harden,32)
+      call f_c_str_copy("MOHR-COULOMB",yield,HECMW_NAME_LEN+1)
+      call f_c_str_copy("BILINEAR",harden,HECMW_NAME_LEN+1)
       nvar = 4
       rows = 0
       cols = 0
     else if(mat%mtype==120110) then
-      call f_c_str_copy("MOHR-COULOMB",yield,32)
-      call f_c_str_copy("MULTILINEAR",harden,32)
+      call f_c_str_copy("MOHR-COULOMB",yield,HECMW_NAME_LEN+1)
+      call f_c_str_copy("MULTILINEAR",harden,HECMW_NAME_LEN+1)
       dicval => dict_get_key( mat%dict, MC_YIELD )
       nvar = 2
       rows = dicval%tbrow
       cols = dicval%tbcol
     else if(mat%mtype==120200) then
-      call f_c_str_copy("DRUCKER-PRAGER",yield,32)
-      call f_c_str_copy("BILINEAR",harden,32)
+      call f_c_str_copy("DRUCKER-PRAGER",yield,HECMW_NAME_LEN+1)
+      call f_c_str_copy("BILINEAR",harden,HECMW_NAME_LEN+1)
       nvar = 4
       rows = 0
       cols = 0
     else if(mat%mtype==120210) then
-      call f_c_str_copy("DRUCKER-PRAGER",yield,32)
-      call f_c_str_copy("MULTILINEAR",harden,32)
+      call f_c_str_copy("DRUCKER-PRAGER",yield,HECMW_NAME_LEN+1)
+      call f_c_str_copy("MULTILINEAR",harden,HECMW_NAME_LEN+1)
       dicval => dict_get_key( mat%dict, MC_YIELD )
       nvar = 2
       rows = dicval%tbrow
       cols = dicval%tbcol
     else if(mat%mtype==120300) then
-      call f_c_str_copy("USER",yield,32)
-      call f_c_str_copy("BILINEAR",harden,32)
+      call f_c_str_copy("USER",yield,HECMW_NAME_LEN+1)
+      call f_c_str_copy("BILINEAR",harden,HECMW_NAME_LEN+1)
       nvar = 100
       rows = 0
       cols = 0
     else
-      call f_c_str_copy("NOT-DEFINED",yield,32)
-      call f_c_str_copy("NOT-DEFINED",harden,32)
+      call f_c_str_copy("NOT-DEFINED",yield,HECMW_NAME_LEN+1)
+      call f_c_str_copy("NOT-DEFINED",harden,HECMW_NAME_LEN+1)
       nvar = 0
       rows = 0
       cols = 0
@@ -629,6 +628,7 @@ contains
   subroutine fstr_api_material_get_hyperelastic(material,type,variables) &
     bind(C,name='fstr_api_material_get_hyperelastic')
     use mMaterial
+    use hecmw_util, only : HECMW_NAME_LEN
     use hecmw_api_common, only : f_c_str_copy
     implicit none
     type(c_ptr), value :: material
@@ -639,26 +639,26 @@ contains
 
     call c_f_pointer(cptr=material, fptr=mat)
     if(mat%mtype==NEOHOOKE) then
-      call f_c_str_copy("NEOHOOKE",type,32)
+      call f_c_str_copy("NEOHOOKE",type,HECMW_NAME_LEN+1)
       variables(1) = mat%variables(M_PLCONST1)
       variables(2) = mat%variables(M_PLCONST3)
     else if(mat%mtype==MOONEYRIVLIN) then
-      call f_c_str_copy("MOONEY-RIVLIN",type,32)
+      call f_c_str_copy("MOONEY-RIVLIN",type,HECMW_NAME_LEN+1)
       variables(1) = mat%variables(M_PLCONST1)
       variables(2) = mat%variables(M_PLCONST2)
       variables(3) = mat%variables(M_PLCONST3)
     else if(mat%mtype==ARRUDABOYCE) then
-      call f_c_str_copy("ARRUDA-BOYCE",type,32)
+      call f_c_str_copy("ARRUDA-BOYCE",type,HECMW_NAME_LEN+1)
       variables(1) = mat%variables(M_PLCONST1)
       variables(2) = mat%variables(M_PLCONST2)
       variables(3) = mat%variables(M_PLCONST3)
     else if(mat%mtype==USERHYPERELASTIC) then
-      call f_c_str_copy("USER",type,32)
+      call f_c_str_copy("USER",type,HECMW_NAME_LEN+1)
       do i=1, 100
         variables(i) = mat%variables(100+i)
       end do
     else if(mat%mtype==MOONEYRIVLIN_ANISO) then
-      call f_c_str_copy("MOONEY-RIVLIN-ANISO",type,32)
+      call f_c_str_copy("MOONEY-RIVLIN-ANISO",type,HECMW_NAME_LEN+1)
       variables(1) = mat%variables(M_PLCONST1)
       variables(2) = mat%variables(M_PLCONST2)
       variables(3) = mat%variables(M_PLCONST3)
@@ -674,7 +674,6 @@ contains
   !! @param[in] variables : Parameters
   subroutine fstr_api_material_set_hyperelastic(material,type,variables) &
     bind(C,name='fstr_api_material_set_hyperelastic')
-    use mMaterial
     use hecmw_util, only : HECMW_NAME_LEN
     use hecmw_api_common, only : c_f_str_copy
     implicit none
@@ -727,8 +726,6 @@ contains
   !! @param[out] cols : Number of cols in the table
   subroutine fstr_api_material_get_viscoelastic_size(material,rows,cols) &
     bind(C,name='fstr_api_material_get_viscoelastic_size')
-    use mMaterial
-    use hecmw_api_common, only : f_c_str_copy
     implicit none
     type(c_ptr), value :: material
     integer(c_int), intent(out) :: rows
@@ -775,9 +772,6 @@ contains
   !! @param[in] cols : Number of cols in the table
   subroutine fstr_api_material_set_viscoelastic(material,variables,rows,cols) &
     bind(C,name='fstr_api_material_set_viscoelastic')
-    use mMaterial
-    use hecmw_util, only : HECMW_NAME_LEN
-    use hecmw_api_common, only : c_f_str_copy
     implicit none
     type(c_ptr), value :: material
     real(c_double), intent(in) :: variables(*)
@@ -807,7 +801,7 @@ contains
   !! @param[out] cols : Number of cols in the table
   subroutine fstr_api_material_get_creep_size(material,type,rows,cols) &
     bind(C,name='fstr_api_material_get_creep_size')
-    use mMaterial
+    use hecmw_util, only : HECMW_NAME_LEN
     use hecmw_api_common, only : f_c_str_copy
     implicit none
     type(c_ptr), value :: material
@@ -822,7 +816,7 @@ contains
     rows = 0
     cols = 0
     if(mat%mtype==NORTON) then
-      call f_c_str_copy("NORTON",type,32)
+      call f_c_str_copy("NORTON",type,HECMW_NAME_LEN+1)
       dicval => dict_get_key( mat%dict, MC_NORTON )
       rows = dicval%tbrow
       cols = dicval%tbcol
@@ -834,7 +828,6 @@ contains
   !! @param[out] variables : Parameters (rows*cols)
   subroutine fstr_api_material_get_creep_vars(material,variables) &
     bind(C,name='fstr_api_material_get_creep_vars')
-    use mMaterial
     implicit none
     type(c_ptr), value :: material
     real(c_double), intent(out) :: variables(*)

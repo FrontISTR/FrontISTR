@@ -16,14 +16,14 @@ module m_fstr_heat_setup
     , hecmw_expand_integer_array &
     , hecmw_expand_real_array &
     , hecmw_expand_integer_array2 &
-    , hecmw_expand_real_array2
+    , hecmw_expand_real_array2 &
+    , reallocate_integer &
+    , reallocate_real
   use fstr_setup_util, only &
     : fstr_param_pack &
     , fstr_card_slot &
     , fstr_ctrl_err_stop &
     , fstr_setup_util_err_stop &
-    , reallocate_integer &
-    , reallocate_real &
     , amp_name_to_id &
     , get_local_member_index &
     , get_sorted_local_member_index

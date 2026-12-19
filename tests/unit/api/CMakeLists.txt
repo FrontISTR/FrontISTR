@@ -17,6 +17,15 @@ set_tests_properties(test_serial_unit/api/mesh
     ENVIRONMENT CTEST_TEST_NAME=test_serial_unit/api/mesh
 )
 
+add_executable(hecmw_matrix_api_test hecmw_matrix_api_test.c)
+target_link_libraries(hecmw_matrix_api_test PRIVATE hecmw)
+add_test(NAME test_serial_unit/api/matrix COMMAND hecmw_matrix_api_test)
+set_tests_properties(test_serial_unit/api/matrix
+  PROPERTIES
+    LABELS unit/api/matrix,serial
+    ENVIRONMENT CTEST_TEST_NAME=test_serial_unit/api/matrix
+)
+
 add_executable(hecmw_result_api_test hecmw_result_api_test.c)
 target_link_libraries(hecmw_result_api_test PRIVATE hecmw)
 add_test(NAME test_serial_unit/api/result COMMAND hecmw_result_api_test)

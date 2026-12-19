@@ -767,26 +767,6 @@ contains
     if( hecMESH%section%sect_I_index(isect)-ihead == 1 ) orig = hecMESH%section%sect_I_item(ihead+1)
   end function get_original_section
 
-  !------------------------------------------------------------------------------
-
-  subroutine reallocate_integer( array, n )
-    implicit none
-    integer(kind=kint),pointer :: array(:)
-    integer(kind=kint) :: n;
-
-    if( associated( array )) deallocate(array)
-    allocate( array(n));
-  end subroutine reallocate_integer
-
-  subroutine reallocate_real( array, n )
-    implicit none
-    real(kind=kreal),pointer :: array(:)
-    integer(kind=kint) :: n;
-
-    if( associated( array )) deallocate(array)
-    allocate( array(n));
-  end subroutine reallocate_real
-
   !-----------------------------------------------------------------------------!
   ! FSTR_SETUP_VISUALIZE                                                        !
   ! 1) Seeking header to 'WRITE'                                                !

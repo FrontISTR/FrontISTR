@@ -23,6 +23,8 @@ module hecmw_mpc_prepost
   public :: hecmw_mpc_trans_mass
   public :: hecmw_mpc_tback_eigvec
   public :: hecmw_mpc_mark_slave
+  public :: hecmw_mpc_mesh_copy
+  public :: hecmw_mpc_mesh_free
 
   logical, parameter :: DEBUG_VECTOR = .false.
 
@@ -565,9 +567,9 @@ contains
       allocate(dst%export_index(0:dst%n_neighbor_pe))
       dst%export_index(:)= src%export_index(:)
       allocate(dst%import_item(dst%import_index(dst%n_neighbor_pe)))
-      dst%import_item(:) = src%import_item(:)
+      dst%import_item(1:dst%import_index(dst%n_neighbor_pe)) = src%import_item(1:dst%import_index(dst%n_neighbor_pe))
       allocate(dst%export_item(dst%export_index(dst%n_neighbor_pe)))
-      dst%export_item(:) = src%export_item(:)
+      dst%export_item(1:dst%export_index(dst%n_neighbor_pe)) = src%export_item(1:dst%export_index(dst%n_neighbor_pe))
     endif
     allocate(dst%global_node_ID(dst%n_node))
     dst%global_node_ID(1:dst%n_node) = src%global_node_ID(1:dst%n_node)

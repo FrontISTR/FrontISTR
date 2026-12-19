@@ -12,8 +12,8 @@
 int main(void)
 {
     printf("FrontISTR API Test : fstr_param\n");
-    void* mesh1 = hecmw_api_mesh_new();
-    void* mesh2 = hecmw_api_mesh_new();
+    hecmw_local_mesh_handle mesh1 = hecmw_api_mesh_new();
+    hecmw_local_mesh_handle mesh2 = hecmw_api_mesh_new();
     fstr_param_handle param1 = fstr_api_param_new();
     fstr_param_handle param2 = fstr_api_param_new();
     fstr_api_param_init(param1,mesh1);
@@ -24,9 +24,6 @@ int main(void)
 
     fstr_api_param_set_solution_type(param2,kstEIGEN);
     assert(fstr_api_param_solution_type(param2)==kstEIGEN);
-
-    fstr_api_param_set_ref_temp(param2,123.0);
-    assert(fstr_api_param_ref_temp(param2)==123.0);
 
     fstr_api_param_delete(param1);
     fstr_api_param_delete(param2);

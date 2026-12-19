@@ -10,8 +10,9 @@ module m_fstr_setup_finish
   use fstr_setup_util, only &
     : fstr_param_pack &
     , fstr_setup_util_err_stop &
-    , append_node_grp_from_surf_grp &
-    , reallocate_integer &
+    , append_node_grp_from_surf_grp
+  use hecmw_setup_util, only &
+    : reallocate_integer &
     , reallocate_real
   use m_fstr_solid_setup, only &
     : fstr_solid_alloc &
@@ -216,7 +217,7 @@ contains
         call flush(idbg)
         call hecmw_abort( hecmw_comm_get_comm())
       end if
-      fstrSOLID%temperature = fstrPARAM%ref_temp
+      fstrSOLID%temperature = fstrSOLID%ref_temp
       allocate ( fstrSOLID%last_temp( hecMESH%n_node )      ,stat=ierror )
       if( ierror /= 0 ) then
         write(idbg,*) 'stop due to allocation error <FSTR_SOLID, LAST_TEMP>'

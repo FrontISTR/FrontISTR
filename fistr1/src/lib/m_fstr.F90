@@ -153,8 +153,6 @@ module m_fstr
     integer(kind=kint) :: nlsolver_method=0          !< solver method number for nonlinear equation
     logical            :: nlgeom=.false.             !< is geometrical nonlinearity considered
 
-    real(kind=kreal)   :: ref_temp=0.d0    !< 
-
     !> output control
     integer(kind=kint) :: fg_echo=kOFF       !< output echo   (kYES/kNO) (=IECHO)
     integer(kind=kint) :: fg_result=kOFF     !< output result (kYES/kNO) (=IRESULT)
@@ -285,6 +283,7 @@ module m_fstr
     real(kind=kreal), pointer   :: DLOAD_ngrp_params    (:,:) =>null()
 
     !> TEMPERATURE
+    real(kind=kreal)   :: ref_temp=0.d0
     integer(kind=kint) :: TEMP_ngrp_tot=0                        !< Following temperature conditions
     integer(kind=kint) :: TEMP_irres=0
     integer(kind=kint) :: TEMP_tstep=0
@@ -1083,155 +1082,6 @@ contains
     nullify( C%index )
   end subroutine fstr_nullify_fstr_couple
 
-  !> Initializer of structure hecmwST_matrix
-  subroutine fstr_mat_init( hecMAT )
-    implicit none
-    type(hecmwST_matrix) :: hecMAT
-
-    hecMAT%Iarray(1) =  100    ! = nier
-    hecMAT%Iarray(2) =    1    ! = method
-    hecMAT%Iarray(3) =    1    ! = precond
-    hecMAT%Iarray(4) =    0    ! = nset
-    hecMAT%Iarray(5) =    1    ! = iterpremax
-    hecMAT%Iarray(6) =   10    ! = nrest
-    hecMAT%Iarray(7) =    0    ! = scaling
-    hecMAT%Iarray(21)=  kNO    ! = iterlog
-    hecMAT%Iarray(22)=  kNO    ! = timelog
-    hecMAT%Iarray(31)=    0    ! = dumptype
-    hecMAT%Iarray(32)=    0    ! = dumpexit
-    hecMAT%Iarray(33)=    0    ! = usejad
-    hecMAT%Iarray(34)=   10    ! = ncolor_in
-    hecMAT%Iarray(13)=    0    ! = mpc_method
-    hecMAT%Iarray(14)=    0    ! = estcond
-    hecMAT%Iarray(16)=    0    ! = recompute_residual
-    hecMAT%Iarray(35)=   -1    ! = maxrecycle_precond, not given; fstr_mat_resolve_recyclepre sets the default
-    hecMAT%Iarray(36)= HECMW_MATVEC_IMPL_DEFAULT   ! = matvec_impl
-    hecMAT%Iarray(37)= HECMW_PRECOND_IMPL_DEFAULT  ! = precond_impl
-    hecMAT%Iarray(41)=    0    ! = solver_opt1
-    hecMAT%Iarray(42)=    0    ! = solver_opt2
-    hecMAT%Iarray(43)=    0    ! = solver_opt3
-    hecMAT%Iarray(44)=    0    ! = solver_opt4
-    hecMAT%Iarray(45)=    0    ! = solver_opt5
-    hecMAT%Iarray(46)=    0    ! = solver_opt6
-
-    hecMAT%Rarray(1) =  1.0e-8 ! = resid
-    hecMAT%Rarray(2) =  1.0    ! = sigma_diag
-    hecMAT%Rarray(3) =  1.0    ! = omega
-    hecMAT%Rarray(4) =  0.1    ! = thresh
-    hecMAT%Rarray(5) =  0.1    ! = filter
-    hecMAT%Rarray(11)=  1.0e+4 ! = penalty
-
-    hecMAT%Iarray(96) =   0    ! nrecycle_precond
-    hecMAT%Iarray(97) = kYES   ! flag_numfact
-    hecMAT%Iarray(98) = kYES   ! flag_symbfact
-    hecMAT%Iarray(99) = kYES   ! indirect method
-  end subroutine fstr_mat_init
-
-  subroutine hecMAT_init( hecMAT )
-    implicit none
-    type( hecmwST_matrix ) :: hecMAT
-    integer ::  ndof, nn, ierror
-    ndof = hecMAT%NDOF
-    nn = ndof*ndof
-    allocate (hecMAT%AL(nn*hecMAT%NPL)        ,stat=ierror )
-    if( ierror /= 0 ) then
-      write(*,*) "##ERROR : not enough memory"
-      write(idbg,*) 'stop due to allocation error'
-      call flush(idbg)
-      call hecmw_abort( hecmw_comm_get_comm() )
-    end if
-    allocate (hecMAT%AU(nn*hecMAT%NPU)        ,stat=ierror )
-    if( ierror /= 0 ) then
-      write(*,*) "##ERROR : not enough memory"
-      write(idbg,*) 'stop due to allocation error'
-      call flush(idbg)
-      call hecmw_abort( hecmw_comm_get_comm() )
-    end if
-    allocate (hecMAT%B(ndof*hecMAT%NP)          ,stat=ierror )
-    if( ierror /= 0 ) then
-      write(*,*) "##ERROR : not enough memory"
-      write(idbg,*) 'stop due to allocation error'
-      call flush(idbg)
-      call hecmw_abort( hecmw_comm_get_comm() )
-    end if
-    hecMAT%B(:)=0.d0
-    allocate (hecMAT%D(nn*hecMAT%NP)          ,stat=ierror )
-    if( ierror /= 0 ) then
-      write(*,*) "##ERROR : not enough memory"
-      write(idbg,*) 'stop due to allocation error'
-      call flush(idbg)
-      call hecmw_abort( hecmw_comm_get_comm() )
-    end if
-    allocate (hecMAT%X(ndof*hecMAT%NP)          ,stat=ierror )
-    if( ierror /= 0 ) then
-      write(*,*) "##ERROR : not enough memory"
-      write(idbg,*) 'stop due to allocation error'
-      call flush(idbg)
-      call hecmw_abort( hecmw_comm_get_comm() )
-    end if
-    hecMAT%D  = 0.0d0
-    hecMAT%AL = 0.0d0
-    hecMAT%AU = 0.0d0
-    hecMAT%B  = 0.0d0
-    hecMAT%X  = 0.0d0
-  end subroutine hecMAT_init
-
-  subroutine hecMAT_finalize( hecMAT )
-    implicit none
-    type( hecmwST_matrix ) :: hecMAT
-    integer ::  ndof, nn, ierror
-    ndof = hecMAT%NDOF
-    nn = ndof*ndof
-    if( associated(hecMAT%AL) ) then
-      deallocate(hecMAT%AL                  ,stat=ierror)
-      if( ierror /= 0 ) then
-        write(idbg,*) 'stop due to deallocation error'
-        call flush(idbg)
-        call hecmw_abort( hecmw_comm_get_comm())
-      end if
-    endif
-    if( associated(hecMAT%AU) ) then
-      deallocate(hecMAT%AU                  ,stat=ierror)
-      if( ierror /= 0 ) then
-        write(idbg,*) 'stop due to deallocation error'
-        call flush(idbg)
-        call hecmw_abort( hecmw_comm_get_comm())
-      end if
-    endif
-    if( associated(hecMAT%B) ) then
-      deallocate(hecMAT%B                   ,stat=ierror)
-      if( ierror /= 0 ) then
-        write(idbg,*) 'stop due to deallocation error'
-        call flush(idbg)
-        call hecmw_abort( hecmw_comm_get_comm())
-      end if
-    endif
-    if( associated(hecMAT%D) ) then
-      deallocate(hecMAT%D                   ,stat=ierror)
-      if( ierror /= 0 ) then
-        write(idbg,*) 'stop due to deallocation error'
-        call flush(idbg)
-        call hecmw_abort( hecmw_comm_get_comm())
-      end if
-    endif
-    if( associated(HECMAT%X) ) then
-      deallocate(hecMAT%X                   ,stat=ierror)
-      if( ierror /= 0 ) then
-        write(idbg,*) 'stop due to deallocation error'
-        call flush(idbg)
-        call hecmw_abort( hecmw_comm_get_comm())
-      end if
-    endif
-    if( associated(hecMAT%A) ) then
-      deallocate(hecMAT%A                   ,stat=ierror)
-      if( ierror /= 0 ) then
-        write(idbg,*) 'stop due to deallocation error'
-        call flush(idbg)
-        call hecmw_abort( hecmw_comm_get_comm())
-      end if
-    endif
-  end subroutine hecMAT_finalize
-
   !> Initializer of structure fstr_param
   subroutine fstr_param_init( fstrPARAM, hecMESH )
     implicit none
@@ -1243,8 +1093,6 @@ contains
     fstrPARAM%solution_type = kstSTATIC
     fstrPARAM%nlgeom        = .false.
     fstrPARAM%nlsolver_method = knsmNEWTON
-
-    fstrPARAM%ref_temp   = 0
 
     ! output control
     fstrPARAM%fg_echo       = kOFF
@@ -1407,17 +1255,48 @@ contains
     endif
   end subroutine get_coordsys
 
+  !> Save the initial coordinates to coord and put in hecMESH%node the configuration the stiffness is formed on,
+  !> from which the ML and SA-AMG preconditioners build the rigid-body modes: the initial one if the materials of
+  !> the elements are all INFINITESIMAL, and the current one otherwise.
+  !> Trusses and connectors follow the current configuration whatever their material, so they take no part in the
+  !> choice, and a model with no other elements takes the current one.
   subroutine fstr_set_current_config_to_mesh(hecMESH,fstrSOLID,coord)
     implicit none
     type(hecmwST_local_mesh), intent(inout) :: hecMESH
     type (fstr_solid), intent(in) :: fstrSOLID
     real(kind=kreal), intent(out) :: coord(:)
-    integer(kind=kint) :: i, j, ndof
+    integer(kind=kint) :: i, j, ndof, ic_type, icel
+    logical :: keep_initial, has_tl_ul
     if(hecMESH%n_dof == 4) return
     ndof = hecMESH%n_dof
+
+    keep_initial = .false.
+    has_tl_ul = .false.
+    if( associated( fstrSOLID%elements ) ) then
+      do i = 1, hecMESH%n_elem_type
+        ic_type = hecMESH%elem_type_item(i)
+        if( hecmw_is_etype_link(ic_type) ) cycle
+        if( hecmw_is_etype_patch(ic_type) ) cycle
+        if( ic_type == 301 .or. ic_type == 511 ) cycle
+        do icel = hecMESH%elem_type_index(i-1)+1, hecMESH%elem_type_index(i)
+          if( .not. associated( fstrSOLID%elements(icel)%gausses ) ) cycle
+          if( fstrSOLID%elements(icel)%gausses(1)%pMaterial%nlgeom_flag == INFINITESIMAL ) then
+            keep_initial = .true.
+          else
+            has_tl_ul = .true.
+          endif
+        enddo
+      enddo
+    endif
+    ! the ranks with only trusses or connectors take the same configuration
+    call hecmw_allreduce_L1( hecMESH, keep_initial, HECMW_LOR )
+    call hecmw_allreduce_L1( hecMESH, has_tl_ul, HECMW_LOR )
+    if( has_tl_ul ) keep_initial = .false.
+
     do i = 1, hecMESH%nn_internal
       do j = 1, min(ndof,3)
         coord(ndof*(i-1)+j) = hecMESH%node(3*(i-1)+j)
+        if( keep_initial ) cycle
         hecMESH%node(3*(i-1)+j) = coord(ndof*(i-1)+j)+fstrSOLID%unode(ndof*(i-1)+j)+fstrSOLID%dunode(ndof*(i-1)+j)
       enddo
     enddo

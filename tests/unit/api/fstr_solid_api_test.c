@@ -14,7 +14,7 @@
 int boundary_test(void)
 {
     printf("FrontISTR API Test : boundary, velocity, acceleration\n");
-    void* mesh = create_mesh_361();
+    hecmw_local_mesh_handle mesh = create_mesh_361();
     int ngrp1[] = {
         1,2,3,4,
     };
@@ -28,7 +28,7 @@ int boundary_test(void)
     };
     hecmw_api_mesh_append_ngrp(mesh,"N3",2,ngrp3);
 
-    void* param = fstr_api_param_new();
+    fstr_param_handle param = fstr_api_param_new();
     fstr_api_param_init(param,mesh);
     fstr_solid_handle solid = fstr_api_solid_new();
     fstr_api_solid_init(solid,mesh,param);
@@ -82,7 +82,7 @@ int boundary_test(void)
 int load_test(void)
 {
     printf("FrontISTR API Test : cload, dload, temp, spring\n");
-    void* mesh = create_mesh_361();
+    hecmw_local_mesh_handle mesh = create_mesh_361();
     int sgrp1[] = {
         1,1,
         1,2,
@@ -101,7 +101,7 @@ int load_test(void)
     };
     hecmw_api_mesh_append_egrp(mesh,"E1",1,egrp1);
 
-    void* param = fstr_api_param_new();
+    fstr_param_handle param = fstr_api_param_new();
     fstr_api_param_init(param,mesh);
 
     fstr_solid_handle solid = fstr_api_solid_new();
@@ -176,8 +176,8 @@ int load_test(void)
 int main(void)
 {
     printf("FrontISTR API Test : fstr_solid\n");
-    void* mesh1 = hecmw_api_mesh_new();
-    void* mesh2 = hecmw_api_mesh_new();
+    hecmw_local_mesh_handle mesh1 = hecmw_api_mesh_new();
+    hecmw_local_mesh_handle mesh2 = hecmw_api_mesh_new();
     fstr_param_handle param1 = fstr_api_param_new();
     fstr_param_handle param2 = fstr_api_param_new();
     fstr_api_param_init(param1,mesh1);
@@ -186,6 +186,10 @@ int main(void)
     fstr_solid_handle solid2 = fstr_api_solid_new();
     fstr_api_solid_init(solid1,mesh1,param1);
     fstr_api_solid_init(solid2,mesh2,param2);
+
+    fstr_api_solid_set_ref_temp(solid2,123.0);
+    assert(fstr_api_solid_ref_temp(solid2)==123.0);
+
     fstr_api_solid_delete(solid1);
     fstr_api_solid_delete(solid2);
     fstr_api_param_delete(param1);
