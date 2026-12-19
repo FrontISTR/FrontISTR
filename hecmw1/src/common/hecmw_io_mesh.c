@@ -1699,7 +1699,8 @@ static int setup_zero(struct hecmwST_local_mesh *mesh) {
   mesh->zero_temp = -273.15; /* default value (input temperature in Celsius) */
   if (_zero) {
     mesh->zero_temp = _zero->zero;
-  } else {
+  } else if (!HECMW_ctrl_is_control_file(grid_filename)) {
+    /* a mesh file that is also the control file is an inp file, which cannot have !ZERO */
     HECMW_log(HECMW_LOG_WARN,
               "!ZERO is not defined; using %E as absolute zero, assuming "
               "input temperatures are in Celsius. Define !ZERO as 0.0 if "
