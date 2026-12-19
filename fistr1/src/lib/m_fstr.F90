@@ -1277,17 +1277,48 @@ contains
     endif
   end subroutine get_coordsys
 
+  !> Save the initial coordinates to coord and put in hecMESH%node the configuration the stiffness is formed on,
+  !> from which the ML and SA-AMG preconditioners build the rigid-body modes: the initial one if the materials of
+  !> the elements are all INFINITESIMAL, and the current one otherwise.
+  !> Trusses and connectors follow the current configuration whatever their material, so they take no part in the
+  !> choice, and a model with no other elements takes the current one.
   subroutine fstr_set_current_config_to_mesh(hecMESH,fstrSOLID,coord)
     implicit none
     type(hecmwST_local_mesh), intent(inout) :: hecMESH
     type (fstr_solid), intent(in) :: fstrSOLID
     real(kind=kreal), intent(out) :: coord(:)
-    integer(kind=kint) :: i, j, ndof
+    integer(kind=kint) :: i, j, ndof, ic_type, icel
+    logical :: keep_initial, has_tl_ul
     if(hecMESH%n_dof == 4) return
     ndof = hecMESH%n_dof
+
+    keep_initial = .false.
+    has_tl_ul = .false.
+    if( associated( fstrSOLID%elements ) ) then
+      do i = 1, hecMESH%n_elem_type
+        ic_type = hecMESH%elem_type_item(i)
+        if( hecmw_is_etype_link(ic_type) ) cycle
+        if( hecmw_is_etype_patch(ic_type) ) cycle
+        if( ic_type == 301 .or. ic_type == 511 ) cycle
+        do icel = hecMESH%elem_type_index(i-1)+1, hecMESH%elem_type_index(i)
+          if( .not. associated( fstrSOLID%elements(icel)%gausses ) ) cycle
+          if( fstrSOLID%elements(icel)%gausses(1)%pMaterial%nlgeom_flag == INFINITESIMAL ) then
+            keep_initial = .true.
+          else
+            has_tl_ul = .true.
+          endif
+        enddo
+      enddo
+    endif
+    ! the ranks with only trusses or connectors take the same configuration
+    call hecmw_allreduce_L1( hecMESH, keep_initial, HECMW_LOR )
+    call hecmw_allreduce_L1( hecMESH, has_tl_ul, HECMW_LOR )
+    if( has_tl_ul ) keep_initial = .false.
+
     do i = 1, hecMESH%nn_internal
       do j = 1, min(ndof,3)
         coord(ndof*(i-1)+j) = hecMESH%node(3*(i-1)+j)
+        if( keep_initial ) cycle
         hecMESH%node(3*(i-1)+j) = coord(ndof*(i-1)+j)+fstrSOLID%unode(ndof*(i-1)+j)+fstrSOLID%dunode(ndof*(i-1)+j)
       enddo
     enddo

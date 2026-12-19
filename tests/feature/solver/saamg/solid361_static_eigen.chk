@@ -1,0 +1,2 @@
+# the eigen analysis goes on after a solve that reaches the limit if its residual is small, so look for the warning
+no:HEC-MW-SOLVER-W-300[134]

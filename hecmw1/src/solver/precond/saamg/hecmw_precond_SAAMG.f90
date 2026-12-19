@@ -98,8 +98,9 @@ contains
         ! structure unchanged, values changed -> numeric-only refresh (Newton reuse):
         ! reuse aggregation / coarse comm table, recompute the rest.  The rigid-body
         ! modes are rebuilt too: nonlinear callers put the current (deformed)
-        ! coordinates in hecMESH%node, and modes of the initial geometry no longer
-        ! span the near-kernel once the body has rotated.
+        ! coordinates in hecMESH%node when the stiffness follows the deformation, and
+        ! modes of the initial geometry no longer span the near-kernel once the body
+        ! has rotated.
         call saamg_register_mat(hecMAT, hecMESH)   ! refresh the fine-level matvec hook to the new values
         call hecmw_saamg_from_hecmat(hecMAT, A, include_halo=.true.)
         allocate(B(hecMAT%N*hecMAT%NDOF, g_dh%m), stat=astat)
