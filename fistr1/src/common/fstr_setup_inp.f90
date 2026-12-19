@@ -2422,7 +2422,8 @@ contains
   !> Lagrangian (ALAGRANGE) for all of them if any pair is LINEAR or of the mortar method.
   !> The augmented Lagrangian adds K times the overclosure to the multipliers at each augmentation, contact iteration
   !> and increment, so LINEAR gets harder than the slope K. LINEAR alone is solved without the augmentation (AUGITER=1),
-  !> which is the nearest to K, but HARD and the ties need it.
+  !> which is the nearest to K, but HARD and the ties need it. The implicit dynamic analysis does not update the
+  !> multipliers of the augmented Lagrangian, so LINEAR keeps the slope K in it.
   !> The Lagrange multipliers use the stiffnesses of the property only for the friction, and HARD without a friction
   !> can do without them in the augmented Lagrangian too, so its slave surface can be of nodes. All the pairs are
   !> active in all the steps.
@@ -2499,7 +2500,8 @@ contains
       if( ( linear .or. mortar ) .and. ( hard .or. tie ) .and. P%MESH%my_rank == 0 ) &
         write(*,'(a)') ' Warning: *CONTACT PAIR, *TIE : all the contact is solved by the augmented Lagrangian, as '// &
         'TYPE=MORTAR and LINEAR need, so a small penetration remains in HARD and a small gap in the ties'
-      if( linear .and. ( hard .or. mortar .or. tie ) .and. P%MESH%my_rank == 0 ) write(*,'(a)') &
+      if( linear .and. ( hard .or. mortar .or. tie ) .and. P%PARAM%solution_type /= kstDYNAMIC &
+        .and. P%MESH%my_rank == 0 ) write(*,'(a)') &
         ' Warning: *CONTACT PAIR : PRESSURE-OVERCLOSURE=LINEAR is harder than in a model of LINEAR alone, since HARD '// &
         'and the ties need the augmentation'
     endif
@@ -2510,7 +2512,8 @@ contains
       if( P%STATE%overclosure(k) == kpoLINEAR .and. slag ) write(*,'(a)') &
         ' Warning: *SURFACE INTERACTION, NAME='//trim(P%PARAM%intprop(k)%name)// &
         ' : PRESSURE-OVERCLOSURE=LINEAR is solved as HARD by *CONTACT_ALGO, TYPE=SLAGRANGE, and the slope K is not used'
-      if( P%STATE%overclosure(k) == kpoLINEAR .and. .not. slag ) write(*,'(a)') &
+      if( P%STATE%overclosure(k) == kpoLINEAR .and. .not. slag .and. P%PARAM%solution_type /= kstDYNAMIC ) &
+        write(*,'(a)') &
         ' Warning: *SURFACE INTERACTION, NAME='//trim(P%PARAM%intprop(k)%name)// &
         ' : PRESSURE-OVERCLOSURE=LINEAR is solved by the augmented Lagrangian with the penalty K, so the contact can '// &
         'be harder than the slope K, and gets nearer to HARD with the increments'
