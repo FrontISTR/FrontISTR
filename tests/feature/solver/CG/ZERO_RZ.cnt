@@ -1,0 +1,18 @@
+!!
+!! CG test : the inner product of {r} and {z}=[Minv]{r} is 0 while the residual is not
+!! Two separate bars with the stiffness +k and -k carry the same load, so the two terms of
+!! the product cancel exactly in the first iteration. CG must report this as a breakdown,
+!! not as convergence, and METHOD2 must take over (checked in the log).
+!! Reference: the tip displacements are F*L/(E*A) = 1/1000 and -1/1000.
+!!
+!SOLUTION, TYPE=STATIC
+!BOUNDARY
+  ROOT, 1, 3, 0.0
+  TIP, 2, 3, 0.0
+!CLOAD
+  TIP, 1, 1.0
+!SOLVER,METHOD=CG,PRECOND=3,ITERLOG=NO,TIMELOG=YES,METHOD2=GMRES
+ 10000, 1
+ 1.0e-8, 1.0, 0.0
+!WRITE,RESULT
+!END
