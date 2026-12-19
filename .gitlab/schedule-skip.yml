@@ -1,0 +1,16 @@
+# Child pipeline of schedule/run when the commit has already passed
+workflow:
+    name: '$PIPELINE_NAME'
+    auto_cancel: {on_new_commit: none}
+    rules:
+        - if: '$SCHEDULE_TYPE == "daily"'
+          variables: {PIPELINE_NAME: "Daily skip"}
+        - if: '$SCHEDULE_TYPE == "weekly"'
+          variables: {PIPELINE_NAME: "Weekly skip"}
+
+schedule/skip:
+    image: alpine:latest
+    variables:
+        GIT_STRATEGY: none
+    script:
+        - echo "Skipped the $SCHEDULE_TYPE jobs, as $CI_COMMIT_SHA has already passed"

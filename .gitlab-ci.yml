@@ -4,13 +4,32 @@ variables:
 image: ${REGISTRY}/build:ubuntu2204
 
 # Every job needs rules: a job without rules is left out of merge request pipelines with no error.
+# PIPELINE_JOBS names the groups of jobs to run. .gitlab/schedule.sh looks up pipelines by their name.
 workflow:
+    name: '$PIPELINE_NAME'
     rules:
         - if: '$CI_PROJECT_PATH != "FrontISTR-Commons/FrontISTR" && $CI_PIPELINE_SOURCE != "web"'
           when: never
         - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+          variables: {PIPELINE_JOBS: "build test benchmark"}
         - if: '$CI_PIPELINE_SOURCE == "web"'
-        - if: '$CI_PIPELINE_SOURCE == "push" && ($CI_COMMIT_BRANCH == "master" || $CI_COMMIT_TAG)'
+          variables: {PIPELINE_JOBS: "build test benchmark package"}
+        - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_TAG'
+          variables: {PIPELINE_JOBS: "build test benchmark package"}
+        - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "master"'
+          variables: {PIPELINE_JOBS: "quick", PIPELINE_NAME: "Quick test"}
+        - if: '$CI_PIPELINE_SOURCE == "schedule" && $CI_COMMIT_BRANCH == "master" && $SCHEDULE_TYPE == "daily"'
+          variables: {PIPELINE_JOBS: "schedule", PIPELINE_NAME: "Daily check"}
+          auto_cancel: {on_new_commit: none}
+        - if: '$CI_PIPELINE_SOURCE == "schedule" && $CI_COMMIT_BRANCH == "master" && $SCHEDULE_TYPE == "weekly"'
+          variables: {PIPELINE_JOBS: "schedule", PIPELINE_NAME: "Weekly check"}
+          auto_cancel: {on_new_commit: none}
+        - if: '$CI_PIPELINE_SOURCE == "parent_pipeline" && $CI_COMMIT_BRANCH == "master" && $SCHEDULE_TYPE == "daily"'
+          variables: {PIPELINE_JOBS: "build test package", PIPELINE_NAME: "Daily build"}
+          auto_cancel: {on_new_commit: none}
+        - if: '$CI_PIPELINE_SOURCE == "parent_pipeline" && $CI_COMMIT_BRANCH == "master" && $SCHEDULE_TYPE == "weekly"'
+          variables: {PIPELINE_JOBS: "benchmark", PIPELINE_NAME: "Weekly test"}
+          auto_cancel: {on_new_commit: none}
 
 stages:
     - build
@@ -29,6 +48,33 @@ trigger_release_builder:
     project: FrontISTR-Commons/release_builder
     branch: main
 
+# The jobs of a schedule run in a child pipeline, which is created only if they are needed.
+schedule/check:
+    stage: .pre
+    image: alpine:latest
+    rules:
+        - if: '$PIPELINE_JOBS == "schedule"'
+    script:
+        - apk add --no-cache curl jq
+        - sh .gitlab/schedule.sh check > child.yml
+    artifacts:
+        paths: ["child.yml"]
+        expire_in: 100min
+
+schedule/run:
+    stage: build
+    needs: ["schedule/check"]
+    rules:
+        - if: '$PIPELINE_JOBS == "schedule"'
+    trigger:
+        include:
+            - artifact: child.yml
+              job: schedule/check
+        strategy: mirror
+        forward:
+            pipeline_variables: true
+            yaml_variables: false
+
 .start:
     image: alpine:latest
     stage: .pre
@@ -43,9 +89,7 @@ trigger_release_builder:
 
 .artifact_public:
     rules:
-        - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
-          when: never
-        - when: on_success
+        - if: '$PIPELINE_JOBS =~ /package/'
     artifacts:
         paths: ["public"]
         expire_in: 100min
@@ -59,7 +103,7 @@ include:
     stage: build
     needs: []
     rules:
-        - when: on_success
+        - if: '$PIPELINE_JOBS =~ /build/'
     tags: ["saas-linux-medium-amd64"]
     script:
         - TYPE=${BUILD_TYPE:-$(echo $CI_JOB_NAME|cut -d/ -f3)}
@@ -76,7 +120,7 @@ include:
 .test:
     stage: test
     rules:
-        - when: on_success
+        - if: '$PIPELINE_JOBS =~ /test/'
     script:
         - RUN_TYPE=${RUN_TYPE:-$(echo $CI_JOB_NAME|cut -d/ -f4)}
         - cd build && ctest -L $RUN_TYPE --output-on-failure
@@ -90,7 +134,7 @@ include:
     stage: build
     needs: []
     rules:
-        - when: on_success
+        - if: '$PIPELINE_JOBS =~ /benchmark/'
     tags: ["saas-linux-medium-amd64"]
     variables:
         GIT_DEPTH: "0"
@@ -121,7 +165,7 @@ include:
 .benchmark-test:
     stage: test
     rules:
-        - when: on_success
+        - if: '$PIPELINE_JOBS =~ /benchmark/'
     variables:
         # Open MPI 4: count hardware threads as slots (--use-hwthread-cpus).
         OMPI_MCA_hwloc_base_use_hwthreads_as_cpus: "1"
@@ -156,7 +200,7 @@ pages:
         - echo /FrontISTR/release/x86_64-w64-mingw32-msmpi/FrontISTR-latest.zip /FrontISTR/release/x86_64-w64-mingw32/FrontISTR-latest.hybrid_msmpi_openblas.zip 301 >> _redirects
     extends: [".artifact_public"]
     rules:
-        - if: '$CI_COMMIT_BRANCH == "master"'
+        - if: '$CI_COMMIT_BRANCH == "master" && $PIPELINE_JOBS =~ /package/'
 
 .nodeppackage:
     stage: package
@@ -165,10 +209,13 @@ pages:
 docker/fistr1:
   image: docker:latest
   extends: [".nodeppackage",".artifact_public"]
+  # The scheduled child adds the regression tests to needs in .gitlab/schedule-run.yml.
   services:
     - docker:28-dind
+  # One push at a time, so that the check for a newer pipeline below holds until the push ends
+  resource_group: docker-$CI_COMMIT_REF_SLUG
   script:
-    - apk add curl make
+    - apk add curl jq make
     - mkdir -p /root/.docker/cli-plugins
     - curl -sSLo /root/.docker/cli-plugins/docker-buildx https://github.com/docker/buildx/releases/download/v0.10.4/buildx-v0.10.4.linux-amd64
     - chmod +x /root/.docker/cli-plugins/docker-buildx
@@ -177,6 +224,7 @@ docker/fistr1:
     - |
       if [ "$CI_PROJECT_PATH" = "FrontISTR-Commons/FrontISTR" ] &&
          { [ "${CI_COMMIT_BRANCH:-}" = "master" ] || [ -n "${CI_COMMIT_TAG:-}" ]; }; then
+        if [ "${CI_COMMIT_BRANCH:-}" = "master" ]; then sh ../../.gitlab/schedule.sh newest || exit 1; fi
         make push
       else
         echo "Skipping push ($CI_PROJECT_PATH, $CI_COMMIT_REF_NAME)"

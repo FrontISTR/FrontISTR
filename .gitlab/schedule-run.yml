@@ -1,0 +1,11 @@
+# Child pipeline of schedule/run when the last commit that passed is another one
+include:
+    - local: '.gitlab-ci.yml'
+
+# Only the daily child publishes. Wait for every matrix job on all three
+# Ubuntu versions, without downloading test artifacts.
+docker/fistr1:
+    needs:
+        - {job: test/ubuntu2204, artifacts: false}
+        - {job: test/ubuntu2404, artifacts: false}
+        - {job: test/ubuntu2604, artifacts: false}
