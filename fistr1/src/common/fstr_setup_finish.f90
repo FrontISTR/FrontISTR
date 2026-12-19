@@ -370,7 +370,7 @@ contains
   !> The explicit dynamic analysis builds the effective mass once from the time increment, and its
   !> central difference assumes the same time increment throughout the analysis. The increments are
   !> neither changed by INC_TYPE=AUTO nor shortened at the end of a step, so ETIME must be a multiple
-  !> of the time increment.
+  !> of the time increment. TIMEPOINTS is not allowed, since it shortens the increments.
   subroutine fstr_check_explicit_step_inputs(fstrSOLID, fstrDYNAMIC, solution_type)
     type(fstr_solid), intent(in) :: fstrSOLID
     type(fstr_dynamic), intent(in) :: fstrDYNAMIC
@@ -391,6 +391,11 @@ contains
       if( fstrSOLID%step_ctrl(i)%inc_type == stepAutoInc ) then
         write(*,'(a,i0)') '###ERROR### : Explicit dynamic analysis does not support INC_TYPE=AUTO in !STEP ', i
         write(ILOG,'(a,i0)') '###ERROR### : Explicit dynamic analysis does not support INC_TYPE=AUTO in !STEP ', i
+        call fstr_abort( HECMW_EXIT_MODEL )
+      endif
+      if( fstrSOLID%step_ctrl(i)%timepoint_id > 0 ) then
+        write(*,'(a,i0)') '###ERROR### : Explicit dynamic analysis does not support TIMEPOINTS in !STEP ', i
+        write(ILOG,'(a,i0)') '###ERROR### : Explicit dynamic analysis does not support TIMEPOINTS in !STEP ', i
         call fstr_abort( HECMW_EXIT_MODEL )
       endif
       n = nint( fstrSOLID%step_ctrl(i)%elapsetime / fstrSOLID%step_ctrl(i)%initdt )
