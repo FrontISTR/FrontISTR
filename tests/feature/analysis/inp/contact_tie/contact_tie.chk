@@ -1,0 +1,4 @@
+# the tie is read with no warning with ADJUST=NO, and solved by the Lagrange multipliers without the augmentation
+no:^ Warning:
+no:HECMW-IO-INP-W
+no:Augmentation iter

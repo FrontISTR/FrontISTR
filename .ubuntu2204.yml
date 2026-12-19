@@ -1,7 +1,12 @@
 .ubuntu2204:
     image: ${REGISTRY}/build:ubuntu2204
+start/ubuntu2204:
+    extends: [".start"]
 build/ubuntu2204:
     extends: [".build",".ubuntu2204"]
+    needs:
+        - job: start/ubuntu2204
+          optional: true
     parallel:
         matrix:
             - BUILD_TYPE: [serial, openmp, mpi, hybrid]

@@ -32,6 +32,14 @@ module hecmw_solver_las_33
   integer(kind=kint), allocatable, save :: index_i(:), item_i(:)
   real(kind=kreal), allocatable, save   :: A_i(:)
 #endif
+#ifdef USE_NLC_SBLAS
+
+  ! add for NLC SBLAS >>>
+  integer(kind=8), save :: hnd
+  integer, allocatable, save :: iacol(:), iarow(:)
+  real(kind=kreal), allocatable, save:: aval(:)
+  ! <<< add for NLC SBLAS
+#endif
 
   ! added for tuning >>>
   integer, parameter :: numOfBlockPerThread = 100
@@ -59,7 +67,85 @@ contains
 
     matvec_impl = hecmw_mat_get_matvec_impl(hecMAT)
     if (matvec_impl == HECMW_MATVEC_IMPL_CSR) call hecmw_matvec_setup_33(hecMAT)
+    if (matvec_impl == HECMW_MATVEC_IMPL_SBLAS) call hecmw_matvec_33_setup_sblas(hecMAT)
   end subroutine hecmw_matvec_33_setup
+
+  subroutine hecmw_matvec_33_setup_sblas (hecMAT)
+    use hecmw_util
+    use m_hecmw_comm_f
+#ifdef USE_NLC_SBLAS
+    use sblas
+#endif
+    implicit none
+    type (hecmwST_matrix), intent(in), target :: hecMAT
+#ifdef USE_NLC_SBLAS
+
+    real(kind=kreal) :: START_TIME, END_TIME
+    integer(kind=kint) :: i, j, nn
+    integer :: ierr
+    integer :: mrow, ncol, nnz, idx, ii, jj
+
+    START_TIME = hecmw_Wtime()
+    write(0,*) 'NLC SBLASS version'
+    if(kreal .eq. 8) then
+      ! the rows of the internal nodes as a general matrix: the values need not be
+      ! symmetric, and y is written for its N*NDOF rows only
+      nn=hecMAT%NDOF*hecMAT%NDOF
+      mrow=hecMAT%N*hecMAT%NDOF
+      ncol=hecMAT%NP*hecMAT%NDOF
+      nnz=(hecMAT%indexL(hecMAT%N)+hecMAT%N+hecMAT%indexU(hecMAT%N))*nn
+      allocate(iacol(nnz))
+      allocate(iarow(nnz))
+      allocate(aval(nnz))
+      idx=1
+      do i=1, hecMAT%N
+        do j=hecMAT%indexL(i-1)+1, hecMAT%indexL(i)
+          do ii=0, hecMAT%NDOF-1
+            do jj=0, hecMAT%NDOF-1
+              aval(idx)=hecMAT%AL((j-1)*nn+ii*hecMAT%NDOF+jj+1)
+              iacol(idx)=(hecMAT%itemL(j)-1)*hecMAT%NDOF+1+jj
+              iarow(idx)=(i-1)*hecMAT%NDOF+1+ii
+              idx=idx+1
+            enddo
+          enddo
+        enddo
+        do ii=0, hecMAT%NDOF-1
+          do jj=0, hecMAT%NDOF-1
+            aval(idx)=hecMAT%D((i-1)*nn+ii*hecMAT%NDOF+jj+1)
+            iacol(idx)=(i-1)*hecMAT%NDOF+1+jj
+            iarow(idx)=(i-1)*hecMAT%NDOF+1+ii
+            idx=idx+1
+          enddo
+        enddo
+        do j=hecMAT%indexU(i-1)+1, hecMAT%indexU(i)
+          do ii=0, hecMAT%NDOF-1
+            do jj=0, hecMAT%NDOF-1
+              aval(idx)=hecMAT%AU((j-1)*nn+ii*hecMAT%NDOF+jj+1)
+              iacol(idx)=(hecMAT%itemU(j)-1)*hecMAT%NDOF+1+jj
+              iarow(idx)=(i-1)*hecMAT%NDOF+1+ii
+              idx=idx+1
+            enddo
+          enddo
+        enddo
+      enddo
+      call sblas_create_matrix_handle_from_coo_rd (mrow, ncol, nnz, iarow, iacol,&
+                                                   aval, SBLAS_INDEXING_1, SBLAS_GENERAL, hnd, ierr)
+      if(ierr .ne. SBLAS_OK)then
+        write(0,*) 'sblas_create_matrix_handle_from_coo_rd failed', ierr
+        call hecmw_abort(hecmw_comm_get_comm())
+      endif
+      call sblas_analyze_mv_rd(SBLAS_NON_TRANSPOSE, hnd, ierr)
+      if(ierr .ne. SBLAS_OK)then
+        write(0,*) 'sblas_analyze_mv_rd failed', ierr
+        call hecmw_abort(hecmw_comm_get_comm())
+      endif
+    else
+      write(0,*) 'NLC-SBLAS single presicion version is not implemented'
+    endif
+    END_TIME = hecmw_Wtime()
+    write(0,*) 'sblas mv setup time=', END_TIME-START_TIME
+#endif
+  end subroutine hecmw_matvec_33_setup_sblas
 
   subroutine hecmw_matvec_setup_33 (hecMAT)
     use hecmw_jad_type
@@ -152,12 +238,30 @@ contains
   !C***
   !C
   subroutine hecmw_matvec_33_teardown
+#ifdef USE_NLC_SBLAS
+    use sblas
+#endif
     implicit none
+#ifdef USE_NLC_SBLAS
+    integer :: ierr
+#endif
 
 #ifdef HECMW_ARCH_FX64
     if( allocated(index_i) ) deallocate(index_i)
     if( allocated(item_i) ) deallocate(item_i)
     if( allocated(A_i) ) deallocate(A_i)
+#endif
+#ifdef USE_NLC_SBLAS
+    if( allocated(aval) ) then
+      call sblas_destroy_matrix_handle(hnd, ierr)
+      if(ierr .ne. SBLAS_OK)then
+        write(0,*) 'sblas_destroy_matrix_handle failed', ierr
+        call hecmw_abort(hecmw_comm_get_comm())
+      endif
+    endif
+    if( allocated(iacol) ) deallocate(iacol)
+    if( allocated(iarow) ) deallocate(iarow)
+    if( allocated(aval) ) deallocate(aval)
 #endif
     matvec_impl = HECMW_MATVEC_IMPL_BSR
   end subroutine hecmw_matvec_33_teardown
@@ -196,6 +300,10 @@ contains
 #ifdef HECMW_ARCH_FX64
         case (HECMW_MATVEC_IMPL_CSR)
           call hecmw_matvec_33_csr(hecMESH, hecMAT, X, Y, time_Ax, COMMtime)
+#endif
+#ifdef USE_NLC_SBLAS
+        case (HECMW_MATVEC_IMPL_SBLAS)
+          call hecmw_matvec_33_sblas(hecMESH, hecMAT, X, Y, time_Ax, COMMtime)
 #endif
         case default
           if (.not. matvec_impl_missing_reported) then
@@ -433,6 +541,45 @@ contains
 
 #endif
   end subroutine hecmw_matvec_33_csr
+
+  !C
+  !C***
+  !C*** hecmw_matvec_33_sblas ( private subroutine )
+  !C***
+  !C
+  subroutine hecmw_matvec_33_sblas (hecMESH, hecMAT, X, Y, time_Ax, COMMtime)
+    use hecmw_util
+    use m_hecmw_comm_f
+#ifdef USE_NLC_SBLAS
+    use sblas
+#endif
+
+    implicit none
+    type (hecmwST_local_mesh), intent(in) :: hecMESH
+    type (hecmwST_matrix), intent(in), target :: hecMAT
+    real(kind=kreal), intent(inout) :: X(:)
+    real(kind=kreal), intent(out) :: Y(:)
+    real(kind=kreal), intent(inout) :: time_Ax
+    real(kind=kreal), intent(inout), optional :: COMMtime
+#ifdef USE_NLC_SBLAS
+
+    real(kind=kreal) :: START_TIME, END_TIME
+    integer :: ierr
+    real(kind=kreal):: alpha = 1.0d0
+    real(kind=kreal):: beta = 0.0d0
+
+    START_TIME= HECMW_WTIME()
+    call hecmw_update_R (hecMESH, X, hecMAT%NP, 3)
+    END_TIME= HECMW_WTIME()
+    if (present(COMMtime)) COMMtime = COMMtime + END_TIME - START_TIME
+
+    START_TIME = hecmw_Wtime()
+    call sblas_execute_mv_rd(SBLAS_NON_TRANSPOSE, hnd, alpha, x, beta, y, ierr)
+    END_TIME = hecmw_Wtime()
+    time_Ax = time_Ax + END_TIME - START_TIME
+
+#endif
+  end subroutine hecmw_matvec_33_sblas
 
   subroutine hecmw_matvec_33_core(N,NP,NNZ,X,Y,aval,item,idx,numOfBlock,numOfThread,startPos,endPos)
     !$ use omp_lib

@@ -34,42 +34,45 @@ typedef enum {
 
 typedef struct fstr_material_handle_t* fstr_material_handle;
 
-fstr_material_handle fstr_api_solid_material(void* solid,int cid);
-fstr_material_type fstr_api_material_type(fstr_material_handle material);
-void fstr_api_material_get_name(fstr_material_handle material,char* name,int len);
+int fstr_api_solid_nmaterial_tot(const fstr_solid_handle solid);
+void fstr_api_solid_init_material(fstr_solid_handle solid,int n);
+
+fstr_material_handle fstr_api_solid_material(fstr_solid_handle solid,int cid);
+fstr_material_type fstr_api_material_type(const fstr_material_handle material);
+void fstr_api_material_get_name(const fstr_material_handle material,char* name,int len);
 void fstr_api_material_set_name(fstr_material_handle material,char* name);
 
-bool fstr_api_material_isElastic(fstr_material_handle material);
-bool fstr_api_material_isElastoplastic(fstr_material_handle material);
-bool fstr_api_material_isHyperelastic(fstr_material_handle material);
-bool fstr_api_material_isViscoelastic(fstr_material_handle material);
-bool fstr_api_material_isCreep(fstr_material_handle material);
+bool fstr_api_material_isElastic(const fstr_material_handle material);
+bool fstr_api_material_isElastoplastic(const fstr_material_handle material);
+bool fstr_api_material_isHyperelastic(const fstr_material_handle material);
+bool fstr_api_material_isViscoelastic(const fstr_material_handle material);
+bool fstr_api_material_isCreep(const fstr_material_handle material);
 
-fstr_material_nlgeom fstr_api_material_nlgeom(void* material);
+fstr_material_nlgeom fstr_api_material_nlgeom(const fstr_material_handle material);
 void fstr_api_material_set_nlgeom(fstr_material_handle material,fstr_material_nlgeom nlgeom);
 
-void fstr_api_material_get_elastic(fstr_material_handle material,double* youngs,double* poisson);
+void fstr_api_material_get_elastic(const fstr_material_handle material,double* youngs,double* poisson);
 void fstr_api_material_set_elastic(fstr_material_handle material,double youngs,double poisson);
 
-double fstr_api_material_density(fstr_material_handle material);
+double fstr_api_material_density(const fstr_material_handle material);
 void fstr_api_material_set_density(fstr_material_handle material,double density);
 
-double fstr_api_material_expansion(fstr_material_handle material);
+double fstr_api_material_expansion(const fstr_material_handle material);
 void fstr_api_material_set_expansion(fstr_material_handle material,double expansion);
 
-void fstr_api_material_get_plastic_size(fstr_material_handle material,char* yield,char* harden,int* nvar,int* rows,int* cols);
-void fstr_api_material_get_plastic_vars(fstr_material_handle material,double* variables);
+void fstr_api_material_get_plastic_size(const fstr_material_handle material,char* yield,char* harden,int* nvar,int* rows,int* cols);
+void fstr_api_material_get_plastic_vars(const fstr_material_handle material,double* variables);
 void fstr_api_material_set_plastic(fstr_material_handle material,char* yield,char* harden,double* variables,int rows,int cols);
 
-void fstr_api_material_get_hyperelastic(fstr_material_handle material,char* type,double* variables);
+void fstr_api_material_get_hyperelastic(const fstr_material_handle material,char* type,double* variables);
 void fstr_api_material_set_hyperelastic(fstr_material_handle material,char* type,double* variables);
 
-void fstr_api_material_get_viscoelastic_size(fstr_material_handle material,int* rows,int* cols);
-void fstr_api_material_get_viscoelastic_vars(fstr_material_handle material,double* variables);
+void fstr_api_material_get_viscoelastic_size(const fstr_material_handle material,int* rows,int* cols);
+void fstr_api_material_get_viscoelastic_vars(const fstr_material_handle material,double* variables);
 void fstr_api_material_set_viscoelastic(fstr_material_handle material,double* variables,int rows,int cols);
 
-void fstr_api_material_get_creep_size(fstr_material_handle material,char* type,int* rows,int* cols);
-void fstr_api_material_get_creep_vars(fstr_material_handle material,double* variables);
+void fstr_api_material_get_creep_size(const fstr_material_handle material,char* type,int* rows,int* cols);
+void fstr_api_material_get_creep_vars(const fstr_material_handle material,double* variables);
 void fstr_api_material_set_creep(fstr_material_handle material,char* type,double* variables,int rows,int cols);
 
 #endif

@@ -16,7 +16,7 @@ GitLabを使用して、FrontISTRプロジェクトに対して包括的なCI/CD
 ### CI/CDのフロー
 <dl>
   <dt>ビルドステージ：</dt>
-  <dd>コミットごとに、Dockerイメージを利用してプロジェクトのビルドが実行される。
+  <dd>Merge Requestの作成・更新と、masterとタグへのpushのたびに、Dockerイメージを利用してプロジェクトのビルドが実行される。
       ビルド結果はアーティファクトとして保存され、後続のステージで利用される。</dd>
   <dt>テストステージ：</dt>
   <dd>ビルド結果に対して、様々なテストケールが実行される。
@@ -88,8 +88,13 @@ GitLabを使用して、FrontISTRプロジェクトに対して包括的なCI/CD
   * metis4のダウンロードURL([https://github.com/mfem/tpls/raw/gh-pages/metis-4.0.3.tar.gz](https://github.com/mfem/tpls/raw/gh-pages/metis-4.0.3.tar.gz))は非公式のものなので、リンク切れに注意
 
 
-### コミットごとに実行されること
+### パイプラインで実行されること
 .gitlab-ci.yml に記述されている (全部で20分ぐらいかかる)
+
+* パイプラインが起動する場面
+  * Merge Requestの作成・更新：Ubuntu 24.04のビルドとテストだけを行う。Ubuntu 22.04・26.04とベンチマークは、手動ジョブ start/ubuntu2204・start/ubuntu2604・start/benchmark で起動する。forkからのMerge Requestは、本体のメンバーが Pipelines → Run pipeline で起動する（手順は CONTRIBUTING.md）
+  * masterとタグへのpush：下のジョブをすべて行う
+  * master以外のブランチ（fugakuなどの長く使うブランチも含む）へのpushでは起動しない。要るときは Build → Pipelines → New pipeline でブランチを選ぶ
 
 * 補足情報
   * artifacts で指定したパスは、そのジョブの成果物として保存される。
@@ -154,11 +159,6 @@ GitLabを使用して、FrontISTRプロジェクトに対して包括的なCI/CD
       * package ステージで生成した Debian package や Windows binary
     * Windows binary の古いリンクからのリダイレクトを public/_redirects に追記
     * gitlab-pagesの機能でpublicディレクトリが永続化され、中身がwebに公開される
-
-全ブランチの全コミットについて build, test, document, package ステージが実行される。
-計算資源の節約のために build, test ステージまでとすることも可能である。
-ただすべてのステージを実行しても20分程度しかかかっていないので今は最後まで実行しても問題ないかもしれない。
-将来的にコード量やビルドのターゲットが増えた場合、変更を検討する必要がある。
 
 
 ## web server でやっていることの詳細

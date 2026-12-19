@@ -1,0 +1,3 @@
+# mode 3 has its largest component at node 11, a slave dof of the MPC elimination; normalizing it to +1
+# makes the participation factor in X positive
+^ +3 +8\.126E\+00 +1\.231E-01 +2\.179E-01

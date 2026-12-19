@@ -339,6 +339,47 @@ module Quadrature
     -0.80000000000000d0,0.450000000000000d0,0.450000000000000d0,        &
     0.450000000000000d0,0.450000000000000d0/
 
+contains
+
+  !> Return point np (1 to n, in ascending order) of the Gauss-Legendre rule on [-1, 1].
+  subroutine getGaussLegendrePoint(n, np, x, weight)
+    implicit none
+    integer, intent(in) :: n, np
+    real(kind=kreal), intent(out) :: x, weight
+    real(kind=kreal), parameter :: pi = 3.141592653589793d0
+    integer, parameter :: newton_steps = 6
+    integer :: mirror, i, j, iteration
+    real(kind=kreal) :: p, previous_p, next_p, dp
+
+    select case (n)
+      case (2)
+        x = gauss1d2(1, np)
+        weight = weight1d2(np)
+      case (3)
+        x = gauss1d3(1, np)
+        weight = weight1d3(np)
+      case default
+        mirror = n - np + 1
+        i = min(np, mirror)
+        x = cos(pi*(i-0.25d0)/(n+0.5d0))
+        if (np == mirror) x = 0.0d0
+        ! Six Newton updates, then evaluate the derivative at the final root for the weight.
+        do iteration = 0, newton_steps
+          previous_p = 1.0d0
+          p = x
+          do j = 2, n
+            next_p = ((2*j-1)*x*p - (j-1)*previous_p)/j
+            previous_p = p
+            p = next_p
+          enddo
+          dp = n*(previous_p-x*p)/(1.0d0-x*x)
+          if (iteration < newton_steps) x = x - p/dp
+        enddo
+        weight = 2.0d0/((1.0d0-x*x)*dp*dp)
+        if (np < mirror) x = -x
+    end select
+  end subroutine getGaussLegendrePoint
+
 end module
 
 

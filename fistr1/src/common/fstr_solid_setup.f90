@@ -361,7 +361,9 @@ contains
     type(fstr_solid)                :: fstrSOLID
     integer(kind=kint), intent(in)  :: solution_type
 
-    integer :: i, j, ng, isect, ndof, id, nn, n_elem, nthick
+    integer :: i, j, ng, isect, ndof, id, nn, n_elem, nthick, ihead
+    character(*), parameter :: j2_points_error = &
+      'Elastoplastic MITC4 shells require 2 to 15 thickness integration points in !SECTION'
 
     if( hecMESH%n_elem <=0 ) then
       stop "no element defined!"
@@ -408,10 +410,15 @@ contains
         call fstr_init_gauss( fstrSOLID%elements(i)%gausses( j )  )
       enddo
       nthick = 0
-      if( fstr_uses_finite_rotation_kinematics( fstrSOLID%elements(i)%etype, nn, &
-          fstrSOLID%materials(id) ) .or. &
-          fstr_uses_plane_stress_j2_shell(fstrSOLID%elements(i)%etype, nn, &
-          fstrSOLID%materials(id)) ) then
+      if( fstr_uses_plane_stress_j2_shell(fstrSOLID%elements(i)%etype, nn, fstrSOLID%materials(id)) ) then
+        ihead = hecMESH%section%sect_I_index(isect-1)
+        if( hecMESH%section%sect_I_index(isect)-ihead == 1 ) nthick = hecMESH%section%sect_I_item(ihead+1)
+        if( nthick < 2 .or. nthick > max_shell_thickness_points ) then
+          write(*,'(a,i0,a,i0,a)') ' ###ERROR### : '//j2_points_error//' ', isect, ' (INTEGPOINTS=', nthick, ')'
+          write(ILOG,'(a,i0,a,i0,a)') ' ###ERROR### : '//j2_points_error//' ', isect, ' (INTEGPOINTS=', nthick, ')'
+          call fstr_abort(HECMW_EXIT_MODEL)
+        endif
+      else if( fstr_uses_finite_rotation_kinematics(fstrSOLID%elements(i)%etype, nn, fstrSOLID%materials(id)) ) then
         nthick = fstr_shell_num_thickness_points( fstrSOLID%elements(i)%etype )
       endif
       if( nthick > 0 ) call fstr_init_shell_layer_gausses( fstrSOLID%elements(i), ng, &
@@ -900,15 +907,15 @@ contains
     if(associated(fstrSOLID%QFORCE_bak)) deallocate(fstrSOLID%QFORCE_bak)
 
     if(associated(fstrSOLID%contacts)) then
-!      do i=1, size(fstrSOLID%contacts)
-!        call fstr_contact_finalize(fstrSOLID%contacts(i))
-!      end do
+      do i=1, size(fstrSOLID%contacts)
+        call fstr_contact_finalize(fstrSOLID%contacts(i))
+      end do
       deallocate(fstrSOLID%contacts)
     end if
     if(associated(fstrSOLID%embeds)) then
-!      do i=1, size(fstrSOLID%embeds)
-!        call fstr_contact_finalize(fstrSOLID%embeds(i))
-!      end do
+      do i=1, size(fstrSOLID%embeds)
+        call fstr_contact_finalize(fstrSOLID%embeds(i))
+      end do
       deallocate(fstrSOLID%embeds)
     end if
     if(associated(fstrSOLID%unode_bkup)) deallocate(fstrSOLID%unode_bkup)
@@ -936,15 +943,15 @@ contains
       deallocate(fstrSOLID%elements_bkup)
     end if
     if(associated(fstrSOLID%contacts_bkup)) then
-!      do i=1, size(fstrSOLID%contacts_bkup)
-!        call fstr_contact_finalize(fstrSOLID%contacts_bkup(i))
-!      end do
+      do i=1, size(fstrSOLID%contacts_bkup)
+        call fstr_contact_finalize(fstrSOLID%contacts_bkup(i))
+      end do
       deallocate(fstrSOLID%contacts_bkup)
     end if
     if(associated(fstrSOLID%embeds_bkup)) then
-!      do i=1, size(fstrSOLID%embeds_bkup)
-!        call fstr_contact_finalize(fstrSOLID%embeds_bkup(i))
-!      end do
+      do i=1, size(fstrSOLID%embeds_bkup)
+        call fstr_contact_finalize(fstrSOLID%embeds_bkup(i))
+      end do
       deallocate(fstrSOLID%embeds_bkup)
     end if
 
@@ -1586,7 +1593,9 @@ contains
     type(fstr_solid), pointer :: fstrSOLID
     integer(kind=kint) :: c_contact, n, k
     real(kind=kreal) :: ee, pp, rho, alpha
-    character(len=HECMW_NAME_LEN) :: mName
+    character(len=HECMW_NAME_LEN) :: mName, ipName
+    character(len=256) :: msg
+    logical :: line_values
     type(fstr_card_slot) :: slot
 
     slot = P%STATE%slot
@@ -1596,14 +1605,29 @@ contains
     n = fstr_ctrl_get_data_line_n( ctrl )
     c_contact = slot%first - 1
     if( .not. fstr_ctrl_get_CONTACT( ctrl, n, fstrSOLID%contacts(slot%first:slot%last)   &
-        ,ee, pp, rho, alpha, mName, k ) ) then
+        ,ee, pp, rho, alpha, mName, k, ipName, line_values ) ) then
       write(*,*) '### Error: Fail in read in contact condition : ', c_contact
       call fstr_ctrl_err_stop
+    endif
+    if( ipName /= '' .and. P%MESH%my_rank == 0 ) then
+      msg = ''
+      if( line_values ) msg = 'fcoef and factor of the data lines'
+      if( ee>0.d0 .or. pp>0.d0 ) msg = 'NPENALTY and TPENALTY'
+      if( line_values .and. ( ee>0.d0 .or. pp>0.d0 ) ) msg = 'fcoef and factor of the data lines, NPENALTY and TPENALTY'
+      if( msg /= '' ) then
+        msg = ' ### Warning: !CONTACT : '//trim(msg)//' are not used with INTERACTION_PROPERTY='//trim(ipName)
+        write(*,'(/a/)') trim(msg)
+        write(ILOG,'(/a/)') trim(msg)
+      endif
     endif
     ! initialize contact condition (cdotp and mut are now obsolete - penalty is in tContact)
     if( rho>0.d0 ) cgn = rho
     if( alpha>0.d0 ) cgt = alpha
-    call fstr_solid_init_contacts( P%MESH, fstrSOLID, fstrPARAM, c_contact, n, mName, k )
+    call fstr_solid_init_contacts( P%MESH, fstrSOLID, fstrPARAM, c_contact, n, mName, k, ipName )
+    ! the pairs have the values of the property now; see fstr_setup_current_intprop
+    if( P%STATE%ipid > 0 .and. ipName /= '' ) then
+      if( hecmw_streqr( fstrPARAM%intprop(P%STATE%ipid)%name, ipName ) ) P%STATE%ipid_referred = .true.
+    endif
   end subroutine fstr_setup_CONTACT
 
   !-----------------------------------------------------------------------------!
@@ -2903,8 +2927,9 @@ contains
   !> Initialize !CONTACT                                                        !
   !-----------------------------------------------------------------------------!
   !> Checks and initializes contacts(is+1:is+n), whose pairs are already read. cparam_name is the
-  !> name of !CONTACT_PARAM; the default parameters are used if it is not found.
-  subroutine fstr_solid_init_contacts( hecMESH, fstrSOLID, fstrPARAM, is, n, cparam_name, smoothing )
+  !> name of !CONTACT_PARAM; the default parameters are used if it is not found. iprop_name is the name of
+  !> the interaction property, whose friction and penalties replace those of the pairs if it is not blank.
+  subroutine fstr_solid_init_contacts( hecMESH, fstrSOLID, fstrPARAM, is, n, cparam_name, smoothing, iprop_name )
     implicit none
     type(hecmwST_local_mesh), pointer         :: hecMESH
     type(fstr_solid)                          :: fstrSOLID
@@ -2913,8 +2938,9 @@ contains
     integer(kind=kint), intent(in)            :: n
     character(len=HECMW_NAME_LEN), intent(in) :: cparam_name
     integer(kind=kint), intent(in)            :: smoothing
+    character(len=HECMW_NAME_LEN), intent(in) :: iprop_name
 
-    integer(kind=kint) :: i, cparam_id
+    integer(kind=kint) :: i, cparam_id, iprop_id
     integer(kind=kint) :: ss_nslav, ss_nmas_vis, ss_nmas_glob, ss_bad   ! MORTAR=YES visibility guard scratch
     logical :: isOK
 
@@ -2924,6 +2950,16 @@ contains
         cparam_id = i; exit
       endif
     enddo
+    iprop_id = 0
+    if( iprop_name /= '' ) then
+      do i=1,size(fstrPARAM%intprop)
+        if( hecmw_streqr( fstrPARAM%intprop(i)%name, iprop_name ) ) then
+          iprop_id = i; exit
+        endif
+      enddo
+      if( iprop_id == 0 ) call fstr_setup_util_err_stop( '### Error: !CONTACT : INTERACTION_PROPERTY='// &
+        trim(iprop_name)//' is not defined before !CONTACT' )
+    endif
     do i=1,n
       fstrSOLID%contacts(is+i)%smoothing = smoothing
       if( .not. fstr_contact_check( fstrSOLID%contacts(is+i), hecMESH ) ) then
@@ -2939,6 +2975,25 @@ contains
         ! friction terms; see getContactStiffness_Alag
         fstrSOLID%contacts(is+i)%symmetric = .not. fstrPARAM%fric_cone_follow
         fstrSOLID%contacts(is+i)%eps_fric_band = fstrPARAM%eps_fric_band
+      endif
+      if( iprop_id > 0 ) then
+        if( fstrSOLID%contacts(is+i)%algtype == CONTACTTIED .and. fstrPARAM%intprop(iprop_id)%fcoeff > 0.d0 &
+          & .and. hecMESH%my_rank == 0 ) then
+          write(*,'(/a/)')    ' ### Warning: !CONTACT : the friction of INTERACTION_PROPERTY='// &
+            trim(iprop_name)//' is not used with INTERACTION=TIED'
+          write(ILOG,'(/a/)') ' ### Warning: !CONTACT : the friction of INTERACTION_PROPERTY='// &
+            trim(iprop_name)//' is not used with INTERACTION=TIED'
+        endif
+        ! the area of the slave nodes is taken from the slave surface group, which NODE-SURF pairs do not have
+        if( fstrPARAM%intprop(iprop_id)%penalty_type == kcpABSOLUTE .and. &
+          & fstrSOLID%contacts(is+i)%method == CONTACTN2S .and. fstrSOLID%contacts(is+i)%surf_id1_sgrp <= 0 ) then
+          write(*,*)    '### Error: !PENALTY, TYPE=ABSOLUTE needs a slave surface : ', i+is
+          write(ILOG,*) '### Error: !PENALTY, TYPE=ABSOLUTE needs a slave surface : ', i+is
+          write(*,*)    '           Define the contact pair by !CONTACT PAIR, TYPE=SURF-SURF.'
+          write(ILOG,*) '           Define the contact pair by !CONTACT PAIR, TYPE=SURF-SURF.'
+          stop HECMW_EXIT_MODEL
+        endif
+        call fstr_contact_set_property( fstrSOLID%contacts(is+i), fstrPARAM%intprop(iprop_id), hecMESH )
       endif
       if( fstrSOLID%contacts(is+i)%method == CONTACTS2S ) then
         ! Only the static path is wired for MORTAR=YES. The implicit dynamic solver calls

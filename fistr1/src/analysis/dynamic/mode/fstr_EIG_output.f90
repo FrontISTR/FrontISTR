@@ -6,6 +6,41 @@ module m_fstr_EIG_output
 
 contains
 
+  !> scale each eigenvector so that its component of the largest absolute value becomes +1
+  subroutine fstr_eigen_normalize(hecMESH, hecMAT, fstrEIG)
+    use m_fstr
+    implicit none
+    type(hecmwST_local_mesh) :: hecMESH
+    type(hecmwST_matrix)     :: hecMAT
+    type(fstr_eigen)         :: fstrEIG
+
+    integer(kind=kint) :: NNDOF, i, j
+    real(kind=kreal)   :: chk, vmax
+    real(kind=kreal), pointer :: eigvec(:,:)
+
+    NNDOF  = hecMAT%N*hecMESH%n_dof
+    eigvec => fstrEIG%eigvec
+
+    do j = 1, fstrEIG%iter
+      chk  = 0.0d0
+      vmax = 0.0d0
+      do i = 1, NNDOF
+        chk  = max(chk,  dabs(eigvec(i,j)))
+        vmax = max(vmax, eigvec(i,j))
+      enddo
+      call hecmw_allreduce_R1(hecMESH, chk, hecmw_max)
+      call hecmw_allreduce_R1(hecMESH, vmax, hecmw_max)
+      if(chk /= 0.0d0)then
+        ! A tie between +a and -a goes to the positive one so that serial and parallel runs pick the same sign.
+        if(vmax /= chk) chk = -chk
+        chk = 1.0d0/chk
+        do i = 1, NNDOF
+          eigvec(i,j) = eigvec(i,j) * chk
+        enddo
+      endif
+    enddo
+  end subroutine fstr_eigen_normalize
+
   !> residual of the eigenproblem as solved, i.e. in the reduced space of the MPC elimination
   subroutine fstr_eigen_residual(hecMESH, hecMAT, fstrEIG)
     use m_fstr
@@ -18,6 +53,7 @@ contains
     integer(kind=kint) :: NNDOF, NPNDOF, i, j
     real(kind=kreal)   :: chk, shift
     real(kind=kreal), allocatable :: t(:), u(:)
+    integer(kind=kint), allocatable :: mark(:)
 
     NNDOF  = hecMAT%N *hecMAT%NDOF
     NPNDOF = hecMAT%NP*hecMAT%NDOF
@@ -30,10 +66,16 @@ contains
     shift = 0.0d0
     if(fstrEIG%is_free) shift = fstrEIG%sigma
 
+    ! The eigenvectors are already back in the original space. Without the slave dofs they are
+    ! the vectors of the reduced space again, because the back transformation copies the other dofs.
+    allocate(mark(NPNDOF))
+    mark = 0
+    if(hecmw_mat_get_mpc_method(hecMAT) == 3) call hecmw_mpc_mark_slave(hecMESH, hecMAT, mark)
+
     do j = 1, fstrEIG%nget
       u = 0.0d0
       do i = 1, NNDOF
-        u(i) = fstrEIG%eigvec(i,j)
+        if(mark(i) == 0) u(i) = fstrEIG%eigvec(i,j)
       enddo
       call hecmw_matvec(hecMESH, hecMAT, u, t)
 
@@ -45,6 +87,7 @@ contains
       fstrEIG%resid(j) = dsqrt(chk)
     enddo
 
+    deallocate(mark)
     deallocate(t)
     deallocate(u)
   end subroutine fstr_eigen_residual

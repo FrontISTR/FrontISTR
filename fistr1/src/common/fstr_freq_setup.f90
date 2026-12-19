@@ -36,6 +36,10 @@ contains
     if(associated(f%FACC_ngrp_type)) deallocate(f%FACC_ngrp_type)
     if(associated(f%FACC_ngrp_valre)) deallocate(f%FACC_ngrp_valre)
     if(associated(f%FACC_ngrp_valim)) deallocate(f%FACC_ngrp_valim)
+    if(associated(f%FACC_ngrp_loadcase)) deallocate(f%FACC_ngrp_loadcase)
+    if(associated(f%MDAMP_start)) deallocate(f%MDAMP_start)
+    if(associated(f%MDAMP_end)) deallocate(f%MDAMP_end)
+    if(associated(f%MDAMP_ratio)) deallocate(f%MDAMP_ratio)
   end subroutine fstr_freqanalysis_finalize
 
   subroutine fstr_freqanalysis_data_finalize( f )
@@ -43,6 +47,7 @@ contains
     type( fstr_freqanalysis_data ), intent(inout) :: f
     if(associated(f%eigOmega)) deallocate(f%eigOmega)
     if(associated(f%eigVector)) deallocate(f%eigVector)
+    if(associated(f%dampRatio)) deallocate(f%dampRatio)
   end subroutine fstr_freqanalysis_data_finalize
 
   !-----------------------------------------------------------------------------!
@@ -222,6 +227,64 @@ contains
   end subroutine
 
   !-----------------------------------------------------------------------------!
+  !> Read in !MODAL_DAMPING                                                     !
+  !-----------------------------------------------------------------------------!
+  !> Data line: first mode, last mode, damping ratio. The mode numbers are those of the
+  !> eigen analysis, as in !EIGENREAD. The ranges of all the data lines must not overlap.
+  subroutine fstr_setup_MODAL_DAMPING( ctrl, P )
+    implicit none
+  !---- args
+    integer(kind=kint)    :: ctrl
+    type(fstr_param_pack) :: P
+  !---- vals
+    integer(kind=kint)          :: rcode, n, i, j, old_size, new_size
+    integer(kind=kint), pointer :: mstart(:), mend(:)
+    real(kind=kreal), pointer   :: ratio(:)
+    character(len=HECMW_MSG_LEN) :: msg
+  !---- body
+
+    n = fstr_ctrl_get_data_line_n( ctrl )
+    if( n == 0 ) return
+
+    allocate( mstart(n), mend(n), ratio(n) )
+    rcode = fstr_ctrl_get_data_array_ex( ctrl, 'IIR ', mstart, mend, ratio )
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
+
+    old_size = P%FREQ%MDAMP_tot
+    new_size = old_size + n
+    P%FREQ%MDAMP_tot = new_size
+    call hecmw_expand_integer_array( P%FREQ%MDAMP_start, old_size, new_size )
+    call hecmw_expand_integer_array( P%FREQ%MDAMP_end,   old_size, new_size )
+    call hecmw_expand_real_array   ( P%FREQ%MDAMP_ratio, old_size, new_size )
+
+    do i = 1, n
+      if( mstart(i) < 1 .or. mend(i) < mstart(i) ) then
+        write(msg,'(a,i0,a,i0)') 'fstr control file error : !MODAL_DAMPING : the range of the modes must be '// &
+          '1 <= first <= last : ', mstart(i), ', ', mend(i)
+        call fstr_setup_util_err_stop( trim(msg) )
+      end if
+      !a negative value within the rounding error is taken as 0
+      if( ratio(i) < -epsilon(1.0d0) ) then
+        write(msg,'(a,1pe12.4)') 'fstr control file error : !MODAL_DAMPING : the damping ratio must be 0 or more : ', &
+          ratio(i)
+        call fstr_setup_util_err_stop( trim(msg) )
+      end if
+      P%FREQ%MDAMP_start(old_size+i) = mstart(i)
+      P%FREQ%MDAMP_end(old_size+i)   = mend(i)
+      P%FREQ%MDAMP_ratio(old_size+i) = max(ratio(i), 0.0d0)
+      do j = 1, old_size+i-1
+        if( P%FREQ%MDAMP_start(j) <= mend(i) .and. mstart(i) <= P%FREQ%MDAMP_end(j) ) then
+          write(msg,'(a,4(i0,a))') 'fstr control file error : !MODAL_DAMPING : the ranges of the modes overlap : ', &
+            P%FREQ%MDAMP_start(j), '-', P%FREQ%MDAMP_end(j), ' and ', mstart(i), '-', mend(i), ''
+          call fstr_setup_util_err_stop( trim(msg) )
+        end if
+      end do
+    end do
+
+    deallocate( mstart, mend, ratio )
+  end subroutine fstr_setup_MODAL_DAMPING
+
+  !-----------------------------------------------------------------------------!
   !> Append !FLOAD                                                              !
   !-----------------------------------------------------------------------------!
   subroutine fstr_freq_append_fload( hecMESH, fstrFREQ, header_name, gid, loadcase, &
@@ -298,6 +361,8 @@ contains
     call hecmw_expand_integer_array( fstrFREQ%FACC_ngrp_type,  old_size, new_size )
     call hecmw_expand_real_array   ( fstrFREQ%FACC_ngrp_valre, old_size, new_size )
     call hecmw_expand_real_array   ( fstrFREQ%FACC_ngrp_valim, old_size, new_size )
+    call hecmw_expand_integer_array( fstrFREQ%FACC_ngrp_loadcase, old_size, new_size )
+    fstrFREQ%FACC_ngrp_loadcase(old_size+1:new_size) = loadcase
 
     !node ID or node group name -> node group ID
     call node_grp_name_to_id_ex( hecMESH, header_name, n, grp_names, fstrFREQ%FACC_ngrp_ID(old_size+1:) )

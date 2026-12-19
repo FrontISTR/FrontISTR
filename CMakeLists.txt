@@ -162,6 +162,8 @@ endif()
 # -DOLD_RES_FORMAT   : use old style result file( comment and global output disabled)
 # -DWITH_NETCDF      : compile with NetCDF (for Exodus II output)
 # -DARCH             : target architecture (GENERIC/FX64/SXAT)
+# -DUSE_NLC_SBLAS    : compute the matvec with NLC SBLAS (ARCH=SXAT)
+# -DUSE_HETERO_SOLVER: compile with the NEC HeteroSolver direct solver (ARCH=SXAT)
 
 ###################
 # Find external packages
@@ -437,6 +439,33 @@ if(ARCH STREQUAL "FX64")
   list(APPEND ARCH_TUNED_ITEMS "explicit-shape vectors in hecmw_precond_apply")
   list(APPEND ARCH_TUNED_ITEMS "node-weighted METIS partitioning in hecmw_part1")
 endif()
+# The NEC libraries an SXAT build can use.  Each is asked for by a variable of its own,
+# and only an SXAT build may ask.
+option(USE_NLC_SBLAS "compute the matvec with NLC SBLAS (ARCH=SXAT)" OFF)
+option(USE_HETERO_SOLVER "compile with the NEC HeteroSolver direct solver (ARCH=SXAT)" OFF)
+set(ARCH_SXAT_OPTIONS USE_NLC_SBLAS USE_HETERO_SOLVER)
+foreach(opt IN LISTS ARCH_SXAT_OPTIONS)
+  if(${opt} AND NOT ARCH STREQUAL "SXAT")
+    message(FATAL_ERROR "-D${opt}=ON requires -DARCH=SXAT")
+  endif()
+endforeach()
+if(USE_NLC_SBLAS)
+  list(APPEND ARCH_TUNED_ITEMS "NLC SBLAS matvec (NDOF=3)")
+endif()
+if(ARCH STREQUAL "SXAT")
+  list(APPEND ARCH_TUNED_ITEMS "loop-exchanged multicolor SSOR preconditioner (NDOF=3)")
+  list(APPEND ARCH_TUNED_ITEMS "loop-exchanged multicolor BILU(0) preconditioner (NDOF=3)")
+  list(APPEND ARCH_TUNED_ITEMS "buffered output of binary result and VTK files")
+endif()
+if(USE_HETERO_SOLVER)
+  list(APPEND ARCH_TUNED_ITEMS "HeteroSolver direct solver (!SOLVER, METHOD=HeteroSolver)")
+endif()
+# Libraries an SXAT executable is linked with.  cmake/AuroraToolchain.cmake sets the
+# system name Aurora-VE.
+if(ARCH STREQUAL "SXAT" AND CMAKE_SYSTEM_NAME MATCHES "Aurora-VE")
+  set(CMAKE_EXE_LINKER_FLAGS
+    "${CMAKE_EXE_LINKER_FLAGS} -lrt -lheterosolver_mpi_openmp -lsblas_sequential")
+endif()
 
 ###################
 # -DWITH_MPI
@@ -521,6 +550,16 @@ if(NOT ARCH STREQUAL "GENERIC")
       message(STATUS "   ${item}")
     endforeach()
   endif()
+  if(ARCH STREQUAL "SXAT")
+    message(STATUS " NEC libraries:")
+    foreach(opt IN LISTS ARCH_SXAT_OPTIONS)
+      if(${opt})
+        message(STATUS "   ${opt} = ON")
+      else()
+        message(STATUS "   ${opt} = OFF")
+      endif()
+    endforeach()
+  endif()
   message(STATUS " Implementations tuned for other")
   message(STATUS " architectures are not built in.")
   message(STATUS " !SOLVER, MATRIXFORMAT= picks among")
@@ -579,7 +618,7 @@ if(PERL_FOUND AND FRONTISTR_BENCHMARK_PERL_MODULES_FOUND EQUAL 0)
   add_custom_target(benchmark
     COMMAND
       ${PERL_EXECUTABLE}
-        ${CMAKE_SOURCE_DIR}/tests/benchmark.pl
+        ${CMAKE_SOURCE_DIR}/tests/performance/benchmark.pl
         --source-dir ${CMAKE_SOURCE_DIR}
         --build-dir ${CMAKE_BINARY_DIR}
         --cmake ${CMAKE_COMMAND}

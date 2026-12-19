@@ -1,7 +1,12 @@
 .ubuntu2604:
     image: ${REGISTRY}/build:ubuntu2604
+start/ubuntu2604:
+    extends: [".start"]
 build/ubuntu2604:
     extends: [".build",".ubuntu2604"]
+    needs:
+        - job: start/ubuntu2604
+          optional: true
     parallel:
         matrix:
             - BUILD_TYPE: [serial, openmp, mpi, hybrid]

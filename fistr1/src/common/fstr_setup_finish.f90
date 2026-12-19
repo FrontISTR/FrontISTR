@@ -31,6 +31,7 @@ module m_fstr_setup_finish
     integer(kind=kint) :: embed_pairs = 0
     integer(kind=kint) :: contact_interferences = 0
     integer(kind=kint) :: contact_params = 0
+    integer(kind=kint) :: interaction_properties = 0
     integer(kind=kint) :: weld_lines = 0
     integer(kind=kint) :: initial_conditions = 0
     integer(kind=kint) :: steps = 0
@@ -111,6 +112,10 @@ contains
     allocate( fstrPARAM%contactparam(0:counts%contact_params) )
     do i=0,counts%contact_params
       call init_ContactParam( fstrPARAM%contactparam(i) )
+    end do
+    allocate( fstrPARAM%intprop(counts%interaction_properties) )
+    do i=1,counts%interaction_properties
+      call init_InteractionProperty( fstrPARAM%intprop(i) )
     end do
     if( counts%contact_interferences>0 )then
       allocate( fstrPARAM%contact_if( counts%contact_interferences ) )
@@ -294,6 +299,7 @@ contains
     endif
 
     call fstr_check_explicit_step_inputs(fstrSOLID, fstrDYNAMIC, p%PARAM%solution_type)
+    call fstr_check_freq_damping_inputs(fstrSOLID, P%FREQ, fstrDYNAMIC, p%PARAM%solution_type)
     call fstr_check_curing_inputs(hecMESH, fstrSOLID, fstrPARAM)
     call fstr_element_init( hecMESH, fstrSOLID, p%PARAM%solution_type )
     call fstr_init_cure_degree( hecMESH, fstrSOLID )
@@ -345,6 +351,31 @@ contains
     enddo
   end subroutine fstr_check_up_inputs
 
+  !> !MODAL_DAMPING damps the modes, which only the frequency response analysis superposes.
+  !> The frequency response analysis has no damping matrix, so the damping of the materials is not used.
+  subroutine fstr_check_freq_damping_inputs(fstrSOLID, fstrFREQ, fstrDYNAMIC, solution_type)
+    type(fstr_solid), intent(in) :: fstrSOLID
+    type(fstr_freqanalysis), intent(in) :: fstrFREQ
+    type(fstr_dynamic), intent(in) :: fstrDYNAMIC
+    integer(kind=kint), intent(in) :: solution_type
+    integer(kind=kint) :: i
+    logical :: is_freq
+
+    is_freq = ( solution_type == kstDYNAMIC .and. fstrDYNAMIC%idx_resp == 2 )
+    if( .not.is_freq .and. fstrFREQ%MDAMP_tot > 0 ) then
+      write(*,*) '### WARNING: !MODAL_DAMPING is ignored except in the frequency response analysis'
+      write(ILOG,*) '### WARNING: !MODAL_DAMPING is ignored except in the frequency response analysis'
+    endif
+    if( .not.is_freq ) return
+    do i = 1, size(fstrSOLID%materials)
+      if( .not.fstrSOLID%materials(i)%is_elem_Rayleigh_damping ) cycle
+      write(*,*) '### WARNING: !DAMPING is ignored in the frequency response analysis: ', &
+        trim(fstrSOLID%materials(i)%name)
+      write(ILOG,*) '### WARNING: !DAMPING is ignored in the frequency response analysis: ', &
+        trim(fstrSOLID%materials(i)%name)
+    enddo
+  end subroutine fstr_check_freq_damping_inputs
+
   !> The explicit dynamic analysis builds the effective mass once from the time increment, and its
   !> central difference assumes the same time increment throughout the analysis.
   subroutine fstr_check_explicit_step_inputs(fstrSOLID, fstrDYNAMIC, solution_type)
@@ -368,6 +399,7 @@ contains
   !> Curing materials are supported by 3D solid elements in the nonlinear static analysis whose steps are
   !> all TYPE=VISCO, since the cure advances with the time increment, which is 0 in TYPE=STATIC
   subroutine fstr_check_curing_inputs(hecMESH, fstrSOLID, fstrPARAM)
+    use mMaterial
     type(hecmwST_local_mesh), intent(in) :: hecMESH
     type(fstr_solid), intent(in) :: fstrSOLID
     type(fstr_param), intent(in) :: fstrPARAM
@@ -604,13 +636,12 @@ contains
 
   subroutine fstr_check_shell_j2_inputs(hecMESH, fstrSOLID, fstrPARAM)
     use m_ElastoPlastic, only: checkPlaneStressJ2Material, PlaneStressJ2ErrorMessage
-    use elementInfo, only: NumOfShellThicknessQuadPoints
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     type(hecmwST_local_mesh), intent(in) :: hecMESH
     type(fstr_solid), intent(in) :: fstrSOLID
     type(fstr_param), intent(in) :: fstrPARAM
     type(tMaterial), pointer :: material
-    integer(kind=kint) :: i, nn, ierr, isect, index, ilayer
+    integer(kind=kint) :: i, nn, ierr, ilayer
     real(kind=kreal) :: elastic(2)
     logical :: missing
     character(len=160) :: message
@@ -647,15 +678,6 @@ contains
             exit
           endif
         enddo
-      endif
-      if( len_trim(message) == 0 ) then
-        isect = hecMESH%section_ID(i)
-        index = hecMESH%section%sect_I_index(isect-1)
-        if( hecMESH%section%sect_I_index(isect)-index /= 1 ) then
-          message = 'Elastoplastic MITC4 shells require a SHELL section with 2 thickness integration points'
-        else if( hecMESH%section%sect_I_item(index+1) /= NumOfShellThicknessQuadPoints(741) ) then
-          message = 'Elastoplastic MITC4 shells require 2 thickness integration points in !SECTION'
-        endif
       endif
       if( len_trim(message) == 0 ) cycle
       write(*,*) '###ERROR### : ', trim(message)

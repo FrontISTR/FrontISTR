@@ -92,6 +92,7 @@ double get_double_item(char *para, char *buf, int *start_location) {
   double value;
   int i, j;
   char para2[128];
+  char *p;
 
   i = *start_location;
   while ((buf[i] == ',') || (buf[i] == ' ') || (buf[i] == '=')) i++;
@@ -110,6 +111,9 @@ double get_double_item(char *para, char *buf, int *start_location) {
     fprintf(stderr, "ERROR: HEC-MW-VIS-E0005:%s should be a real \n", para);
     HECMW_vis_print_exit("Please re-input and run again!");
   }
+  /* reads a real number also with the exponent D, as 1.0D-3 */
+  p = strpbrk(para2, "dD");
+  if (p) *p = 'E';
   value           = atof(para2);
   *start_location = i;
   return (value);

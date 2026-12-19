@@ -46,8 +46,8 @@ contains
     call fstr_dynamic_alloc( hecMESH, fstrDYNAMIC )
 
     !C-- file open for local use
-    !C
-    if(fstrDYNAMIC%idx_resp == 1) then   ! time history analysis
+    !C  ngrp_monit is 0 without a monitor node group, as in an inp file
+    if(fstrDYNAMIC%idx_resp == 1 .and. fstrDYNAMIC%ngrp_monit > 0) then   ! time history analysis
       call hecmw_ctrl_is_subdir( flag, limit )
       if( flag == 0)then
         header = ""

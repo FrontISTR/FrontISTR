@@ -186,6 +186,7 @@ module m_fstr
     real( kind=kreal )   :: eps_fric_band=0.d0        !< hysteresis half-band of the stick/slip switch (0 = no band)
     type(tContactParam), pointer :: contactparam(:)=>null()  !< parameter sets for contact scan
     type(tContactInterference), pointer :: contact_if(:)=>null()  !< parameter sets for contact scan
+    type(tInteractionProperty), pointer :: intprop(:)=>null()     !< interaction properties of contact pairs
 
     !> for auto increment and cutback
     type(tParamAutoInc), pointer :: ainc(:)=>null()      !< auto increment control
@@ -599,6 +600,12 @@ module m_fstr
     integer(kind=kint), pointer       :: FACC_ngrp_type(:)   => null() !< 10*dof_start + dof_end (same as !ACCELERATION)
     real(kind=kreal), pointer         :: FACC_ngrp_valre(:)  => null() !< real part of the acceleration amplitude (LOAD CASE=1)
     real(kind=kreal), pointer         :: FACC_ngrp_valim(:)  => null() !< imaginary part of the acceleration amplitude (LOAD CASE=2)
+    integer(kind=kint), pointer       :: FACC_ngrp_loadcase(:) => null() !< LOAD CASE of the entry
+    !modal damping ratios given by !MODAL_DAMPING (one entry per data line)
+    integer(kind=kint)                :: MDAMP_tot=0                     !< number of entries
+    integer(kind=kint), pointer       :: MDAMP_start(:)      => null() !< first mode of the entry
+    integer(kind=kint), pointer       :: MDAMP_end(:)        => null() !< last mode of the entry
+    real(kind=kreal), pointer         :: MDAMP_ratio(:)      => null() !< damping ratio of the modes of the entry
     character(len=HECMW_FILENAME_LEN) :: eigenlog_filename = ""
     integer(kind=kint)                :: start_mode=0
     integer(kind=kint)                :: end_mode=0
@@ -609,6 +616,7 @@ module m_fstr
     integer(kind=kint)        :: numNodeDOF=0
     real(kind=kreal), pointer :: eigOmega(:)    => null()
     real(kind=kreal), pointer :: eigVector(:,:) => null()
+    real(kind=kreal), pointer :: dampRatio(:)   => null() !< modal damping ratio of each mode
     real(kind=kreal)           :: rayAlpha=0.d0, rayBeta=0.d0
   end type fstr_freqanalysis_data
 
@@ -805,6 +813,7 @@ contains
     nullify( P%global_local_ID)
     nullify( P%contactparam )
     nullify( P%contact_if )
+    nullify( P%intprop )
     nullify( P%ainc )
     nullify( P%timepoints )
     nullify( P%cnvparam )
@@ -1059,6 +1068,11 @@ contains
     nullify( f%FACC_ngrp_type )
     nullify( f%FACC_ngrp_valre )
     nullify( f%FACC_ngrp_valim )
+    nullify( f%FACC_ngrp_loadcase )
+    f%MDAMP_tot = 0
+    nullify( f%MDAMP_start )
+    nullify( f%MDAMP_end )
+    nullify( f%MDAMP_ratio )
   end subroutine fstr_nullify_fstr_freqanalysis
 
   subroutine fstr_nullify_fstr_freqanalysis_data( f )
@@ -1066,6 +1080,7 @@ contains
     type( fstr_freqanalysis_data ), intent(inout) :: f
     nullify( f%eigOmega )
     nullify( f%eigVector )
+    nullify( f%dampRatio )
   end subroutine fstr_nullify_fstr_freqanalysis_data
 
   subroutine fstr_nullify_fstr_eigen( E )
@@ -1270,7 +1285,7 @@ contains
     fstrPARAM%fg_couple_window= 0
 
     ! for restart control
-    fstrPARAM%restart_version = 7
+    fstrPARAM%restart_version = 8
 
     ! for contact analysis
     fstrPARAM%contact_algo = kcaSLagrange  ! default: Standard Lagrange
@@ -1305,6 +1320,7 @@ contains
 
     if(associated(fstrPARAM%contactparam)) deallocate(fstrPARAM%contactparam)
     if(associated(fstrPARAM%contact_if)) deallocate(fstrPARAM%contact_if)
+    if(associated(fstrPARAM%intprop)) deallocate(fstrPARAM%intprop)
 
     if(associated(fstrPARAM%ainc)) deallocate(fstrPARAM%ainc)
     if(associated(fstrPARAM%timepoints)) then

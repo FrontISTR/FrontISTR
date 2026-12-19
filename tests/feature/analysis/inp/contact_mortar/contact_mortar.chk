@@ -1,0 +1,6 @@
+# the contact is read with no warning, and solved by the augmented Lagrangian with the default stiffnesses per unit
+# area, 50 times and a half of the elastic constant 1000.0 of the first material
+no:^ Warning:
+no:HECMW-IO-INP-W
+Augmentation iter
+Contact \[CONTACT1\] set penalty per unit area: normal & tied +5\.000E\+04, tangential +5\.000E\+02

@@ -4,8 +4,8 @@
 !-------------------------------------------------------------------------------
 !> \brief This module provides functions to read in the analysis data of an inp file
 !! and do necessary preparation for following calculation, like m_fstr_setup for a cnt file.
-!! hecmw1 reads the mesh, the materials and the sections of the same file,
-!! and the material constants that hecmw1 does not read are added here to the materials of the mesh.
+!! hecmw1 reads the mesh, the materials and the sections of the same file, and the material cards are read here
+!! again to store their tables of temperatures and the constants that hecmw1 does not read in the materials of the mesh.
 !! The cards of the inp format are read in its syntax, and the cards of FrontISTR's own settings
 !! are the cnt cards with '*' as the header character, read by the readers of the cnt cards.
 module m_fstr_setup_inp
@@ -13,28 +13,39 @@ module m_fstr_setup_inp
   use hecmw_setup_util, only &
     : hecmw_expand_integer_array &
     , hecmw_expand_real_array &
-    , hecmw_streqr
+    , hecmw_streqr &
+    , node_grp_name_to_id_ex
+  use mMaterial, only : M_DAMPING_RM, M_DAMPING_RK
   use fstr_setup_util
   use m_fstr_solid_setup, only &
     : fstr_setup_SECTION &
+    , fstr_solid_init_contacts &
     , fstr_setup_WRITE_flags &
     , fstr_setup_WRITE_store &
-    , fstr_setup_EXPANSION_COEFF &
     , fstr_setup_step_links &
     , fstr_solid_append_boundary &
+    , fstr_solid_append_velocity &
+    , fstr_solid_append_acceleration &
     , fstr_solid_append_cload &
-    , fstr_solid_append_temperature
+    , fstr_solid_append_dload &
+    , fstr_solid_append_temperature &
+    , fstr_expand_dload_array
   use m_fstr_param_setup, only &
     : fstr_setup_SOLVER &
     , fstr_setup_NONLINEAR_SOLVER &
     , fstr_setup_AUTOINC_PARAM &
-    , fstr_setup_CONVERG_PARAM
+    , fstr_setup_CONVERG_PARAM &
+    , fstr_setup_CONTACTALGO &
+    , fstr_setup_CONTACT_PARAM
   use m_fstr_setup_finish
   use fstr_ctrl_util_f
-  use fstr_ctrl_material, only : fstr_ctrl_get_MATERIAL
+  use fstr_ctrl_material, only : fstr_ctrl_get_MATERIAL, fstr_ctrl_set_ELASTICITY, fstr_ctrl_set_EXPANSION_COEFF
   implicit none
   private
   public :: fstr_setup_inp
+
+  !> pressure-overclosure of the *SURFACE BEHAVIOR of a *SURFACE INTERACTION, kpoNONE without the card
+  integer(kind=kint), parameter :: kpoNONE = 0, kpoHARD = 1, kpoLINEAR = 2, kpoTIED = 3
 
 contains
 
@@ -89,24 +100,44 @@ contains
     end if
 
     P%STATE%step = 0
+    P%STATE%in_step = .false.
     call fstr_setup_inp_read_cards( ctrl, T, 1, total, P )
 
     ! ----- the other counts stay 0: the materials are those of the mesh,
     ! and the other cards are not stored in the arrays that fstr_setup_prepare allocates.
-    ! The steps are those of a static analysis. An eigen analysis takes the default step, as without *STEP.
-    if( P%PARAM%solution_type == kstSTATIC ) counts%steps = fstr_card_total( T, total, 'STEP' )
+    ! The steps are those of a static or a dynamic analysis. An eigen analysis takes the default step, as without *STEP.
+    if( P%PARAM%solution_type == kstSTATIC .or. P%PARAM%solution_type == kstDYNAMIC ) &
+      counts%steps = fstr_card_total( T, total, 'STEP' )
     counts%autoinc_params = fstr_card_total( T, total, 'AUTOINC_PARAM' )
     counts%converg_params = fstr_card_total( T, total, 'CONVERG_PARAM' )
+    if( P%PARAM%solution_type == kstDYNAMIC ) counts%initial_conditions = P%STATE%initial_velocities
+    counts%contact_params = fstr_card_total( T, total, 'CONTACT_PARAM' )
+    counts%interaction_properties = fstr_card_total( T, total, 'SURFACE INTERACTION' )
+    P%STATE%n_contact_pair = fstr_card_total( T, total, 'CONTACT PAIR' )
+    counts%contact_pairs  = P%STATE%n_contact_pair + fstr_card_total( T, total, 'TIE' )
     if( counts%steps > 0 .and. fstr_card_total( T, total, 'analysis' ) /= counts%steps ) &
-      call fstr_setup_util_err_stop( '### Error: *STEP : each step needs one *STATIC' )
+      call fstr_setup_util_err_stop( '### Error: *STEP : each step needs one *STATIC or *DYNAMIC' )
+    if( P%PARAM%solution_type /= kstDYNAMIC .and. P%SOLID%VELOCITY_ngrp_tot + P%SOLID%ACCELERATION_ngrp_tot > 0 ) &
+      call fstr_setup_util_err_stop( '### Error: *BOUNDARY : TYPE=VELOCITY and TYPE=ACCELERATION need *DYNAMIC' )
+    ! A dynamic analysis stops at any temperatures given, with or without a thermal expansion (dynamic_mat_ass_load)
+    if( P%PARAM%solution_type == kstDYNAMIC .and. P%SOLID%TEMP_ngrp_tot > 0 ) &
+      call fstr_setup_util_err_stop( '### Error: *TEMPERATURE : the temperatures are not supported yet with *DYNAMIC' )
     call fstr_setup_inp_groups( P, counts%steps )
     call fstr_setup_prepare( P, counts )
     call fstr_setup_inp_formulation( P )
+    allocate( P%STATE%contact_iprop(counts%contact_pairs), P%STATE%contact_cparam(counts%contact_pairs) )
+    P%STATE%contact_iprop(:) = ' '
+    P%STATE%contact_cparam(:) = ' '
+    allocate( P%STATE%overclosure(counts%interaction_properties) )
+    P%STATE%overclosure(:) = kpoNONE
 
     ! -----
     rcode = fstr_ctrl_rewind( ctrl )
     P%STATE%step = 0
+    P%STATE%initial_velocities = 0
+    P%STATE%ipid = 0
     call fstr_setup_inp_read_cards( ctrl, T, 2, total, P )
+    call fstr_setup_inp_contacts( P, fstr_card_total( T, total, 'CONTACT_ALGO' ) > 0 )
     call fstr_setup_inp_steps( P )
 
     call fstr_setup_finish( P, counts )
@@ -129,14 +160,33 @@ contains
     call fstr_card_add( T, 'END STEP' )
     call fstr_card_add( T, 'STATIC',   first=fstr_setup_inp_STATIC, second=fstr_setup_inp_STATIC_store, seq='analysis' )
     call fstr_card_add( T, 'FREQUENCY', first=fstr_setup_inp_FREQUENCY, seq='analysis' )
+    call fstr_card_add( T, 'DYNAMIC',  first=fstr_setup_inp_DYNAMIC, second=fstr_setup_inp_DYNAMIC_store, seq='analysis' )
     call fstr_card_add( T, 'BOUNDARY', first=fstr_setup_inp_BOUNDARY )
     call fstr_card_add( T, 'CLOAD',    first=fstr_setup_inp_CLOAD )
+    call fstr_card_add( T, 'DLOAD',    first=fstr_setup_inp_DLOAD )
+    call fstr_card_add( T, 'DSLOAD',   first=fstr_setup_inp_DSLOAD )
     call fstr_card_add( T, 'TEMPERATURE', first=fstr_setup_inp_TEMPERATURE )
-    call fstr_card_add( T, 'INITIAL CONDITIONS', first=fstr_setup_inp_INITIAL_CONDITIONS )
+    call fstr_card_add( T, 'INITIAL CONDITIONS', first=fstr_setup_inp_INITIAL_CONDITIONS, &
+      second=fstr_setup_inp_INITIAL_VELOCITY )
 
-    ! The material constants that hecmw1 does not read, stored in the material of the last *MATERIAL
+    ! The material constants, stored in the material of the last *MATERIAL. hecmw1 also reads *ELASTIC
+    ! and *DENSITY into the materials of the mesh.
     call fstr_card_add( T, 'MATERIAL',  second=fstr_setup_inp_MATERIAL )
+    call fstr_card_add( T, 'ELASTIC',   second=fstr_setup_inp_ELASTIC )
+    call fstr_card_add( T, 'DENSITY',   second=fstr_setup_inp_DENSITY )
     call fstr_card_add( T, 'EXPANSION', second=fstr_setup_inp_EXPANSION )
+    call fstr_card_add( T, 'DAMPING',   second=fstr_setup_inp_DAMPING )
+
+    ! The contact. Each data line of *CONTACT PAIR and *TIE is a contact pair that hecmw1 made. The pairs are stored
+    ! in the second reading and initialized after it (fstr_setup_inp_contacts), since a pair refers by name to a
+    ! *SURFACE INTERACTION that can be read after it, and to *CONTACT_PARAM. *SURFACE BEHAVIOR and *FRICTION are
+    ! stored in the interaction property of the *SURFACE INTERACTION whose block they are in.
+    call fstr_card_add( T, 'CONTACT PAIR', first=fstr_setup_inp_CONTACT_PAIR, second=fstr_setup_inp_CONTACT_PAIR_store, &
+      by_line=.true. )
+    call fstr_card_add( T, 'TIE',      first=fstr_setup_inp_TIE, second=fstr_setup_inp_TIE_store, by_line=.true. )
+    call fstr_card_add( T, 'SURFACE INTERACTION', second=fstr_setup_inp_SURFACE_INTERACTION )
+    call fstr_card_add( T, 'SURFACE BEHAVIOR',    second=fstr_setup_inp_SURFACE_BEHAVIOR )
+    call fstr_card_add( T, 'FRICTION',            second=fstr_setup_inp_FRICTION )
 
     ! FrontISTR's own cards, read as the cnt cards
     call fstr_card_add( T, 'SOLVER',   first=fstr_setup_SOLVER )
@@ -145,6 +195,8 @@ contains
     call fstr_card_add( T, 'CONVERG_PARAM',    second=fstr_setup_CONVERG_PARAM )
     call fstr_card_add( T, 'SECTION',  second=fstr_setup_SECTION )
     call fstr_card_add( T, 'WRITE',    first=fstr_setup_inp_WRITE, second=fstr_setup_WRITE_store )
+    call fstr_card_add( T, 'CONTACT_ALGO',  first=fstr_setup_CONTACTALGO )
+    call fstr_card_add( T, 'CONTACT_PARAM', second=fstr_setup_CONTACT_PARAM )
 
     ! Read by hecmw1
     call fstr_card_add( T, 'HEADING' )
@@ -152,8 +204,7 @@ contains
     call fstr_card_add( T, 'ELEMENT' )
     call fstr_card_add( T, 'NSET' )
     call fstr_card_add( T, 'ELSET' )
-    call fstr_card_add( T, 'ELASTIC' )
-    call fstr_card_add( T, 'DENSITY' )
+    call fstr_card_add( T, 'SURFACE' )
     call fstr_card_add( T, 'CONDUCTIVITY' )
     call fstr_card_add( T, 'SPECIFIC HEAT' )
     call fstr_card_add( T, 'SOLID SECTION' )
@@ -202,9 +253,12 @@ contains
     do
       rcode = fstr_ctrl_get_c_h_name_inp( ctrl, header_name, HECMW_NAME_LEN )
       if( ipass == 1 ) then
+        if( header_name == '*STEP' ) P%STATE%in_step = .true.
+        if( header_name == '*END STEP' ) P%STATE%in_step = .false.
         select case( trim(header_name) )
-        case( '*STEP', '*END STEP', '*STATIC', '*FREQUENCY', '*BOUNDARY', '*CLOAD', &
-            '*TEMPERATURE', '*INITIAL CONDITIONS', '*EXPANSION' )
+        case( '*STEP', '*END STEP', '*STATIC', '*FREQUENCY', '*DYNAMIC', '*BOUNDARY', '*CLOAD', '*DLOAD', '*DSLOAD', &
+            '*TEMPERATURE', '*INITIAL CONDITIONS', '*ELASTIC', '*EXPANSION', '*DAMPING', '*CONTACT PAIR', '*TIE', &
+            '*SURFACE INTERACTION', '*SURFACE BEHAVIOR', '*FRICTION' )
           rcode = fstr_ctrl_get_line( ctrl, fstr_ctrl_get_c_h_pos(ctrl), header, len(header) )
           if( rcode /= 0 ) call fstr_ctrl_err_stop
           comma = index( header, ',' )
@@ -229,21 +283,52 @@ contains
                 supported = param == 'DIRECT'
               case( '*FREQUENCY' )
                 supported = param == 'SOLVER' .or. param == 'STORAGE'
+              case( '*DYNAMIC' )
+                supported = param == 'DIRECT' .or. param == 'EXPLICIT' .or. param == 'ALPHA' .or. param == 'SOLVER'
               case( '*BOUNDARY' )
-                supported = param == 'AMPLITUDE' .or. param == 'OP' .or. param == 'FIXED'
-              case( '*CLOAD' )
+                supported = param == 'AMPLITUDE' .or. param == 'OP' .or. param == 'FIXED' .or. param == 'TYPE'
+              case( '*CLOAD', '*DLOAD' )
+                supported = param == 'AMPLITUDE' .or. param == 'OP'
+              case( '*DSLOAD' )
                 supported = param == 'AMPLITUDE' .or. param == 'OP'
               case( '*TEMPERATURE' )
                 supported = param == 'AMPLITUDE' .or. param == 'USER' .or. param == 'SUBMODEL' .or. param == 'FILE' &
                   .or. param == 'INPUT'
               case( '*INITIAL CONDITIONS' )
                 supported = param == 'TYPE' .or. param == 'INPUT'
+              case( '*ELASTIC' )
+                supported = param == 'TYPE'
               case( '*EXPANSION' )
                 supported = param == 'TYPE' .or. param == 'ZERO'
+              case( '*DAMPING' )
+                supported = param == 'ALPHA' .or. param == 'BETA' .or. param == 'STRUCTURAL'
+              case( '*CONTACT PAIR' )
+                supported = param == 'INTERACTION' .or. param == 'TYPE' .or. param == 'SMALL SLIDING' &
+                  .or. param == 'CONTACTPARAM'
+              case( '*TIE' )
+                supported = param == 'NAME' .or. param == 'ADJUST' .or. param == 'POSITION TOLERANCE' &
+                  .or. param == 'CONTACTPARAM'
+              case( '*SURFACE INTERACTION' )
+                supported = param == 'NAME'
+              case( '*SURFACE BEHAVIOR' )
+                supported = param == 'PRESSURE-OVERCLOSURE'
               end select
               ! FrontISTR cannot shift the time of an amplitude
-              if( param == 'TIME DELAY' .and. ( header_name == '*BOUNDARY' .or. header_name == '*CLOAD' ) ) &
+              if( param == 'TIME DELAY' .and. ( header_name == '*BOUNDARY' .or. header_name == '*CLOAD' &
+                .or. header_name == '*DLOAD' .or. header_name == '*DSLOAD' ) ) &
                 call fstr_setup_inp_err_stop( ctrl, 'TIME DELAY is not supported yet' )
+              if( ( header_name == '*DLOAD' .and. ( param == 'LOAD CASE' .or. param == 'SECTOR' ) ) .or. &
+                ( header_name == '*DSLOAD' .and. param == 'SUBMODEL' ) .or. &
+                ( header_name == '*DYNAMIC' .and. param == 'RELATIVE TO ABSOLUTE' ) ) &
+                call fstr_setup_inp_err_stop( ctrl, trim(param)//' is not supported yet' )
+              ! the field variables are more columns of the data lines
+              if( param == 'DEPENDENCIES' .and. header_name == '*EXPANSION' ) &
+                call fstr_setup_inp_err_stop( ctrl, 'DEPENDENCIES is not supported yet' )
+              ! ADJUST moves the slave nodes, and the other kinds of a tie are not of the contact
+              if( ( header_name == '*CONTACT PAIR' .and. param == 'ADJUST' ) .or. ( header_name == '*TIE' .and. &
+                ( param == 'CYCLIC SYMMETRY' .or. param == 'MULTISTAGE' .or. param == 'FLUID PERIODIC' &
+                .or. param == 'FLUID CYCLIC' ) ) ) &
+                call fstr_setup_inp_err_stop( ctrl, trim(param)//' is not supported yet' )
               if( .not. supported ) call fstr_setup_inp_warn( ctrl, P, &
                 'unsupported parameter '//trim(param)//' is skipped' )
             endif
@@ -257,6 +342,12 @@ contains
       else if( ipass == 1 ) then
         call fstr_setup_inp_err_stop( ctrl, 'not supported in an inp file yet' )
       endif
+      ! the block of a *SURFACE INTERACTION ends at a card of another kind
+      select case( trim(header_name) )
+      case( '*SURFACE INTERACTION', '*SURFACE BEHAVIOR', '*FRICTION' )
+      case default
+        P%STATE%ipid = 0
+      end select
       if( fstr_ctrl_seek_next_header( ctrl ) == 0 ) exit
     end do
     if( ipass == 1 ) total(:) = pos(:)
@@ -303,8 +394,9 @@ contains
     call fstr_setup_inp_err_stop( ctrl, what//' with more than one step is not supported yet' )
   end subroutine fstr_setup_inp_steps_err_stop
 
-  !> OP=NEW of a *BOUNDARY or a *CLOAD in a step is used only on the first card of the name in the step, as in
-  !> the inp format. The card is not the first if the groups grpid(1:n) of the conditions read so far have the step.
+  !> OP=NEW of a *BOUNDARY, a *CLOAD, or a *DLOAD or *DSLOAD in a step is used only on the first card of header_name
+  !> in the step, as in the inp format, where header_name is '*DLOAD or *DSLOAD' for the last two. The card is not the
+  !> first if the groups grpid(1:n) of the conditions read so far have the step.
   subroutine fstr_setup_inp_first_op( ctrl, P, header_name, grpid, n, step, op )
     implicit none
     integer(kind=kint) :: ctrl
@@ -330,7 +422,8 @@ contains
   !> AMPLITUDE= of a condition stops with more than one step, since FrontISTR takes the amplitude again in each step
   !> a condition is active, while the inp format keeps the value at the end of the step in the later steps.
   !> *FREQUENCY stops with more than one step, since an eigen analysis takes the default step. So does *TEMPERATURE,
-  !> since the temperatures are not read in the later steps yet.
+  !> since the temperatures are not read in the later steps yet, and *DYNAMIC, since *BOUNDARY is not carried over
+  !> the steps of a dynamic analysis yet.
   subroutine fstr_setup_inp_STEP( ctrl, P )
     implicit none
     integer(kind=kint) :: ctrl
@@ -349,7 +442,12 @@ contains
         if( any( P%SOLID%CLOAD_ngrp_amp(1:P%SOLID%CLOAD_ngrp_tot) > 0 ) ) &
           call fstr_setup_inp_steps_err_stop( ctrl, 'AMPLITUDE= of a condition' )
       endif
+      if( P%SOLID%DLOAD_ngrp_tot > 0 ) then
+        if( any( P%SOLID%DLOAD_ngrp_amp(1:P%SOLID%DLOAD_ngrp_tot) > 0 ) ) &
+          call fstr_setup_inp_steps_err_stop( ctrl, 'AMPLITUDE= of a condition' )
+      endif
       if( P%PARAM%solution_type == kstEIGEN ) call fstr_setup_inp_steps_err_stop( ctrl, '*FREQUENCY' )
+      if( P%PARAM%solution_type == kstDYNAMIC ) call fstr_setup_inp_steps_err_stop( ctrl, '*DYNAMIC' )
       if( P%SOLID%TEMP_ngrp_tot > 0 ) call fstr_setup_inp_steps_err_stop( ctrl, '*TEMPERATURE' )
     endif
 
@@ -448,7 +546,7 @@ contains
     P%SOLID%step_ctrl(k)%initdt = dt
     if( is_direct == 1 ) then
       P%SOLID%step_ctrl(k)%inc_type = stepFixedInc
-      P%SOLID%step_ctrl(k)%num_substep = max( int( (period + 0.999999999d0*dt)/dt ), 1 )
+      P%SOLID%step_ctrl(k)%num_substep = fstr_setup_inp_increments( dt, period )
     else
       P%SOLID%step_ctrl(k)%inc_type = stepAutoInc
       P%SOLID%step_ctrl(k)%mindt = min( dtmin, dt )
@@ -503,6 +601,133 @@ contains
   end subroutine fstr_setup_inp_FREQUENCY
 
   !-----------------------------------------------------------------------------!
+  !> Read in *DYNAMIC                                                           !
+  !-----------------------------------------------------------------------------!
+  !> A time history analysis set as by !DYNAMIC: the implicit integration is the HHT method of ALPHA (-0.05 by
+  !> default), which is the Newmark-beta method for ALPHA=0, and EXPLICIT is the explicit integration. The mass is lumped.
+  !> The data line is the initial increment, the time period of the step, and the minimum and the maximum increments.
+  !> The increments are fixed to the initial one, with or without DIRECT, since FrontISTR changes the increments by
+  !> the iterations of the Newton method only, not by the accuracy of the time integration.
+  !> EXPLICIT extends a time period that is not a multiple of the increment with a warning (fstr_setup_inp_explicit_period).
+  !> *DYNAMIC stops outside *STEP and *END STEP, since the default step would extend the time period to whole
+  !> increments even in the implicit integration.
+  subroutine fstr_setup_inp_DYNAMIC( ctrl, P )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+
+    integer(kind=kint) :: rcode, is_direct, is_explicit, is_alpha
+    real(kind=kreal) :: dt, period, alpha
+    character(len=HECMW_NAME_LEN) :: solver
+    character(len=HECMW_MSG_LEN) :: msg
+
+    if( .not. P%STATE%in_step ) call fstr_setup_inp_err_stop( ctrl, 'must be given between *STEP and *END STEP' )
+    if( P%STATE%step > 1 ) call fstr_setup_inp_steps_err_stop( ctrl, '*DYNAMIC' )
+    if( P%STATE%slot%first > 1 ) call fstr_setup_inp_err_stop( ctrl, 'only one analysis card is allowed in a step' )
+
+    is_direct = 0
+    rcode = fstr_ctrl_get_param_ex( ctrl, 'DIRECT ', '# ', 0, 'E', is_direct )
+    is_explicit = 0
+    rcode = fstr_ctrl_get_param_ex( ctrl, 'EXPLICIT ', '# ', 0, 'E', is_explicit )
+    is_alpha = 0
+    rcode = fstr_ctrl_get_param_ex( ctrl, 'ALPHA ', '# ', 0, 'E', is_alpha )
+    alpha = -0.05d0
+    rcode = fstr_ctrl_get_param_ex( ctrl, 'ALPHA ', '# ', 0, 'R', alpha )
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
+    solver = ' '
+    rcode = fstr_ctrl_get_param_ex( ctrl, 'SOLVER ', '# ', 0, 'S', solver )
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
+    if( solver /= ' ' ) call fstr_setup_inp_warn( ctrl, P, 'SOLVER='//trim(solver)// &
+      ' is skipped. The linear solver is given by *SOLVER, DIRECTmf by default' )
+    call fstr_setup_inp_dynamic_time( ctrl, dt, period )
+    if( is_direct == 0 ) call fstr_setup_inp_warn( ctrl, P, &
+      'the increments are fixed to the initial increment, as with DIRECT' )
+
+    if( is_explicit == 1 ) then
+      if( is_alpha == 1 ) call fstr_setup_inp_warn( ctrl, P, 'ALPHA is not used with EXPLICIT' )
+      if( fstr_setup_inp_explicit_period( dt, period ) > period ) then
+        write( msg, '(a,i0,a)' ) 'the time period is extended to ', fstr_setup_inp_increments( dt, period ), &
+          ' increments, since EXPLICIT does not shorten the last increment'
+        call fstr_setup_inp_warn( ctrl, P, trim(msg) )
+      endif
+      P%DYN%idx_eqa = 11
+      P%DYN%alpha = 0.0d0
+    else
+      if( alpha < -1.0d0/3.0d0 .or. alpha > 0.0d0 ) &
+        call fstr_setup_inp_err_stop( ctrl, 'ALPHA must be from -1/3 to 0' )
+      P%DYN%idx_eqa = 2
+      if( alpha >= 0.0d0 ) P%DYN%idx_eqa = 1
+      P%DYN%alpha = alpha
+      P%DYN%beta  = 0.25d0*(1.0d0-alpha)**2
+      P%DYN%gamma = 0.5d0-alpha
+    endif
+    P%DYN%idx_resp = 1
+    P%DYN%t_delta = dt
+    P%DYN%n_step = fstr_setup_inp_increments( dt, period )
+    P%PARAM%solution_type = kstDYNAMIC
+  end subroutine fstr_setup_inp_DYNAMIC
+
+  !> Read in *DYNAMIC after fstr_setup_prepare and store its fixed increments in the step
+  subroutine fstr_setup_inp_DYNAMIC_store( ctrl, P )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+
+    integer(kind=kint) :: k
+    real(kind=kreal) :: dt, period
+
+    k = P%STATE%step
+    call fstr_setup_inp_dynamic_time( ctrl, dt, period )
+    if( P%DYN%idx_eqa == 11 ) period = fstr_setup_inp_explicit_period( dt, period )
+    P%SOLID%step_ctrl(k)%inc_type = stepFixedInc
+    P%SOLID%step_ctrl(k)%initdt = dt
+    P%SOLID%step_ctrl(k)%mindt = dt
+    P%SOLID%step_ctrl(k)%maxdt = dt
+    P%SOLID%step_ctrl(k)%elapsetime = period
+    P%SOLID%step_ctrl(k)%num_substep = fstr_setup_inp_increments( dt, period )
+  end subroutine fstr_setup_inp_DYNAMIC_store
+
+  !> The initial increment dt and the time period of the data line of *DYNAMIC, 1 if not given
+  subroutine fstr_setup_inp_dynamic_time( ctrl, dt, period )
+    implicit none
+    integer(kind=kint) :: ctrl
+    real(kind=kreal), intent(out) :: dt, period
+
+    integer(kind=kint) :: rcode
+    real(kind=kreal) :: dtmin, dtmax
+
+    dt = 1.0d0
+    period = 1.0d0
+    if( fstr_ctrl_get_data_line_n( ctrl ) > 0 ) then
+      rcode = fstr_ctrl_get_data_ex( ctrl, 1, 'rrrr ', dt, period, dtmin, dtmax )
+      if( rcode /= 0 ) call fstr_ctrl_err_stop
+    endif
+    if( dt <= 0.0d0 .or. period <= 0.0d0 ) &
+      call fstr_setup_inp_err_stop( ctrl, 'the time increment and the time period must be positive' )
+  end subroutine fstr_setup_inp_dynamic_time
+
+  !> The number of the fixed increments dt over the time period, the last of which may be shorter
+  integer(kind=kint) function fstr_setup_inp_increments( dt, period )
+    implicit none
+    real(kind=kreal), intent(in) :: dt, period
+
+    fstr_setup_inp_increments = max( int( (period + 0.999999999d0*dt)/dt ), 1 )
+  end function fstr_setup_inp_increments
+
+  !> The time period of a step of EXPLICIT: a period that is not a multiple of dt is extended to the whole increments,
+  !> since the explicit integration keeps dt to the end of the step, and does not shorten the last increment.
+  real(kind=kreal) function fstr_setup_inp_explicit_period( dt, period )
+    implicit none
+    real(kind=kreal), intent(in) :: dt, period
+
+    integer(kind=kint) :: n
+
+    n = fstr_setup_inp_increments( dt, period )
+    fstr_setup_inp_explicit_period = period
+    if( abs( dble(n)*dt - period ) > 1.0d-6*dt ) fstr_setup_inp_explicit_period = dble(n)*dt
+  end function fstr_setup_inp_explicit_period
+
+  !-----------------------------------------------------------------------------!
   !> Read in *BOUNDARY                                                          !
   !-----------------------------------------------------------------------------!
   !> A data line is a node or a node set, the first dof, the last dof (the first dof if omitted)
@@ -514,13 +739,15 @@ contains
   !> the entries of a step, at the end of the step (fstr_setup_inp_replace_boundary), and all of them with OP=NEW
   !> of the first *BOUNDARY in the step (fstr_setup_inp_first_op), in the first step as well.
   !> P%STATE%boundary_end keeps the step each entry stops in.
+  !> TYPE=VELOCITY and TYPE=ACCELERATION give the values of !VELOCITY and !ACCELERATION of TYPE=TRANSIT, whose entries
+  !> are grouped as those of the displacements. They need *DYNAMIC, which has one step (fstr_setup_inp_STEP).
   subroutine fstr_setup_inp_BOUNDARY( ctrl, P )
     implicit none
     integer(kind=kint) :: ctrl
     type(fstr_param_pack) :: P
 
     integer(kind=kint) :: rcode, n, m, i, d, op, is_fixed, istot, step, old_size, f
-    character(len=HECMW_NAME_LEN) :: amp, rotc_name, data_fmt
+    character(len=HECMW_NAME_LEN) :: amp, rotc_name, data_fmt, type_name
     character(len=HECMW_NAME_LEN), allocatable :: grp_names(:), names(:)
     integer(kind=kint), allocatable :: dof_ids(:), dof_ide(:), dofs(:)
     real(kind=kreal), allocatable :: vals(:), dof_vals(:)
@@ -535,6 +762,17 @@ contains
     is_fixed = 0
     rcode = fstr_ctrl_get_param_ex( ctrl, 'FIXED ', '# ', 0, 'E', is_fixed )
     rotc_name = ' '
+    type_name = 'DISPLACEMENT'
+    rcode = fstr_ctrl_get_param_ex( ctrl, 'TYPE ', '# ', 0, 'S', type_name )
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
+    select case( type_name )
+    case( 'DISPLACEMENT' )
+    case( 'VELOCITY', 'ACCELERATION' )
+      if( op == 2 .or. is_fixed == 1 ) &
+        call fstr_setup_inp_err_stop( ctrl, 'OP=NEW and FIXED are not supported yet with TYPE='//trim(type_name) )
+    case default
+      call fstr_setup_inp_err_stop( ctrl, 'TYPE='//trim(type_name)//' is not supported yet' )
+    end select
 
     n = fstr_ctrl_get_data_line_n( ctrl )
     allocate( grp_names(n), dof_ids(n), dof_ide(n), vals(n) )
@@ -565,9 +803,20 @@ contains
     enddo
 
     step = P%STATE%step
+    if( type_name == 'VELOCITY' ) then
+      call fstr_solid_append_velocity( P%MESH, P%SOLID, P%DYN, '*BOUNDARY', step, kbcTransit, rotc_name, &
+        amp, m, names, dofs, dofs, dof_vals )
+      return
+    else if( type_name == 'ACCELERATION' ) then
+      call fstr_solid_append_acceleration( P%MESH, P%SOLID, P%DYN, '*BOUNDARY', step, kbcTransit, &
+        amp, m, names, dofs, dofs, dof_vals )
+      return
+    endif
     old_size = P%SOLID%BOUNDARY_ngrp_tot
     if( op == 2 .and. step > 0 ) &
       call fstr_setup_inp_first_op( ctrl, P, '*BOUNDARY', P%SOLID%BOUNDARY_ngrp_GRPID, old_size, step, op )
+    if( op == 2 .and. step > 0 .and. P%SOLID%VELOCITY_ngrp_tot + P%SOLID%ACCELERATION_ngrp_tot > 0 ) &
+      call fstr_setup_inp_err_stop( ctrl, 'OP=NEW is not supported yet after TYPE=VELOCITY or TYPE=ACCELERATION' )
     if( op == 2 .and. step > 0 ) then
       do f = 1, old_size
         if( P%STATE%boundary_end(f) == 0 .and. P%SOLID%BOUNDARY_ngrp_GRPID(f) < step ) P%STATE%boundary_end(f) = step
@@ -623,6 +872,301 @@ contains
   end subroutine fstr_setup_inp_CLOAD
 
   !-----------------------------------------------------------------------------!
+  !> Read in *DLOAD                                                             !
+  !-----------------------------------------------------------------------------!
+  !> A data line is an element or an element set, the load label and its values: Pn and the pressure on the face n
+  !> (P on a shell), GRAV and the size and the direction of the acceleration, or CENTRIF, the square of the rotational
+  !> speed, a point on the axis and the direction of the axis. They are the loads 10*n, 4 and 5 of !DLOAD, which
+  !> takes the rotational speed and normalizes the direction of GRAV only for the solids.
+  subroutine fstr_setup_inp_DLOAD( ctrl, P )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+
+    integer(kind=kint) :: rcode, n, i, op
+    character(len=HECMW_NAME_LEN) :: amp, fmt_label
+    character(len=HECMW_NAME_LEN), allocatable :: grp_names(:), labels(:)
+    integer(kind=kint), allocatable :: lids(:)
+    real(kind=kreal), allocatable :: params(:,:)
+    real(kind=kreal) :: norm
+
+    amp = ' '
+    rcode = fstr_ctrl_get_param_ex( ctrl, 'AMPLITUDE ', '# ', 0, 'S', amp )
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
+    if( amp /= ' ' .and. P%STATE%step > 1 ) call fstr_setup_inp_steps_err_stop( ctrl, 'AMPLITUDE= of a condition' )
+    op = 1
+    rcode = fstr_ctrl_get_param_ex( ctrl, 'OP ', 'MOD,NEW ', 0, 'P', op )
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
+
+    n = fstr_ctrl_get_data_line_n( ctrl )
+    allocate( grp_names(n), labels(n), lids(n), params(0:6,n) )
+    params = 0.0d0
+    write( fmt_label, '(a,i0,a,i0,a)' ) 'S', HECMW_NAME_LEN, 'S', HECMW_NAME_LEN, ' '
+    do i = 1, n
+      rcode = fstr_ctrl_get_data_ex( ctrl, i, fmt_label, grp_names(i), labels(i) )
+      if( rcode /= 0 ) call fstr_ctrl_err_stop
+      select case( labels(i) )
+      case( 'P', 'P1', 'P2', 'P3', 'P4', 'P5', 'P6' )
+        lids(i) = 10
+        if( labels(i) /= 'P' ) lids(i) = 10*( iachar(labels(i)(2:2)) - iachar('0') )
+        rcode = fstr_ctrl_get_data_ex( ctrl, i, trim(fmt_label)//'R ', grp_names(i), labels(i), params(0,i) )
+      case( 'GRAV' )
+        lids(i) = 4
+        rcode = fstr_ctrl_get_data_ex( ctrl, i, trim(fmt_label)//'RRRR ', grp_names(i), labels(i), &
+          params(0,i), params(1,i), params(2,i), params(3,i) )
+      case( 'CENTRIF' )
+        lids(i) = 5
+        rcode = fstr_ctrl_get_data_ex( ctrl, i, trim(fmt_label)//'RRRRRRR ', grp_names(i), labels(i), &
+          params(0,i), params(1,i), params(2,i), params(3,i), params(4,i), params(5,i), params(6,i) )
+      case default
+        call fstr_setup_inp_err_stop( ctrl, 'the load label '//trim(labels(i))//' is not supported yet' )
+      end select
+      if( rcode /= 0 ) call fstr_ctrl_err_stop
+      if( lids(i) == 4 ) then
+        norm = sqrt( sum( params(1:3,i)**2 ) )
+        if( norm <= 0.0d0 ) call fstr_setup_inp_err_stop( ctrl, 'the direction of GRAV must not be zero' )
+        params(1:3,i) = params(1:3,i) / norm
+      else if( lids(i) == 5 ) then
+        if( params(0,i) < 0.0d0 ) call fstr_setup_inp_err_stop( ctrl, &
+          'the square of the rotational speed of CENTRIF must not be negative' )
+        if( sum( params(4:6,i)**2 ) <= 0.0d0 ) call fstr_setup_inp_err_stop( ctrl, &
+          'the direction of the axis of CENTRIF must not be zero' )
+        params(0,i) = sqrt( params(0,i) )
+      endif
+    enddo
+
+    call fstr_setup_inp_dload_append( ctrl, P, '*DLOAD', op, amp, n, grp_names, labels, lids, params )
+  end subroutine fstr_setup_inp_DLOAD
+
+  !-----------------------------------------------------------------------------!
+  !> Read in *DSLOAD                                                            !
+  !-----------------------------------------------------------------------------!
+  !> A data line is a surface, the load label P and the pressure, the load S of !DLOAD on the surface group.
+  !> OP is that of *DLOAD, as the inp format applies the rules of *DLOAD to *DSLOAD.
+  subroutine fstr_setup_inp_DSLOAD( ctrl, P )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+
+    integer(kind=kint) :: rcode, n, i, op
+    character(len=HECMW_NAME_LEN) :: amp, data_fmt
+    character(len=HECMW_NAME_LEN), allocatable :: grp_names(:), labels(:)
+    integer(kind=kint), allocatable :: lids(:)
+    real(kind=kreal), allocatable :: params(:,:)
+
+    amp = ' '
+    rcode = fstr_ctrl_get_param_ex( ctrl, 'AMPLITUDE ', '# ', 0, 'S', amp )
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
+    if( amp /= ' ' .and. P%STATE%step > 1 ) call fstr_setup_inp_steps_err_stop( ctrl, 'AMPLITUDE= of a condition' )
+    op = 1
+    rcode = fstr_ctrl_get_param_ex( ctrl, 'OP ', 'MOD,NEW ', 0, 'P', op )
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
+
+    n = fstr_ctrl_get_data_line_n( ctrl )
+    allocate( grp_names(n), labels(n), lids(n), params(0:6,n) )
+    params = 0.0d0
+    lids = 100
+    write( data_fmt, '(a,i0,a,i0,a)' ) 'S', HECMW_NAME_LEN, 'S', HECMW_NAME_LEN, 'R '
+    do i = 1, n
+      rcode = fstr_ctrl_get_data_ex( ctrl, i, data_fmt, grp_names(i), labels(i), params(0,i) )
+      if( rcode /= 0 ) call fstr_ctrl_err_stop
+      if( labels(i) /= 'P' ) call fstr_setup_inp_err_stop( ctrl, &
+        'the load label '//trim(labels(i))//' is not supported yet' )
+    enddo
+
+    call fstr_setup_inp_dload_append( ctrl, P, '*DSLOAD', op, amp, n, grp_names, labels, lids, params )
+  end subroutine fstr_setup_inp_DSLOAD
+
+  !> Appends the n loads of the *DLOAD or the *DSLOAD at the current header of ctrl to the loads of !DLOAD. The group
+  !> (GRPID) of a load is the step it starts in, and a load is active to the end, as in fstr_setup_inp_CLOAD. The loads
+  !> of a step replace those of the earlier steps, and OP=NEW of the first *DLOAD or *DSLOAD in the step replaces all
+  !> of them, by the loads that cancel them, added at the end of the step (fstr_setup_inp_replace_dload). The pressures
+  !> follow the deformation in a geometrically nonlinear analysis, as the default FOLLOW=YES of !DLOAD.
+  subroutine fstr_setup_inp_dload_append( ctrl, P, header_name, op_given, amp, n, grp_names, labels, lids, params )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+    character(len=*), intent(in) :: header_name
+    integer(kind=kint), intent(in) :: op_given, n
+    character(len=HECMW_NAME_LEN), intent(in) :: amp, grp_names(:), labels(:)
+    integer(kind=kint), intent(in) :: lids(:)
+    real(kind=kreal), intent(in) :: params(0:,:)
+
+    integer(kind=kint) :: op, step, follow, old_size
+
+    op = op_given
+    step = max( P%STATE%step, 1 )
+    follow = 0
+    if( P%PARAM%nlgeom ) follow = 1
+    old_size = P%SOLID%DLOAD_ngrp_tot
+    if( op == 2 .and. P%STATE%step > 1 ) &
+      call fstr_setup_inp_first_op( ctrl, P, '*DLOAD or *DSLOAD', P%SOLID%DLOAD_ngrp_GRPID, old_size, step, op )
+    if( op == 2 .and. P%STATE%step > 1 ) P%STATE%dload_new = step
+    call fstr_solid_append_dload( P%MESH, P%SOLID, header_name, step, follow, amp, n, grp_names, lids, params )
+    call fstr_setup_inp_check_dload( ctrl, P, old_size, labels )
+  end subroutine fstr_setup_inp_dload_append
+
+  !> Stops at a load of the card at the current header of ctrl, the loads old_size+1 to the last of !DLOAD given by
+  !> labels, on an element that FrontISTR cannot load so: process_distributed_loads skips the elements other than
+  !> those below, DL_Shell takes any load of a face of a shell as P, and DL_C2 integrates over the thickness 1 and
+  !> takes only the plane stress, the plane strain and the axisymmetric options, in the x-y plane.
+  !> An amplitude of VALUE=ABSOLUTE would replace the rotational speed of CENTRIF, not its square.
+  subroutine fstr_setup_inp_check_dload( ctrl, P, old_size, labels )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+    integer(kind=kint), intent(in) :: old_size
+    character(len=HECMW_NAME_LEN), intent(in) :: labels(:)
+
+    integer(kind=kint) :: i, j, is, ie, ig, lid, icel, face, nface, isect, amp
+    real(kind=kreal) :: params(0:6), thick
+    character(len=HECMW_MSG_LEN) :: msg, reason
+    character(len=HECMW_NAME_LEN) :: label
+
+    do i = old_size + 1, P%SOLID%DLOAD_ngrp_tot
+      label = labels(i - old_size)
+      lid = P%SOLID%DLOAD_ngrp_LID(i)
+      ig = P%SOLID%DLOAD_ngrp_ID(i)
+      params(:) = P%SOLID%DLOAD_ngrp_params(:,i)
+      amp = P%SOLID%DLOAD_ngrp_amp(i)
+      if( lid == 5 .and. amp > 0 ) then
+        if( P%MESH%amp%amp_type_value(amp) == HECMW_AMP_TYPEVAL_ABSOLUTE ) &
+          call fstr_setup_inp_err_stop( ctrl, 'an amplitude of VALUE=ABSOLUTE with CENTRIF is not supported yet' )
+      endif
+      if( lid == 100 ) then
+        is = P%MESH%surf_group%grp_index(ig-1) + 1
+        ie = P%MESH%surf_group%grp_index(ig)
+      else
+        is = P%MESH%elem_group%grp_index(ig-1) + 1
+        ie = P%MESH%elem_group%grp_index(ig)
+      endif
+      do j = is, ie
+        if( lid == 100 ) then
+          icel = P%MESH%surf_group%grp_item(2*j-1)
+          face = P%MESH%surf_group%grp_item(2*j)
+        else
+          icel = P%MESH%elem_group%grp_item(j)
+          face = lid / 10
+        endif
+        select case( P%MESH%elem_type(icel) )
+        case( 341, 342 )
+          nface = 4
+        case( 351, 352 )
+          nface = 5
+        case( 361, 362 )
+          nface = 6
+        case( 231, 232 )
+          nface = 3
+        case( 241, 242 )
+          nface = 4
+        case( 731, 741 )
+          nface = 0
+        case default
+          nface = -1
+        end select
+        reason = ' '
+        if( nface < 0 ) then
+          reason = 'the element type is not supported yet'
+        else if( nface == 0 ) then
+          if( lid == 100 .or. ( lid >= 10 .and. label /= 'P' ) ) reason = 'the pressure on a shell is given only by P'
+        else if( lid /= 100 .and. label == 'P' ) then
+          reason = 'P is the pressure on a shell; give the face of the element by Pn'
+        else if( face > nface ) then
+          reason = 'the element has no such face'
+        else if( P%MESH%elem_type(icel) < 300 ) then
+          isect = P%MESH%section_ID(icel)
+          thick = P%MESH%section%sect_R_item( P%MESH%section%sect_R_index(isect-1) + 1 )
+          select case( P%MESH%section%sect_opt(isect) )
+          case( HECMW_SECT_OPT_PSTRESS, HECMW_SECT_OPT_PSTRAIN, HECMW_SECT_OPT_PSTRESS_RI, HECMW_SECT_OPT_PSTRAIN_RI )
+            if( abs( thick - 1.0d0 ) > 0.0d0 ) &
+              reason = 'a two-dimensional element of a thickness other than 1 is not supported yet'
+          case( HECMW_SECT_OPT_ASYMMETRY, HECMW_SECT_OPT_ASYMMETRY_RI )
+          end select
+          if( lid == 4 .and. abs( params(3) ) > 0.0d0 ) &
+            reason = 'the direction of GRAV on a two-dimensional element must be in the x-y plane'
+          if( lid == 5 .and. abs( params(6) ) > 0.0d0 ) &
+            reason = 'the axis of CENTRIF on a two-dimensional element must be in the x-y plane'
+        endif
+        if( reason /= ' ' ) then
+          write( msg, '(a,i0,a,i0,a,a)' ) 'the load '//trim(label)//' on element ', P%MESH%global_elem_ID(icel), &
+            ' (type ', P%MESH%elem_type(icel), ') : ', trim(reason)
+          call fstr_setup_inp_err_stop( ctrl, trim(msg) )
+        endif
+      enddo
+    enddo
+  end subroutine fstr_setup_inp_check_dload
+
+  !> Applies op to the faces of the load i of !DLOAD, the bits of mark at the elements set at the face numbers (0 for
+  !> GRAV and CENTRIF): op 1 sets them, op 2 returns the number of the faces on the elements internal to this rank
+  !> (internal), and op 3 returns the number of those whose bits are set.
+  integer(kind=kint) function fstr_setup_inp_dload_faces( P, i, op, mark, internal )
+    implicit none
+    type(fstr_param_pack) :: P
+    integer(kind=kint), intent(in) :: i, op
+    integer(kind=kint) :: mark(:)
+    logical, intent(in) :: internal(:)
+
+    integer(kind=kint) :: ig, lid, j, is, ie, icel, face
+
+    ig = P%SOLID%DLOAD_ngrp_ID(i)
+    lid = P%SOLID%DLOAD_ngrp_LID(i)
+    if( lid == 100 ) then
+      is = P%MESH%surf_group%grp_index(ig-1) + 1
+      ie = P%MESH%surf_group%grp_index(ig)
+    else
+      is = P%MESH%elem_group%grp_index(ig-1) + 1
+      ie = P%MESH%elem_group%grp_index(ig)
+    endif
+    fstr_setup_inp_dload_faces = 0
+    do j = is, ie
+      if( lid == 100 ) then
+        icel = P%MESH%surf_group%grp_item(2*j-1)
+        face = P%MESH%surf_group%grp_item(2*j)
+      else
+        icel = P%MESH%elem_group%grp_item(j)
+        face = lid / 10
+      endif
+      select case( op )
+      case( 1 )
+        mark(icel) = ibset( mark(icel), face )
+      case( 2 )
+        if( internal(icel) ) fstr_setup_inp_dload_faces = fstr_setup_inp_dload_faces + 1
+      case( 3 )
+        if( internal(icel) .and. btest( mark(icel), face ) ) &
+          fstr_setup_inp_dload_faces = fstr_setup_inp_dload_faces + 1
+      end select
+    enddo
+  end function fstr_setup_inp_dload_faces
+
+  !> Whether a load j of !DLOAD of a later step replaces the load i on the faces or the elements given to both, as in
+  !> the inp format: both are pressures, GRAV in the same direction, or CENTRIF, which an element takes only once
+  !> whatever its axis.
+  logical function fstr_setup_inp_same_dload( P, i, j )
+    implicit none
+    type(fstr_param_pack) :: P
+    integer(kind=kint), intent(in) :: i, j
+
+    integer(kind=kint) :: li, lj
+
+    li = P%SOLID%DLOAD_ngrp_LID(i)
+    lj = P%SOLID%DLOAD_ngrp_LID(j)
+    fstr_setup_inp_same_dload = min( li, 10 ) == min( lj, 10 )
+    if( fstr_setup_inp_same_dload .and. li == 4 ) fstr_setup_inp_same_dload = &
+      all( abs( P%SOLID%DLOAD_ngrp_params(1:3,i) - P%SOLID%DLOAD_ngrp_params(1:3,j) ) <= 1.0d-12 )
+  end function fstr_setup_inp_same_dload
+
+  !> The value of the load i of !DLOAD that the loads replacing each other sum: the pressure, the size of GRAV, or the
+  !> square of the rotational speed of CENTRIF
+  real(kind=kreal) function fstr_setup_inp_dload_value( P, i )
+    implicit none
+    type(fstr_param_pack) :: P
+    integer(kind=kint), intent(in) :: i
+
+    fstr_setup_inp_dload_value = P%SOLID%DLOAD_ngrp_params(0,i)
+    if( P%SOLID%DLOAD_ngrp_LID(i) == 5 ) fstr_setup_inp_dload_value = fstr_setup_inp_dload_value*abs( fstr_setup_inp_dload_value )
+  end function fstr_setup_inp_dload_value
+
+  !-----------------------------------------------------------------------------!
   !> Read in *TEMPERATURE                                                       !
   !-----------------------------------------------------------------------------!
   !> A data line is a node or a node set and its temperature at the end of the step. The temperature gradients of
@@ -645,7 +1189,6 @@ contains
       rcode = fstr_ctrl_get_param_ex( ctrl, params(i)//' ', '# ', 0, 'E', is_given )
       if( is_given /= 0 ) call fstr_setup_inp_err_stop( ctrl, trim(params(i))//' is not supported yet' )
     end do
-    call fstr_setup_inp_check_constant_materials( ctrl, P )
 
     n = fstr_ctrl_get_data_line_n( ctrl )
     allocate( grp_names(n), vals(n) )
@@ -662,42 +1205,86 @@ contains
   !> Read in *INITIAL CONDITIONS                                                !
   !-----------------------------------------------------------------------------!
   !> hecmw1 reads the initial temperatures of TYPE=TEMPERATURE into the mesh, and FrontISTR uses them as given to every node.
+  !> The initial conditions of TYPE=VELOCITY are counted here, one for each dof, and stored by fstr_setup_inp_INITIAL_VELOCITY.
   subroutine fstr_setup_inp_INITIAL_CONDITIONS( ctrl, P )
     implicit none
     integer(kind=kint) :: ctrl
     type(fstr_param_pack) :: P
 
-    integer(kind=kint) :: rcode, n
+    integer(kind=kint) :: rcode, n, is_input
     character(len=HECMW_NAME_LEN) :: type_name
 
     type_name = ' '
     rcode = fstr_ctrl_get_param_ex( ctrl, 'TYPE ', '# ', 0, 'S', type_name )
     if( rcode /= 0 ) call fstr_ctrl_err_stop
+    if( type_name == 'VELOCITY' ) then
+      is_input = 0
+      rcode = fstr_ctrl_get_param_ex( ctrl, 'INPUT ', '# ', 0, 'E', is_input )
+      if( is_input /= 0 ) call fstr_setup_inp_err_stop( ctrl, 'INPUT is not supported yet with TYPE=VELOCITY' )
+      if( fstr_ctrl_get_data_line_n( ctrl ) > 0 ) P%STATE%initial_velocities = P%STATE%initial_velocities + P%MESH%n_dof
+      return
+    endif
     if( type_name /= 'TEMPERATURE' ) &
       call fstr_setup_inp_err_stop( ctrl, 'TYPE='//trim(type_name)//' is not supported yet' )
 
     n = 0
     if( P%MESH%hecmw_flag_initcon == 1 ) n = P%MESH%node_init_val_index(P%MESH%n_node)
     if( n /= P%MESH%n_node ) call fstr_setup_inp_err_stop( ctrl, 'the initial temperature must be given to all the nodes' )
-    call fstr_setup_inp_check_constant_materials( ctrl, P )
   end subroutine fstr_setup_inp_INITIAL_CONDITIONS
 
-  !> Stops at the card of ctrl if a material constant read by hecmw1 has a table of temperatures, since FrontISTR
-  !> takes one value independent of the temperature from the materials of the mesh.
-  subroutine fstr_setup_inp_check_constant_materials( ctrl, P )
+  !> Read in *INITIAL CONDITIONS, TYPE=VELOCITY after fstr_setup_prepare. A data line is a node or a node set, the dof
+  !> and the velocity. Each dof of the card is stored as an initial condition of !INITIAL_CONDITION, TYPE=VELOCITY of
+  !> its own, since an initial condition has one dof at a node. The velocities are skipped with a warning without *DYNAMIC.
+  subroutine fstr_setup_inp_INITIAL_VELOCITY( ctrl, P )
     implicit none
     integer(kind=kint) :: ctrl
     type(fstr_param_pack) :: P
 
-    integer(kind=kint) :: i
+    integer(kind=kint) :: rcode, n, i, j, k, d, inode
+    character(len=HECMW_NAME_LEN) :: type_name, data_fmt
+    character(len=HECMW_NAME_LEN), allocatable :: grp_names(:)
+    integer(kind=kint), allocatable :: dofs(:), grp_ids(:)
+    real(kind=kreal), allocatable :: vals(:)
+    character(len=HECMW_MSG_LEN) :: msg
 
-    do i = 1, P%MESH%material%n_mat_subitem
-      if( P%MESH%material%mat_table_index(i) - P%MESH%material%mat_table_index(i-1) > 1 ) then
-        call fstr_setup_inp_err_stop( ctrl, &
-          'not supported yet with a material constant depending on the temperature (*ELASTIC, *DENSITY)' )
-      endif
-    end do
-  end subroutine fstr_setup_inp_check_constant_materials
+    type_name = ' '
+    rcode = fstr_ctrl_get_param_ex( ctrl, 'TYPE ', '# ', 0, 'S', type_name )
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
+    if( type_name /= 'VELOCITY' ) return
+    if( P%PARAM%solution_type /= kstDYNAMIC ) then
+      call fstr_setup_inp_warn( ctrl, P, 'TYPE=VELOCITY is skipped without *DYNAMIC' )
+      return
+    endif
+
+    n = fstr_ctrl_get_data_line_n( ctrl )
+    if( n == 0 ) return
+    allocate( grp_names(n), dofs(n), vals(n), grp_ids(n) )
+    write( data_fmt, '(a,i0,a)' ) 'S', HECMW_NAME_LEN, 'IR '
+    rcode = fstr_ctrl_get_data_array_ex( ctrl, data_fmt, grp_names, dofs, vals )
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
+    if( any( dofs < 1 .or. dofs > P%MESH%n_dof ) ) then
+      write( msg, '(a,i0)' ) 'the dof must be from 1 to ', P%MESH%n_dof
+      call fstr_setup_inp_err_stop( ctrl, trim(msg) )
+    endif
+    call node_grp_name_to_id_ex( P%MESH, '*INITIAL CONDITIONS', n, grp_names, grp_ids )
+
+    k = P%STATE%initial_velocities
+    P%STATE%initial_velocities = k + P%MESH%n_dof
+    do d = 1, P%MESH%n_dof
+      g_InitialCnd(k+d)%cond_name = 'velocity'
+      allocate( g_InitialCnd(k+d)%intval(P%MESH%n_node), g_InitialCnd(k+d)%realval(P%MESH%n_node) )
+      g_InitialCnd(k+d)%intval(:) = -1
+      g_InitialCnd(k+d)%realval(:) = 0.0d0
+    enddo
+    do i = 1, n
+      d = dofs(i)
+      do j = P%MESH%node_group%grp_index(grp_ids(i)-1) + 1, P%MESH%node_group%grp_index(grp_ids(i))
+        inode = P%MESH%node_group%grp_item(j)
+        g_InitialCnd(k+d)%intval(inode) = d
+        g_InitialCnd(k+d)%realval(inode) = vals(i)
+      enddo
+    enddo
+  end subroutine fstr_setup_inp_INITIAL_VELOCITY
 
   !> P%STATE%cid is set to the material of the mesh with the name of this card, or to -1 for a material
   !> that hecmw1 skipped with a warning, whose material cards are not read
@@ -720,29 +1307,476 @@ contains
   end subroutine fstr_setup_inp_MATERIAL
 
   !-----------------------------------------------------------------------------!
+  !> Read in *ELASTIC                                                           !
+  !-----------------------------------------------------------------------------!
+  !> Stored as !ELASTIC of a cnt file in the material of the last *MATERIAL. Only an isotropic material is read.
+  !> A table of temperatures is looked up at the temperatures of *TEMPERATURE in a static analysis, and at 0
+  !> otherwise, so that it stops with the temperatures that would not be used: *INITIAL CONDITIONS alone, and
+  !> the temperatures in an eigen or a dynamic analysis.
+  subroutine fstr_setup_inp_ELASTIC( ctrl, P )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+
+    integer(kind=kint) :: rcode, depends, cid
+    character(len=HECMW_NAME_LEN) :: type_name
+    real(kind=kreal), allocatable :: fval(:,:)
+
+    cid = P%STATE%cid
+    if( cid <= 0 ) return
+    type_name = 'ISOTROPIC'
+    rcode = fstr_ctrl_get_param_ex( ctrl, 'TYPE ', '# ', 0, 'S', type_name )
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
+    if( type_name /= 'ISOTROPIC' .and. type_name /= 'ISO' ) &
+      call fstr_setup_inp_err_stop( ctrl, 'only an isotropic material is supported yet' )
+
+    call fstr_setup_inp_material_table( ctrl, 2, fval, depends )
+    if( depends == 1 .and. P%MESH%hecmw_flag_initcon == 1 .and. P%SOLID%TEMP_ngrp_tot == 0 ) &
+      call fstr_setup_inp_err_stop( ctrl, &
+        'a table of temperatures with *INITIAL CONDITIONS and without *TEMPERATURE is not supported yet' )
+    if( depends == 1 .and. P%PARAM%solution_type /= kstSTATIC .and. &
+        ( P%MESH%hecmw_flag_initcon == 1 .or. P%SOLID%TEMP_ngrp_tot > 0 ) ) &
+      call fstr_setup_inp_err_stop( ctrl, 'a table of temperatures with the temperatures given is not supported yet' &
+        //' in an eigen or a dynamic analysis' )
+
+    rcode = fstr_ctrl_set_ELASTICITY( P%SOLID%materials(cid)%mtype, P%SOLID%materials(cid)%variables, &
+      P%SOLID%materials(cid)%dict, 1, depends, fval )
+    if( rcode /= 0 ) call fstr_setup_inp_err_stop( ctrl, 'the data lines are not stored' )
+  end subroutine fstr_setup_inp_ELASTIC
+
+  !> Read in *DENSITY, whose first line hecmw1 reads into the material of the mesh. A table of temperatures stops
+  !> with the temperatures given, since the density of the first line is used at any temperature.
+  subroutine fstr_setup_inp_DENSITY( ctrl, P )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+
+    if( P%STATE%cid <= 0 ) return
+    if( fstr_ctrl_get_data_line_n( ctrl ) > 1 .and. &
+        ( P%MESH%hecmw_flag_initcon == 1 .or. P%SOLID%TEMP_ngrp_tot > 0 ) ) &
+      call fstr_setup_inp_err_stop( ctrl, 'a table of temperatures with the temperatures given is not supported yet' )
+  end subroutine fstr_setup_inp_DENSITY
+
+  !> Reads the n data lines of a material card of ncol constants, followed by the temperature, into fval as the
+  !> stores of the cnt cards take them. One line is a constant independent of the temperature (depends = 0), and
+  !> more lines are a table of temperatures (depends = 1), which must be in ascending order to be looked up.
+  subroutine fstr_setup_inp_material_table( ctrl, ncol, fval, depends )
+    implicit none
+    integer(kind=kint) :: ctrl
+    integer(kind=kint), intent(in) :: ncol
+    real(kind=kreal), allocatable, intent(out) :: fval(:,:)
+    integer(kind=kint), intent(out) :: depends
+
+    integer(kind=kint) :: rcode, n, m
+    character(len=4) :: data_fmt
+    real(kind=kreal), allocatable :: c1(:), c2(:), c3(:)
+
+    n = fstr_ctrl_get_data_line_n( ctrl )
+    depends = 0
+    if( n > 1 ) depends = 1
+    data_fmt = repeat( 'R', ncol )//'r '
+    if( depends == 1 ) data_fmt = repeat( 'R', ncol+1 )//' '
+    allocate( c1(n), c2(n), c3(n) )
+    c2(:) = 0.d0
+    c3(:) = 0.d0
+    if( ncol == 1 ) then
+      rcode = fstr_ctrl_get_data_array_ex( ctrl, data_fmt, c1, c2 )
+    else
+      rcode = fstr_ctrl_get_data_array_ex( ctrl, data_fmt, c1, c2, c3 )
+    endif
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
+
+    m = ncol + depends
+    allocate( fval(m,n) )
+    fval(1,:) = c1
+    if( m > 1 ) fval(2,:) = c2
+    if( m > 2 ) fval(3,:) = c3
+    if( any( fval(m,2:n) <= fval(m,1:n-1) ) ) &
+      call fstr_setup_inp_err_stop( ctrl, 'the temperatures of a table must be in ascending order' )
+  end subroutine fstr_setup_inp_material_table
+
+  !-----------------------------------------------------------------------------!
   !> Read in *EXPANSION                                                         !
   !-----------------------------------------------------------------------------!
-  !> Stored by the reader of !EXPANSION_COEF in the material of the last *MATERIAL. Only a coefficient independent of
-  !> the temperature is read. Its thermal strain alpha (T - T0) does not depend on ZERO, the reference temperature of
-  !> the coefficient, which is not used.
+  !> Stored as !EXPANSION_COEF of a cnt file in the material of the last *MATERIAL. Only an isotropic coefficient
+  !> is read. The thermal strain alpha(T) (T - Tref) - alpha(T0) (T0 - Tref) takes Tref of !REFTEMP, 0 in an inp
+  !> file, for all the materials, and ZERO is Tref of the material. ZERO does not change the strain of a constant
+  !> coefficient, and stops with a table of temperatures unless it is 0.
   subroutine fstr_setup_inp_EXPANSION( ctrl, P )
     implicit none
     integer(kind=kint) :: ctrl
     type(fstr_param_pack) :: P
 
-    integer(kind=kint) :: rcode, is_type
+    integer(kind=kint) :: rcode, depends, cid
+    character(len=HECMW_NAME_LEN) :: type_name
+    real(kind=kreal) :: zero
+    real(kind=kreal), allocatable :: fval(:,:)
 
-    if( P%STATE%cid == 0 ) call fstr_setup_inp_err_stop( ctrl, 'given before *MATERIAL' )
-    if( P%STATE%cid < 0 ) return
-    is_type = 0
-    rcode = fstr_ctrl_get_param_ex( ctrl, 'TYPE ', '# ', 0, 'E', is_type )
-    if( is_type /= 0 ) call fstr_setup_inp_err_stop( ctrl, &
-      'TYPE is not supported yet; omit it for an isotropic coefficient' )
-    if( fstr_ctrl_get_data_line_n( ctrl ) /= 1 ) call fstr_setup_inp_err_stop( ctrl, &
-      'only a coefficient independent of the temperature, in one data line, is supported yet' )
+    cid = P%STATE%cid
+    if( cid == 0 ) call fstr_setup_inp_err_stop( ctrl, 'given before *MATERIAL' )
+    if( cid < 0 ) return
+    type_name = 'ISO'
+    rcode = fstr_ctrl_get_param_ex( ctrl, 'TYPE ', '# ', 0, 'S', type_name )
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
+    if( type_name /= 'ISO' ) call fstr_setup_inp_err_stop( ctrl, 'only an isotropic coefficient is supported yet' )
+    zero = 0.d0
+    rcode = fstr_ctrl_get_param_ex( ctrl, 'ZERO ', '# ', 0, 'R', zero )
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
 
-    call fstr_setup_EXPANSION_COEFF( ctrl, P )
+    call fstr_setup_inp_material_table( ctrl, 1, fval, depends )
+    if( depends == 1 .and. abs( zero ) > 0.d0 ) &
+      call fstr_setup_inp_err_stop( ctrl, 'ZERO other than 0 with a table of temperatures is not supported yet' )
+    rcode = fstr_ctrl_set_EXPANSION_COEFF( P%SOLID%materials(cid)%variables, P%SOLID%materials(cid)%dict, &
+      1, depends, fval )
+    if( rcode /= 0 ) call fstr_setup_inp_err_stop( ctrl, 'the data lines are not stored' )
   end subroutine fstr_setup_inp_EXPANSION
+
+  !-----------------------------------------------------------------------------!
+  !> Read in *DAMPING                                                           !
+  !-----------------------------------------------------------------------------!
+  !> ALPHA and BETA (0 if omitted) are the mass and the stiffness proportional factors of the Rayleigh damping, stored
+  !> as by !DAMPING in the material of the last *MATERIAL, as *ELASTIC and *EXPANSION are. The explicit integration
+  !> stops at a damping other than 0, since it takes the mass proportional damping of !DYNAMIC only, not that of the
+  !> materials. The card is skipped with a warning without *DYNAMIC.
+  subroutine fstr_setup_inp_DAMPING( ctrl, P )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+
+    integer(kind=kint) :: rcode, is_structural, cid
+    real(kind=kreal) :: alpha, beta
+
+    if( P%PARAM%solution_type /= kstDYNAMIC ) then
+      call fstr_setup_inp_warn( ctrl, P, 'the damping is skipped without *DYNAMIC' )
+      return
+    endif
+    is_structural = 0
+    rcode = fstr_ctrl_get_param_ex( ctrl, 'STRUCTURAL ', '# ', 0, 'E', is_structural )
+    if( is_structural /= 0 ) call fstr_setup_inp_err_stop( ctrl, 'STRUCTURAL is not supported yet' )
+    alpha = 0.0d0
+    rcode = fstr_ctrl_get_param_ex( ctrl, 'ALPHA ', '# ', 0, 'R', alpha )
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
+    beta = 0.0d0
+    rcode = fstr_ctrl_get_param_ex( ctrl, 'BETA ', '# ', 0, 'R', beta )
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
+    if( P%DYN%idx_eqa == 11 .and. abs(alpha) + abs(beta) > 0.0d0 ) &
+      call fstr_setup_inp_err_stop( ctrl, 'a damping other than 0 is not supported yet with EXPLICIT' )
+
+    cid = P%STATE%cid
+    if( cid == 0 ) call fstr_setup_inp_err_stop( ctrl, 'given before *MATERIAL' )
+    if( cid < 0 ) return
+    if( P%SOLID%materials(cid)%is_elem_Rayleigh_damping ) &
+      call fstr_setup_inp_err_stop( ctrl, 'given twice in a material' )
+    P%SOLID%materials(cid)%variables(M_DAMPING_RM) = alpha
+    P%SOLID%materials(cid)%variables(M_DAMPING_RK) = beta
+    P%SOLID%materials(cid)%is_elem_Rayleigh_damping = .true.
+  end subroutine fstr_setup_inp_DAMPING
+
+  !-----------------------------------------------------------------------------!
+  !> Read in *CONTACT PAIR                                                      !
+  !-----------------------------------------------------------------------------!
+  !> INTERACTION and TYPE are required. NODE TO SURFACE and SURFACE TO SURFACE are solved as node-to-surface contact,
+  !> and MORTAR, LINMORTAR and PGLINMORTAR by the mortar method of FrontISTR. MASSLESS of the explicit dynamics stops.
+  subroutine fstr_setup_inp_CONTACT_PAIR( ctrl, P )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+
+    character(len=HECMW_NAME_LEN) :: s
+    logical :: given
+
+    if( P%STATE%step > 0 ) call fstr_setup_inp_err_stop( ctrl, 'must be given before the first *STEP' )
+    call fstr_setup_inp_get_param( ctrl, 'INTERACTION', s, given )
+    if( s == ' ' ) call fstr_setup_inp_err_stop( ctrl, 'INTERACTION is required' )
+    call fstr_setup_inp_get_param( ctrl, 'TYPE', s, given )
+    select case( s )
+    case( 'NODE TO SURFACE', 'SURFACE TO SURFACE', 'MORTAR' )
+    case( 'LINMORTAR', 'PGLINMORTAR' )
+      call fstr_setup_inp_warn( ctrl, P, 'TYPE='//trim(s)//' is solved as TYPE=MORTAR' )
+    case( ' ' )
+      call fstr_setup_inp_err_stop( ctrl, 'TYPE is required' )
+    case default
+      call fstr_setup_inp_err_stop( ctrl, 'TYPE='//trim(s)//' is not supported yet' )
+    end select
+  end subroutine fstr_setup_inp_CONTACT_PAIR
+
+  !> Read in *CONTACT PAIR after fstr_setup_prepare. The data line k of the cards in the file is the contact pair
+  !> CONTACT<k> that hecmw1 made. The sliding is finite, and small with SMALL SLIDING of TYPE=NODE TO SURFACE, the only
+  !> type it applies to in the inp format. FrontISTR's own CONTACTPARAM refers to *CONTACT_PARAM.
+  subroutine fstr_setup_inp_CONTACT_PAIR_store( ctrl, P )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+
+    integer(kind=kint) :: i, algtype, method
+    character(len=HECMW_NAME_LEN) :: iprop, ctype, cparam, s
+    logical :: given, small
+
+    call fstr_setup_inp_get_param( ctrl, 'INTERACTION', iprop, given )
+    call fstr_setup_inp_get_param( ctrl, 'TYPE', ctype, given )
+    call fstr_setup_inp_get_param( ctrl, 'SMALL SLIDING', s, small )
+    call fstr_setup_inp_get_param( ctrl, 'CONTACTPARAM', cparam, given )
+    method = CONTACTN2S
+    if( ctype /= 'NODE TO SURFACE' .and. ctype /= 'SURFACE TO SURFACE' ) method = CONTACTS2S
+    algtype = CONTACTFSLID
+    if( small .and. ctype == 'NODE TO SURFACE' ) algtype = CONTACTSSLID
+    do i = P%STATE%slot%first, P%STATE%slot%last
+      write( P%SOLID%contacts(i)%pair_name, '(a,i0)' ) 'CONTACT', i
+      call fstr_setup_inp_pair( P%SOLID%contacts(i), algtype, method )
+      P%STATE%contact_iprop(i) = iprop
+      P%STATE%contact_cparam(i) = cparam
+    enddo
+  end subroutine fstr_setup_inp_CONTACT_PAIR_store
+
+  !-----------------------------------------------------------------------------!
+  !> Read in *TIE                                                               !
+  !-----------------------------------------------------------------------------!
+  !> The tie of two surfaces. The slave nodes are tied where they are, as with ADJUST=NO, while the inp format moves
+  !> them onto the master surface by default. The nodes tied are found by DISTCLR_INIT of *CONTACT_PARAM.
+  subroutine fstr_setup_inp_TIE( ctrl, P )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+
+    character(len=HECMW_NAME_LEN) :: s
+    logical :: given
+
+    if( P%STATE%step > 0 ) call fstr_setup_inp_err_stop( ctrl, 'must be given before the first *STEP' )
+    call fstr_setup_inp_get_param( ctrl, 'ADJUST', s, given )
+    if( s /= 'NO' ) call fstr_setup_inp_warn( ctrl, P, &
+      'the slave nodes are not moved onto the master surface, and are tied where they are as with ADJUST=NO' )
+    call fstr_setup_inp_get_param( ctrl, 'POSITION TOLERANCE', s, given )
+    if( given ) call fstr_setup_inp_warn( ctrl, P, &
+      'POSITION TOLERANCE is skipped. The nodes tied are found by DISTCLR_INIT of *CONTACT_PARAM' )
+  end subroutine fstr_setup_inp_TIE
+
+  !> Read in *TIE after fstr_setup_prepare. The data line is the contact pair of the name NAME that hecmw1 made,
+  !> stored after those of *CONTACT PAIR. FrontISTR's own CONTACTPARAM refers to *CONTACT_PARAM.
+  subroutine fstr_setup_inp_TIE_store( ctrl, P )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+
+    integer(kind=kint) :: rcode, i
+    logical :: given
+
+    i = P%STATE%n_contact_pair + P%STATE%slot%first
+    rcode = fstr_ctrl_get_param_ex( ctrl, 'NAME ', '# ', 1, 'S', P%SOLID%contacts(i)%pair_name )
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
+    call fstr_setup_inp_pair( P%SOLID%contacts(i), CONTACTTIED, CONTACTN2S )
+    call fstr_setup_inp_get_param( ctrl, 'CONTACTPARAM', P%STATE%contact_cparam(i), given )
+  end subroutine fstr_setup_inp_TIE_store
+
+  !> Sets a contact pair of an inp file as !CONTACT without NPENALTY, TPENALTY and the values of the data lines does:
+  !> a contact of group 1, which all the steps make active (fstr_setup_inp_contacts)
+  subroutine fstr_setup_inp_pair( contact, algtype, method )
+    implicit none
+    type(tContact), intent(inout) :: contact
+    integer(kind=kint), intent(in) :: algtype, method
+
+    contact%ctype = 1
+    contact%group = 1
+    contact%algtype = algtype
+    contact%method = method
+    contact%fcoeff = 0.d0
+    contact%nPenalty = 5.d0
+    contact%tPenalty = 0.5d0
+    if( algtype == CONTACTTIED ) contact%tPenalty = 1.d0
+    contact%refStiff = 1.d0
+    contact%damp_alpha = 0.d0
+    contact%damp_gact = 0.d0
+  end subroutine fstr_setup_inp_pair
+
+  !-----------------------------------------------------------------------------!
+  !> Read in *SURFACE INTERACTION                                               !
+  !-----------------------------------------------------------------------------!
+  !> Read after fstr_setup_prepare: the interaction property of the name NAME, whose block of the cards after it gives
+  !> the pressure-overclosure and the friction. Its stiffnesses are per unit area, by default 50 times and a half of
+  !> the first elastic constant of the first material for the normal and the tangential ones, as in the inp format.
+  subroutine fstr_setup_inp_SURFACE_INTERACTION( ctrl, P )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+
+    integer(kind=kint) :: rcode, i, k
+
+    k = P%STATE%slot%first
+    rcode = fstr_ctrl_get_param_ex( ctrl, 'NAME ', '# ', 1, 'S', P%PARAM%intprop(k)%name )
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
+    do i = 1, k-1
+      if( P%PARAM%intprop(i)%name == P%PARAM%intprop(k)%name ) &
+        call fstr_setup_inp_err_stop( ctrl, 'NAME='//trim(P%PARAM%intprop(k)%name)//' is defined twice' )
+    enddo
+    P%PARAM%intprop(k)%penalty_type = kcpABSOLUTE
+    P%PARAM%intprop(k)%nPenalty = 50.d0*fstr_setup_inp_first_elastic( ctrl, P )
+    P%PARAM%intprop(k)%tPenalty = 0.5d0*fstr_setup_inp_first_elastic( ctrl, P )
+    P%STATE%ipid = k
+  end subroutine fstr_setup_inp_SURFACE_INTERACTION
+
+  !> The first elastic constant of the first material, from which the inp format takes the default stiffnesses of
+  !> the contact. Stops if the first material has none.
+  real(kind=kreal) function fstr_setup_inp_first_elastic( ctrl, P )
+    use mMaterial, only : M_YOUNGS
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+
+    fstr_setup_inp_first_elastic = 0.d0
+    if( size(P%SOLID%materials) > 0 ) fstr_setup_inp_first_elastic = P%SOLID%materials(1)%variables(M_YOUNGS)
+    if( .not. fstr_setup_inp_first_elastic > 0.d0 ) call fstr_setup_inp_err_stop( ctrl, &
+      'the default stiffnesses of the contact need the elastic constant of the first *MATERIAL' )
+  end function fstr_setup_inp_first_elastic
+
+  !-----------------------------------------------------------------------------!
+  !> Read in *SURFACE BEHAVIOR                                                  !
+  !-----------------------------------------------------------------------------!
+  !> FrontISTR has HARD, and no contact whose pressure is a function of the overclosure. LINEAR and TIED are solved by
+  !> what is the nearest to them, with a warning after the second reading (fstr_setup_inp_contacts): LINEAR by the
+  !> augmented Lagrangian with the penalty K, and TIED as *TIE. EXPONENTIAL and TABULAR stop.
+  !> Read after fstr_setup_prepare, in the block of a *SURFACE INTERACTION, where the last one is used, as in the inp
+  !> format. The data line of LINEAR is the slope K per unit area, 50 times the first elastic constant by default, the
+  !> tension at large clearances and c0, which are skipped with a warning, since FrontISTR has no force out of contact.
+  subroutine fstr_setup_inp_SURFACE_BEHAVIOR( ctrl, P )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+
+    integer(kind=kint) :: rcode, k
+    real(kind=kreal) :: slope, tension, c0
+    character(len=HECMW_NAME_LEN) :: s
+    logical :: given
+
+    k = fstr_setup_inp_current_intprop( ctrl, P )
+    P%PARAM%intprop(k)%nPenalty = 50.d0*fstr_setup_inp_first_elastic( ctrl, P )
+    call fstr_setup_inp_get_param( ctrl, 'PRESSURE-OVERCLOSURE', s, given )
+    select case( s )
+    case( 'HARD' )
+      P%STATE%overclosure(k) = kpoHARD
+    case( 'LINEAR' )
+      P%STATE%overclosure(k) = kpoLINEAR
+      slope = 0.d0
+      tension = 0.d0
+      c0 = 0.d0
+      if( fstr_ctrl_get_data_line_n( ctrl ) > 0 ) then
+        rcode = fstr_ctrl_get_data_ex( ctrl, 1, 'rrr ', slope, tension, c0 )
+        if( rcode /= 0 ) call fstr_ctrl_err_stop
+      endif
+      if( slope < 0.d0 ) call fstr_setup_inp_err_stop( ctrl, 'the slope K must be positive' )
+      if( slope > 0.d0 ) P%PARAM%intprop(k)%nPenalty = slope
+      if( abs(tension) > 0.d0 .or. abs(c0) > 0.d0 ) call fstr_setup_inp_warn( ctrl, P, &
+        'the tension at large clearances and c0 are skipped' )
+    case( 'TIED' )
+      P%STATE%overclosure(k) = kpoTIED
+    case( ' ' )
+      call fstr_setup_inp_err_stop( ctrl, 'PRESSURE-OVERCLOSURE is required' )
+    case default
+      call fstr_setup_inp_err_stop( ctrl, 'PRESSURE-OVERCLOSURE='//trim(s)//' is not supported yet' )
+    end select
+  end subroutine fstr_setup_inp_SURFACE_BEHAVIOR
+
+  !-----------------------------------------------------------------------------!
+  !> Read in *FRICTION                                                          !
+  !-----------------------------------------------------------------------------!
+  !> Read after fstr_setup_prepare, in the block of a *SURFACE INTERACTION, where the last one is used. The data line
+  !> is the friction coefficient, 0 for no friction, and the stick slope per unit area, a half of the first elastic
+  !> constant by default.
+  subroutine fstr_setup_inp_FRICTION( ctrl, P )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+
+    integer(kind=kint) :: rcode, k
+    real(kind=kreal) :: mu, lambda
+
+    k = fstr_setup_inp_current_intprop( ctrl, P )
+    if( fstr_ctrl_get_data_line_n( ctrl ) == 0 ) &
+      call fstr_setup_inp_err_stop( ctrl, 'a data line of the friction coefficient is required' )
+    mu = 0.d0
+    lambda = 0.d0
+    rcode = fstr_ctrl_get_data_ex( ctrl, 1, 'Rr ', mu, lambda )
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
+    if( mu < 0.d0 ) call fstr_setup_inp_err_stop( ctrl, 'the friction coefficient must not be negative' )
+    if( lambda < 0.d0 ) call fstr_setup_inp_err_stop( ctrl, 'the stick slope must be positive' )
+    P%PARAM%intprop(k)%fcoeff = mu
+    P%PARAM%intprop(k)%tPenalty = 0.5d0*fstr_setup_inp_first_elastic( ctrl, P )
+    if( lambda > 0.d0 ) P%PARAM%intprop(k)%tPenalty = lambda
+  end subroutine fstr_setup_inp_FRICTION
+
+  !> Interaction property of the *SURFACE INTERACTION whose block the card at the current header of ctrl is in
+  integer(kind=kint) function fstr_setup_inp_current_intprop( ctrl, P )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+
+    if( P%STATE%ipid == 0 ) call fstr_setup_inp_err_stop( ctrl, &
+      'given outside the block of a *SURFACE INTERACTION; put it right after *SURFACE INTERACTION' )
+    fstr_setup_inp_current_intprop = P%STATE%ipid
+  end function fstr_setup_inp_current_intprop
+
+  !> Value of the parameter name of the card at the current header of ctrl, blank if it has none, and if the parameter
+  !> is given. The names and the values of the parameters of the inp format can have more than one word, as
+  !> SMALL SLIDING and TYPE=SURFACE TO SURFACE, so both are compared in fstr_setup_inp_words.
+  subroutine fstr_setup_inp_get_param( ctrl, name, value, given )
+    implicit none
+    integer(kind=kint) :: ctrl
+    character(len=*), intent(in) :: name
+    character(len=*), intent(out) :: value
+    logical, intent(out) :: given
+
+    integer(kind=kint) :: rcode, comma, i
+    character(len=256) :: header, param
+
+    value = ' '
+    given = .false.
+    rcode = fstr_ctrl_get_line( ctrl, fstr_ctrl_get_c_h_pos(ctrl), header, len(header) )
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
+    comma = index( header, ',' )
+    do while( comma > 0 )
+      header = header(comma+1:)
+      comma = index( header, ',' )
+      param = header
+      if( comma > 0 ) param = header(:comma-1)
+      call fstr_setup_inp_words( param )
+      i = index( param, '=' )
+      if( i == 0 ) i = len_trim(param) + 1
+      if( param(:i-1) /= name ) cycle
+      given = .true.
+      if( i < len_trim(param) ) value = param(i+1:)
+      return
+    enddo
+  end subroutine fstr_setup_inp_get_param
+
+  !> s in upper case without the blanks at the ends and around '=', and with one space between the words
+  subroutine fstr_setup_inp_words( s )
+    implicit none
+    character(len=*), intent(inout) :: s
+
+    character(len=len(s)) :: t
+    integer(kind=kint) :: i, n, c
+    logical :: blank
+
+    t = ' '
+    n = 0
+    blank = .false.
+    do i = 1, len_trim(s)
+      if( s(i:i) == ' ' .or. s(i:i) == achar(9) ) then
+        blank = .true.
+        cycle
+      endif
+      if( blank .and. n > 0 .and. s(i:i) /= '=' ) then
+        if( t(n:n) /= '=' ) then
+          n = n + 1
+          t(n:n) = ' '
+        endif
+      endif
+      blank = .false.
+      c = iachar( s(i:i) )
+      if( c >= iachar('a') .and. c <= iachar('z') ) c = c - iachar('a') + iachar('A')
+      n = n + 1
+      t(n:n) = achar( c )
+    enddo
+    s = t
+  end subroutine fstr_setup_inp_words
 
   !-----------------------------------------------------------------------------!
   !> Read in *WRITE                                                             !
@@ -790,7 +1824,8 @@ contains
   !> After the first reading of an inp file of nstep steps, makes the conditions of the last step replace those of
   !> the earlier steps (fstr_setup_inp_replace), and sets the group (GRPID) of each !BOUNDARY entry to the pair of
   !> the step it starts in and the step it stops in, which fstr_setup_inp_steps takes back. The entries of the model
-  !> data start in the first step, and are in the group 1 without *STEP.
+  !> data start in the first step, and are in the group 1 without *STEP. The !VELOCITY and !ACCELERATION entries
+  !> are active from the step they start in to the end.
   subroutine fstr_setup_inp_groups( P, nstep )
     implicit none
     type(fstr_param_pack) :: P
@@ -798,6 +1833,14 @@ contains
 
     integer(kind=kint) :: e, s, last
 
+    do e = 1, P%SOLID%VELOCITY_ngrp_tot
+      P%SOLID%VELOCITY_ngrp_GRPID(e) = fstr_setup_inp_group_id( max( P%SOLID%VELOCITY_ngrp_GRPID(e), 1 ), &
+        nstep + 1, max( nstep, 1 ) )
+    enddo
+    do e = 1, P%SOLID%ACCELERATION_ngrp_tot
+      P%SOLID%ACCELERATION_ngrp_GRPID(e) = fstr_setup_inp_group_id( max( P%SOLID%ACCELERATION_ngrp_GRPID(e), 1 ), &
+        nstep + 1, max( nstep, 1 ) )
+    enddo
     if( nstep == 0 ) then
       do e = 1, P%SOLID%BOUNDARY_ngrp_tot
         P%SOLID%BOUNDARY_ngrp_GRPID(e) = max( P%SOLID%BOUNDARY_ngrp_GRPID(e), 1 )
@@ -833,22 +1876,29 @@ contains
     fstr_setup_inp_group_id = (last - 1)*nstep + first
   end function fstr_setup_inp_group_id
 
-  !> Makes each step of the inp file take the conditions active in it: the !BOUNDARY entries by the steps in their
-  !> groups (fstr_setup_inp_groups), and the loads of the step and the earlier steps.
+  !> Makes each step of the inp file take the conditions active in it: the !BOUNDARY, !VELOCITY and !ACCELERATION
+  !> entries by the steps in their groups (fstr_setup_inp_groups), and the loads of the step and the earlier steps.
   subroutine fstr_setup_inp_steps( P )
     implicit none
     type(fstr_param_pack) :: P
 
-    integer(kind=kint) :: nstep, k, e, g, n, i
-    integer(kind=kint), allocatable :: groups(:)
+    integer(kind=kint) :: nstep, k, e, g, n, i, nb, nv, na
+    integer(kind=kint), allocatable :: groups(:), grpid(:)
 
     if( .not. associated(P%SOLID%step_ctrl) ) return
     nstep = size(P%SOLID%step_ctrl)
-    allocate( groups(max(P%SOLID%BOUNDARY_ngrp_tot, 1)) )
+    nb = P%SOLID%BOUNDARY_ngrp_tot
+    nv = P%SOLID%VELOCITY_ngrp_tot
+    na = P%SOLID%ACCELERATION_ngrp_tot
+    allocate( grpid(nb + nv + na) )
+    if( nb > 0 ) grpid(1:nb) = P%SOLID%BOUNDARY_ngrp_GRPID(1:nb)
+    if( nv > 0 ) grpid(nb+1:nb+nv) = P%SOLID%VELOCITY_ngrp_GRPID(1:nv)
+    if( na > 0 ) grpid(nb+nv+1:nb+nv+na) = P%SOLID%ACCELERATION_ngrp_GRPID(1:na)
+    allocate( groups(max(size(grpid), 1)) )
     do k = 1, nstep
       n = 0
-      do e = 1, P%SOLID%BOUNDARY_ngrp_tot
-        g = P%SOLID%BOUNDARY_ngrp_GRPID(e)
+      do e = 1, size(grpid)
+        g = grpid(e)
         if( any( groups(1:n) == g ) ) cycle
         if( mod(g-1, nstep) + 1 > k .or. (g-1)/nstep + 1 <= k ) cycle
         n = n + 1
@@ -867,9 +1917,183 @@ contains
     enddo
   end subroutine fstr_setup_inp_steps
 
+  !> Initializes the contact pairs of the inp file after the second reading, when the interaction properties they
+  !> refer to are read. Without a *SURFACE BEHAVIOR, the mortar method is HARD. A pair of PRESSURE-OVERCLOSURE=TIED is
+  !> solved as *TIE. FrontISTR solves all the contact by one method, chosen by the pairs unless *CONTACT_ALGO is given:
+  !> the Lagrange multipliers (SLAGRANGE) for HARD of the node-to-surface contact and for the ties, or the augmented
+  !> Lagrangian (ALAGRANGE) for all of them if any pair is LINEAR or of the mortar method.
+  !> The augmented Lagrangian adds K times the overclosure to the multipliers at each augmentation, contact iteration
+  !> and increment, so LINEAR gets harder than the slope K. LINEAR alone is solved without the augmentation (AUGITER=1),
+  !> which is the nearest to K, but HARD and the ties need it.
+  !> The Lagrange multipliers use the stiffnesses of the property only for the friction, and HARD without a friction
+  !> can do without them in the augmented Lagrangian too, so its slave surface can be of nodes. All the pairs are
+  !> active in all the steps.
+  !> A dynamic analysis has no mortar method. The explicit integration solves the contact by itself: it pushes the
+  !> surfaces apart by the normal multipliers alone (fstr_dynamic_nlexplicit), so it lets the ties separate and solves
+  !> LINEAR as HARD without the slope K, and both stop.
+  subroutine fstr_setup_inp_contacts( P, algo_given )
+    implicit none
+    type(fstr_param_pack) :: P
+    logical, intent(in) :: algo_given
+
+    integer(kind=kint) :: n, i, k
+    integer(kind=kint), allocatable :: iprop(:), slave_sgrp(:)
+    logical :: hard, mortar, linear, tie, slag, explicit
+    character(len=HECMW_NAME_LEN) :: ipname
+    character(len=HECMW_NAME_LEN), allocatable :: header(:)
+    character(len=HECMW_MSG_LEN) :: msg
+
+    n = P%SOLID%n_contacts
+    if( n > 0 ) then
+      if( P%PARAM%solution_type == kstEIGEN ) call fstr_setup_util_err_stop( &
+        '### Error: *FREQUENCY : the contact of *CONTACT PAIR and *TIE is not solved in a frequency analysis' )
+      if( .not. associated(P%SOLID%step_ctrl) ) &
+        call fstr_setup_util_err_stop( '### Error: *CONTACT PAIR, *TIE : the contact needs *STEP' )
+    endif
+    allocate( iprop(n), slave_sgrp(n), header(n) )
+    header(:) = '*TIE'
+    header(1:P%STATE%n_contact_pair) = '*CONTACT PAIR'
+    hard = .false.
+    mortar = .false.
+    linear = .false.
+    tie = n > P%STATE%n_contact_pair
+    do i = 1, n
+      iprop(i) = 0
+      if( P%STATE%contact_iprop(i) /= ' ' ) then
+        do k = 1, size(P%PARAM%intprop)
+          if( P%PARAM%intprop(k)%name == P%STATE%contact_iprop(i) ) iprop(i) = k
+        enddo
+        if( iprop(i) == 0 ) call fstr_setup_util_err_stop( '### Error: *CONTACT PAIR : INTERACTION='// &
+          trim(P%STATE%contact_iprop(i))//' is not defined by *SURFACE INTERACTION' )
+        select case( P%STATE%overclosure(iprop(i)) )
+        case( kpoTIED )
+          call fstr_setup_inp_pair( P%SOLID%contacts(i), CONTACTTIED, CONTACTN2S )
+          tie = .true.
+        case( kpoLINEAR )
+          linear = .true.
+        case default
+          if( P%SOLID%contacts(i)%method == CONTACTS2S ) then
+            mortar = .true.
+          else if( P%STATE%overclosure(iprop(i)) == kpoHARD ) then
+            hard = .true.
+          else
+            call fstr_setup_util_err_stop( '### Error: *SURFACE INTERACTION, NAME='// &
+              trim(P%STATE%contact_iprop(i))//' : *SURFACE BEHAVIOR is required unless TYPE=MORTAR' )
+          endif
+        end select
+      endif
+      slave_sgrp(i) = fstr_setup_inp_check_faces( P, i, header(i) )
+    enddo
+    explicit = .false.
+    if( P%PARAM%solution_type == kstDYNAMIC ) explicit = P%DYN%idx_eqa == 11
+    if( n > 0 .and. P%PARAM%solution_type == kstDYNAMIC ) then
+      if( any( P%SOLID%contacts(1:n)%method == CONTACTS2S ) ) call fstr_setup_util_err_stop( &
+        '### Error: *DYNAMIC : the contact of *CONTACT PAIR, TYPE=MORTAR is not solved in a dynamic analysis' )
+      if( explicit .and. tie ) call fstr_setup_util_err_stop( '### Error: *DYNAMIC : the ties of *TIE and of '// &
+        'PRESSURE-OVERCLOSURE=TIED are not supported yet with EXPLICIT, which lets the tied surfaces separate' )
+      if( explicit .and. linear ) call fstr_setup_util_err_stop( '### Error: *DYNAMIC : PRESSURE-OVERCLOSURE=LINEAR '// &
+        'is not supported yet with EXPLICIT, which solves the contact as HARD without the slope K' )
+    endif
+    if( .not. algo_given .and. n > 0 ) then
+      P%PARAM%contact_algo = kcaSLagrange
+      if( linear .or. mortar ) P%PARAM%contact_algo = kcaALagrange
+      if( linear .and. .not. ( hard .or. mortar .or. tie ) ) P%PARAM%augiter = 1
+      if( ( linear .or. mortar ) .and. ( hard .or. tie ) .and. P%MESH%my_rank == 0 ) &
+        write(*,'(a)') ' Warning: *CONTACT PAIR, *TIE : all the contact is solved by the augmented Lagrangian, as '// &
+        'TYPE=MORTAR and LINEAR need, so a small penetration remains in HARD and a small gap in the ties'
+      if( linear .and. ( hard .or. mortar .or. tie ) .and. P%MESH%my_rank == 0 ) write(*,'(a)') &
+        ' Warning: *CONTACT PAIR : PRESSURE-OVERCLOSURE=LINEAR is harder than in a model of LINEAR alone, since HARD '// &
+        'and the ties need the augmentation'
+    endif
+    slag = P%PARAM%contact_algo == kcaSLagrange
+
+    do k = 1, size(P%STATE%overclosure)
+      if( .not. any( iprop == k ) .or. P%MESH%my_rank /= 0 ) cycle
+      if( P%STATE%overclosure(k) == kpoLINEAR .and. slag ) write(*,'(a)') &
+        ' Warning: *SURFACE INTERACTION, NAME='//trim(P%PARAM%intprop(k)%name)// &
+        ' : PRESSURE-OVERCLOSURE=LINEAR is solved as HARD by *CONTACT_ALGO, TYPE=SLAGRANGE, and the slope K is not used'
+      if( P%STATE%overclosure(k) == kpoLINEAR .and. .not. slag ) write(*,'(a)') &
+        ' Warning: *SURFACE INTERACTION, NAME='//trim(P%PARAM%intprop(k)%name)// &
+        ' : PRESSURE-OVERCLOSURE=LINEAR is solved by the augmented Lagrangian with the penalty K, so the contact can '// &
+        'be harder than the slope K, and gets nearer to HARD with the increments'
+      if( P%STATE%overclosure(k) == kpoTIED ) write(*,'(a)') &
+        ' Warning: *SURFACE INTERACTION, NAME='//trim(P%PARAM%intprop(k)%name)// &
+        ' : PRESSURE-OVERCLOSURE=TIED is solved as *TIE, and the slope K and *FRICTION are not used'
+    enddo
+
+    do i = 1, n
+      if( P%STATE%contact_cparam(i) /= ' ' ) then
+        if( .not. any( P%PARAM%contactparam(1:)%name == P%STATE%contact_cparam(i) ) ) &
+          call fstr_setup_util_err_stop( '### Error: '//trim(header(i))//' : CONTACTPARAM='// &
+          trim(P%STATE%contact_cparam(i))//' is not defined by *CONTACT_PARAM' )
+      endif
+      ipname = P%STATE%contact_iprop(i)
+      if( iprop(i) > 0 ) then
+        if( P%STATE%overclosure(iprop(i)) == kpoTIED ) then
+          ipname = ' '
+        else if( .not. P%PARAM%intprop(iprop(i))%fcoeff > 0.d0 ) then
+          if( slag .or. ( P%STATE%overclosure(iprop(i)) == kpoHARD .and. slave_sgrp(i) <= 0 ) ) ipname = ' '
+        endif
+      endif
+      if( ipname /= ' ' .and. P%SOLID%contacts(i)%method == CONTACTN2S .and. slave_sgrp(i) <= 0 ) then
+        write( msg, '(a,a,a,a,a)' ) '### Error: *CONTACT PAIR : the pair ', trim(P%SOLID%contacts(i)%pair_name), &
+          ' needs a slave surface of element faces, since the stiffnesses of *SURFACE INTERACTION, NAME=', &
+          trim(ipname), ' are per unit area'
+        call fstr_setup_util_err_stop( trim(msg) )
+      endif
+      call fstr_solid_init_contacts( P%MESH, P%SOLID, P%PARAM, i-1, 1, P%STATE%contact_cparam(i), kcsNONE, ipname )
+    enddo
+    if( n > 0 ) then
+      do k = 1, size(P%SOLID%step_ctrl)
+        allocate( P%SOLID%step_ctrl(k)%Contact(1) )
+        P%SOLID%step_ctrl(k)%Contact(1) = 1
+      enddo
+    endif
+    deallocate( P%STATE%contact_iprop, P%STATE%contact_cparam, P%STATE%overclosure )
+  end subroutine fstr_setup_inp_contacts
+
+  !> The surface group of the slave surface of the contact pair i of the inp file, 0 for a slave surface of nodes.
+  !> Stops at a face of the master surface, or of the slave surface of the mortar method, that is not of a first-order
+  !> solid element, since the contact of FrontISTR is solved on the faces of the first-order solid elements only.
+  integer(kind=kint) function fstr_setup_inp_check_faces( P, i, header ) result( slave_sgrp )
+    use elementInfo, only : fe_tet4n, fe_prism6n, fe_hex8n
+    implicit none
+    type(fstr_param_pack) :: P
+    integer(kind=kint), intent(in) :: i
+    character(len=*), intent(in) :: header
+
+    integer(kind=kint) :: j, k, m, g, e, etype
+    character(len=HECMW_MSG_LEN) :: msg
+
+    slave_sgrp = 0
+    do j = 1, P%MESH%contact_pair%n_pair
+      if( P%MESH%contact_pair%name(j) /= P%SOLID%contacts(i)%pair_name ) cycle
+      slave_sgrp = max( P%MESH%contact_pair%slave_orisgrp_id(j), 0 )
+      do m = 1, 2
+        g = P%MESH%contact_pair%master_grp_id(j)
+        if( m == 2 ) then
+          if( P%SOLID%contacts(i)%method /= CONTACTS2S .or. slave_sgrp == 0 ) cycle
+          g = slave_sgrp
+        endif
+        do k = P%MESH%surf_group%grp_index(g-1)+1, P%MESH%surf_group%grp_index(g)
+          e = P%MESH%surf_group%grp_item(2*k-1)
+          etype = P%MESH%elem_type(e)
+          if( etype == fe_tet4n .or. etype == fe_prism6n .or. etype == fe_hex8n ) cycle
+          write( msg, '(a,a,a,a,a,a,i0,a,i0,a)' ) '### Error: ', trim(header), ' : the ', &
+            trim( merge( 'master', 'slave ', m == 1 ) ), ' surface of ', trim(P%SOLID%contacts(i)%pair_name)// &
+            ' has a face of element ', P%MESH%global_elem_ID(e), ' (type ', etype, &
+            '), but the contact is solved on the faces of the first-order solid elements only'
+          call fstr_setup_util_err_stop( trim(msg) )
+        enddo
+      enddo
+      return
+    enddo
+  end function fstr_setup_inp_check_faces
+
   !> At the end of the step P%STATE%step of an inp file, makes the conditions of the step replace those of the
   !> earlier steps at each of their nodes and dofs, as in the inp format: the !BOUNDARY entries stop there
-  !> (fstr_setup_inp_replace_boundary), and the loads are cancelled there (fstr_setup_inp_replace_cload).
+  !> (fstr_setup_inp_replace_boundary), the loads are cancelled there (fstr_setup_inp_replace_cload), and the
+  !> distributed loads are cancelled on the faces and the elements of the step (fstr_setup_inp_replace_dload).
   !> A node set given in part gets a new node group, made on all the ranks by the counts of fstr_setup_inp_split,
   !> so that all the ranks have the same conditions and node groups, as in a serial analysis.
   subroutine fstr_setup_inp_replace( P )
@@ -879,6 +2103,7 @@ contains
     if( P%STATE%step < 2 ) return
     call fstr_setup_inp_replace_boundary( P, P%STATE%step )
     call fstr_setup_inp_replace_cload( P, P%STATE%step )
+    call fstr_setup_inp_replace_dload( P, P%STATE%step )
   end subroutine fstr_setup_inp_replace
 
   !> Stops in the step k the !BOUNDARY entries of the earlier steps active in it, at the nodes and dofs of the entries
@@ -1038,6 +2263,178 @@ contains
     enddo
     P%SOLID%CLOAD_ngrp_tot = n + m
   end subroutine fstr_setup_inp_replace_cload
+
+  !> Adds in the step k the loads that cancel the distributed loads of the earlier steps that the loads of the step k
+  !> replace (fstr_setup_inp_same_dload), or all of them with OP=NEW of the step (P%STATE%dload_new). The earlier loads
+  !> of a group, a label and the same direction or axis are summed (fstr_setup_inp_dload_value), and the load
+  !> cancelling the sum is given to the group if the step k gives all its faces or elements. Since a load of !DLOAD has
+  !> one value on all of its group, the analysis stops if the step k gives some of them. The faces are counted on the
+  !> ranks their elements are internal in, and summed over all the ranks in one allreduce, as in fstr_setup_inp_split,
+  !> so that all the ranks add the same loads or stop, as in a serial analysis.
+  !> DL_C2 and DL_Shell take the square of the rotational speed of CENTRIF, which a negative speed cannot cancel.
+  subroutine fstr_setup_inp_replace_dload( P, k )
+    implicit none
+    type(fstr_param_pack) :: P
+    integer(kind=kint), intent(in) :: k
+
+    integer(kind=kint) :: n, m, e, f, i, j, c, nc, nr, ig, etype
+    integer(kind=kint), allocatable :: first(:), next(:), head_e(:), head_s(:), rep(:), mark(:), cnt(:)
+    real(kind=kreal), allocatable :: val(:), scale(:)
+    logical, allocatable :: internal(:)
+    character(len=HECMW_MSG_LEN) :: msg
+    character(len=HECMW_NAME_LEN) :: what, items, header
+
+    n = P%SOLID%DLOAD_ngrp_tot
+    if( n == 0 ) return
+    if( P%STATE%dload_new /= k .and. count( P%SOLID%DLOAD_ngrp_GRPID(1:n) == k ) == 0 ) return
+
+    ! the sums of the earlier loads of a group and the same label and parameters other than the value, from the load
+    ! first(c) of each sum c, found by the lists of the sums of each group (head_e, head_s and next)
+    allocate( first(n), next(n), val(n), scale(n) )
+    allocate( head_e(P%MESH%elem_group%n_grp), head_s(P%MESH%surf_group%n_grp) )
+    head_e(:) = 0
+    head_s(:) = 0
+    nc = 0
+    do e = 1, n
+      if( P%SOLID%DLOAD_ngrp_GRPID(e) >= k ) cycle
+      ig = P%SOLID%DLOAD_ngrp_ID(e)
+      if( P%SOLID%DLOAD_ngrp_LID(e) == 100 ) then
+        c = head_s(ig)
+      else
+        c = head_e(ig)
+      endif
+      do while( c > 0 )
+        f = first(c)
+        if( P%SOLID%DLOAD_ngrp_LID(f) == P%SOLID%DLOAD_ngrp_LID(e) .and. &
+          all( abs( P%SOLID%DLOAD_ngrp_params(1:6,f) - P%SOLID%DLOAD_ngrp_params(1:6,e) ) <= 0.0d0 ) ) exit
+        c = next(c)
+      enddo
+      if( c == 0 ) then
+        nc = nc + 1
+        c = nc
+        first(c) = e
+        val(c) = 0.0d0
+        scale(c) = 0.0d0
+        if( P%SOLID%DLOAD_ngrp_LID(e) == 100 ) then
+          next(c) = head_s(ig)
+          head_s(ig) = c
+        else
+          next(c) = head_e(ig)
+          head_e(ig) = c
+        endif
+      endif
+      val(c) = val(c) + fstr_setup_inp_dload_value( P, e )
+      scale(c) = scale(c) + abs( fstr_setup_inp_dload_value( P, e ) )
+    enddo
+    ! the sums not cancelled already
+    m = 0
+    do c = 1, nc
+      if( fstr_setup_inp_cancelled( val(c), scale(c) ) ) cycle
+      m = m + 1
+      first(m) = first(c)
+      val(m) = val(c)
+    enddo
+    nc = m
+    if( nc == 0 ) return
+
+    if( P%STATE%dload_new /= k ) then
+      ! the faces of each sum on the internal elements (cnt(2*c-1)), and those of them given by the loads of the step k
+      ! replacing it (cnt(2*c)), marked by the kinds of the loads of the step k: the pressures, CENTRIF and GRAV of
+      ! each direction, of which the loads rep(1:nr) are the first
+      allocate( internal(P%MESH%n_elem), mark(P%MESH%n_elem), cnt(2*nc), rep(n) )
+      internal(:) = .false.
+      do i = 1, P%MESH%ne_internal
+        internal( P%MESH%elem_internal_list(i) ) = .true.
+      enddo
+      do c = 1, nc
+        cnt(2*c-1) = fstr_setup_inp_dload_faces( P, first(c), 2, mark, internal )
+        cnt(2*c) = 0
+      enddo
+      nr = 0
+      do e = 1, n
+        if( P%SOLID%DLOAD_ngrp_GRPID(e) /= k ) cycle
+        do i = 1, nr
+          if( fstr_setup_inp_same_dload( P, rep(i), e ) ) exit
+        enddo
+        if( i <= nr ) cycle
+        nr = nr + 1
+        rep(nr) = e
+      enddo
+      do i = 1, nr
+        mark(:) = 0
+        do e = 1, n
+          if( P%SOLID%DLOAD_ngrp_GRPID(e) /= k ) cycle
+          if( fstr_setup_inp_same_dload( P, rep(i), e ) ) j = fstr_setup_inp_dload_faces( P, e, 1, mark, internal )
+        enddo
+        do c = 1, nc
+          if( fstr_setup_inp_same_dload( P, first(c), rep(i) ) ) &
+            cnt(2*c) = fstr_setup_inp_dload_faces( P, first(c), 3, mark, internal )
+        enddo
+      enddo
+      call hecmw_allreduce_I( P%MESH, cnt, 2*nc, hecmw_sum )
+
+      m = 0
+      do c = 1, nc
+        if( cnt(2*c) == 0 ) cycle
+        if( cnt(2*c) /= cnt(2*c-1) ) then
+          header = '*DLOAD'
+          select case( P%SOLID%DLOAD_ngrp_LID(first(c)) )
+          case( 4 )
+            what = 'GRAV'
+          case( 5 )
+            what = 'CENTRIF'
+          case default
+            what = 'a pressure'
+            header = '*DLOAD or *DSLOAD'
+          end select
+          items = 'elements'
+          if( P%SOLID%DLOAD_ngrp_LID(first(c)) >= 10 ) items = 'faces'
+          write( msg, '(a,i0,a)' ) '### Error: '//trim(header)//' : '//trim(what)//' of step ', k, &
+            ' is given to some '//trim(items)//' of '//trim(what)//' of an earlier step given to other '// &
+            trim(items)//', which is not supported yet'
+          call fstr_setup_util_err_stop( trim(msg) )
+        endif
+        m = m + 1
+        first(m) = first(c)
+        val(m) = val(c)
+      enddo
+      nc = m
+      if( nc == 0 ) return
+    endif
+
+    do c = 1, nc
+      if( P%SOLID%DLOAD_ngrp_LID(first(c)) /= 5 ) cycle
+      ig = P%SOLID%DLOAD_ngrp_ID(first(c))
+      do j = P%MESH%elem_group%grp_index(ig-1) + 1, P%MESH%elem_group%grp_index(ig)
+        etype = P%MESH%elem_type( P%MESH%elem_group%grp_item(j) )
+        if( etype >= 300 .and. etype <= 700 ) cycle
+        write( msg, '(a,i0,a)' ) '### Error: *DLOAD : changing or removing CENTRIF on a two-dimensional element '// &
+          'or a shell in step ', k, ' is not supported yet'
+        call fstr_setup_util_err_stop( trim(msg) )
+      enddo
+    enddo
+
+    call hecmw_expand_integer_array( P%SOLID%DLOAD_ngrp_GRPID, n, n + nc )
+    call hecmw_expand_integer_array( P%SOLID%DLOAD_ngrp_ID, n, n + nc )
+    call hecmw_expand_integer_array( P%SOLID%DLOAD_ngrp_LID, n, n + nc )
+    call hecmw_expand_integer_array( P%SOLID%DLOAD_ngrp_amp, n, n + nc )
+    call fstr_expand_dload_array( P%SOLID%DLOAD_ngrp_params, n, n + nc )
+    do c = 1, nc
+      e = first(c)
+      f = n + c
+      P%SOLID%DLOAD_ngrp_GRPID(f) = k
+      P%SOLID%DLOAD_ngrp_ID(f) = P%SOLID%DLOAD_ngrp_ID(e)
+      P%SOLID%DLOAD_ngrp_LID(f) = P%SOLID%DLOAD_ngrp_LID(e)
+      P%SOLID%DLOAD_ngrp_amp(f) = P%SOLID%DLOAD_ngrp_amp(e)
+      P%SOLID%DLOAD_ngrp_params(:,f) = P%SOLID%DLOAD_ngrp_params(:,e)
+      if( P%SOLID%DLOAD_ngrp_LID(e) == 5 ) then
+        P%SOLID%DLOAD_ngrp_params(0,f) = -sign( sqrt( abs(val(c)) ), val(c) )
+      else
+        P%SOLID%DLOAD_ngrp_params(0,f) = -val(c)
+      endif
+    enddo
+    P%SOLID%DLOAD_ngrp_tot = n + nc
+  end subroutine fstr_setup_inp_replace_dload
 
   !> Gives each condition e used (use(e)) of the n conditions of the node groups grp(:) and the dofs dof(:) the index
   !> cand(e) of its pair of a node group and a dof among the nc distinct pairs (cgrp(:), cdof(:)), and 0 to the others

@@ -59,6 +59,7 @@ module elementInfo
   implicit none
 
   integer, parameter, private :: kreal = kind(0.0d0)
+  integer, parameter :: max_shell_thickness_points = 15
 
   !-------------------------------------------
   !     Fllowing ID of element types

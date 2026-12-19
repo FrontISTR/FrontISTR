@@ -33,8 +33,13 @@ deb/ubuntu2404:
               matrix:
                   - BUILD_TYPE: ['$[[ matrix.BUILD_TYPE ]]']
 
+start/benchmark:
+    extends: [".start"]
 baseline/2404:
     extends: [".benchmark-build",".ubuntu2404"]
+    needs:
+        - job: start/benchmark
+          optional: true
     parallel:
         matrix:
             - BUILD_TYPE: [serial, openmp, mpi, hybrid]

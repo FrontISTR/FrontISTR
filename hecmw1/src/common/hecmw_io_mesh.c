@@ -1344,7 +1344,7 @@ static int HECMW_io_remove_node_in_ngrp(int node) {
   return 0;
 }
 
-static struct hecmw_io_sgrp *HECMW_io_get_sgrp(const char *name) {
+struct hecmw_io_sgrp *HECMW_io_get_sgrp(const char *name) {
   /* struct hecmw_io_sgrp *p;   */
   extern hecmw_hash_p *hash_sg;
 

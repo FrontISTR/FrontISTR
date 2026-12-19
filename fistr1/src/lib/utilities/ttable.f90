@@ -265,7 +265,7 @@ module Table_DICTS
             crow = i+ddd
             call GetTableGrad( a, cindex, table, dd, crow, val2 )
             lambda = (a(cindex-1)-table%tbval(ccol, i))/(table%tbval(ccol, crow)-table%tbval(ccol, i))
-            outa = (1.d0-lambda)*val1+ lambda* val2
+            outa = val1+ lambda*(val2-val1)
             exit
           endif
         enddo
@@ -343,7 +343,8 @@ module Table_DICTS
         do i=crow, crow+dd-2
           if( a(cindex)>=table%tbval(ccol, i) .and. a(cindex)<table%tbval(ccol, i+1) ) then
             lambda = (a(cindex)-table%tbval(ccol, i))/(table%tbval(ccol, i+1)-table%tbval(ccol, i))
-            outa(:) = (1.d0-lambda)*table%tbval(1:nval, i)+ lambda* table%tbval(1:nval, i+1)
+            ! unlike (1-lambda)*v1+lambda*v2, this gives v1 itself when v1 == v2
+            outa(:) = table%tbval(1:nval, i)+ lambda*(table%tbval(1:nval, i+1)-table%tbval(1:nval, i))
             exit
           endif
         enddo
@@ -380,7 +381,7 @@ module Table_DICTS
             crow = i+ddd
             call GetTableData( a, cindex, table, dd, crow, val2(1:nval) )
             lambda = (a(cindex-1)-table%tbval(ccol, i))/(table%tbval(ccol, crow)-table%tbval(ccol, i))
-            outa(:) = (1.d0-lambda)*val1(1:nval)+ lambda* val2(1:nval)
+            outa(:) = val1(1:nval)+ lambda*(val2(1:nval)-val1(1:nval))
             exit
           endif
         enddo

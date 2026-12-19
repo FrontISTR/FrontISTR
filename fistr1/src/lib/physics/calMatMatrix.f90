@@ -121,7 +121,8 @@ contains
     elseif( gauss%pMaterial%mtype==ARRUDABOYCE ) then ! Arruda-Boyce Hyperelastic material
       call calUpdateElasticArrudaBoyce( gauss%pMaterial, strain, stress )
     elseif( gauss%pMaterial%mtype==MOONEYRIVLIN_ANISO ) then
-      call calUpdateElasticMooneyRivlinAniso( gauss%pMaterial, strain, stress, cdsys, hdflag=hdflag )
+      call calUpdateElasticMooneyRivlinAniso( gauss%pMaterial, strain, stress, &
+        gauss%strain_energy, cdsys, hdflag=hdflag )
     elseif( gauss%pMaterial%mtype==USERHYPERELASTIC .or. gauss%pMaterial%mtype==USERELASTIC ) then ! user-defined
       call uElasticUpdate( gauss%pMaterial%variables(101:), strain, stress )
     elseif( isElastoplastic( gauss%pMaterial%mtype ) ) then

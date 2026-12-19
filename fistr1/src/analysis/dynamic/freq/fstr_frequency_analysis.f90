@@ -67,6 +67,7 @@ contains
     freqData%numNodeDOF = numnode*ndof
     allocate(freqData%eigOmega(nummode))
     allocate(freqData%eigVector(numnode*ndof, nummode))
+    allocate(freqData%dampRatio(nummode))
 
     call setupFREQParam(fstrDYNAMIC, f_start, f_end, numfreq, freqData%rayAlpha, freqData%rayBeta, idnode, vistype, freqiout)
     call setupOutputItem(fstrSOLID, freqiout)
@@ -135,6 +136,8 @@ contains
     close(ilogin)
 
     call read_eigen_vector_res(hecMESH, startmode, endmode, ndof, numnode, freqData%eigVector)
+
+    call setupModalDamping(fstrFREQ, startmode, endmode, freqData)
 
     call extract_surf2node(hecMESH, fstrFREQ, loadvecRe, loadvecIm)
     call assemble_nodeload(hecMESH, fstrFREQ, ndof, loadvecRe, loadvecIm)
@@ -284,6 +287,7 @@ contains
 
     deallocate(freqData%eigOmega)
     deallocate(freqData%eigVector)
+    deallocate(freqData%dampRatio)
     deallocate(eigenvalue)
     deallocate(loadvecRe)
     deallocate(loadvecIm)
@@ -795,6 +799,7 @@ contains
     type(hecmwST_ebc)                 :: hecEBC
     integer(kind=kint)                :: ndof, ntotal, i, ig, ik, in, idof, idofS, idofE
     real(kind=kreal)                  :: val(fstrFREQ%FACC_ngrp_tot) !amplitude of each entry
+    integer(kind=kint), allocatable   :: excase(:) !0: not excited, 1: excited only by the other LOAD CASE, 2: by this
     !---- body
 
     ndof   = hecMESH%n_dof
@@ -825,19 +830,34 @@ contains
     call fstr_AddBC(1, hecMESH, hecMAT, fstrSOLID, fstrPARAM, 2, hecEBC)
     !!FACCELERATION: the amplitude is given as the displacement of the excited DOFs.
     !it overwrites the value of !BOUNDARY on the same DOF.
+    !an entry of the other LOAD CASE excites its DOFs with zero in this part, so it must not
+    !replace the value given to the same DOF by an entry of this LOAD CASE.
+    allocate( excase(ntotal) )
+    excase(:) = 0
     do i=1, fstrFREQ%FACC_ngrp_tot
       ig    = fstrFREQ%FACC_ngrp_ID(i)
-      !decode 10*dof_start + dof_end
+      !decode 10*dof_start + dof_end (DOFs beyond ndof are not constrained)
       idofS = fstrFREQ%FACC_ngrp_type(i)/10
-      idofE = fstrFREQ%FACC_ngrp_type(i) - idofS*10
+      idofE = min(fstrFREQ%FACC_ngrp_type(i) - idofS*10, ndof)
       !all nodes of the group, including the external nodes
       do ik=hecMESH%node_group%grp_index(ig-1)+1, hecMESH%node_group%grp_index(ig)
         in = hecMESH%node_group%grp_item(ik)
         do idof=idofS, idofE
-          call hecmw_ebc_set(hecEBC, in, idof, val(i))
+          if( fstrFREQ%FACC_ngrp_loadcase(i) == loadcase ) then
+            call hecmw_ebc_set(hecEBC, in, idof, val(i))
+            excase(ndof*(in-1)+idof) = 2
+          else
+            excase(ndof*(in-1)+idof) = max(excase(ndof*(in-1)+idof), 1)
+          end if
         end do
       end do
     end do
+    do in=1, hecMESH%n_node
+      do idof=1, ndof
+        if( excase(ndof*(in-1)+idof) == 1 ) call hecmw_ebc_set(hecEBC, in, idof, 0.0D0)
+      end do
+    end do
+    deallocate( excase )
     !apply the MPC and the prescribed displacements to the matrix and the right hand side
     call hecmw_mpc_mat_ass(hecMESH, hecMAT, hecMESHmpc, hecMATmpc)
     call hecmw_mpc_trans_rhs(hecMESH, hecMAT, hecMATmpc)
@@ -987,6 +1007,39 @@ contains
     return
   end subroutine
 
+  !
+  ! Damping ratio of each mode from startmode to endmode given by !MODAL_DAMPING,
+  ! 0 for a mode that no entry gives.
+  !
+  subroutine setupModalDamping(fstrFREQ, startmode, endmode, freqData)
+    !---- args
+    type(fstr_freqanalysis), intent(in)         :: fstrFREQ
+    integer(kind=kint), intent(in)              :: startmode
+    integer(kind=kint), intent(in)              :: endmode
+    type(fstr_freqanalysis_data), intent(inout) :: freqData
+    !---- vals
+    integer(kind=kint) :: i, imode
+    !---- body
+
+    freqData%dampRatio(:) = 0.0D0
+    do i=1, fstrFREQ%MDAMP_tot
+      do imode=max(fstrFREQ%MDAMP_start(i), startmode), min(fstrFREQ%MDAMP_end(i), endmode)
+        freqData%dampRatio(imode-startmode+1) = fstrFREQ%MDAMP_ratio(i)
+      end do
+    end do
+
+    if( fstrFREQ%MDAMP_tot > 0 .and. myrank == 0 ) then
+      do imode=startmode, endmode
+        write(*,   *) "modal damping ratio of mode", imode, ":", freqData%dampRatio(imode-startmode+1)
+        write(ilog,*) "modal damping ratio of mode", imode, ":", freqData%dampRatio(imode-startmode+1)
+      end do
+    end if
+  end subroutine
+
+  !
+  ! The damping of mode j is c_j = alpha + beta*omega_j^2 + 2*zeta_j*omega_j, i.e. the Rayleigh
+  ! damping plus the modal damping.
+  !
   subroutine calcFreqCoeff(hecMESH, freqData, loadRe, loadIm, inpOmega, bjRe, bjIm)
     !---- args
     type(hecmwST_local_mesh), intent(in)     :: hecMESH
@@ -998,7 +1051,7 @@ contains
     real(kind=kreal), intent(inout)          :: bjIm(:) !intend (numMode)
     !---- vals
     integer(kind=kint) :: imode
-    real(kind=kreal)   :: ujfr, ujfi, a, b, alp, beta
+    real(kind=kreal)   :: ujfr, ujfi, a, b, alp, beta, c
     !---- body
 
     alp  = freqData%rayAlpha
@@ -1008,12 +1061,14 @@ contains
       call calcDotProduct(hecMESH, freqData%eigVector(:,imode), loadRe, ujfr)
       call calcDotProduct(hecMESH, freqData%eigVector(:,imode), loadIm, ujfi)
 
-      a = ujfr*(freqData%eigOmega(imode)**2 - inpOmega**2) + ujfi*(alp + beta*freqData%eigOmega(imode)**2)*inpOmega
-      b = (freqData%eigOmega(imode)**2 - inpOmega**2)**2 + ((alp + beta*freqData%eigOmega(imode)**2)*inpOmega)**2
+      c = alp + beta*freqData%eigOmega(imode)**2 + 2.0D0*freqData%dampRatio(imode)*freqData%eigOmega(imode)
+
+      a = ujfr*(freqData%eigOmega(imode)**2 - inpOmega**2) + ujfi*c*inpOmega
+      b = (freqData%eigOmega(imode)**2 - inpOmega**2)**2 + (c*inpOmega)**2
       bjRe(imode) = a / b
 
-      a = ujfi*(freqData%eigOmega(imode)**2 -inpOmega**2) - ujfr*(alp + beta*freqData%eigOmega(imode)**2)*inpOmega
-      b = (freqData%eigOmega(imode)**2 - inpOmega**2)**2 + ((alp + beta*freqData%eigOmega(imode)**2)*inpOmega)**2
+      a = ujfi*(freqData%eigOmega(imode)**2 -inpOmega**2) - ujfr*c*inpOmega
+      b = (freqData%eigOmega(imode)**2 - inpOmega**2)**2 + (c*inpOmega)**2
       bjIm(imode) = a / b
     end do
     return

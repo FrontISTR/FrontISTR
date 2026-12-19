@@ -23,10 +23,22 @@ module fstr_setup_util
     integer(kind=kint) :: version = 0  !< !VERSION
     integer(kind=kint) :: cid = 0      !< material of the last !MATERIAL, 0 before the first one
     integer(kind=kint) :: cache = 1    !< material expected at the next !MATERIAL
+    integer(kind=kint) :: ipid = 0     !< interaction property of the last !INTERACTION_PROPERTY, 0 before the first one
+    logical :: ipid_referred = .false. !< a !CONTACT has referred to the interaction property ipid
     integer(kind=kint) :: step = 0     !< *STEP of an inp file the card is in, 0 before the first one
     !> step of an inp file from which each !BOUNDARY entry is not active, 0 if it is active to the end
     integer(kind=kint), pointer :: boundary_end(:) => null()
     integer(kind=kint) :: cload_new = 0  !< last *STEP of an inp file whose first *CLOAD has OP=NEW
+    integer(kind=kint) :: dload_new = 0  !< last *STEP of an inp file whose first *DLOAD or *DSLOAD has OP=NEW
+    integer(kind=kint) :: initial_velocities = 0  !< initial conditions of *INITIAL CONDITIONS, TYPE=VELOCITY, one per dof
+    logical :: in_step = .false.         !< the card of an inp file is between *STEP and *END STEP
+    !> contact pairs of an inp file, those of *CONTACT PAIR followed by those of *TIE, kept from the second reading
+    !> until they are initialized: the number of those of *CONTACT PAIR, the *SURFACE INTERACTION and the
+    !> *CONTACT_PARAM of each pair (blank if none), and the pressure-overclosure of each *SURFACE INTERACTION
+    integer(kind=kint) :: n_contact_pair = 0
+    character(len=HECMW_NAME_LEN), pointer :: contact_iprop(:) => null()
+    character(len=HECMW_NAME_LEN), pointer :: contact_cparam(:) => null()
+    integer(kind=kint), pointer :: overclosure(:) => null()
   end type fstr_card_state
 
   !> Package of all data needs to initialize
