@@ -349,18 +349,17 @@ contains
   !> @brief Node group name
   !! @param[in] mesh : Mesh handler
   !! @param[in] i : Index of the node group (in order of addition)
-  !! @param[inout] buf : Node group name
-  !! @param[in] buflen : Size of the allocated buffer
-  subroutine hecmw_api_mesh_get_ngrp_name(mesh,i,buf,buflen) bind(C,name='hecmw_api_mesh_get_ngrp_name')
+  !! @param[inout] buf : Node group name (size = 64)
+  subroutine hecmw_api_mesh_get_ngrp_name(mesh,i,buf) bind(C,name='hecmw_api_mesh_get_ngrp_name')
     use hecmw_api_common, only : f_c_str_copy
+    use hecmw_util, only : HECMW_NAME_LEN
     implicit none
     type(c_ptr), value :: mesh
     type(hecmwST_local_mesh), pointer :: hecMESH
     integer(c_int), value, intent(in) :: i
     character(kind=c_char), intent(inout) :: buf(*)
-    integer(c_int), value, intent(in) :: buflen
     call c_f_pointer(cptr=mesh, fptr=hecMESH)
-    call f_c_str_copy(hecMESH%node_group%grp_name(i),buf,buflen)
+    call f_c_str_copy(hecMESH%node_group%grp_name(i),buf,HECMW_NAME_LEN+1)
   end subroutine
 
   !> @brief Array of node numbers for a node group
@@ -426,18 +425,17 @@ contains
   !> @brief Name of the surface group
   !! @param[in] mesh : Mesh handler
   !! @param[in] i : Surface group index (in order of addition)
-  !! @param[inout] buf : Name of the surface group
-  !! @param[in] buflen : Size of the allocated buffer
-  subroutine hecmw_api_mesh_get_sgrp_name(mesh,i,buf,buflen) bind(C,name='hecmw_api_mesh_get_sgrp_name')
+  !! @param[inout] buf : Name of the surface group (size = 64)
+  subroutine hecmw_api_mesh_get_sgrp_name(mesh,i,buf) bind(C,name='hecmw_api_mesh_get_sgrp_name')
     use hecmw_api_common, only : f_c_str_copy
+    use hecmw_util, only : HECMW_NAME_LEN
     implicit none
     type(c_ptr), value :: mesh
     type(hecmwST_local_mesh), pointer :: hecMESH
     integer(c_int), value, intent(in) :: i
     character(kind=c_char), intent(inout) :: buf(*)
-    integer(c_int), value, intent(in) :: buflen
     call c_f_pointer(cptr=mesh, fptr=hecMESH)
-    call f_c_str_copy(hecMESH%surf_group%grp_name(i),buf,buflen)
+    call f_c_str_copy(hecMESH%surf_group%grp_name(i),buf,HECMW_NAME_LEN+1)
   end subroutine
 
   !> @brief Array of element indices and face indices for a face group
@@ -504,18 +502,17 @@ contains
   !> @brief Name of the element group
   !! @param[in] mesh : Mesh handler
   !! @param[in] i : Index of the element group (in order of addition)
-  !! @param[inout] buf : Element group name
-  !! @param[in] buflen : Size of the allocated buffer
-  subroutine hecmw_api_mesh_get_egrp_name(mesh,i,buf,buflen) bind(C,name='hecmw_api_mesh_get_egrp_name')
+  !! @param[inout] buf : Element group name (size = 64)
+  subroutine hecmw_api_mesh_get_egrp_name(mesh,i,buf) bind(C,name='hecmw_api_mesh_get_egrp_name')
     use hecmw_api_common, only : f_c_str_copy
+    use hecmw_util, only : HECMW_NAME_LEN
     implicit none
     type(c_ptr), value :: mesh
     type(hecmwST_local_mesh), pointer :: hecMESH
     integer(c_int), value, intent(in) :: i
     character(kind=c_char), intent(inout) :: buf(*)
-    integer(c_int), value, intent(in) :: buflen
     call c_f_pointer(cptr=mesh, fptr=hecMESH)
-    call f_c_str_copy(hecMESH%elem_group%grp_name(i),buf,buflen)
+    call f_c_str_copy(hecMESH%elem_group%grp_name(i),buf,HECMW_NAME_LEN+1)
   end subroutine
   
   !> @brief An array of element numbers for a group of elements

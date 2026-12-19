@@ -11,8 +11,8 @@
 
 int mesh_test(){
     printf("FrontISTR API Test : hecmwST_local_mesh\n");
-    void* mesh1 = hecmw_api_mesh_new();
-    void* mesh2 = hecmw_api_mesh_new();
+    hecmw_local_mesh_handle mesh1 = hecmw_api_mesh_new();
+    hecmw_local_mesh_handle mesh2 = hecmw_api_mesh_new();
 
     assert(hecmw_api_mesh_n_node(mesh1)==0);
     assert(hecmw_api_mesh_n_node(mesh2)==0);
@@ -86,7 +86,7 @@ int mesh_test(){
 int surface_group_test()
 {
     printf("FrontISTR API Test : surface group\n");
-    void* mesh = hecmw_api_mesh_new();
+    hecmw_local_mesh_handle mesh = hecmw_api_mesh_new();
     double node[] = {
         0.0,0.0,0.0,
         1.0,0.0,0.0,
@@ -131,9 +131,9 @@ int surface_group_test()
     hecmw_api_mesh_append_sgrp(mesh,"S2",1,sgrp2);
     assert(hecmw_api_mesh_n_sgrp(mesh)==2);
     char buf[64];
-    hecmw_api_mesh_get_sgrp_name(mesh,1,buf,64);
+    hecmw_api_mesh_get_sgrp_name(mesh,1,buf);
     assert(strcmp("S1",buf)==0);
-    hecmw_api_mesh_get_sgrp_name(mesh,2,buf,64);
+    hecmw_api_mesh_get_sgrp_name(mesh,2,buf);
     assert(strcmp("S2",buf)==0);
     int* array;
     int count=0;
@@ -154,7 +154,7 @@ int surface_group_test()
 int node_group_test()
 {
     printf("FrontISTR API Test : node group\n");
-    void* mesh = hecmw_api_mesh_new();   
+    hecmw_local_mesh_handle mesh = hecmw_api_mesh_new();   
     double node[] = {
         0.0,0.0,0.0,
         1.0,0.0,0.0,
@@ -194,9 +194,9 @@ int node_group_test()
     hecmw_api_mesh_append_ngrp(mesh,"N2",2,ngrp2);
     assert(hecmw_api_mesh_n_ngrp(mesh)==2);
     char buf[64];
-    hecmw_api_mesh_get_ngrp_name(mesh,1,buf,64);
+    hecmw_api_mesh_get_ngrp_name(mesh,1,buf);
     assert(strcmp("N1",buf)==0);
-    hecmw_api_mesh_get_ngrp_name(mesh,2,buf,64);
+    hecmw_api_mesh_get_ngrp_name(mesh,2,buf);
     assert(strcmp("N2",buf)==0);
     int* array;
     int count=0;

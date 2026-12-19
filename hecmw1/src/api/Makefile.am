@@ -76,15 +76,18 @@ OBJS =
 OBJSF = \
 	hecmw_api_common.@f90objfilepostfix@ \
 	hecmw_api_local_mesh.@f90objfilepostfix@ \
+	hecmw_api_matrix.@f90objfilepostfix@ \
 	hecmw_api_result_data.@f90objfilepostfix@
 
 SRCF = \
 	hecmw_api_common.f90 \
 	hecmw_api_local_mesh.f90 \
+	hecmw_api_matrix.f90 \
 	hecmw_api_result_data.f90
 
 HEADERS = \
 	hecmw_api_local_mesh.h \
+	hecmw_api_matrix.h \
 	hecmw_api_result_data.h
 
 #-----------------------------------------------------------------------------#

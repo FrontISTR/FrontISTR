@@ -6,36 +6,40 @@
 #ifndef hecmw_api_local_meshH
 #define hecmw_api_local_meshH
 
-void* hecmw_api_mesh_new();
-void hecmw_api_mesh_delete(void* mesh);
+#include "api/hecmw_api_common.h"
 
-void hecmw_api_mesh_set_node(void* mesh,int nnode,const double* node);
-int hecmw_api_mesh_n_node(const void* mesh);
-const double* hecmw_api_mesh_get_node(const void* mesh);
+typedef struct hecmw_local_mesh_handle_t* hecmw_local_mesh_handle;
 
-void hecmw_api_mesh_set_n_dof(void* mesh,int ndof);
-int hecmw_api_mesh_get_n_dof(const void* mesh);
+hecmw_local_mesh_handle hecmw_api_mesh_new();
+void hecmw_api_mesh_delete(hecmw_local_mesh_handle mesh);
 
-void hecmw_api_mesh_set_element(void* mesh,int nelem,const int* elemtype,const int* element,const int* sectionID);
-const int* hecmw_api_mesh_get_elem_type(const void* mesh);
-const int* hecmw_api_mesh_get_elem_node_item(const void* mesh);
-const int* hecmw_api_mesh_get_section_id(const void* mesh);
-int hecmw_api_mesh_n_elem(const void* mesh);
-int hecmw_api_mesh_n_elem_node_item(const void* mesh);
+void hecmw_api_mesh_set_node(hecmw_local_mesh_handle mesh,int nnode,const double* node);
+int hecmw_api_mesh_n_node(const hecmw_local_mesh_handle mesh);
+const double* hecmw_api_mesh_get_node(const hecmw_local_mesh_handle mesh);
 
-int hecmw_api_mesh_n_ngrp(const void* mesh);
-void hecmw_api_mesh_append_ngrp(void* mesh,const char* grp_name,int count,int* list);
-void hecmw_api_mesh_get_ngrp_name(const void* mesh,int i,char* name,int len);
-void hecmw_api_mesh_get_ngrp(const void* mesh,int i,int** array,int* count);
+void hecmw_api_mesh_set_n_dof(hecmw_local_mesh_handle mesh,int ndof);
+int hecmw_api_mesh_get_n_dof(const hecmw_local_mesh_handle mesh);
 
-int hecmw_api_mesh_n_sgrp(const void* mesh);
-void hecmw_api_mesh_append_sgrp(void* mesh,const char* grp_name,int count,int* list);
-void hecmw_api_mesh_get_sgrp_name(const void* mesh,int i,char* name,int len);
-void hecmw_api_mesh_get_sgrp(const void* mesh,int i,int** array,int* count);
+void hecmw_api_mesh_set_element(hecmw_local_mesh_handle mesh,int nelem,const int* elemtype,const int* element,const int* sectionID);
+const int* hecmw_api_mesh_get_elem_type(const hecmw_local_mesh_handle mesh);
+const int* hecmw_api_mesh_get_elem_node_item(const hecmw_local_mesh_handle mesh);
+const int* hecmw_api_mesh_get_section_id(const hecmw_local_mesh_handle mesh);
+int hecmw_api_mesh_n_elem(const hecmw_local_mesh_handle mesh);
+int hecmw_api_mesh_n_elem_node_item(const hecmw_local_mesh_handle mesh);
 
-int hecmw_api_mesh_n_egrp(const void* mesh);
-void hecmw_api_mesh_append_egrp(void* mesh,const char* grp_name,int count,int* list);
-void hecmw_api_mesh_get_egrp_name(const void* mesh,int i,char* name,int len);
-void hecmw_api_mesh_get_egrp(const void* mesh,int i,int** array,int* count);
+int hecmw_api_mesh_n_ngrp(const hecmw_local_mesh_handle mesh);
+void hecmw_api_mesh_append_ngrp(hecmw_local_mesh_handle mesh,const char* grp_name,int count,int* list);
+void hecmw_api_mesh_get_ngrp_name(const hecmw_local_mesh_handle mesh,int i,char name[HECMW_NAME_LEN_C]);
+void hecmw_api_mesh_get_ngrp(const hecmw_local_mesh_handle mesh,int i,int** array,int* count);
+
+int hecmw_api_mesh_n_sgrp(const hecmw_local_mesh_handle mesh);
+void hecmw_api_mesh_append_sgrp(hecmw_local_mesh_handle mesh,const char* grp_name,int count,int* list);
+void hecmw_api_mesh_get_sgrp_name(const hecmw_local_mesh_handle mesh,int i,char name[HECMW_NAME_LEN_C]);
+void hecmw_api_mesh_get_sgrp(const hecmw_local_mesh_handle mesh,int i,int** array,int* count);
+
+int hecmw_api_mesh_n_egrp(const hecmw_local_mesh_handle mesh);
+void hecmw_api_mesh_append_egrp(hecmw_local_mesh_handle mesh,const char* grp_name,int count,int* list);
+void hecmw_api_mesh_get_egrp_name(const hecmw_local_mesh_handle mesh,int i,char name[HECMW_NAME_LEN_C]);
+void hecmw_api_mesh_get_egrp(const hecmw_local_mesh_handle mesh,int i,int** array,int* count);
 
 #endif

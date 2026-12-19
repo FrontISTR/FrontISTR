@@ -8,8 +8,8 @@
 
 #include "api/hecmw_api_local_mesh.h"
 
-void* create_mesh_361(){
-    void* mesh = hecmw_api_mesh_new();
+hecmw_local_mesh_handle create_mesh_361(){
+    hecmw_local_mesh_handle mesh = hecmw_api_mesh_new();
     double node[] = {
         0.0,0.0,0.0,
         1.0,0.0,0.0,

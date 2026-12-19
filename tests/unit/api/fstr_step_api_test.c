@@ -15,7 +15,7 @@
 int step_test(void)
 {
     printf("FrontISTR API Test : step_info\n");
-    void* mesh = create_mesh_361();
+    hecmw_local_mesh_handle mesh = create_mesh_361();
     int sgrp1[] = {
         1,1,
         1,2,
