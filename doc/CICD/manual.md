@@ -226,7 +226,7 @@ Build → Pipeline schedules → New schedule で2件を登録する。
 3. 担当者を付けたIssueを作り、失敗したジョブと変更のリンクを書く
 4. 修正後、回帰テストのIssueは Daily build、ベンチマークのIssueは Weekly test の成功を確認してから閉じる。Quick test の成功だけでは閉じない
 
-ベンチマークは直近のタグと比べる。プロジェクトの変数 `BENCHMARK_FAIL_ON_REGRESSION` が1なので、criticalの低下で失敗し、warningは記録だけになる。
+週次のベンチマークは、既定で直近のタグと比べる。対象コミットにタグが付いているときは、タグのパイプラインと同様に、最初の親コミットからたどれる直近のタグと比べる。プロジェクトの変数 `BENCHMARK_FAIL_ON_REGRESSION` が1なので、criticalの低下で失敗し、warningは記録だけになる。
 
 #### 失敗の通知（Slack）
 Settings → Integrations → GitLab for Slack app で設定する。

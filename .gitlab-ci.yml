@@ -146,10 +146,10 @@ include:
           -DSCALAPACK_LIBRARIES="mkl_scalapack_lp64;mkl_blacs_openmpi_lp64"
         - |
           if [ -z "${BENCHMARK_REF:-}" ]; then
-            if [ -n "${CI_COMMIT_TAG:-}" ]; then
-              BENCHMARK_REF=$(git describe --tags --abbrev=0 HEAD^)
-            elif [ -n "${CI_MERGE_REQUEST_TARGET_BRANCH_NAME:-}" ]; then
+            if [ -n "${CI_MERGE_REQUEST_TARGET_BRANCH_NAME:-}" ]; then
               BENCHMARK_REF="origin/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME"
+            elif [ -n "${CI_COMMIT_TAG:-}" ] || git describe --tags --exact-match HEAD >/dev/null 2>&1; then
+              BENCHMARK_REF=$(git describe --tags --abbrev=0 HEAD^)
             else
               BENCHMARK_REF=$(git describe --tags --abbrev=0 HEAD)
             fi
