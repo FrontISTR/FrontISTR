@@ -392,8 +392,13 @@ contains
         call hecmw_allreduce_R(hecMESH, CG, 6, HECMW_SUM)
         E_TIME= HECMW_WTIME()
         Tcomm =  Tcomm + E_TIME - S_TIME
-        gamma1 = CG(6)/CG(4) ! omega / myu
-        gamma2 = CG(5)/CG(4) ! nyu / myu
+        if (CG(4) == 0.d0) then ! {y} adds nothing
+          gamma1 = 0.d0
+          gamma2 = 0.d0
+        else
+          gamma1 = CG(6)/CG(4) ! omega / myu
+          gamma2 = CG(5)/CG(4) ! nyu / myu
+        endif
       else
         S_TIME= HECMW_WTIME()
         call hecmw_allreduce_R(hecMESH, CG, 3, HECMW_SUM)
@@ -401,6 +406,13 @@ contains
         Tcomm =  Tcomm + E_TIME - S_TIME
         gamma1 = 0.d0
         gamma2 = 0.d0
+      endif
+
+      !C-- {t_tld} is 0 when {t} is exactly 0; {x} then needs no more than the ALPHA term
+      if (CG(2) == 0.d0) then
+        QSI = 0.d0
+        ETA = 0.d0
+        return
       endif
 
       c = CG(3) / dsqrt(CG(1)*CG(2))
