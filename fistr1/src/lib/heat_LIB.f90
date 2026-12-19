@@ -56,9 +56,9 @@ contains
     a(1) = tpoi
     call fetch_TableData( MC_DENSITY, fstrHEAT%materials(IMAT)%dict, outa, ierr, a )
 !    print *, "RHO", tpoi, den(1), outa(1), den(1)-outa(1)
-!    den(1) = outa(1)
-!    den(2) = outa(1)
-!    den(3) = outa(1)
+    den(1) = outa(1)
+    den(2) = outa(1)
+    den(3) = outa(1)
   end subroutine
 
   subroutine heat_fetch_specheat(fstrHEAT,IMAT,tpoi,spe)
@@ -75,9 +75,9 @@ contains
     a(1) = tpoi
     call fetch_TableData( MC_SPECIFIC_HEAT, fstrHEAT%materials(IMAT)%dict, outa, ierr, a )
 !    print *, "CP", tpoi, spe(1), outa(1), spe(1)-outa(1)
-!    spe(1) = outa(1)
-!    spe(2) = outa(1)
-!    spe(3) = outa(1)
+    spe(1) = outa(1)
+    spe(2) = outa(1)
+    spe(3) = outa(1)
   end subroutine
 
   subroutine heat_fetch_conductivity(fstrHEAT,IMAT,tpoi,cc)
@@ -94,9 +94,9 @@ contains
     a(1) = tpoi
     call fetch_TableData( MC_CONDUCTIVITY, fstrHEAT%materials(IMAT)%dict, outa, ierr, a )
 !    print *, "COND", tpoi, cc(1), outa(1), cc(1)-outa(1)
-!    cc(1) = outa(1)
-!    cc(2) = outa(1)
-!    cc(3) = outa(1)
+    cc(1) = outa(1)
+    cc(2) = outa(1)
+    cc(3) = outa(1)
   end subroutine
 
 end module m_heat_LIB
