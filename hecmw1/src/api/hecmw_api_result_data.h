@@ -13,7 +13,7 @@ hecmw_result_handle hecmw_api_result_new();
 void hecmw_api_result_delete(hecmw_result_handle result);
 
 int hecmw_api_result_ng_component(const hecmw_result_handle result);
-void hecmw_api_result_global_val(const hecmw_result_handle result,int i,char label[HECMW_NAME_LEN_C],double *value);
+void hecmw_api_result_global_val(const hecmw_result_handle result,int i,int* dof,char label[HECMW_NAME_LEN_C],double** value);
 
 int hecmw_api_result_nn_component(const hecmw_result_handle result);
 void hecmw_api_result_node_val(const hecmw_result_handle result,int i,int* dim,int* index,int* dof,char label[HECMW_NAME_LEN_C],double** value);

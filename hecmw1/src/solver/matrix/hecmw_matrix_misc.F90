@@ -14,10 +14,10 @@ module hecmw_matrix_misc
   public :: hecmw_mat_clear_external
   public :: hecmw_mat_clear_b_external
   public :: hecmw_mat_init
+  public :: hecmw_mat_init_param
   public :: hecmw_mat_finalize
   public :: hecmw_mat_copy_val
 
-  public :: fstr_mat_init
   public :: hecMAT_init
 
   public :: hecmw_mat_set_iter
@@ -235,50 +235,6 @@ contains
     hecMAT%B(hecMAT%NDOF*hecMAT%N+1:hecMAT%NDOF*hecMAT%NP) = 0.0d0
   end subroutine hecmw_mat_clear_b_external
 
-  !> Initializer of structure hecmwST_matrix
-  subroutine fstr_mat_init( hecMAT )
-    implicit none
-    type(hecmwST_matrix) :: hecMAT
-
-    hecMAT%Iarray(1) =  100    ! = nier
-    hecMAT%Iarray(2) =    1    ! = method
-    hecMAT%Iarray(3) =    1    ! = precond
-    hecMAT%Iarray(4) =    0    ! = nset
-    hecMAT%Iarray(5) =    1    ! = iterpremax
-    hecMAT%Iarray(6) =   10    ! = nrest
-    hecMAT%Iarray(7) =    0    ! = scaling
-    hecMAT%Iarray(21)=    0    ! = iterlog kNO
-    hecMAT%Iarray(22)=    0    ! = timelog kNO
-    hecMAT%Iarray(31)=    0    ! = dumptype
-    hecMAT%Iarray(32)=    0    ! = dumpexit
-    hecMAT%Iarray(33)=    0    ! = usejad
-    hecMAT%Iarray(34)=   10    ! = ncolor_in
-    hecMAT%Iarray(13)=    0    ! = mpc_method
-    hecMAT%Iarray(14)=    0    ! = estcond
-    hecMAT%Iarray(16)=    0    ! = recompute_residual
-    hecMAT%Iarray(35)=   -1    ! = maxrecycle_precond, not given; fstr_mat_resolve_recyclepre sets the default
-    hecMAT%Iarray(36)= HECMW_MATVEC_IMPL_DEFAULT   ! = matvec_impl
-    hecMAT%Iarray(37)= HECMW_PRECOND_IMPL_DEFAULT  ! = precond_impl
-    hecMAT%Iarray(41)=    0    ! = solver_opt1
-    hecMAT%Iarray(42)=    0    ! = solver_opt2
-    hecMAT%Iarray(43)=    0    ! = solver_opt3
-    hecMAT%Iarray(44)=    0    ! = solver_opt4
-    hecMAT%Iarray(45)=    0    ! = solver_opt5
-    hecMAT%Iarray(46)=    0    ! = solver_opt6
-
-    hecMAT%Rarray(1) =  1.0e-8 ! = resid
-    hecMAT%Rarray(2) =  1.0    ! = sigma_diag
-    hecMAT%Rarray(3) =  1.0    ! = omega
-    hecMAT%Rarray(4) =  0.1    ! = thresh
-    hecMAT%Rarray(5) =  0.1    ! = filter
-    hecMAT%Rarray(11)=  1.0e+4 ! = penalty
-
-    hecMAT%Iarray(96) =   0    ! nrecycle_precond
-    hecMAT%Iarray(97) =   1    ! flag_numfact kYES
-    hecMAT%Iarray(98) =   1    ! flag_symbfact kYES
-    hecMAT%Iarray(99) =   1    ! indirect method kYES
-  end subroutine fstr_mat_init
-
   subroutine hecMAT_init( hecMAT )
     implicit none
     type( hecmwST_matrix ) :: hecMAT
@@ -288,37 +244,27 @@ contains
     allocate (hecMAT%AL(nn*hecMAT%NPL)        ,stat=ierror )
     if( ierror /= 0 ) then
       write(*,*) "##ERROR : not enough memory"
-!      write(idbg,*) 'stop due to allocation error'
-!      call flush(idbg)
       call hecmw_abort( hecmw_comm_get_comm() )
     end if
     allocate (hecMAT%AU(nn*hecMAT%NPU)        ,stat=ierror )
     if( ierror /= 0 ) then
       write(*,*) "##ERROR : not enough memory"
-!      write(idbg,*) 'stop due to allocation error'
-!      call flush(idbg)
       call hecmw_abort( hecmw_comm_get_comm() )
     end if
     allocate (hecMAT%B(ndof*hecMAT%NP)          ,stat=ierror )
     if( ierror /= 0 ) then
       write(*,*) "##ERROR : not enough memory"
-!      write(idbg,*) 'stop due to allocation error'
-!      call flush(idbg)
       call hecmw_abort( hecmw_comm_get_comm() )
     end if
     hecMAT%B(:)=0.d0
     allocate (hecMAT%D(nn*hecMAT%NP)          ,stat=ierror )
     if( ierror /= 0 ) then
       write(*,*) "##ERROR : not enough memory"
-!      write(idbg,*) 'stop due to allocation error'
-!      call flush(idbg)
       call hecmw_abort( hecmw_comm_get_comm() )
     end if
     allocate (hecMAT%X(ndof*hecMAT%NP)          ,stat=ierror )
     if( ierror /= 0 ) then
       write(*,*) "##ERROR : not enough memory"
-!      write(idbg,*) 'stop due to allocation error'
-!      call flush(idbg)
       call hecmw_abort( hecmw_comm_get_comm() )
     end if
     hecMAT%D  = 0.0d0
@@ -332,6 +278,12 @@ contains
     type(hecmwST_matrix) :: hecMAT
 
     call hecmw_nullify_matrix( hecMAT )
+    call hecmw_mat_init_param( hecMAT )
+  end subroutine hecmw_mat_init
+
+  !> Set the solver parameters (Iarray and Rarray) to the defaults; the arrays of the matrix are kept
+  subroutine hecmw_mat_init_param( hecMAT )
+    type(hecmwST_matrix) :: hecMAT
 
     hecMAT%Iarray = 0
     hecMAT%Rarray = 0.d0
@@ -372,7 +324,7 @@ contains
     call hecmw_mat_set_flag_numfact( hecMAT, 1 )
     call hecmw_mat_set_flag_symbfact( hecMAT, 1 )
     call hecmw_mat_set_solver_type( hecMAT, 1 )
-  end subroutine hecmw_mat_init
+  end subroutine hecmw_mat_init_param
 
   subroutine hecmw_mat_finalize( hecMAT )
     type(hecmwST_matrix) :: hecMAT

@@ -31,7 +31,8 @@ contains
     type(c_ptr), value :: matrix
     type(hecmwST_matrix), pointer :: hecMAT
     call c_f_pointer(cptr=matrix, fptr=hecMAT)
-    call hecMAT_finalize(hecMAT)
+    call hecmw_mat_finalize(hecMAT)
+    deallocate(hecMAT)
   end subroutine
 
   !> @brief Initialize solver parameter
@@ -42,7 +43,7 @@ contains
     type(c_ptr), value :: matrix
     type(hecmwST_matrix), pointer :: hecMAT
     call c_f_pointer(cptr=matrix, fptr=hecMAT)
-    call fstr_mat_init(hecMAT)
+    call hecmw_mat_init_param(hecMAT)
   end subroutine
 
   !> @brief Apply mesh connectivity to a matrix

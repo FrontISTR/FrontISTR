@@ -14,6 +14,7 @@ typedef enum{
   ksmGPBiCG    = 4,
   ksmGMRESR    = 5,
   ksmGMRESREN  = 6,
+  ksmCR        = 7,
   ksmPipeCG    = 8,
   ksmGroppCG   = 9,
   ksmDIRECT    = 101,
@@ -29,6 +30,8 @@ typedef enum{
   kpBlockILU0 = 10,
   kpBlockILU1 = 11,
   kpBlockILU2 = 12,
+  kpSAINV = 20,
+  kpRIF = 21,
   kpSAAMG = 22,
 } hecmw_solver_precond;
 
