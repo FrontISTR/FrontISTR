@@ -9309,6 +9309,7 @@ extern struct hecmwST_local_mesh *HECMW_partition_inner(
   int rtc;
   int i;
   int error_in_ompsection = 0;
+  int error_in_any_rank   = 0;
 
   if (global_mesh == NULL) {
     HECMW_set_error(HECMW_PART_E_INV_ARG, "\'global_mesh\' is NULL");
@@ -9632,6 +9633,8 @@ extern struct hecmwST_local_mesh *HECMW_partition_inner(
     }
 
   error_omp:
+    /* local_mesh may still share arrays with global_mesh after an error */
+    clean_struct_local_mesh(local_mesh);
     HECMW_dist_free(local_mesh);
     HECMW_free(node_flag);
     HECMW_free(elem_flag);
@@ -9642,8 +9645,12 @@ extern struct hecmwST_local_mesh *HECMW_partition_inner(
 
 #ifdef _OPENMP
   } /* omp end parallel */
-  if (error_in_ompsection) goto error;
 #endif
+
+  /* all the processes stop if one of them fails */
+  rtc = HECMW_Allreduce(&error_in_ompsection, &error_in_any_rank, 1, HECMW_INT,
+                        HECMW_MAX, HECMW_comm_get_comm());
+  if (rtc != 0 || error_in_any_rank) goto error;
 
   if (cont_data->is_print_ucd == 1) {
     if (global_mesh->my_rank == 0) {
@@ -9701,8 +9708,6 @@ extern struct hecmwST_local_mesh *HECMW_partition_inner(
   return global_mesh;
 
 error:
-  HECMW_free(node_flag);
-  HECMW_free(elem_flag);
   HECMW_free(num_elem);
   HECMW_free(num_node);
   HECMW_free(num_ielem);
@@ -9713,7 +9718,6 @@ error:
   HECMW_free(sum_ielem);
   HECMW_free(sum_inode);
   HECMW_free(sum_nbpe);
-  HECMW_dist_free(local_mesh);
   if (ofheader) {
     HECMW_ctrl_free_meshfiles(ofheader);
   }
