@@ -5,12 +5,11 @@
 !> This modules just summarizes all modules used in heat analysis
 module m_heat_LIB
 
-  use m_fstr, only: fstr_heat
-  use hecmw
-  use mMaterial
-
-contains
-
+  use m_heat_LIB_conductivity
+  use m_heat_lib_capacity
+  use m_heat_lib_dflux
+  use m_heat_lib_film
+  use m_heat_lib_radiate
 
 end module m_heat_LIB
 

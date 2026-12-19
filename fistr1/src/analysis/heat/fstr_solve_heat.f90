@@ -11,7 +11,6 @@ contains
     use m_heat_init
     use m_heat_solve_TRAN
     use m_heat_io
-    use m_heat_LIB
     implicit none
     integer(kind=kint) :: ISTEP
     type(hecmwST_local_mesh)  :: hecMESH

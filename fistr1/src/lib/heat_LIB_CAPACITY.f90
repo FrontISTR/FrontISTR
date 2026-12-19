@@ -53,7 +53,7 @@ contains
     real(kind=kreal), intent(out) :: mass(:,:)              !< mass matrix
     real(kind=kreal), intent(out) :: lumped(:)              !< mass matrix
     real(kind=kreal), intent(in) :: temperature(nn) !< temperature
-    integer(kind=kint) :: i, j, LX ! , ntab1, ntab2
+    integer(kind=kint) :: i, j, LX
     real(kind=kreal) :: naturalCoord(2)
     real(kind=kreal) :: func(nn), thick, temp(1)
     real(kind=kreal) :: det, wg
