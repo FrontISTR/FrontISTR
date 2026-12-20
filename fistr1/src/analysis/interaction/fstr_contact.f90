@@ -459,10 +459,11 @@ contains
 
   !> Rebuild what the restart file does not hold of the contact objects active in the step.
   !! The contact scan, which sets it in a run without restart, is skipped at the first substep after a restart.
-  subroutine fstr_rebuild_contact_state( cstep, hecMESH, fstrSOLID )
+  subroutine fstr_rebuild_contact_state( cstep, hecMESH, fstrSOLID, rebuild_overlap )
     integer(kind=kint), intent(in)         :: cstep       !< current step number
     type( hecmwST_local_mesh ), intent(in) :: hecMESH     !< type mesh
     type(fstr_solid), intent(inout)        :: fstrSOLID   !< type fstr_solid
+    logical, intent(in)                    :: rebuild_overlap  !< whether the current overlap is the initial one
     integer(kind=kint) :: i, j, k, ndof, grpid
 
     ndof = hecMESH%n_dof
@@ -477,7 +478,7 @@ contains
       if( fstrSOLID%contacts(i)%method == CONTACTS2S ) cycle
       grpid = fstrSOLID%contacts(i)%group
       if( .not. fstr_isContactActive( fstrSOLID, grpid, cstep ) ) cycle
-      call rebuild_contact_state( fstrSOLID%contacts(i), fstrSOLID%ddunode(:), hecMESH )
+      call rebuild_contact_state( fstrSOLID%contacts(i), fstrSOLID%ddunode(:), hecMESH, rebuild_overlap )
     enddo
   end subroutine
 

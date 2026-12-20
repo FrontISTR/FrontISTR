@@ -189,7 +189,7 @@ contains
       if( fstrDYNAMIC%idx_eqa /= 11 ) then
         call fstr_read_restart_dyna_nl(restart_step_num,restart_substep_num,hecMESH,fstrSOLID,fstrDYNAMIC,fstrPARAM,&
           infoCTChange%contactNode_previous,restart_step_count)
-        call fstr_rebuild_state_after_restart(hecMESH,fstrSOLID)
+        call fstr_rebuild_state_after_restart(hecMESH,fstrSOLID,fstrPARAM)
       elseif(fstrDYNAMIC%idx_eqa == 11) then   ! the contact scan also runs on restart and sets the state
         call fstr_read_restart_dyna_nl(restart_step_num,restart_substep_num,hecMESH,fstrSOLID,fstrDYNAMIC,fstrPARAM,&
           infoCTChange%contactNode_previous,restart_step_count)

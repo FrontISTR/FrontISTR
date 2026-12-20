@@ -871,11 +871,17 @@ contains
 
   !> Rebuild the state that the restart file does not hold. Call it right after reading the restart file.
   !! Steps of the restarted run are counted from 1, whatever step the restart file was written in.
-  subroutine fstr_rebuild_state_after_restart(hecMESH,fstrSOLID)
+  subroutine fstr_rebuild_state_after_restart(hecMESH,fstrSOLID,fstrPARAM)
     type (hecmwST_local_mesh), intent(in) :: hecMESH     !< hecmw mesh
     type (fstr_solid),intent(inout)       :: fstrSOLID   !< fstr_solid
+    type(fstr_param), intent(in)          :: fstrPARAM
 
-    if( associated( fstrSOLID%contacts ) ) call fstr_rebuild_contact_state( 1, hecMESH, fstrSOLID )
+    logical :: rebuild_overlap
+
+    ! static analysis releases the overlap of !CONTACT_INTERFERENCE with time, so the current one is not the initial one
+    rebuild_overlap = ( fstrPARAM%solution_type == kstDYNAMIC )
+    if( associated( fstrSOLID%contacts ) ) &
+      call fstr_rebuild_contact_state( 1, hecMESH, fstrSOLID, rebuild_overlap )
 
   end subroutine fstr_rebuild_state_after_restart
 

@@ -2,9 +2,9 @@
 ## Restart run 2/2 (issue #843): resumes from the end of step 1,
 ## where every slave node is CONTACTNEAR and none holds a Lagrange
 ## multiplier, and runs step 2 (approach) and step 3 (contact).
-## The step-3 results must match damp_near_restart_alag.res (full
-## run). Step 2 is not compared: the restart file does not hold the
-## distance that weights the damping in the first resumed substep.
+## Increment 3, the first one after the restart, and step 3 must
+## match damp_near_restart_alag.res (full run). The restart file does
+## not hold the distance that weights the damping in increment 3.
 ##############################################################
 !VERSION
  3

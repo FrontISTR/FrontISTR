@@ -1,0 +1,77 @@
+##############################################################
+## Implicit dynamic analysis restarted with an initial overlap
+## kept by !CONTACT_INTERFERENCE, TYPE=SLAVE (issue #1034).
+## Full run without restart.
+## The boxes overlap by 0.01 at the start, and the top box is
+## pushed down by 0.005 at each increment. END is far beyond the
+## analysis time, so the overlap stays and only the push
+## compresses the boxes.
+## interference_slave_dynamic_half.cnt and _restart.cnt resume
+## after increment 2 and are compared at increment 3. The restart
+## file does not hold the overlap: if the restarted run lost it,
+## the overlap would be released at once.
+## Ground of the reference: at increment 3 the push is 0.015. The
+## boxes (E=1000, length 1, sections 1.0 and 0.81) as two bars in
+## series give a force of 447.5*0.015 = 6.71; the reference is
+## 6.57, lower because the contact face is smaller than the bottom
+## box. With the overlap released it would be about
+## 447.5*0.025 = 11.2.
+##############################################################
+!VERSION
+ 3
+!SOLUTION, TYPE=DYNAMIC, NONLINEAR
+!CONTACT_ALGO,TYPE=SLAGRANGE
+!DYNAMIC, TYPE=NONLINEAR
+ 1, 1
+ 0.0, 1.0, 4, 0.25
+ 0.5, 0.25
+ 1, 1, 0.0, 0.0
+ 1, 1, 1
+ 1, 1, 1, 1, 1, 1
+!WRITE,RESULT,FREQUENCY=1
+!OUTPUT_RES
+DISP,ON
+REACTION,ON
+NSTRESS,ON
+CONTACT_NFORCE,ON
+!WRITE,LOG
+!SOLVER,METHOD=CG,PRECOND=1,NSET=0,ITERLOG=NO,TIMELOG=NO
+ 5000, 1
+ 1.0e-08, 1.00, 0.0
+ 0.100, 0.100
+###################################
+#####   BOUNDARY CONDITIONS   #####
+###################################
+!BOUNDARY, GRPID=1
+ SET_1,1,1
+ SET_2,2,2
+ SET_3,3,3
+!BOUNDARY, GRPID=1, AMP=PUSH
+ SET_4,3,3,-0.02
+###################################
+#####   CONTACT DEFINITIONS   #####
+###################################
+!CONTACT, INTERACTION=FSLID, GRPID=1
+CP1,0.0,5.0E+2
+!CONTACT_INTERFERENCE, TYPE=SLAVE, END=1.0E+6
+CP1, 0.0, 0.0
+###################################
+#####         MATERIAL        #####
+###################################
+!MATERIAL, NAME=MATERIAL_1
+!ELASTIC
+ 1.00000000E+03, 3.00000000E-01
+!DENSITY
+ 1.00000000E-06
+###################################
+#####       STEP CONTROL      #####
+###################################
+!STEP, SUBSTEPS=2, CONVERG=1.0e-6
+ 0.25, 0.5
+BOUNDARY,1
+CONTACT,1
+!STEP, SUBSTEPS=2, CONVERG=1.0e-6
+ 0.25, 0.5
+BOUNDARY,1
+CONTACT,1
+!END

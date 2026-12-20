@@ -2,11 +2,18 @@
 ## Restart during the approach of a damped contact pair
 ## (issue #843), SLAGRANGE. Full run without restart.
 ## Step 1, 2: the top box approaches; every slave node stays
-##            CONTACTNEAR (gap 0.012 -> 0.006, DAMP_GACT=0.02).
+##            CONTACTNEAR (gap 0.012 -> 0.003, DAMP_GACT=0.02).
 ## Step 3   : the boxes come into contact.
 ## damp_near_restart_slag_half.cnt and _restart.cnt resume from
-## the end of step 1; their step-3 results are compared with
-## this run.
+## the end of step 1; their results at increment 3, the first one
+## after the restart, and in step 3 are compared with this run.
+## Ground of res.0.3: the gap at the start of increment 3 is 0.009,
+## so the damping weight is 1-3t^2+2t^3 = 0.575 with t=0.45, and
+## the 9 slave nodes approaching by 0.003 give a force of
+## 9*DAMP_ALPHA*0.575*0.003 = 1.55e-4, which is the total reaction
+## in z. With the gap lost the weight would be 1.
+## res.0.3 is made with CONTACT_STATE off, because a parallel run
+## writes a NEAR node as FREE.
 ##############################################################
 !VERSION
  3
