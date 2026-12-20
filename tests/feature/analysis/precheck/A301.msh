@@ -1,0 +1,26 @@
+!HEADER
+ TEST MODEL A301, two sections of different areas with one material
+!NODE
+      1,   0.0,   0.0,   0.0
+      2,   1.0,   0.0,   0.0
+      3,   3.0,   0.0,   0.0
+      4,   6.0,   0.0,   0.0
+      5,  10.0,   0.0,   0.0
+!ELEMENT, TYPE=301, EGRP=BAR1
+      1,  1,  2
+      2,  2,  3
+!ELEMENT, TYPE=301, EGRP=BAR2
+      3,  3,  4
+      4,  4,  5
+!MATERIAL, NAME=M1, ITEM=2
+!ITEM=1, SUBITEM=2
+ 4000.0, 0.3
+!ITEM=2, SUBITEM=1
+ 8.0E-10
+!SECTION, TYPE=SOLID, EGRP=BAR1, MATERIAL=M1
+ 1.0
+!SECTION, TYPE=SOLID, EGRP=BAR2, MATERIAL=M1
+ 2.0
+!NGROUP, NGRP=FIX
+  1
+!END

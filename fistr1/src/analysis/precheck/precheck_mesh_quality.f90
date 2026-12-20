@@ -16,14 +16,18 @@ module m_precheck_mesh_quality
 
 contains
 
-  !> Get section thickness
-  subroutine precheck_get_thickness(hecMESH, mid, thick)
+  !> Get section thickness, or cross-sectional area of truss and beam elements
+  subroutine precheck_get_thickness(hecMESH, isect, ic_type, thick)
     type(hecmwST_local_mesh) :: hecMESH
-    integer(kind=kint) :: mid, ihead
+    integer(kind=kint) :: isect, ic_type, ihead
     real(kind=kreal)   :: thick
 
-    ihead = hecMESH%section%sect_R_index(mid-1)
-    thick = hecMESH%section%sect_R_item(ihead+1)
+    ihead = hecMESH%section%sect_R_index(isect-1)
+    if( hecmw_is_etype_beam(ic_type) ) then
+      thick = hecMESH%section%sect_R_item(ihead+4)
+    else
+      thick = hecMESH%section%sect_R_item(ihead+1)
+    endif
   end subroutine precheck_get_thickness
 
   !> Mesh quality check (element volume, aspect ratio)
@@ -40,7 +44,7 @@ contains
     real(kind=kreal), parameter :: aspect_warn_threshold = 50.0d0
 
     !** Local variables
-    integer(kind=kint) :: nelem, mid, j, isect
+    integer(kind=kint) :: nelem, j, isect
     integer(kind=kint) :: ndof2, nelem_wo_mpc
     integer(kind=kint) :: ie, ia, jelem, ic_type, nn, jS, jE, itype
     integer(kind=kint) :: nodLOCAL(20), NTOTsum(1)
@@ -51,7 +55,7 @@ contains
     integer(kind=kint), parameter :: ETYPE_CODE_MAX = 999
     integer(kind=kint) :: etype_count(ETYPE_CODE_MAX), i_etype
     real(kind=kreal)   :: ntdof2
-    real(kind=kreal)   :: al, almin, almax, AA, vol, avvol
+    real(kind=kreal)   :: almin, almax, AA, vol, avvol
     real(kind=kreal)   :: tvol, tvmax, tvmin, tlmax, tlmin, asp, aspmax
     real(kind=kreal)   :: xx(20), yy(20), zz(20)
     real(kind=kreal)   :: TOTsum(1), TOTmax(3), TOTmin(2)
@@ -132,7 +136,8 @@ contains
         jelem = hecMESH%global_elem_ID(ie)
         ic_type = hecMESH%elem_type(ie)
         if (.not. (hecmw_is_etype_rod(ic_type) .or. hecmw_is_etype_solid(ic_type) &
-            & .or. HECMW_is_etype_beam(ic_type) .or. HECMW_is_etype_shell(ic_type))) then
+            & .or. HECMW_is_etype_beam(ic_type) .or. HECMW_is_etype_shell(ic_type)) &
+            & .or. .not. precheck_is_supported(ic_type)) then
           write(ILOG,*) jelem, ' This Element cannot be checked. Type=',ic_type
           cycle
         endif
@@ -149,23 +154,13 @@ contains
           zz(j) = hecMESH%node(3*nodLOCAL(j)  )
         enddo
 
-        if    ( ic_type.eq.111 ) then
+        AA = 0.0d0
+        if( ic_type.eq.111 .or. ic_type.eq.301 .or. hecmw_is_etype_beam(ic_type) &
+            .or. hecmw_is_etype_shell(ic_type) ) then
           isect = hecMESH%section_ID(ie)
-          mid = hecMESH%section%sect_mat_ID_item(isect)
-          call precheck_get_thickness( hecMESH,mid,AA )
-          al = sqrt( (xx(2)-xx(1))**2+(yy(2)-yy(1))**2+(zz(2)-zz(1))**2 )
-          vol = AA*al
-          almax = al
-          almin = al
-        elseif( hecmw_is_etype_solid(ic_type) ) then
-          call precheck_calc_vol_asp(ic_type, nn, xx, yy, zz, 0.0d0, vol, almax, almin)
-        elseif( ic_type.eq.641 ) then
-          vol = 1.0d-12
-        elseif( ic_type.eq.761 .or. ic_type.eq.781 ) then
-          ! 2nd-order shell: volume/edge calculation not yet implemented in elementInfo;
-          ! use dummy value to avoid zero-volume error
-          vol = 1.0d-12
+          call precheck_get_thickness( hecMESH,isect,ic_type,AA )
         endif
+        call precheck_calc_vol_asp(ic_type, nn, xx, yy, zz, AA, vol, almax, almin)
 
         if( vol.le.0.0 ) then
           write(ILOG,*) '  %%%  ERROR %%%  Volume of Element no.=',jelem,' is zero or negative.'
@@ -195,7 +190,8 @@ contains
         if( ia.ne.hecMESH%my_rank ) cycle
         jelem = hecMESH%global_elem_ID(ie)
         ic_type = hecMESH%elem_type(ie)
-        if (.not. (hecmw_is_etype_rod(ic_type) .or. hecmw_is_etype_surface(ic_type))) then
+        if (.not. (hecmw_is_etype_rod(ic_type) .or. hecmw_is_etype_surface(ic_type)) &
+            & .or. .not. precheck_is_supported(ic_type)) then
           write(ILOG,*) jelem, ' This Element cannot be checked. Type=',ic_type
           cycle
         endif
@@ -208,23 +204,12 @@ contains
           nodLOCAL(j) = hecMESH%elem_node_item (jS+j)
           xx(j) = hecMESH%node(3*nodLOCAL(j)-2)
           yy(j) = hecMESH%node(3*nodLOCAL(j)-1)
+          zz(j) = 0.0d0
         enddo
 
         isect = hecMESH%section_ID(ie)
-        mid = hecMESH%section%sect_mat_ID_item(isect)
-        call precheck_get_thickness( hecMESH,mid,AA )
-
-        if    ( ic_type.eq.111 ) then
-          al = sqrt( (xx(2)-xx(1))**2+(yy(2)-yy(1))**2 )
-          vol = AA*al
-          if( al.gt.tlmax ) tlmax = al
-          if( al.lt.tlmin ) tlmin = al
-          aspmax = 1.0
-        elseif( hecmw_is_etype_surface(ic_type) ) then
-          call precheck_calc_vol_asp(ic_type, nn, xx, yy, zz, AA, vol, almax, almin)
-        else
-          vol = 0.0
-        endif
+        call precheck_get_thickness( hecMESH,isect,ic_type,AA )
+        call precheck_calc_vol_asp(ic_type, nn, xx, yy, zz, AA, vol, almax, almin)
 
         if( vol.le.0.0 ) then
           write(ILOG,*) '  %%%  ERROR %%%  Volume of Element no.=',jelem,' is zero or negative.'
@@ -254,7 +239,8 @@ contains
         if( ia.ne.hecMESH%my_rank ) cycle
         jelem = hecMESH%global_elem_ID(ie)
         ic_type = hecMESH%elem_type(ie)
-        if (.not. (hecmw_is_etype_beam(ic_type) .or. hecmw_is_etype_shell(ic_type))) then
+        if (.not. (hecmw_is_etype_beam(ic_type) .or. hecmw_is_etype_shell(ic_type)) &
+            & .or. .not. precheck_is_supported(ic_type)) then
           write(ILOG,*) jelem, ' This Element cannot be checked. Type=',ic_type
           cycle
         endif
@@ -271,18 +257,8 @@ contains
         enddo
 
         isect = hecMESH%section_ID(ie)
-        mid = hecMESH%section%sect_mat_ID_item(isect)
-        call precheck_get_thickness( hecMESH,mid,AA )
-
-        if    ( ic_type.eq.111 ) then
-          al = sqrt( (xx(2)-xx(1))**2+(yy(2)-yy(1))**2+(zz(2)-zz(1))**2 )
-          vol = AA*al
-          if( al.gt.tlmax ) tlmax = al
-          if( al.lt.tlmin ) tlmin = al
-          aspmax = 1.0
-        elseif( ic_type.eq.731 .or. ic_type.eq.741 ) then
-          call precheck_calc_vol_asp(ic_type, nn, xx, yy, zz, AA, vol, almax, almin)
-        endif
+        call precheck_get_thickness( hecMESH,isect,ic_type,AA )
+        call precheck_calc_vol_asp(ic_type, nn, xx, yy, zz, AA, vol, almax, almin)
 
         if( vol.le.0.0 ) then
           write(ILOG,*) '  %%%  ERROR %%%  Volume of Element no.=',jelem,' is zero or negative.'
