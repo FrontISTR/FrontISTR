@@ -1152,6 +1152,7 @@ contains
 
   !----------------------------------------------------------------------
   !> Store !EXPANSION_COEF of TYPE=ISOTROPIC (ipt=1) or ORTHOTROPIC (ipt=2) in the material.
+  !> The elements take the coefficients of ORTHOTROPIC if the material holds them, so that ISOTROPIC deletes them.
   !> fval(:,i) holds the i-th data line, with the temperature in its last column if depends=1.
   !> Returns 1 if ipt, depends or the shape of fval is out of these. Writes the reason and returns 1
   !> if fval has no line.
@@ -1185,6 +1186,7 @@ contains
       matval(M_EXPANSION) = fval(1,1)
       call init_table( mttable,depends, 1+depends, n, fval )
       call dict_add_key( dict, MC_THEMOEXP, mttable )
+      call dict_delete_key( dict, MC_ORTHOEXP )
     else
       call init_table( mttable, depends, 3+depends,n, fval )
       call dict_add_key( dict, MC_ORTHOEXP, mttable )
