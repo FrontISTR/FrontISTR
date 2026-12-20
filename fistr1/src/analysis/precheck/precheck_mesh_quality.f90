@@ -45,7 +45,7 @@ contains
 
     !** Local variables
     integer(kind=kint) :: nelem, j, isect
-    integer(kind=kint) :: ndof2, nelem_wo_mpc
+    integer(kind=kint) :: ndof2, nelem_wo_mpc, nelem_own
     integer(kind=kint) :: ie, ia, jelem, ic_type, nn, jS, jE, itype
     integer(kind=kint) :: nodLOCAL(20), NTOTsum(1)
     integer(kind=kint) :: nonzero
@@ -102,18 +102,22 @@ contains
     !C Global summary to stdout (rank 0 only)
     NTOTsum(1) = hecMESH%nn_internal
     call hecmw_allREDUCE_I(hecMESH, NTOTsum, 1, hecmw_sum)
-    NTOTbuf(1) = hecMESH%n_elem
-    NTOTbuf(2) = nelem_wo_mpc
-    call hecmw_allREDUCE_I(hecMESH, NTOTbuf, 2, hecmw_sum)
+    NTOTbuf(:) = 0
     etype_count(:) = 0
     do itype = 1, hecMESH%n_elem_type
+      jS = hecMESH%elem_type_index(itype-1)
+      jE = hecMESH%elem_type_index(itype  )
       ic_type = hecMESH%elem_type_item(itype)
+      nelem_own = count( hecMESH%elem_ID(2*jS+2:2*jE:2) == hecMESH%my_rank )
+      NTOTbuf(1) = NTOTbuf(1) + nelem_own
+      if(.not. (hecmw_is_etype_link(ic_type) .or. hecmw_is_etype_patch(ic_type))) NTOTbuf(2) = NTOTbuf(2) + nelem_own
       if( ic_type .ge. 1 .and. ic_type .le. ETYPE_CODE_MAX ) then
-        etype_count(ic_type) = etype_count(ic_type) + hecMESH%elem_type_index(itype) - hecMESH%elem_type_index(itype-1)
+        etype_count(ic_type) = etype_count(ic_type) + nelem_own
       else
         write(ILOG,"(a,i6,a)") '  %%%  WARNING %%% Element type ', ic_type, ' is out of range for Mesh Summary count'
       endif
     enddo
+    call hecmw_allREDUCE_I(hecMESH, NTOTbuf, 2, hecmw_sum)
     call hecmw_allREDUCE_I(hecMESH, etype_count, ETYPE_CODE_MAX, hecmw_sum)
     if( hecMESH%my_rank .eq. 0 ) then
       write(*,"(a)") '###  Mesh Summary  ###'
