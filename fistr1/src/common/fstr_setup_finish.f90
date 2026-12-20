@@ -83,6 +83,7 @@ contains
     call fstr_setup_TRANSFORM_post( hecMESH, fstrSOLID )
     call fstr_convert_rotation_dof( P )
     call fstr_convert_beam_section( P%MESH )
+    call fstr_check_beam_reference( hecMESH, fstrPARAM%solution_type )
     fstrSOLID%n_embeds = counts%embed_pairs
     if( counts%embed_pairs>0 )  allocate( fstrSOLID%embeds( counts%embed_pairs ) )
     if( counts%weld_lines>0 ) allocate( fstrHEAT%weldline( counts%weld_lines ) )
@@ -1620,6 +1621,38 @@ contains
     sect%sect_R_index => R_index
     sect%sect_R_item => R_item
   end subroutine fstr_convert_beam_section
+
+  !> Stop at a beam element whose reference axis is parallel to its axis, in the analyses that use the reference axis
+  subroutine fstr_check_beam_reference( hecMESH, solution_type )
+    use m_static_LIB_beam, only: is_beam_reference_parallel
+    implicit none
+    type(hecmwST_local_mesh), intent(in) :: hecMESH  !< mesh definition
+    integer(kind=kint), intent(in) :: solution_type
+    integer(kind=kint) :: itype, ic_type, icel, is, ir, j, nod(2)
+    real(kind=kreal) :: ecoord(3,2)
+    character(len=256) :: msg
+
+    if( solution_type /= kstSTATIC .and. solution_type /= kstDYNAMIC .and. &
+      solution_type /= kstEIGEN .and. solution_type /= kstSTATICEIGEN ) return
+
+    do itype = 1, hecMESH%n_elem_type
+      ic_type = hecMESH%elem_type_item(itype)
+      if( ic_type /= 611 .and. ic_type /= 641 ) cycle
+      do icel = hecMESH%elem_type_index(itype-1)+1, hecMESH%elem_type_index(itype)
+        is = hecMESH%elem_node_index(icel-1)
+        nod(1:2) = hecMESH%elem_node_item(is+1:is+2)
+        do j = 1, 2
+          ecoord(1:3,j) = hecMESH%node(3*nod(j)-2:3*nod(j))
+        enddo
+        ir = hecMESH%section%sect_R_index(hecMESH%section_ID(icel)-1)
+        if( .not. is_beam_reference_parallel( hecMESH%section%sect_R_item(ir+1:ir+3), ecoord ) ) cycle
+        write( msg, '(a,i0,a)' ) '### Error: element ', hecMESH%global_elem_ID(icel), &
+          ' : the reference axis of the beam section (the 1-direction of *BEAM SECTION in an inp file)' // &
+          ' is parallel to the axis of the beam'
+        call fstr_setup_util_err_stop( trim(msg) )
+      enddo
+    enddo
+  end subroutine fstr_check_beam_reference
 
   !> Stop at the shape of a BEAM section, or at its dimensions dim, that get_beam_section_constants does not take.
   !> The reader of the mesh has checked the number of the dimensions and that they are positive.

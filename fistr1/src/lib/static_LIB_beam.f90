@@ -15,7 +15,28 @@ module m_static_LIB_beam
 
 contains
 
+  !> Whether the reference vector is parallel to the axis of a beam element, for which framtr cannot build the frame
+  logical function is_beam_reference_parallel(refx, xl)
+    real(kind=kreal), intent(in)  :: refx(3)      !< Reference Vector
+    real(kind=kreal), intent(in)  :: xl(3,2)      !< Element coordinates
+
+    real(kind=kreal) ::       le, dl, t1(3), t2(3)
+    real(kind=kreal), parameter ::  tol = 1.d-08
+
+    t1(1:3) = xl(1:3,2) - xl(1:3,1)
+    le  = sqrt(t1(1)*t1(1)+t1(2)*t1(2)+t1(3)*t1(3))
+    dl  = 1.0d0/le
+    t1(1:3) = t1(1:3)*dl
+
+    t2(1) = (refx(2)*t1(3) - refx(3)*t1(2))
+    t2(2) = (refx(3)*t1(1) - refx(1)*t1(3))
+    t2(3) = (refx(1)*t1(2) - refx(2)*t1(1))
+    dl  = sqrt(t2(1)*t2(1)+t2(2)*t2(2)+t2(3)*t2(3))
+    is_beam_reference_parallel = dl<tol*le
+  end function is_beam_reference_parallel
+
   !< This subroutine build up coordinate frame for beam elements
+  !< The setup has checked that the reference vector is not parallel to the axis (is_beam_reference_parallel)
   subroutine framtr(refx, xl, le, t)
     real(kind=kreal), intent(in)  :: refx(3)      !< Reference Vector
     real(kind=kreal), intent(in)  :: xl(3,2)      !< Element coordinates
@@ -23,7 +44,6 @@ contains
     real(kind=kreal), intent(out) :: t(3,3)       !< Transformation array
 
     real(kind=kreal) ::       dl
-    real(kind=kreal), parameter ::  tol = 1.d-08
 
     t(1,1) = xl(1,2) - xl(1,1)
     t(1,2) = xl(2,2) - xl(2,1)
@@ -43,16 +63,12 @@ contains
     t(2,2) = (t(3,3)*t(1,1) - t(3,1)*t(1,3))
     t(2,3) = (t(3,1)*t(1,2) - t(3,2)*t(1,1))
     dl  = sqrt(t(2,1)*t(2,1)+t(2,2)*t(2,2)+t(2,3)*t(2,3))
-    if(dl<tol*le) then
-      stop  "Bad reference for beam element!"
-    else
-      t(2,1) = t(2,1)/dl
-      t(2,2) = t(2,2)/dl
-      t(2,3) = t(2,3)/dl
-      t(3,1) = t(1,2)*t(2,3) - t(1,3)*t(2,2)
-      t(3,2) = t(1,3)*t(2,1) - t(1,1)*t(2,3)
-      t(3,3) = t(1,1)*t(2,2) - t(1,2)*t(2,1)
-    endif
+    t(2,1) = t(2,1)/dl
+    t(2,2) = t(2,2)/dl
+    t(2,3) = t(2,3)/dl
+    t(3,1) = t(1,2)*t(2,3) - t(1,3)*t(2,2)
+    t(3,2) = t(1,3)*t(2,1) - t(1,1)*t(2,3)
+    t(3,3) = t(1,1)*t(2,2) - t(1,2)*t(2,1)
 
   end subroutine framtr
 

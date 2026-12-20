@@ -1160,6 +1160,10 @@ elseif(CASE MATCHES "^beam_")
     set(found "HECMW-IO-INP-W3203"
       "model.inp:${line}: SECTION=CIRC takes the diameters, not the radius; 0.1 is the diameter in both directions"
       "FrontISTR Completed !!")
+  elseif(CASE STREQUAL "beam_parallel_axis")
+    string(APPEND mesh "*BEAM SECTION, ELSET=EBEAM, MATERIAL=STEEL, SECTION=RECT\n0.1, 0.1\n1.0, 0.0, 0.0\n")
+    set(found "### Error: element 1001 : the reference axis of the beam section"
+      "is parallel to the axis of the beam")
   elseif(CASE STREQUAL "beam_no_elastic")
     string(APPEND mesh "*BEAM SECTION, ELSET=EBEAM, MATERIAL=RUBBER, SECTION=RECT\n0.1, 0.1\n")
     string(APPEND mesh "*MATERIAL, NAME=RUBBER\n*HYPERELASTIC, NEO HOOKE\n0.5, 0.2\n")
