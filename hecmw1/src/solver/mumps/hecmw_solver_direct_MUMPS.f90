@@ -18,29 +18,22 @@ module hecmw_solver_direct_MUMPS
 
 contains
 
-  subroutine hecmw_solve_direct_MUMPS(hecMESH,hecMAT)
+  !> On a failure the factorization is discarded, and the next call starts from the analysis
+  subroutine hecmw_solve_direct_MUMPS(hecMESH,hecMAT,istat)
     implicit none
     type (hecmwST_local_mesh), intent(in) :: hecMESH
     type (hecmwST_matrix    ), intent(inout) :: hecMAT
+    integer(kind=kint), intent(out) :: istat !< negative when the solve failed, the same on all ranks
     integer(kind=kint) :: spmat_type
     integer(kind=kint) :: spmat_symtype
     integer(kind=kint) :: mumps_job
-    integer(kind=kint) :: istat,myrank
+    integer(kind=kint) :: myrank
     real(kind=kreal) :: t1,t2,t3
 
     t1=hecmw_wtime()
     myrank=hecmw_comm_get_rank()
 
-    if (INITIALIZED .and. hecMAT%Iarray(98) .eq. 1) then
-      mumps_job=-2
-      call hecmw_mumps_wrapper(spMAT, mumps_job, istat)
-      if (istat < 0) then
-        write(*,*) 'ERROR: MUMPS returned with error', istat
-        stop
-      endif
-      call sparse_matrix_finalize(spMAT)
-      INITIALIZED = .false.
-    endif
+    if (INITIALIZED .and. hecMAT%Iarray(98) .eq. 1) call finalize_MUMPS()
 
     if (.not. INITIALIZED) then
       spmat_type = SPARSE_MATRIX_TYPE_COO
@@ -54,7 +47,7 @@ contains
       call hecmw_mumps_wrapper(spMAT, mumps_job, istat)
       if (istat < 0) then
         write(*,*) 'ERROR: MUMPS returned with error', istat
-        stop
+        call hecmw_abort(hecmw_comm_get_comm())
       endif
       INITIALIZED = .true.
       hecMAT%Iarray(98) = 1
@@ -70,8 +63,8 @@ contains
       mumps_job=4
       call hecmw_mumps_wrapper(spMAT, mumps_job, istat)
       if (istat < 0) then
-        write(*,*) 'ERROR: MUMPS returned with error', istat
-        stop
+        call finalize_MUMPS()
+        return
       endif
       if (myrank==0 .and. spMAT%loglevel > 0) &
            write(*,*) ' [MUMPS]: Analysis and Factorization completed.'
@@ -84,8 +77,8 @@ contains
       mumps_job=2
       call hecmw_mumps_wrapper(spMAT, mumps_job, istat)
       if (istat < 0) then
-        write(*,*) 'ERROR: MUMPS returned with error', istat
-        stop
+        call finalize_MUMPS()
+        return
       endif
       if (myrank==0 .and. spMAT%loglevel > 0) &
            write(*,*) ' [MUMPS]: Factorization completed.'
@@ -99,8 +92,9 @@ contains
     mumps_job=3
     call hecmw_mumps_wrapper(spMAT, mumps_job, istat)
     if (istat < 0) then
-      write(*,*) 'ERROR: MUMPS returned with error', istat
-      stop
+      deallocate(spMAT%rhs)
+      call finalize_MUMPS()
+      return
     endif
     call sparse_matrix_hec_get_rhs(spMAT, hecMAT)
     if (myrank==0 .and. spMAT%loglevel > 0) &
@@ -114,5 +108,19 @@ contains
 
     !call sparse_matrix_finalize(spMAT)
   end subroutine hecmw_solve_direct_MUMPS
+
+  subroutine finalize_MUMPS()
+    implicit none
+    integer(kind=kint) :: mumps_job, istat
+
+    mumps_job=-2
+    call hecmw_mumps_wrapper(spMAT, mumps_job, istat)
+    if (istat < 0) then
+      write(*,*) 'ERROR: MUMPS returned with error', istat
+      call hecmw_abort(hecmw_comm_get_comm())
+    endif
+    call sparse_matrix_finalize(spMAT)
+    INITIALIZED = .false.
+  end subroutine finalize_MUMPS
 
 end module hecmw_solver_direct_MUMPS

@@ -144,6 +144,12 @@ contains
       endif
     endif
 
+    if( contact_elim/=1 .and. istat==0 )then
+      if( .not. is_solution_finite(hecMESH, hecMAT) )then
+        if( hecmw_comm_get_rank()==0 ) write(*,"(a)") 'ERROR: the solution of the direct solver is not finite'
+        istat = -1
+      endif
+    endif
     if( istat /= 0 )then
       call hecmw_mat_set_flag_converged(hecMAT, 0)
       call hecmw_mat_set_flag_diverged(hecMAT, 1)
@@ -183,6 +189,20 @@ contains
     call hecmw_allreduce_I1(hecMESH, n, hecmw_max)
     any_lagrange = n > 0
   end function any_lagrange
+
+  !> a direct solver can return NaN without an error
+  logical function is_solution_finite(hecMESH, hecMAT)
+    type (hecmwST_local_mesh)      :: hecMESH
+    type (hecmwST_matrix)          :: hecMAT
+    integer(kind=kint) :: n, nbad
+
+    n = hecMAT%N*hecMAT%NDOF
+    nbad = count(.not. (abs(hecMAT%X(1:n)) <= huge(1.0d0)))
+    n = hecMAT%lagmat%num_lagrange
+    if( n > 0 ) nbad = nbad + count(.not. (abs(hecMAT%lagmat%X_lagrange(1:n)) <= huge(1.0d0)))
+    call hecmw_allreduce_I1(hecMESH, nbad, hecmw_max)
+    is_solution_finite = nbad == 0
+  end function is_solution_finite
 
 
   !> relative residual of the system with the Lagrange multiplier rows, measured on the matrices

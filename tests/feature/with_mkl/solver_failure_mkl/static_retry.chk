@@ -1,0 +1,4 @@
+# Cluster PARDISO returns a solution with a large residual, and the Newton iteration fails instead
+np1:ERROR: MKL returned with error
+np1:### Fail to Converge  : at total_step=    1  sub_step=    1
+np1:no:Relative residual exceeded

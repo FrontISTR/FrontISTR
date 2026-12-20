@@ -32,7 +32,7 @@ contains
     type (hecmwST_local_mesh) :: hecMESH
 
     real(kind=kreal) :: resid
-    integer(kind=kint) :: myrank, NDOF
+    integer(kind=kint) :: myrank, NDOF, istat
     integer(kind=kint) :: imsg = 51
     NDOF=hecMAT%NDOF
 
@@ -64,33 +64,45 @@ contains
         call hecmw_mat_set_flag_converged(hecMAT, 0)
         call hecmw_mat_set_flag_diverged(hecMAT, 0)
 
+        istat = 0
         if (hecMAT%Iarray(2) .eq. 102) then
           if(hecMESH%PETOT.GT.1) then
-            call hecmw_solve_direct_ClusterMKL(hecMESH, hecMAT)
+            call hecmw_solve_direct_ClusterMKL(hecMESH, hecMAT, istat)
           else
-            call hecmw_solve_direct_MKL(hecMESH,hecMAT)
+            call hecmw_solve_direct_MKL(hecMESH,hecMAT,istat)
           endif
         elseif (hecMAT%Iarray(2) .eq. 104) then
-          call hecmw_solve_direct_MUMPS(hecMESH, hecMAT)
+          call hecmw_solve_direct_MUMPS(hecMESH, hecMAT, istat)
         elseif (hecMAT%Iarray(2) .eq. 107) then
           call hecmw_solve_direct_HeteroSolver(hecMESH, hecMAT)
         else
           call hecmw_solve_direct_mf(hecMESH,hecMAT,imsg)
         endif
 
-        resid=hecmw_rel_resid_L2(hecMESH,hecMAT)
-        myrank=hecmw_comm_get_rank()
-        if (myrank==0) then
-          if (hecMAT%Iarray(21) > 0) then
-            write(*,"(a,1pe12.5)")'### Relative residual =', resid
+        if (istat >= 0) then
+          resid=hecmw_rel_resid_L2(hecMESH,hecMAT)
+          myrank=hecmw_comm_get_rank()
+          if (myrank==0) then
+            if (hecMAT%Iarray(21) > 0) then
+              write(*,"(a,1pe12.5)")'### Relative residual =', resid
+            endif
+            if( resid >= 1.0d-8) then
+              write(*,"(a)")'### Relative residual exceeded 1.0d-8---Direct Solver### '
+              !            stop
+            endif
           endif
-          if( resid >= 1.0d-8) then
-            write(*,"(a)")'### Relative residual exceeded 1.0d-8---Direct Solver### '
-            !            stop
+          if (resid < hecmw_mat_get_resid(hecMAT)) then
+            call hecmw_mat_set_flag_converged(hecMAT, 1)
+          endif
+          ! a direct solver can return NaN without an error
+          if (.not. (resid <= huge(resid))) then
+            if (myrank==0) write(*,"(a)")'ERROR: the solution of the direct solver is not finite'
+            istat = -1
           endif
         endif
-        if (resid < hecmw_mat_get_resid(hecMAT)) then
-          call hecmw_mat_set_flag_converged(hecMAT, 1)
+        if (istat < 0) then
+          hecMAT%X = 0.0d0
+          call hecmw_mat_set_flag_diverged(hecMAT, 1)
         endif
         !C
     end select

@@ -85,8 +85,9 @@ contains
         call cluster_sparse_solver ( &
           pt, maxfct, mnum, mtype, phase, nn, aval, irow, jcol, &
           idum, nrhs, iparm, msglvl, rhs, solx, hecmw_comm_get_comm(), istat )
+        call sync_error(istat)
         if (istat < 0) then
-          write(*,*) 'ERROR: MKL returned with error in phase -1', istat
+          if (myrank==0) write(*,*) 'ERROR: MKL returned with error in phase -1', istat
           return
         endif
         if( spMAT%type == SPARSE_MATRIX_TYPE_COO ) deallocate(irow,jcol,aval,rhs,solx)
@@ -136,9 +137,10 @@ contains
       call cluster_sparse_solver ( &
         pt, maxfct, mnum, mtype, phase, nn, aval, irow, jcol, &
         idum, nrhs, iparm, msglvl, rhs, solx, hecmw_comm_get_comm(), istat )
+      call sync_error(istat)
       if (istat < 0) then
         if (myrank==0 .and. spMAT%loglevel > 0) call print_iparm_parameters()
-        write(*,*) 'ERROR: MKL returned with error in phase 1', istat
+        if (myrank==0) write(*,*) 'ERROR: MKL returned with error in phase 1', istat
         return
       endif
 
@@ -157,9 +159,10 @@ contains
       call cluster_sparse_solver ( &
         pt, maxfct, mnum, mtype, phase, nn, aval, irow, jcol, &
         idum, nrhs, iparm, msglvl, rhs, solx, hecmw_comm_get_comm(), istat )
+      call sync_error(istat)
       if (istat < 0) then
         if (myrank==0 .and. spMAT%loglevel > 0) call print_iparm_parameters()
-        write(*,*) 'ERROR: MKL returned with error in phase 2', istat
+        if (myrank==0) write(*,*) 'ERROR: MKL returned with error in phase 2', istat
         return
       endif
       t4=hecmw_wtime()
@@ -176,9 +179,10 @@ contains
     call cluster_sparse_solver ( &
       pt, maxfct, mnum, mtype, phase, nn, aval, irow, jcol, &
       idum, nrhs, iparm, msglvl, rhs, solx, hecmw_comm_get_comm(), istat )
+    call sync_error(istat)
     if (istat < 0) then
       if (myrank==0 .and. spMAT%loglevel > 0) call print_iparm_parameters()
-      write(*,*) 'ERROR: MKL returned with error in phase 3', istat
+      if (myrank==0) write(*,*) 'ERROR: MKL returned with error in phase 3', istat
       return
     endif
 
@@ -207,6 +211,15 @@ contains
   end subroutine hecmw_clustermkl_wrapper
 
 #ifdef WITH_CLUSTERMKL
+  !> Give every rank the same error, which the solver may have returned on some of them only
+  subroutine sync_error(istat)
+    integer(kind=kint), intent(inout) :: istat
+    integer(kind=kint) :: istat_myrank
+
+    istat_myrank = istat
+    call hecmw_allreduce_int_1(istat_myrank, istat, hecmw_min, hecmw_comm_get_comm())
+  end subroutine sync_error
+
   subroutine print_iparm_parameters()
     write(*,'(A60,I8)') 'Number of iterative refinement steps performed: ',iparm(7)
     write(*,'(A60,I8)') 'Number of perturbed pivots: ',iparm(14)

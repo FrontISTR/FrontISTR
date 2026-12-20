@@ -37,7 +37,7 @@ contains
       call hecmw_mumps_wrapper(spMAT, mumps_job, istat)
       if (istat < 0) then
         write(*,*) 'ERROR: MUMPS returned with error', istat
-        stop
+        call hecmw_abort(hecmw_comm_get_comm())
       endif
       call sparse_matrix_finalize(spMAT)
       INITIALIZED = .false.
@@ -55,13 +55,14 @@ contains
     call hecmw_mumps_wrapper(spMAT, mumps_job, istat)
     if (istat < 0) then
       write(*,*) 'ERROR: MUMPS returned with error', istat
-      stop
+      call hecmw_abort(hecmw_comm_get_comm())
     endif
 
     NEED_ANALYSIS = .true.
     INITIALIZED = .true.
   end subroutine solve_LINEQ_MUMPS_contact_init
 
+  !> On a failure the factorization is discarded, and the next call starts from the analysis
   subroutine solve_LINEQ_MUMPS_contact(hecMESH,hecMAT,hecEBC,istat)
     implicit none
     type (hecmwST_local_mesh), intent(in) :: hecMESH
@@ -93,8 +94,8 @@ contains
       mumps_job=1
       call hecmw_mumps_wrapper(spMAT, mumps_job, istat)
       if (istat < 0) then
-        write(*,*) 'ERROR: MUMPS returned with error', istat
-        stop
+        call solve_LINEQ_MUMPS_contact_init(spMAT%symtype == SPARSE_MATRIX_SYMTYPE_SYM)
+        return
       endif
       if ( hecmw_comm_get_rank()==0 .and. spMAT%loglevel > 0 ) write(*,*) ' [MUMPS]: Analysis completed.'
       NEED_ANALYSIS = .false.
@@ -106,7 +107,8 @@ contains
     mumps_job=5
     call hecmw_mumps_wrapper(spMAT, mumps_job, istat)
     if (istat < 0) then
-      write(*,*) 'ERROR: MUMPS returned with error', istat
+      deallocate(spMAT%rhs)
+      call solve_LINEQ_MUMPS_contact_init(spMAT%symtype == SPARSE_MATRIX_SYMTYPE_SYM)
       return
     endif
     call sparse_matrix_contact_get_rhs(spMAT, hecMAT)

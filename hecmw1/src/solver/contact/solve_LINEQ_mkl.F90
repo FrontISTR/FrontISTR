@@ -52,6 +52,7 @@ contains
   end subroutine solve_LINEQ_MKL_contact_init
 
   !> \brief This subroutine executes the MKL solver
+  !> On a failure the factorization is discarded, and the next call starts from the analysis
   subroutine solve_LINEQ_MKL_contact(hecMESH,hecMAT,hecEBC,istat)
     type (hecmwST_local_mesh), intent(in) :: hecMESH
     type (hecmwST_matrix    ), intent(inout) :: hecMAT
@@ -133,6 +134,10 @@ contains
       deallocate(spMAT%rhs)
     endif
     deallocate(solx)
+    if (istat < 0) then
+      call solve_LINEQ_MKL_contact_init(hecMESH, spMAT%symtype == SPARSE_MATRIX_SYMTYPE_SYM)
+      return
+    endif
 
     call hecmw_mat_dump_solution(hecMAT)
   end subroutine solve_LINEQ_MKL_contact
