@@ -1,0 +1,40 @@
+!HEADER
+ Shell cantilever whose equation has a term of the DOF 4 before the terms of the DOF 2
+!NODE
+ 1, 0.0, 0.0, 0.0
+ 2, 1.0, 0.0, 0.0
+ 3, 2.0, 0.0, 0.0
+ 4, 3.0, 0.0, 0.0
+ 5, 4.0, 0.0, 0.0
+ 6, 0.0, 1.0, 0.0
+ 7, 1.0, 1.0, 0.0
+ 8, 2.0, 1.0, 0.0
+ 9, 3.0, 1.0, 0.0
+ 10, 4.0, 1.0, 0.0
+ 11, 0.0, 2.0, 0.0
+ 12, 1.0, 2.0, 0.0
+ 13, 2.0, 2.0, 0.0
+ 14, 3.0, 2.0, 0.0
+ 15, 4.0, 2.0, 0.0
+!ELEMENT, TYPE=741, EGRP=E1
+ 1, 1, 2, 7, 6
+ 2, 2, 3, 8, 7
+ 3, 3, 4, 9, 8
+ 4, 4, 5, 10, 9
+ 5, 6, 7, 12, 11
+ 6, 7, 8, 13, 12
+ 7, 8, 9, 14, 13
+ 8, 9, 10, 15, 14
+!NGROUP, NGRP=FIX
+ 1, 6, 11
+!NGROUP, NGRP=LOAD
+ 15
+!MATERIAL, NAME=M1, ITEM=1
+!ITEM=1, SUBITEM=2
+ 2.0E5, 0.3
+!SECTION, TYPE=SHELL, EGRP=E1, MATERIAL=M1
+ 0.1, 3
+!EQUATION
+ 3, 0.0
+ 15, 4, 0.5, 5, 2, 1.0, 15, 2, -1.0
+!END
