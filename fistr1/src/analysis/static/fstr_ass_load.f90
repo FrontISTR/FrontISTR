@@ -509,9 +509,7 @@ contains
     integer(kind=kint), intent(in)       :: iwk(*)
     real(kind=kreal), intent(inout)      :: B(*)
     
-    integer(kind=kint) :: j, myrank
-    
-    myrank = 0
+    integer(kind=kint) :: j, etype
     
     ! 2D elements
     if (ic_type == 241 .or. ic_type == 242 .or. ic_type == 231 .or. ic_type == 232) then
@@ -557,15 +555,13 @@ contains
     
     else if (ic_type == 741 .or. ic_type == 743 .or. ic_type == 731 .or. &
              ic_type == 761 .or. ic_type == 781) then
-      if (myrank == 0) then
-        write(IMSG,*) '*------------------------', &
-                     '-------------------*'
-        write(IMSG,*) ' Thermal loading option for shell elements', &
-                     'not yet available.'
-        write(IMSG,*) '*------------------------', &
-                     '-------------------*'
-        call hecmw_abort(hecmw_comm_get_comm())
-      endif
+      ! 761 and 781 are made of 731 and 741 of the mesh
+      etype = ic_type
+      if (ic_type == 761) etype = 731
+      if (ic_type == 781) etype = 741
+      write(*,*) '###ERROR### : Element type not supported for thermal loads'
+      write(*,'(a,i0)') '  ic_type = ', etype
+      call fstr_abort( HECMW_EXIT_MODEL )
     endif
     
           ! ----- Add vector
