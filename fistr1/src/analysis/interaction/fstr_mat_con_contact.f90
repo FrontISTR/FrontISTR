@@ -23,6 +23,7 @@ module fstr_matrix_con_contact
   public :: fstr_s2s_profile_needs_refresh
   public :: fstr_is_matrixStruct_symmetric
   public :: fstr_is_contactALag_symmetric
+  public :: fstr_is_contact_symmetric
   public :: fstr_is_tangent_symmetric
 
   integer(kind=kint), save         :: NPL_org, NPU_org !< original number of non-zero items
@@ -326,6 +327,21 @@ contains
     fstr_is_contactALag_symmetric = ( is_unsymmetric == 0 ) .and. fstr_is_tangent_symmetric(fstrSOLID,hecMESH)
 
   end function fstr_is_contactALag_symmetric
+
+  !> \brief this function judges whether the matrix of the given contact algorithm is symmetric or not
+  logical function fstr_is_contact_symmetric(contact_algo,fstrSOLID,hecMESH)
+
+    integer(kind=kint), intent(in) :: contact_algo  !< contact algorithm (kcaALagrange/kcaSLagrange)
+    type(fstr_solid )        :: fstrSOLID
+    type(hecmwST_local_mesh) :: hecMESH
+
+    if( contact_algo == kcaALagrange ) then
+      fstr_is_contact_symmetric = fstr_is_contactALag_symmetric(fstrSOLID,hecMESH)
+    else
+      fstr_is_contact_symmetric = fstr_is_matrixStruct_symmetric(fstrSOLID,hecMESH)
+    endif
+
+  end function fstr_is_contact_symmetric
 
   !> \brief this function judges whether the material and element tangents are symmetric
   logical function fstr_is_tangent_symmetric(fstrSOLID,hecMESH)

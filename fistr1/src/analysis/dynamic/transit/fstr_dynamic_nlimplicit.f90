@@ -143,7 +143,7 @@ contains
       call fstr_mat_con_contact( restart_step_num, ctAlgo, hecMAT, fstrSOLID, &
           fstr_is_contact_active())
     endif
-    is_mat_symmetric = fstr_is_matrixStruct_symmetric(fstrSOLID,hecMESH)
+    is_mat_symmetric = fstr_is_contact_symmetric(ctAlgo,fstrSOLID,hecMESH)
     ! the contact-inactive phase of the elimination path solves hecMAT itself, whose
     ! symmetric flag (default .true.) is read by the direct solvers
     hecMAT%symmetric = fstr_is_tangent_symmetric(fstrSOLID,hecMESH)
@@ -198,7 +198,7 @@ contains
             if( is_interaction_active ) then
               call fstr_mat_con_contact( tot_step, fstrPARAM%contact_algo, hecMAT, fstrSOLID, &
                 &  fstr_is_contact_active())
-              call solve_LINEQ_contact_init(hecMESH, hecMAT, fstr_is_matrixStruct_symmetric(fstrSOLID, hecMESH))
+              call solve_LINEQ_contact_init(hecMESH, hecMAT, fstr_is_contact_symmetric(ctAlgo, fstrSOLID, hecMESH))
             endif
             if( hecMESH%my_rank == 0 ) write(*,*) '### State has been restored at time =',fstr_get_time()
 
@@ -485,7 +485,7 @@ contains
       call fstr_scan_contact_state(cstep, istep, count_step, ctAlgo, &
                                    hecMESH, fstrSOLID, infoCTChange)
 
-      is_mat_symmetric = fstr_is_matrixStruct_symmetric(fstrSOLID,hecMESH)
+      is_mat_symmetric = fstr_is_contact_symmetric(ctAlgo,fstrSOLID,hecMESH)
       contact_changed_global=0
       if( fstr_is_contact_conv(infoCTChange,hecMESH) ) then
         exit loopFORcontactAnalysis
