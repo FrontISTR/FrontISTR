@@ -448,7 +448,13 @@ fi
 test_dir=$FRONTISTR_HOME/run_test/$CTEST_TEST_NAME/$(date +"%Y%m%d%H%M")
 mkdir -p $test_dir
 
-for mesh_path in $(find $target -type f \( -name "*.msh" -o -name "*.inp" \)); do
+mesh_paths=$(find $target -type f \( -name "*.msh" -o -name "*.inp" \))
+if [ -z "$mesh_paths" ]; then
+  echo_err "No *.msh or *.inp file is found in $target."
+  exit 1
+fi
+
+for mesh_path in $mesh_paths; do
 
   SECONDS=0
   ref_dir=$(cd $(dirname $mesh_path);pwd)
