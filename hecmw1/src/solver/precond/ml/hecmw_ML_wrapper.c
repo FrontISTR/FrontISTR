@@ -432,7 +432,8 @@ void hecmw_ML_wrapper_setup(int *id, int *sym, int *Ndof, int *ierr) {
   /* ML_Repartition_Set_StartLevel(ml_object, 1); */ /* default: 1 */
   /* ML_Repartition_Set_Partitioner(ml_object, ML_USEPARMETIS); */ /* default: ML_USEZOLTAN */
 
-  ML_Aggregate_Set_Dimensions(agg_object, *Ndof);
+  /* ML takes the number of space dimensions here and asserts that it is 1 to 3; Ndof is 6 for shells and beams */
+  ML_Aggregate_Set_Dimensions(agg_object, *Ndof < 3 ? *Ndof : 3);
 
   /* Generate MultiGrid */
   /* N_levels = ML_Gen_MGHierarchy_UsingAggregation(ml_object, 0, ML_INCREASING, agg_object); */

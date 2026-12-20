@@ -1,0 +1,16 @@
+!!
+!! ML (PRECOND=5) test : ML_MaxLevels=1 (4th value of the ML options) on the model of ML
+!! With a single level, the coarsest solver works on the matrix of the analysis itself
+!! (NDOF=3), which it reads row by row from HEC-MW, instead of one made by ML.
+!! Reference: the same results as ML, which is solved with more than one level.
+!!
+!BOUNDARY
+  FIX, 1, 3,   0.0
+!CLOAD
+  CL1,    3,  -1.0
+!SOLVER,METHOD=CG,PRECOND=5,ITERLOG=NO,TIMELOG=NO,LOGLEVEL=1
+ 10000, 1
+ 1.0e-8, 1.0, 0.0
+ 0, 0, 0, 1
+!WRITE,RESULT
+!END

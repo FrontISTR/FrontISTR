@@ -1,0 +1,15 @@
+!!
+!! PipeCG test : ZERO_RZ with METHOD=PipeCG, which has its own check of the inner product
+!! Reference: the tip displacements are F*L/(E*A) = 1/1000 and -1/1000.
+!!
+!SOLUTION, TYPE=STATIC
+!BOUNDARY
+  ROOT, 1, 3, 0.0
+  TIP, 2, 3, 0.0
+!CLOAD
+  TIP, 1, 1.0
+!SOLVER,METHOD=PipeCG,PRECOND=3,ITERLOG=NO,TIMELOG=YES,METHOD2=GMRES
+ 10000, 1
+ 1.0e-8, 1.0, 0.0
+!WRITE,RESULT
+!END
