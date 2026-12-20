@@ -221,9 +221,10 @@ contains
   !> fval(:,i) holds the i-th data line, ending with the temperature if depends=1,
   !> or with the temperature and the degree of cure if depends=2 (ISOTROPIC only).
   !> Returns 1 if ipt, depends or the shape of fval is out of these. Writes the reason and returns 1
-  !> if fval has no line, if a constant of ORTHOTROPIC is not positive, or if a stiffness is not positive definite.
+  !> if fval has no line, if E1, E2, E3, G12, G13 or G23 of ORTHOTROPIC is not positive, or if the stiffness of an
+  !> orthotropic material is not positive definite.
   integer function fstr_ctrl_set_ELASTICITY( mattype, matval, dict, ipt, depends, fval )
-    use m_ElasticLinear, only: isPositiveDefinite_orthoStiffness
+    use m_ElasticLinear, only: isPositiveDefinite_orthoElastic, isPositiveDefinite_orthoStiffness
     integer(kind=kint), intent(inout) :: mattype
     real(kind=kreal),intent(inout)    :: matval(:)
     type(DICT_STRUCT), pointer        :: dict
@@ -265,6 +266,12 @@ contains
         if( fval(1,i)<=0.d0 .or. fval(2,i)<=0.d0 .or. fval(3,i)<=0.d0  .or.  &
             fval(7,i)<=0.d0 .or. fval(8,i)<=0.d0 .or. fval(9,i)<=0.d0 ) then
           call write_store_error( 'ELASTIC : E1, E2, E3, G12, G13 and G23 of ORTHOTROPIC must be positive.' )
+          fstr_ctrl_set_ELASTICITY = 1
+          return
+        endif
+        if( .not. isPositiveDefinite_orthoElastic( fval(1:9,i) ) ) then
+          call write_store_error( &
+            'ELASTIC : nu12, nu13 and nu23 must give a positive definite orthotropic stiffness.' )
           fstr_ctrl_set_ELASTICITY = 1
           return
         endif

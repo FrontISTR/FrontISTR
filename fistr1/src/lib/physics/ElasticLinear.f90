@@ -209,6 +209,34 @@ contains
 
   end subroutine
 
+  !> Whether the elastic matrix of an orthotropic material given by its engineering constants (MC_ORTHOELASTIC)
+  !> is positive definite
+  !> consts: E1, E2, E3, nyu12, nyu13, nyu23, G12, G13 and G23
+  pure logical function isPositiveDefinite_orthoElastic( consts )
+    real(kind=kreal), intent(in) :: consts(9)
+    real(kind=kreal) :: E1, E2, E3, nyu12, nyu13, nyu23, nyu21, nyu31, nyu32, minor2, det
+
+    isPositiveDefinite_orthoElastic = .false.
+    if( any( consts(1:3)<=0.d0 ) .or. any( consts(7:9)<=0.d0 ) ) return
+
+    E1    = consts(1)
+    E2    = consts(2)
+    E3    = consts(3)
+    nyu12 = consts(4)
+    nyu13 = consts(5)
+    nyu23 = consts(6)
+    nyu21 = E2/E1*nyu12
+    nyu31 = E3/E1*nyu13
+    nyu32 = E3/E2*nyu23
+
+    ! the leading principal minors of the compliance of the normal stresses, scaled by E1, E2 and E3
+    ! det is 1/delta1 of calElasticMatrix_ortho
+    minor2 = 1.d0 - nyu12*nyu21
+    det = minor2 - nyu23*nyu32 - nyu13*nyu31 - 2.d0*nyu21*nyu32*nyu13
+
+    isPositiveDefinite_orthoElastic = .not. ( minor2<=0.d0 .or. det<=0.d0 )
+  end function isPositiveDefinite_orthoElastic
+
   !> Whether the elastic matrix of an orthotropic material given by its stiffness (MC_ORTHOSTIFFNESS) is positive definite
   !> consts: D1111, D1122, D2222, D1133, D2233, D3333, D1212, D1313 and D2323 of the material axes
   pure logical function isPositiveDefinite_orthoStiffness( consts )

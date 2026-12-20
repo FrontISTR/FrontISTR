@@ -48,7 +48,7 @@ foreach(case data_line solver_twice parameters unknown_card static_frequency fre
     visco_dload_new visco_temperature visco_cetol material_cnt_defined material_cnt_undefined
     orientation_after orientation_cylindrical orientation_offset orientation_parameter
     orientation_axis orientation_line orientation_twice orientation_undefined section_orientation
-    elastic_not_definite elastic_one_line ortho_up)
+    elastic_not_definite elastic_engineering_not_definite elastic_engineering_definite elastic_one_line ortho_up)
   add_test(NAME test_serial_unit/input/${case}
     COMMAND ${CMAKE_COMMAND}
       -DPROGRAM=$<TARGET_FILE:fistr1>

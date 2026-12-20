@@ -259,6 +259,19 @@ elseif(CASE STREQUAL "elastic_not_definite")
   set(found "*ELASTIC (line:${line}) : the data lines are not stored")
   # the reason is written by the store of the material
   list(APPEND found "ELASTIC : the orthotropic stiffness must be positive definite.")
+elseif(CASE STREQUAL "elastic_engineering_not_definite")
+  # nu12 of the second set of the table must be less than sqrt(E1/E2) = 0.5
+  set(e "*Elastic, TYPE=ENGINEERING CONSTANTS\n50000., 200000., 40000., 0.3, 0., 0., 20000., 18000.\n15000., 0.\n")
+  replace_material("${e}50000., 200000., 40000., 0.6, 0., 0., 20000., 18000.\n15000., 100.\n")
+  set(status 2)
+  set(found "*ELASTIC (line:${line}) : the data lines are not stored")
+  # the reason is written by the store of the material
+  list(APPEND found "ELASTIC : nu12, nu13 and nu23 must give a positive definite orthotropic stiffness.")
+elseif(CASE STREQUAL "elastic_engineering_definite")
+  # nu12 is just below sqrt(E1/E2) = 0.5
+  set(e "*Elastic, TYPE=ENGINEERING CONSTANTS\n50000., 200000., 40000., 0.49, 0., 0., 20000., 18000.\n15000.\n")
+  replace_material("${e}")
+  set(absent "positive definite")
 elseif(CASE STREQUAL "elastic_one_line")
   # hecmw1 reads each line of 10 values as a set
   set(e "210000., 70000., 70000., 0.3, 0.3, 0.3, 80000., 80000., 27000.")

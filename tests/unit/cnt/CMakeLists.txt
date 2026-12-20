@@ -7,7 +7,8 @@ foreach(case embed_smoothing hyperelastic_cauchy contact_algo_augiter contact_al
     contact_algo_eps_fric_band_range contact_interaction elastic_dependencies plastic_no_data
     elastic_no_data creep_no_data expansion_no_data plastic_swift_no_data plastic_multilinear_one_line
     plastic_multilinear_first_strain plastic_mohr_dependencies plastic_mohr_negative_strain
-    hyperelastic_neohooke_d0 elastic_ortho_nonpositive
+    hyperelastic_neohooke_d0 elastic_ortho_nonpositive elastic_ortho_not_definite elastic_ortho_definite
+    elastic_ortho_not_definite_table
     dynamic_scheme step_no_grpid boundary_grpid write_frequency
     contact_pair_node_elem embed_pair_node_surf embed_pair_node_elem friction_after_contact
     contact_on_embed_pair embed_on_contact_pair dload_type dload_type_dynamic dload_type_prefix
