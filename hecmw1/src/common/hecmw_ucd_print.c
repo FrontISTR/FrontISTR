@@ -103,7 +103,7 @@ static int ucd_print(const struct hecmwST_local_mesh *mesh,
   }
 
   if ((fp = fopen(ofname, "w")) == NULL) {
-    HECMW_set_error(errno, "");
+    HECMW_set_error(errno, "File: %s", ofname);
     return -1;
   }
 

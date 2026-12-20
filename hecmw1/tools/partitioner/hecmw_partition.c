@@ -9223,6 +9223,7 @@ extern struct hecmwST_local_mesh *HECMW_partition_inner(
   int rtc;
   int i;
   int error_in_ompsection = 0;
+  int error_in_print      = 0;
   int error_in_any_rank   = 0;
 
   if (global_mesh == NULL) {
@@ -9367,8 +9368,13 @@ extern struct hecmwST_local_mesh *HECMW_partition_inner(
 
   if (cont_data->is_print_part == 1) {
     if (global_mesh->my_rank == 0) {
-      print_part(global_mesh, cont_data->part_file_name);
+      rtc = print_part(global_mesh, cont_data->part_file_name);
+      if (rtc != RTC_NORMAL) error_in_print = 1;
     }
+    /* only rank 0 writes the file, and the others stop with it */
+    rtc = HECMW_Allreduce(&error_in_print, &error_in_any_rank, 1, HECMW_INT,
+                          HECMW_MAX, HECMW_comm_get_comm());
+    if (rtc != 0 || error_in_any_rank) goto error;
   }
 
     rtc = spdup_makelist_main(global_mesh);
@@ -9568,8 +9574,13 @@ extern struct hecmwST_local_mesh *HECMW_partition_inner(
 
   if (cont_data->is_print_ucd == 1) {
     if (global_mesh->my_rank == 0) {
-      print_ucd_entire(global_mesh, cont_data->ucd_file_name);
+      rtc = print_ucd_entire(global_mesh, cont_data->ucd_file_name);
+      if (rtc != RTC_NORMAL) error_in_print = 1;
     }
+    /* only rank 0 writes the file, and the others stop with it */
+    rtc = HECMW_Allreduce(&error_in_print, &error_in_any_rank, 1, HECMW_INT,
+                          HECMW_MAX, HECMW_comm_get_comm());
+    if (rtc != 0 || error_in_any_rank) goto error;
   }
 
   rtc = HECMW_Allreduce(num_elem, sum_elem, global_mesh->n_subdomain, HECMW_INT,
