@@ -245,7 +245,8 @@ int section_test()
         2,
         3,
     };
-    hecmw_api_mesh_set_element(mesh,1,elemtype,elem,sectID);
+    hecmw_api_mesh_set_element(mesh,3,elemtype,elem,sectID);
+    assert(hecmw_api_mesh_n_sect(mesh)==3);
 
     hecmw_sect_type sectype[] = {
       SOLID_SECTION,
