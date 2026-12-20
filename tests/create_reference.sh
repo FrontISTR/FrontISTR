@@ -80,8 +80,9 @@ for path in $(find . -not -path "./_archive/*" -type f \( -name "*.msh" -o -name
   hres=${mesh%.*}_heat.res
   [ "${mesh##*.}" = "inp" ] && MESHTYPE=INP || MESHTYPE=HECMW-ENTIRE
 
-  # A problem with expected.txt (numerical) is decided by it alone and has no reference results
-  if [ -e $dir/expected.txt ]; then
+  # A problem with expected.txt (numerical) is decided by it alone and has no reference results.
+  # Neither has a case that must stop (.exit)
+  if [ -e $dir/expected.txt ] || [ -e $dir/${mesh%.*}.exit ]; then
     continue
   fi
   if ls $dir/${res}.* > /dev/null 2>&1; then
