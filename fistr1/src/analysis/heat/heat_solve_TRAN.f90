@@ -44,8 +44,9 @@ contains
     end_time = fstrHEAT%STEP_EETIME(ISTEP)
     DELMIN = fstrHEAT%STEP_DELMIN(ISTEP)
     DELMAX = fstrHEAT%STEP_DELMAX(ISTEP)
+    ! a steady step has no time increment to shorten
+    if(fstrHEAT%is_steady == 1) DELMIN = 0.0d0
 
-    is_end = .false.
     hecMAT%NDOF = 1
     hecMAT%Iarray(98) = 1 !Assembly complete
     hecMAT%X = 0.0d0
@@ -85,7 +86,7 @@ contains
       if( fstrHEAT%is_steady == 1 ) then
         is_end = .true.
       else
-        if( (end_time - next_time) / end_time < 1.d-12 ) is_end = .true.
+        is_end = (end_time - next_time) / end_time < 1.d-12
       endif
 
       if( 0.0d0 < DELMIN .and. fstrHEAT%timepoint_id > 0 ) then
