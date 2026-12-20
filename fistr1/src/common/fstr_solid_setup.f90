@@ -388,6 +388,9 @@ contains
       if( hecMESH%elem_type(i)==301 ) fstrSOLID%elements(i)%etype=111
       if (hecmw_is_etype_link(fstrSOLID%elements(i)%etype)) cycle
       if (hecmw_is_etype_patch(fstrSOLID%elements(i)%etype)) cycle
+      ! the interface elements for heat conduction have no quadrature points
+      if( solution_type == kstPRECHECK .and. hecmw_is_etype_interface(fstrSOLID%elements(i)%etype) &
+        .and. fstrSOLID%elements(i)%etype /= fe_if_line2n ) cycle
 
       isect= hecMESH%section_ID(i)
       if( isect<0 .or. isect>hecMESH%section%n_sect )   &
