@@ -1753,16 +1753,16 @@ contains
   !-----------------------------------------------------------------------------!
   !> Stored as !CREEP of a cnt file of TYPE=NORTON in the material of the last *MATERIAL, which must have *ELASTIC
   !> before it. The data lines are A, n and m of the creep strain rate A sigma^n t^m of the total
-  !> time t, followed by the temperature of a table. LAW=NORTON, the default, and LAW=TIME are this law, and so is
-  !> LAW=STRAIN of m = 0. The creep strain increases in the steps of *VISCO. Without *PLASTIC, the material is of
-  !> the zero yield stress without hardening, and so is *PLASTIC of zero stresses before *CREEP.
-  !> The other *PLASTIC stops, since a material is either plastic or of creep.
+  !> time t, followed by the temperature of a table. LAW=NORTON and LAW=TIME are this law, and so is LAW=STRAIN of
+  !> m = 0. LAW can be omitted only with m = 0, since the laws differ with the other m. The creep strain increases in
+  !> the steps of *VISCO. Without *PLASTIC, the material is of the zero yield stress without hardening, and so is
+  !> *PLASTIC of zero stresses before *CREEP. The other *PLASTIC stops, since a material is either plastic or of creep.
   subroutine fstr_setup_inp_CREEP( ctrl, P )
     implicit none
     integer(kind=kint) :: ctrl
     type(fstr_param_pack) :: P
 
-    integer(kind=kint) :: rcode, cid, law, depends, mtype
+    integer(kind=kint) :: rcode, cid, law, is_law, depends, mtype
     real(kind=kreal), allocatable :: fval(:,:)
     type(tTable), pointer :: elastic
     logical :: ierr
@@ -1777,6 +1777,8 @@ contains
           abs( P%SOLID%materials(cid)%variables(M_PLCONST2) ) > 0.d0 ) &
         call fstr_setup_inp_err_stop( ctrl, 'with *PLASTIC other than of zero stresses is not supported yet' )
     endif
+    is_law = 0
+    rcode = fstr_ctrl_get_param_ex( ctrl, 'LAW ', '# ', 0, 'E', is_law )
     law = 1
     rcode = fstr_ctrl_get_param_ex( ctrl, 'LAW ', 'NORTON,TIME,STRAIN,USER ', 0, 'P', law )
     if( rcode /= 0 ) call fstr_ctrl_err_stop
@@ -1786,6 +1788,8 @@ contains
     if( depends == 1 .and. P%MESH%hecmw_flag_initcon == 1 .and. P%SOLID%TEMP_ngrp_tot == 0 ) &
       call fstr_setup_inp_err_stop( ctrl, &
         'a table of temperatures with *INITIAL CONDITIONS and without *TEMPERATURE is not supported yet' )
+    if( is_law == 0 .and. any( abs( fval(3,:) ) > 0.d0 ) ) &
+      call fstr_setup_inp_err_stop( ctrl, 'm other than 0 needs LAW=NORTON or LAW=TIME' )
     if( law == 3 .and. any( abs( fval(3,:) ) > 0.d0 ) ) &
       call fstr_setup_inp_err_stop( ctrl, 'LAW=STRAIN with m other than 0 is not supported yet' )
     rcode = fstr_ctrl_set_VISCOPLASTICITY( P%SOLID%materials(cid)%mtype, P%SOLID%materials(cid)%dict, depends, fval )
