@@ -206,7 +206,8 @@ contains
     if( CLUSTERMKL_DEBUG>0 .and. myrank==0 ) call print_iparm_parameters()
 
 #else
-    stop "MKL Pardiso not available"
+    write(*,*) 'ERROR: MKL Pardiso not available'
+    call hecmw_abort(hecmw_comm_get_comm(), HECMW_EXIT_SOLVER_SETUP)
 #endif
   end subroutine hecmw_clustermkl_wrapper
 

@@ -124,7 +124,8 @@ contains
     endif
 
 #else
-    stop "MUMPS not available"
+    write(*,*) 'ERROR: MUMPS not available'
+    call hecmw_abort(hecmw_comm_get_comm(), HECMW_EXIT_SOLVER_SETUP)
 #endif
   end subroutine hecmw_mumps_wrapper
 

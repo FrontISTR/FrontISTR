@@ -80,7 +80,7 @@ contains
     if (mpc_method /= 1) then
       write(*,*) 'ERROR: MPCMETHOD other than penalty is not available for MUMPS solver', &
           ' in contact analysis without elimination'
-      stop
+      call hecmw_abort(hecmw_comm_get_comm(), HECMW_EXIT_SOLVER_SETUP)
     endif
     call hecmw_mat_ass_equation(hecMESH, hecMAT)
     call hecmw_mat_ass_equation_rhs(hecMESH, hecMAT)

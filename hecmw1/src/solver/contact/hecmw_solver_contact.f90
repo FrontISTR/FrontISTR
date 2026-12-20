@@ -65,7 +65,7 @@ contains
       if( writelog ) write(*,*) 'solve contact without elimination'
       if( solver_type==1 )then
         write(*,*) 'ERROR: iterative solver without elimination not available in contact analysis'
-        call hecmw_abort(hecmw_comm_get_comm())
+        call hecmw_abort(hecmw_comm_get_comm(), HECMW_EXIT_SOLVER_SETUP)
       else if( solver_type==3 )then
         call solve_LINEQ_MKL_contact_init(hecMESH,is_sym)
       elseif( solver_type==5 ) then
@@ -74,13 +74,13 @@ contains
         if( hecmw_comm_get_size() > 1) then
           write(*,*) 'ERROR: !SOLVER,METHOD=DIRECTmf not available in parallel contact analysis',&
               ' without elimination; specify CONTACT_ELIM=1 or use MUMPS or DIRECTmkl instead'
-          call hecmw_abort(hecmw_comm_get_comm())
+          call hecmw_abort(hecmw_comm_get_comm(), HECMW_EXIT_SOLVER_SETUP)
         endif
         call solve_LINEQ_mf_contact_init(is_sym)
       else
         write(*,*) 'ERROR: specified solver not available in contact analysis without elimination;',&
             ' please use MUMPS or DIRECTmkl instead'
-        call hecmw_abort(hecmw_comm_get_comm())
+        call hecmw_abort(hecmw_comm_get_comm(), HECMW_EXIT_SOLVER_SETUP)
       endif
     endif
   end subroutine solve_LINEQ_contact_init
@@ -124,7 +124,7 @@ contains
     else
       if( solver_type==1 )then
         write(*,*) 'ERROR: iterative solver without elimination not available in contact analysis'
-        call hecmw_abort(hecmw_comm_get_comm())
+        call hecmw_abort(hecmw_comm_get_comm(), HECMW_EXIT_SOLVER_SETUP)
       elseif( solver_type==3 )then
         call solve_LINEQ_MKL_contact(hecMESH,hecMAT,hecEBC,istat)
       elseif( solver_type==5 ) then
@@ -133,14 +133,14 @@ contains
         if( hecmw_comm_get_size() > 1) then
           write(*,*) 'ERROR: !SOLVER,METHOD=DIRECTmf not available in parallel contact analysis',&
               ' without elimination; specify CONTACT_ELIM=1 or use MUMPS or DIRECTmkl instead'
-          call hecmw_abort(hecmw_comm_get_comm())
+          call hecmw_abort(hecmw_comm_get_comm(), HECMW_EXIT_SOLVER_SETUP)
         else
           call solve_LINEQ_mf_contact(hecMESH,hecMAT,hecEBC,istat)
         endif
       else
         write(*,*) 'ERROR: specified solver not available in contact analysis without elimination;',&
             ' please use MUMPS or DIRECTmkl instead'
-        call hecmw_abort(hecmw_comm_get_comm())
+        call hecmw_abort(hecmw_comm_get_comm(), HECMW_EXIT_SOLVER_SETUP)
       endif
     endif
 
