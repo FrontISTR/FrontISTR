@@ -29,8 +29,6 @@
 #   rmerge_global_step.txt  a step whose *global block must pass rmerge unchanged
 #   rmerge_count.txt        numbers of the nodes, the elements, the node items and the element
 #                           items in the results merged by rmerge
-#   is_tet_tet2.txt         adds "!TET_TET2, ON" to hecmw_ctrl.dat
-#   istrain.dat             copied into the working directory
 #
 # <name> is the mesh file name without the extension. MPI results are merged by rmerge before comparing.
 # A case passes when every run ends normally and every comparison passes.
@@ -92,9 +90,6 @@ cat <<EOL >> hecmw_ctrl.dat
 !RESULT,NAME=fstrTEMP,IO=IN
 ${hres}
 EOL
-  fi
-  if [ -e $ref_dir/is_tet_tet2.txt ]; then
-    echo "!TET_TET2, ON" >> hecmw_ctrl.dat
   fi
 }
 
@@ -481,9 +476,6 @@ for mesh_path in $(find $target -type f \( -name "*.msh" -o -name "*.inp" \)); d
   #
   cp -r $ref_dir/$mesh $test_dir
   cp -r $ref_dir/$cnt $test_dir
-  if [ -e $ref_dir/istrain.dat ]; then
-    cp -r $ref_dir/istrain.dat $test_dir
-  fi
   [ "${mesh##*.}" = "inp" ] && ENTIRETYPE=INP || ENTIRETYPE=HECMW-ENTIRE
   [ $mpi_num_process -gt 1 ] && MESHTYPE=HECMW-DIST || MESHTYPE=$ENTIRETYPE
   # refined by fistr1, after the partitioning
