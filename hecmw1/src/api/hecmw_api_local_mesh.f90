@@ -536,6 +536,9 @@ contains
     count = ie - is + 1
   end subroutine
 
+  !> @brief Retrieve the number of sections
+  !! @param[in] mesh : Mesh handler
+  !! @return The number of sections
   integer(c_int) function hecmw_api_mesh_n_sect(mesh) &
     bind(C,name='hecmw_api_mesh_n_sect')
     implicit none
@@ -545,14 +548,19 @@ contains
     hecmw_api_mesh_n_sect = hecMESH%section%n_sect
   end function
 
-  subroutine hecmw_api_mesh_set_section(mesh,sectype,secopt,mat) &
+  !> @brief Set section type, option and material ID
+  !! @param[in] mesh : Mesh handler
+  !! @param[in] sectype : Section type
+  !! @param[in] secopt : Section option (auxiliary parameter for the element type)
+  !! @param[in] matid : Material Id
+  subroutine hecmw_api_mesh_set_section(mesh,sectype,secopt,matid) &
     bind(C,name='hecmw_api_mesh_set_section')
     use hecmw_util
     implicit none
     type(c_ptr), value                :: mesh
     integer(c_int), intent(in)        :: sectype(*)
     integer(c_int), intent(in)        :: secopt(*)
-    integer(c_int), intent(in)        :: mat(*)
+    integer(c_int), intent(in)        :: matid(*)
 
     integer :: i, i_index, r_index, nnn
     type(hecmwST_local_mesh), pointer :: hecMESH
@@ -590,7 +598,7 @@ contains
 
     nnn = hecMESH%section%sect_mat_ID_index(hecMESH%section%n_sect)
     allocate(hecMESH%section%sect_mat_ID_item(nnn))
-    hecMESH%section%sect_mat_ID_item(1:nnn) = mat(1:nnn)
+    hecMESH%section%sect_mat_ID_item(1:nnn) = matid(1:nnn)
 
     nnn = hecMESH%section%sect_I_index(hecMESH%section%n_sect)
     allocate(hecMESH%section%sect_I_item(nnn))
@@ -600,6 +608,10 @@ contains
 
   end subroutine
 
+  !> @brief Retrieve section type
+  !! @param[in] mesh : Mesh handler
+  !! @param[in] i : Section Number
+  !! @return Section type
   integer(c_int) function hecmw_api_mesh_sect_type(mesh,i) &
     bind(C,name='hecmw_api_mesh_sect_type')
     implicit none
@@ -610,16 +622,24 @@ contains
     hecmw_api_mesh_sect_type = hecMESH%section%sect_type(i)
   end function
 
-  integer(c_int) function hecmw_api_mesh_secopt(mesh,i) &
-    bind(C,name='hecmw_api_mesh_secopt')
+  !> @brief Retrieve section option
+  !! @param[in] mesh : Mesh handler
+  !! @param[in] i : Section Number
+  !! @return Section option
+  integer(c_int) function hecmw_api_mesh_sect_opt(mesh,i) &
+    bind(C,name='hecmw_api_mesh_sect_opt')
     implicit none
     type(c_ptr), value :: mesh
     integer(c_int), value :: i
     type(hecmwST_local_mesh), pointer :: hecMESH
     call c_f_pointer(cptr=mesh, fptr=hecMESH)
-    hecmw_api_mesh_secopt = hecMESH%section%sect_opt(i)
+    hecmw_api_mesh_sect_opt = hecMESH%section%sect_opt(i)
   end function
 
+  !> @brief Retrieve material id
+  !! @param[in] mesh : Mesh handler
+  !! @param[in] i : Section Number
+  !! @return Material id
   integer(c_int) function hecmw_api_mesh_sect_mat_ID(mesh,i) &
     bind(C,name='hecmw_api_mesh_sect_mat_ID')
     implicit none
@@ -631,6 +651,10 @@ contains
       hecMESH%section%sect_mat_ID_index(i) )
   end function
 
+  !> @brief Set solid section parameter
+  !! @param[in] mesh : Mesh handler
+  !! @param[in] i : Section Number
+  !! @param[in] area : Cross sectional area
   subroutine hecmw_api_mesh_set_solid_section(mesh,i,area) &
     bind(C,name='hecmw_api_mesh_set_solid_section')
     implicit none
@@ -644,6 +668,11 @@ contains
     hecMESH%section%sect_R_item(r_index) = area
   end subroutine
 
+  !> @brief Set shell section parameters
+  !! @param[in] mesh : Mesh handler
+  !! @param[in] i : Section Number
+  !! @param[in] num_integ : Number of integration points in the shell cross-sectional direction
+  !! @param[in] thick : Shell cross section thickness
   subroutine hecmw_api_mesh_set_shell_section(mesh,i,num_integ,thick) &
     bind(C,name='hecmw_api_mesh_set_shell_section')
     implicit none
@@ -660,12 +689,19 @@ contains
     hecMESH%section%sect_R_item(r_index) = thick
   end subroutine
 
-  subroutine hecmw_api_mesh_set_beam_section(mesh,i,vx,vy,vz,area,lyy,lzz,jx) &
+  !> @brief Set shell beam parameters
+  !! @param[in] mesh : Mesh handler
+  !! @param[in] i : Section Number
+  !! @param[in] vx, vy, vz : Direction cosine of reference axis
+  !! @param[in] area : Area of cross section
+  !! @param[in] iyy, izz : Second moment of cross section
+  !! @param[in] jx : Torsion constant of cross section
+  subroutine hecmw_api_mesh_set_beam_section(mesh,i,vx,vy,vz,area,iyy,izz,jx) &
     bind(C,name='hecmw_api_mesh_set_beam_section')
     implicit none
     type(c_ptr), value :: mesh
     integer(c_int), value, intent(in) :: i
-    real(c_double), value, intent(in) :: vx,vy,vz,area,lyy,lzz,jx
+    real(c_double), value, intent(in) :: vx,vy,vz,area,iyy,izz,jx
     integer :: r_index
     type(hecmwST_local_mesh), pointer :: hecMESH
     call c_f_pointer(cptr=mesh, fptr=hecMESH)
@@ -674,11 +710,15 @@ contains
     hecMESH%section%sect_R_item(r_index-5) = vy
     hecMESH%section%sect_R_item(r_index-4) = vz
     hecMESH%section%sect_R_item(r_index-3) = area
-    hecMESH%section%sect_R_item(r_index-2) = lyy
-    hecMESH%section%sect_R_item(r_index-1) = lzz
+    hecMESH%section%sect_R_item(r_index-2) = iyy
+    hecMESH%section%sect_R_item(r_index-1) = izz
     hecMESH%section%sect_R_item(r_index)   = jx
   end subroutine
 
+  !> @brief Get solid section parameter
+  !! @param[in] mesh : Mesh handler
+  !! @param[in] i : Section Number
+  !! @param[out] area : Cross sectional area
   subroutine hecmw_api_mesh_get_solid_section(mesh,i,area) &
     bind(C,name='hecmw_api_mesh_get_solid_section')
     implicit none
@@ -690,6 +730,11 @@ contains
     area = hecMESH%section%sect_R_item(hecMESH%section%sect_R_index(i))
   end subroutine
 
+  !> @brief Get shell section parameters
+  !! @param[in] mesh : Mesh handler
+  !! @param[in] i : Section Number
+  !! @param[out] num_integ : Number of integration points in the shell cross-sectional direction
+  !! @param[out] thick : Shell cross section thickness
   subroutine hecmw_api_mesh_get_shell_section(mesh,i,num_integ,thick) &
     bind(C,name='hecmw_api_mesh_get_shell_section')
     implicit none
@@ -703,6 +748,13 @@ contains
     thick = hecMESH%section%sect_R_item(hecMESH%section%sect_R_index(i))
   end subroutine
 
+  !> @brief Set shell beam parameters
+  !! @param[in] mesh : Mesh handler
+  !! @param[in] i : Section Number
+  !! @param[out] vx, vy, vz : Direction cosine of reference axis
+  !! @param[out] area : Area of cross section
+  !! @param[out] iyy, izz : Second moment of cross section
+  !! @param[out] jx : Torsion constant of cross section
   subroutine hecmw_api_mesh_get_beam_section(mesh,i,vx,vy,vz,area,iyy,izz,jx) &
     bind(C,name='hecmw_api_mesh_get_beam_section')
     implicit none
