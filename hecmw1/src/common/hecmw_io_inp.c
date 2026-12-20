@@ -3876,10 +3876,12 @@ static int read_beamsect_data(double *val, int max, char *msg,
  * compute the constants of the section, and the second one the 1-direction,
  * which is (0, 0, -1) if it is omitted. The 1-direction is the reference axis,
  * along which the first dimension of RECT, CIRC and BOX is, and a dimension of
- * RECT and CIRC given alone is that of both directions. A card that cannot be
- * made into the section of FrontISTR stops the reading of an inp file alone,
- * and is skipped with a warning when the file is only the mesh of a cnt file,
- * as every *BEAM SECTION was skipped before. */
+ * RECT and CIRC given alone is that of both directions. CIRC is an ellipse, and
+ * its dimensions are the diameters, not the radii. One dimension alone is told
+ * with a warning, since it may be meant as a radius, as the first one of PIPE
+ * is. A card that cannot be made into the section of FrontISTR stops the
+ * reading of an inp file alone, and is skipped with a warning when the file is
+ * only the mesh of a cnt file, as every *BEAM SECTION was skipped before. */
 static int read_beam_section(void) {
   int token, i, n, is_offset, has_orientation = 0, kind = -1;
   int msgno = HECMW_IO_INP_E3200;
@@ -4001,6 +4003,11 @@ static int read_beam_section(void) {
       goto problem;
     }
   }
+  if (beamsect_kind[kind].shape == HECMW_SECT_BEAM_CIRC && n == 1)
+    log_warn(HECMW_IO_INP_W3203,
+             "SECTION=CIRC takes the diameters, not the radius; %g is the "
+             "diameter in both directions",
+             dim[0]);
   sect.sect.beam.shape = beamsect_kind[kind].shape;
   sect.sect.beam.ndim  = beamsect_kind[kind].ndim_max;
   for (i = 0; i < sect.sect.beam.ndim; i++)

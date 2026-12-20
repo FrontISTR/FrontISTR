@@ -260,6 +260,7 @@ struct hecmw_msgent hecmw_msg_table[] = {
 	{HECMW_IO_INP_W0095,"HECMW-IO-INP-W0095","Redefined material information, updated"},
 	{HECMW_IO_INP_W0097,"HECMW-IO-INP-W0097","Unsupported keyword found"},
 	{HECMW_IO_INP_W0099,"HECMW-IO-INP-W0099","Skipped unsupported keyword"},
+	{HECMW_IO_INP_W3203,"HECMW-IO-INP-W3203","*BEAM SECTION: One dimension for an ellipse"},
 	{HECMW_IO_W1001,"HECMW-IO-W1001","Checking element: Element already defined, updated"},
 	{HECMW_IO_W1002,"HECMW-IO-W1002","Checking element group: Element not found, ignored"},
 	{HECMW_IO_W1003,"HECMW-IO-W1003","Checking element group: Duplicate element found, ignored"},

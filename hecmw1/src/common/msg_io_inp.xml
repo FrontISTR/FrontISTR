@@ -346,6 +346,10 @@
 			<message>*BEAM SECTION: Cannot make the beam section</message>
 			<description>*BEAM SECTIONの指定を梁の断面にできない</description>
 		</define>
+		<define type="warning" name="W3203">
+			<message>*BEAM SECTION: One dimension for an ellipse</message>
+			<description>*BEAM SECTIONの楕円の寸法が1つだけ指定された</description>
+		</define>
 	</table>
 </msg-table>
 

@@ -650,6 +650,13 @@ elseif(CASE MATCHES "^beam_")
     set(found "HECMW-IO-INP-W0097"
       "model.inp:${line}: *BEAM SECTION: ORIENTATION is skipped, since the material of a beam is isotropic"
       "FrontISTR Completed !!")
+  elseif(CASE STREQUAL "beam_circ_one_dimension")
+    string(APPEND mesh "*BEAM SECTION, ELSET=EBEAM, MATERIAL=STEEL, SECTION=CIRC\n0.1\n")
+    set(status 0)
+    math(EXPR line "${line} + 1")
+    set(found "HECMW-IO-INP-W3203"
+      "model.inp:${line}: SECTION=CIRC takes the diameters, not the radius; 0.1 is the diameter in both directions"
+      "FrontISTR Completed !!")
   else()
     message(FATAL_ERROR "Unknown case: ${CASE}")
   endif()
