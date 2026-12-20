@@ -4133,6 +4133,7 @@ static int read_beam_section(void) {
   sect.split_from = NULL;
   sect.next       = NULL;
   if (HECMW_io_add_sect(&sect) == NULL) return -1;
+  if (add_mat_name(&sect_mat, material)) return -1;
   return 0;
 
 header_problem:

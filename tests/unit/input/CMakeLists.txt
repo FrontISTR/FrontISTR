@@ -22,7 +22,7 @@ foreach(case data_line solver_twice parameters unknown_card static_frequency fre
     contact_param contact_node_slave contact_surface contact_plane contact_second_order contact_warnings
     tie_cyclic tie_warnings friction_outside
     beam_offset beam_box_walls beam_pipe_thickness beam_nodal_thickness beam_orientation
-    beam_circ_one_dimension
+    beam_circ_one_dimension beam_no_elastic beam_plastic
     hyperelastic_nlgeom_no hyperelastic_d_zero hyperelastic_table hyperelastic_ogden hyperelastic_order
     hyperelastic_elastic elastic_hyperelastic hyperelastic_dynamic hyperelastic_frequency contact_hyperelastic_first
     hyperelastic_nlgeom_later thermal_material thermal_material_one thermal_elemcheck
