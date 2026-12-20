@@ -511,6 +511,19 @@ contains
     deallocate(states_prev)
   end subroutine scan_contact_state
 
+  !> Rebuild what the restart file does not hold of one NODE-SURF contact object at the current configuration.
+  !! The contact state read from the file is kept.
+  subroutine rebuild_contact_state( contact, currpos, hecMESH )
+    type( tContact ), intent(inout)        :: contact      !< contact info
+    real(kind=kreal), intent(in)           :: currpos(:)   !< current coordinate of each nodes
+    type( hecmwST_local_mesh ), intent(in) :: hecMESH      !< mesh for MPI communication
+
+    if( contact%smoothing == kcsNAGATA ) then
+      call update_surface_normal( contact%master, currpos, hecMESH )
+      call create_intermediate_points( contact%master, currpos, contact%pair_name )
+    endif
+  end subroutine rebuild_contact_state
+
   !> This subroutine update contact states, which include
   !!-# Free to contact or contact to free state changes
   !!-# Clear lagrangian multipliers when free to contact
