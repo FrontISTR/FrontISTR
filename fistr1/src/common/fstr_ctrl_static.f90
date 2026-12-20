@@ -287,8 +287,9 @@ contains
     character(len=256) :: fname
 
     fstr_ctrl_get_USERLOAD = -1
+    fname = ''
     if( fstr_ctrl_get_param_ex( ctrl, 'FILE ', '# ',           0,   'F',   fname )/=0 ) return
-    if( fname=="" ) stop "You must define a file name before read in user-defined material"
+    if( fname=='' ) call fstr_setup_util_err_stop( 'fstr control file error : !ULOAD : FILE is required.' )
     if( ureadload(fname)/=0 ) call fstr_setup_util_err_stop( 'fstr control file error : !ULOAD : ureadload failed.' )
 
     fstr_ctrl_get_USERLOAD = 0
