@@ -1373,9 +1373,6 @@ contains
     end do
 
     do k= 1, NDOF
-      if (ALU(k,k) == 0.d0) then
-        stop 'ERROR: Divide by zero in ILU setup'
-      endif
       ALU(k,k)= 1.d0/ALU(k,k)
       do i= k+1, NDOF
         ALU(i,k)= ALU(i,k) * ALU(k,k)
