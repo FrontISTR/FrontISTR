@@ -8,7 +8,7 @@ module m_heat_LIB_CAPACITY
 contains
 
   subroutine heat_capacity_C1(etype, nn, ecoord, temperature, surf, lumped, &
-      fstrHEAT, IMAT)
+      material)
     use hecmw
     implicit none
     integer(kind=kint), intent(in) :: etype !< element type
@@ -18,8 +18,7 @@ contains
     real(kind=kreal) :: ecoord(3, nn)
     real(kind=kreal) :: dx, dy, dz, surf, val, temp(1), length
     real(kind=kreal) :: SPE(1), DEN(1)
-    type(fstr_heat) :: fstrHEAT
-    integer(kind=kint) :: IMAT
+    type(tMaterial), intent(in) :: material !< material properties
     logical :: ierr
 
     if(etype == 611)then
@@ -33,15 +32,15 @@ contains
     val = surf*length
 
     temp(1) = (temperature(1) + temperature(2))*0.5d0
-    call fetch_TableData( MC_SPECIFIC_HEAT, fstrHEAT%materials(IMAT)%dict, SPE, ierr, temp )
-    call fetch_TableData( MC_DENSITY, fstrHEAT%materials(IMAT)%dict, DEN, ierr, temp )
+    call fetch_TableData( MC_SPECIFIC_HEAT, material%dict, SPE, ierr, temp )
+    call fetch_TableData( MC_DENSITY, material%dict, DEN, ierr, temp )
 
     lumped(1) = val*SPE(1)*DEN(1)*0.5d0
     lumped(2) = val*SPE(1)*DEN(1)*0.5d0
   end subroutine heat_capacity_C1
 
   subroutine heat_capacity_C2(etype, nn, ecoord, temperature, thick, lumped, mass, &
-      fstrHEAT, IMAT)
+      material)
     use mMechGauss
     use m_MatMatrix
     use elementInfo
@@ -61,8 +60,7 @@ contains
     real(kind=kreal) :: gderiv(nn,2)
     real(kind=kreal) :: SPE(1), DEN(1)
     logical :: is_lumped, ierr
-    type(fstr_heat) :: fstrHEAT
-    integer(kind=kint) :: IMAT
+    type(tMaterial), intent(in) :: material !< material properties
 
     mass = 0.0d0
     lumped = 0.0d0
@@ -73,8 +71,8 @@ contains
       call getGlobalDeriv(etype, nn, naturalcoord, ecoord, det, gderiv)
 
       temp(1) = dot_product(func, temperature)
-      call fetch_TableData( MC_SPECIFIC_HEAT, fstrHEAT%materials(IMAT)%dict, SPE, ierr, temp )
-      call fetch_TableData( MC_DENSITY, fstrHEAT%materials(IMAT)%dict, DEN, ierr, temp )
+      call fetch_TableData( MC_SPECIFIC_HEAT, material%dict, SPE, ierr, temp )
+      call fetch_TableData( MC_DENSITY, material%dict, DEN, ierr, temp )
 
       D(1,1) = SPE(1)*DEN(1)*thick
       wg = getWeight(etype, LX)*det
@@ -97,7 +95,7 @@ contains
   end subroutine heat_capacity_C2
 
   subroutine heat_capacity_C3(etype, nn, ecoord, temperature, lumped, mass, &
-      fstrHEAT, IMAT)
+      material)
     use mMechGauss
     use m_MatMatrix
     use elementInfo
@@ -109,8 +107,7 @@ contains
     real(kind=kreal), intent(out) :: mass(:,:)              !< mass matrix
     real(kind=kreal), intent(out) :: lumped(:)              !< mass matrix
     real(kind=kreal), intent(in), optional :: temperature(nn) !< temperature
-    type(fstr_heat), intent(in) :: fstrHEAT
-    integer(kind=kint), intent(in) :: IMAT
+    type(tMaterial), intent(in) :: material !< material properties
     integer(kind=kint) :: i, j, LX
     real(kind=kreal) :: naturalCoord(3)
     real(kind=kreal) :: func(nn), temp(1)
@@ -129,8 +126,8 @@ contains
       call getGlobalDeriv(etype, nn, naturalcoord, ecoord, det, gderiv)
 
       temp(1) = dot_product(func, temperature)
-      call fetch_TableData( MC_SPECIFIC_HEAT, fstrHEAT%materials(IMAT)%dict, SPE, ierr, temp )
-      call fetch_TableData( MC_DENSITY, fstrHEAT%materials(IMAT)%dict, DEN, ierr, temp )
+      call fetch_TableData( MC_SPECIFIC_HEAT, material%dict, SPE, ierr, temp )
+      call fetch_TableData( MC_DENSITY, material%dict, DEN, ierr, temp )
 
       D = 0.0d0
       D(1,1) = SPE(1)*DEN(1)
@@ -154,7 +151,7 @@ contains
   end subroutine heat_capacity_C3
 
   subroutine heat_capacity_shell_731(nn, ecoord, temperature, thick, lumped, mass, &
-      fstrHEAT, IMAT)
+      material)
     use mMechGauss
     use m_MatMatrix
     use elementInfo
@@ -166,8 +163,7 @@ contains
     real(kind=kreal), intent(out) :: mass(:,:)              !< mass matrix
     real(kind=kreal), intent(out) :: lumped(:)              !< mass matrix
     real(kind=kreal), intent(in), optional :: temperature(nn) !< temperature
-    type(fstr_heat), intent(in) :: fstrHEAT
-    integer(kind=kint), intent(in) :: IMAT
+    type(tMaterial), intent(in) :: material !< material properties
     integer(kind=kint) :: i
     real(kind=kreal) :: surf, thick, temp(1)
     real(kind=kreal) :: SPE(1), DEN(1)
@@ -180,8 +176,8 @@ contains
 
     do i = 1, nn
       temp(1) = temperature(i)
-      call fetch_TableData( MC_SPECIFIC_HEAT, fstrHEAT%materials(IMAT)%dict, SPE, ierr, temp )
-      call fetch_TableData( MC_DENSITY, fstrHEAT%materials(IMAT)%dict, DEN, ierr, temp )
+      call fetch_TableData( MC_SPECIFIC_HEAT, material%dict, SPE, ierr, temp )
+      call fetch_TableData( MC_DENSITY, material%dict, DEN, ierr, temp )
 
       mass(i,i) = mass(i,i) + surf*thick*SPE(1)*DEN(1)/3.0d0
     enddo
@@ -191,7 +187,7 @@ contains
   end subroutine heat_capacity_shell_731
 
   subroutine heat_capacity_shell_741(nn, ecoord, temperature, thick, lumped, mass, &
-      fstrHEAT, IMAT)
+      material)
     use mMechGauss
     use m_MatMatrix
     use elementInfo
@@ -202,8 +198,7 @@ contains
     real(kind=kreal), intent(out) :: mass(:,:)              !< mass matrix
     real(kind=kreal), intent(out) :: lumped(:)              !< mass matrix
     real(kind=kreal), intent(in), optional :: temperature(nn) !< temperature
-    type(fstr_heat), intent(in) :: fstrHEAT
-    integer(kind=kint), intent(in) :: IMAT
+    type(tMaterial), intent(in) :: material !< material properties
     integer(kind=kint) :: i, LX, LY
     real(kind=kreal) :: thick, temp(1)
     real(kind=kreal) :: det
@@ -266,8 +261,8 @@ contains
         do i = 1, 4
           temp(1) = temp(1) + temperature(i)*H(i)
         enddo
-        call fetch_TableData( MC_SPECIFIC_HEAT, fstrHEAT%materials(IMAT)%dict, SPE, ierr, temp )
-        call fetch_TableData( MC_DENSITY, fstrHEAT%materials(IMAT)%dict, DEN, ierr, temp )
+        call fetch_TableData( MC_SPECIFIC_HEAT, material%dict, SPE, ierr, temp )
+        call fetch_TableData( MC_DENSITY, material%dict, DEN, ierr, temp )
 
         do i = 1, 4
           mass(i,i) = mass(i,i) + SPE(1)*DEN(1)*H(i)*det*thick

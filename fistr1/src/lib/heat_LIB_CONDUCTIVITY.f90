@@ -7,9 +7,8 @@ module m_heat_lib_conductivity
 contains
 
   subroutine heat_conductivity_C1(etype, nn, ecoord, temperature, surf, stiff, &
-      fstrHEAT, IMAT)
+      material)
     use hecmw
-    use m_fstr, only: fstr_heat
     use mMaterial
     implicit none
     integer(kind=kint), intent(in) :: etype !< element type
@@ -19,8 +18,7 @@ contains
     real(kind=kreal) :: ecoord(3, nn)
     real(kind=kreal) :: dx, dy, dz, surf, val, temp_i(1), length
     real(kind=kreal) :: CC(1)
-    type(fstr_heat) :: fstrHEAT
-    integer(kind=kint) :: IMAT
+    type(tMaterial), intent(in) :: material !< material properties
     logical :: ierr
 
     if(etype == 611)then
@@ -34,7 +32,7 @@ contains
     val = surf*length
 
     temp_i(1) = (temperature(1) + temperature(2))*0.5d0
-    call fetch_TableData( MC_CONDUCTIVITY, fstrHEAT%materials(IMAT)%dict, CC, ierr, temp_i )
+    call fetch_TableData( MC_CONDUCTIVITY, material%dict, CC, ierr, temp_i )
 
     stiff(1,1) =  val*CC(1)
     stiff(2,1) = -val*CC(1)
@@ -43,8 +41,7 @@ contains
   end subroutine heat_conductivity_C1
 
   subroutine heat_conductivity_C2(etype, nn, ecoord, temperature, thick, stiff, &
-      fstrHEAT, IMAT)
-    use m_fstr, only: fstr_heat
+      material)
     use mMechGauss
     use m_MatMatrix
     use elementInfo
@@ -62,8 +59,7 @@ contains
     real(kind=kreal) :: D(2,2), DN(2,nn)
     real(kind=kreal) :: gderiv(nn,2)
     real(kind=kreal) :: CC(1)
-    type(fstr_heat) :: fstrHEAT
-    integer(kind=kint) :: IMAT
+    type(tMaterial), intent(in) :: material !< material properties
     logical :: ierr
 
     stiff = 0.0d0
@@ -74,7 +70,7 @@ contains
       call getGlobalDeriv(etype, nn, naturalcoord, ecoord, det, gderiv)
 
       temp_i(1) = dot_product(func, temperature)
-      call fetch_TableData( MC_CONDUCTIVITY, fstrHEAT%materials(IMAT)%dict, CC, ierr, temp_i )
+      call fetch_TableData( MC_CONDUCTIVITY, material%dict, CC, ierr, temp_i )
 
       D = 0.0d0
       D(1,1) = CC(1)*thick
@@ -91,8 +87,7 @@ contains
   end subroutine heat_conductivity_C2
 
   subroutine heat_conductivity_C3(etype, nn, ecoord, temperature, stiff, &
-      fstrHEAT, IMAT)
-    use m_fstr, only: fstr_heat
+      material)
     use mMechGauss
     use m_MatMatrix
     use elementInfo
@@ -110,8 +105,7 @@ contains
     real(kind=kreal) :: D(3, 3), DN(3, nn)
     real(kind=kreal) :: gderiv(nn, 3)
     real(kind=kreal) :: CC(1)
-    type(fstr_heat) :: fstrHEAT
-    integer(kind=kint) :: IMAT
+    type(tMaterial), intent(in) :: material !< material properties
     logical :: ierr
 
     stiff = 0.0d0
@@ -122,7 +116,7 @@ contains
       call getGlobalDeriv(etype, nn, naturalcoord, ecoord, det, gderiv)
 
       temp_i(1) = dot_product(func, temperature)
-      call fetch_TableData( MC_CONDUCTIVITY, fstrHEAT%materials(IMAT)%dict, CC, ierr, temp_i )
+      call fetch_TableData( MC_CONDUCTIVITY, material%dict, CC, ierr, temp_i )
 
       D = 0.0d0
       D(1,1) = CC(1)
@@ -142,7 +136,7 @@ contains
 
   !> CALCULATION 4 NODE SHELL ELEMENT
   subroutine heat_conductivity_shell_731(nn, ecoord, TT, thick, SS, &
-      fstrHEAT, IMAT)
+      material)
     use mMechGauss
     use m_MatMatrix
     use elementInfo
@@ -165,8 +159,7 @@ contains
     real(kind=kreal) ::  G1(3), G2(3), G3(3), E1(3), E2(3), E3(3), REF(3)
     real(kind=kreal) ::  EN(3, 4), THE(3, 3), AMAT(3, 3), BV(3), WK(3)
     real(kind=kreal) ::  DTDX(4), DTDY(4)
-    type(fstr_heat) :: fstrHEAT
-    integer(kind=kint) :: IMAT
+    type(tMaterial), intent(in) :: material !< material properties
     logical :: ierr
     data XG/-0.5773502691896D0,0.5773502691896D0/
     data WGT/1.0D0,1.0D0/
@@ -355,7 +348,7 @@ contains
           do I = 1, NN
             CTEMP(1) = CTEMP(1) + H(I)*TT(I)
           enddo
-          call fetch_TableData( MC_CONDUCTIVITY, fstrHEAT%materials(IMAT)%dict, CC, ierr, CTEMP )
+          call fetch_TableData( MC_CONDUCTIVITY, material%dict, CC, ierr, CTEMP )
 
           !* SET INTEGRATION WEIGHT
           VALX = CC(1)*WGT(IG1)*WGT(IG2)*WGT(IG3)*DET
@@ -401,8 +394,7 @@ contains
   end subroutine heat_conductivity_shell_731
 
   subroutine heat_conductivity_shell_741(nn, ecoord, TT, thick, SS, &
-      fstrHEAT, IMAT)
-    use m_fstr, only: fstr_heat
+      material)
     use mMechGauss
     use m_MatMatrix
     use elementInfo
@@ -427,8 +419,7 @@ contains
     real(kind=kreal) ::  G1(3), G2(3), G3(3), E1(3), E2(3), E3(3), REF(3)
     real(kind=kreal) ::  EN(3, 4), THE(3, 3), AMAT(3, 3), BV(3), WK(3)
     real(kind=kreal) ::  DTDX(4), DTDY(4)
-    type(fstr_heat) :: fstrHEAT
-    integer(kind=kint) :: IMAT
+    type(tMaterial), intent(in) :: material !< material properties
     logical :: ierr
     data XG/-0.5773502691896D0,0.5773502691896D0/
     data WGT/1.0D0,1.0D0/
@@ -634,7 +625,7 @@ contains
           do I = 1, NN
             CTEMP(1) = CTEMP(1) + H(I)*TT(I)
           enddo
-          call fetch_TableData( MC_CONDUCTIVITY, fstrHEAT%materials(IMAT)%dict, CC, ierr, CTEMP )
+          call fetch_TableData( MC_CONDUCTIVITY, material%dict, CC, ierr, CTEMP )
 
           !* SET INTEGRATION WEIGHT
           VALX = CC(1)*WGT(IG1)*WGT(IG2)*WGT(IG3)*DET

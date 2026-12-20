@@ -58,14 +58,14 @@ contains
     use m_fstr
 
     implicit none
-    integer(kind=kint) :: im, ic, jS, jE, kc, km, k, ihead
+    integer(kind=kint) :: im, jm, ic, jS, jE, ihead
     logical :: valid
     type(fstr_heat)    :: fstrHEAT
     type(hecmwST_local_mesh) :: hecMESH
 
     type(tTable) :: mattable
     real(kind=kreal), allocatable :: fval(:,:)
-    integer(kind=kint) :: rows, cols
+    character(len=DICT_KEY_LENGTH) :: keys(3)
 
     !C
     !C +----------+
@@ -81,84 +81,43 @@ contains
         - hecMESH%material%mat_subITEM_index(ihead:ihead+2) == 1 )
       if( .not. valid ) call fstr_setup_util_err_stop( '### Error: material '//trim(hecMESH%material%mat_name(im))// &
         ' : heat analysis needs the 3 items of density, specific heat and conductivity, each with one value' )
+      do ic = hecMESH%material%mat_subITEM_index(ihead)+1, hecMESH%material%mat_subITEM_index(ihead+3)
+        jS = hecMESH%material%mat_TABLE_index(ic-1) + 1
+        jE = hecMESH%material%mat_TABLE_index(ic  )
+        if( any( hecMESH%material%mat_TEMP(jS+1:jE) <= hecMESH%material%mat_TEMP(jS:jE-1) ) ) &
+          call fstr_setup_util_err_stop( '### Error: material '//trim(hecMESH%material%mat_name(im))// &
+          ' : the temperatures of a table must be in ascending order' )
+      enddo
     enddo
 
     if(associated(fstrHEAT%materials)) then
-      do im = 1, fstrHEAT%MATERIALtot
+      do im = 1, size(fstrHEAT%materials)
         call finalizeMaterial(fstrHEAT%materials(im))
       end do
       deallocate(fstrHEAT%materials)
     end if
     allocate (fstrHEAT%materials(fstrHEAT%MATERIALtot) )
 
+    keys = [ MC_DENSITY, MC_SPECIFIC_HEAT, MC_CONDUCTIVITY ]
     do im = 1, fstrHEAT%MATERIALtot
+      call initMaterial( fstrHEAT%materials(im) )
       fstrHEAT%materials(im)%name = hecMESH%material%mat_name(im)
-    enddo
-
-    do im = 1, hecMESH%material%n_mat
       fstrHEAT%materials(im)%mtype = THERMAL
-      call dict_create( fstrHEAT%materials(im)%dict, 'INIT', DICT_NULL )
 
-      ic = hecMESH%material%mat_subITEM_index(hecMESH%material%mat_ITEM_index(im-1)+1)
-      jS = hecMESH%material%mat_TABLE_index(ic-1) + 1
-      jE = hecMESH%material%mat_TABLE_index(ic  )
-      rows = jE - jS + 1
-      cols = 2
-      allocate(fval(cols,rows))
-
-      kc = 0
-      do km = jS, jE
-        kc = kc + 1
-         fval(1,kc) = hecMESH%material%mat_VAL(km)
-         fval(2,kc) = hecMESH%material%mat_TEMP(km)
-      end do
-
-      call init_table( mattable, 1, cols, rows, fval )
-      call dict_add_key( fstrHEAT%materials(im)%dict, MC_DENSITY, mattable )
-      call finalize_table( mattable )
-      deallocate(fval)
-
-      ic = hecMESH%material%mat_subITEM_index(hecMESH%material%mat_ITEM_index(im-1)+2)
-      jS = hecMESH%material%mat_TABLE_index(ic-1) + 1
-      jE = hecMESH%material%mat_TABLE_index(ic  )
-      rows = jE - jS + 1
-      cols = 2
-      allocate(fval(cols,rows))
- 
-      kc = 0
-      do km = jS, jE
-        kc = kc + 1
-         fval(1,kc) = hecMESH%material%mat_VAL(km)
-         fval(2,kc) = hecMESH%material%mat_TEMP(km)
-      end do
- 
-      call init_table( mattable, 1, cols, rows, fval )
-      call dict_add_key( fstrHEAT%materials(im)%dict, MC_SPECIFIC_HEAT, mattable )
-      call finalize_table( mattable )
-      deallocate(fval)
-
-      ic = hecMESH%material%mat_subITEM_index(hecMESH%material%mat_ITEM_index(im-1)+3)
-      jS = hecMESH%material%mat_TABLE_index(ic-1) + 1
-      jE = hecMESH%material%mat_TABLE_index(ic  )
-      rows = jE - jS + 1
-      cols = 2
-      allocate(fval(cols,rows))
-
-      kc = 0
-      do km = jS, jE
-        kc = kc + 1
-         fval(1,kc) = hecMESH%material%mat_VAL(km)
-         fval(2,kc) = hecMESH%material%mat_TEMP(km)
-      end do
-
-      call init_table( mattable, 1, cols, rows, fval )
-      call dict_add_key( fstrHEAT%materials(im)%dict, MC_CONDUCTIVITY, mattable )
-      call finalize_table( mattable )
-      deallocate(fval)
-
+      do jm = 1, 3
+        ic = hecMESH%material%mat_subITEM_index(hecMESH%material%mat_ITEM_index(im-1)+jm)
+        jS = hecMESH%material%mat_TABLE_index(ic-1) + 1
+        jE = hecMESH%material%mat_TABLE_index(ic  )
+        allocate( fval(2,jE-jS+1) )
+        fval(1,:) = hecMESH%material%mat_VAL (jS:jE)
+        fval(2,:) = hecMESH%material%mat_TEMP(jS:jE)
+        call init_table( mattable, 1, 2, jE-jS+1, fval )
+        call dict_add_key( fstrHEAT%materials(im)%dict, keys(jm), mattable )
+        call finalize_table( mattable )
+        deallocate( fval )
+      enddo
     enddo
     !C===
-
   end subroutine heat_init_material
 
   !-----------------------------------------------------------------------------!
