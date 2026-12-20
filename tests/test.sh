@@ -12,6 +12,7 @@
 #
 #   <name>.cnt              analysis control (an inp without it holds the analysis itself)
 #   <name>.res.0.<step>     reference results, compared by compare_res.pl
+#   <name>_precheck.res.0.0 reference result of the element check (ELEMCHECK), compared in the same way
 #   <name>.utable           reference of the table of !WRITE,UTABLE, compared by check_utable
 #   expected.txt            values from outside FrontISTR, compared by compare_expected.pl
 #   <name>.chk              regular expressions that fistr1.log must contain, one per line
@@ -344,11 +345,16 @@ check_all_results () {
 
   #
   # rmerge merges whatever is registered as fstrRES in hecmw_ctrl.dat,
-  # so point it at the time history result while merging it
+  # so point it at the other results while merging them
   #
   if [ -e $ref_dir/$cnt_eig ]; then
     write_hecmw_ctrl $cnt $dres
     check_result $dres
+    write_hecmw_ctrl $cnt $res
+  fi
+  if ls $ref_dir/${pres}.* > /dev/null 2>&1; then
+    write_hecmw_ctrl $cnt $pres
+    check_result $pres
     write_hecmw_ctrl $cnt $res
   fi
 }
@@ -453,6 +459,7 @@ for mesh_path in $(find $target -type f \( -name "*.msh" -o -name "*.inp" \)); d
   cnt_eig=${mesh%.*}_eigen.cnt
   cnt_heat=${mesh%.*}_heat.cnt
   res=${mesh%.*}.res
+  pres=${mesh%.*}_precheck.res
   eres=${mesh%.*}_eigen.res
   dres=${mesh%.*}_dyna.res
   hres=${mesh%.*}_heat.res

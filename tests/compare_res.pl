@@ -12,6 +12,7 @@
 #          This finds values that move between nodes or change sign, which keep the norm.
 # An item, node or element that is not in RESULT is a failure, and those only in RESULT are ignored.
 # A NaN is a failure, also if both have it.
+# A REFERENCE without an item is a failure.
 # An eigenvalue result is compared by EIGENVALUE only.
 #
 
@@ -28,6 +29,7 @@ my ($t_norm, $t_val)=func($path_test);
 my %t=%$t_norm;
 #print Dumper {%t};
 my $return=0;
+if (!%r) { print "    error: no item in $path_ref\n"; exit(1); }
 
 foreach my $key(sort keys(%r)){
   my $res;
@@ -85,7 +87,7 @@ sub func{
     if ($lin =~ /\*global/) {
       ($global_header_cnt)=split(/\s+/,<DF>);
       @global_header_num=(); @global_header_name=();
-      for (my $i=0;$i<(int(($global_header_cnt-1)/10)+1);$i++){ push(@global_header_num,split(/\s+/,<DF>)) }
+      for (my $i=0;$i<int(($global_header_cnt+9)/10);$i++){ push(@global_header_num,split(/\s+/,<DF>)) }
       for (my $i=0;$i<$global_header_cnt;$i++) { chomp($line=<DF>); push(@global_header_name,$line);}
       my $ii = 0;
       my $l;
@@ -107,7 +109,7 @@ sub func{
       #print "$node, $elem\n";
       #print "$node_header_cnt, $elem_header_cnt\n\n";
       @node_header_num=(); @node_header_name=();
-      for (my $i=0;$i<(int(($node_header_cnt-1)/10)+1);$i++){ push(@node_header_num,split(/\s+/,<DF>)) }
+      for (my $i=0;$i<int(($node_header_cnt+9)/10);$i++){ push(@node_header_num,split(/\s+/,<DF>)) }
       for (my $i=0;$i<$node_header_cnt;$i++) { chomp($line=<DF>); push(@node_header_name,$line);}
       #for (my $i=0;$i<$node_header_cnt;$i++) { print $node_header_num[$i].", ";print $node_header_name[$i]."\n";}
       my $pline; $pline += $_ for @node_header_num; $pline = int(($pline+(5-1))/5);
@@ -129,7 +131,7 @@ sub func{
         }
       }
       @elem_header_num=(); @elem_header_name=();
-      for (my $i=0;$i<(int(($elem_header_cnt-1)/10)+1);$i++){ push(@elem_header_num,split(/\s+/,<DF>)) }
+      for (my $i=0;$i<int(($elem_header_cnt+9)/10);$i++){ push(@elem_header_num,split(/\s+/,<DF>)) }
       for (my $i=0;$i<$elem_header_cnt;$i++) { chomp($line=<DF>); push(@elem_header_name,$line);}
       #for (my $i=0;$i<$elem_header_cnt;$i++) { print $elem_header_num[$i].", ";print $elem_header_name[$i]."\n";}
       my $pline; $pline += $_ for @elem_header_num; $pline = int(($pline+(5-1))/5);
