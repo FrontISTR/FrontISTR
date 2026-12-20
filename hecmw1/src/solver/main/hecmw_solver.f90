@@ -76,7 +76,7 @@ contains
         elseif (hecMAT%Iarray(2) .eq. 107) then
           call hecmw_solve_direct_HeteroSolver(hecMESH, hecMAT)
         else
-          call hecmw_solve_direct_mf(hecMESH,hecMAT,imsg)
+          call hecmw_solve_direct_mf(hecMESH,hecMAT,imsg,istat)
         endif
 
         if (istat >= 0) then

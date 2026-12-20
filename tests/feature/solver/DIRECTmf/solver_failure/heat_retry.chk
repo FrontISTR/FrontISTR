@@ -1,0 +1,4 @@
+# the nodes 13 to 20 belong to inactive elements only
+no acceptable pivot at node (1[3-9]|20) dof 1 \(the matrix may be singular\)
+LINEAR SOLVER FAILED
+Increment No\. : +1, total time: +4\.00000E\+00

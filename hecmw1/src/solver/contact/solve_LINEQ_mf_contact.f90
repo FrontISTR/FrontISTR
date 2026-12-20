@@ -52,7 +52,8 @@ contains
     type (hecmwST_matrix), intent(inout) :: hecMAT
     type (hecmwST_ebc), intent(inout) :: hecEBC
     integer(kind=kint), intent(out) :: istat
-    integer(kind=kint) :: ntdf, npndof, mpc_method, iterlog, timelog, irmax, it, i
+    integer(kind=kint) :: ntdf, npndof, mpc_method, iterlog, timelog, irmax, it, i, row
+    character(len=64) :: place
     real(kind=kreal) :: bnrm, rnrm, rprev, irtol, t1, t2
     real(kind=kreal), allocatable :: bb(:), xx(:), rr(:), xp(:)
     ! the unit hecmw_solve passes to the direct solvers for error messages
@@ -90,8 +91,17 @@ contains
     mfMAT%Iarray(97) = 1
     mfMAT%symmetric = IS_SYMMETRIC
 
-    call hecmw_solve_direct_mf(hecMESH, mfMAT, imsg)
-    istat = 0
+    call hecmw_solve_direct_mf(hecMESH, mfMAT, imsg, istat, row)
+    if (istat /= 0) then
+      if (row <= npndof) then
+        write(place,'(a,i0,a,i0)') 'node ', hecMESH%global_node_ID((row-1)/hecMAT%NDOF + 1), &
+          ' dof ', mod(row-1, hecMAT%NDOF) + 1
+      else
+        write(place,'(a,i0)') 'Lagrange multiplier ', row - npndof
+      endif
+      call hecmw_mf_print_no_pivot(imsg, place)
+      return
+    endif
 
     ! refine on the saddle-point system itself: the refinement of the driver measures its
     ! norms through the mesh, which does not cover the Lagrange rows
@@ -123,7 +133,7 @@ contains
         rprev = rnrm
         xp(1:ntdf) = xx(1:ntdf)
         mfMAT%B(1:ntdf) = rr(1:ntdf)
-        call hecmw_solve_direct_mf(hecMESH, mfMAT, imsg)
+        call hecmw_solve_direct_mf(hecMESH, mfMAT, imsg, istat)
         xx(1:ntdf) = xx(1:ntdf) + mfMAT%X(1:ntdf)
       enddo
       t2 = hecmw_wtime()
