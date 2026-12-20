@@ -994,7 +994,7 @@ static int get_boundary_tolerance(double *tolerance) {
   *tolerance = (double)HECMW_ctrllex_get_number();
   if (*tolerance < 0.0) {
     HECMW_set_error(HECMWCPL_E_CTRL_INVALID_TOKEN,
-                    "line %d: 'TOLERANCE' in '!COUPLE BOUNDARY' must be grater "
+                    "line %d: 'TOLERANCE' in '!COUPLE BOUNDARY' must be greater "
                     "than or equal 0 (%e)",
                     HECMW_ctrllex_get_lineno(), *tolerance);
     return -1;
@@ -1027,7 +1027,7 @@ static int get_boundary_bbcoef(double *bbcoef) {
   if (*bbcoef <= 0.0) {
     HECMW_set_error(
         HECMWCPL_E_CTRL_INVALID_TOKEN,
-        "line %d: 'BBCOEF' in '!COUPLE BOUNDARY' must be grater than 0 (%e)",
+        "line %d: 'BBCOEF' in '!COUPLE BOUNDARY' must be greater than 0 (%e)",
         HECMW_ctrllex_get_lineno(), *bbcoef);
     return -1;
   }
@@ -1059,7 +1059,7 @@ static int get_boundary_bgcoef(double *bgcoef) {
   if (*bgcoef <= 0.0) {
     HECMW_set_error(
         HECMWCPL_E_CTRL_INVALID_TOKEN,
-        "line %d: 'BGCOEF' in '!COUPLE BOUNDARY' must be grater than 0 (%e)",
+        "line %d: 'BGCOEF' in '!COUPLE BOUNDARY' must be greater than 0 (%e)",
         HECMW_ctrllex_get_lineno(), *bgcoef);
     return -1;
   }
@@ -1139,7 +1139,7 @@ static int get_boundary_1st_line(struct boundary_info_by_ctrl *p) {
       if (is_specified_tolrance) {
         HECMW_set_error(
             HECMWCPL_E_CTRL_INVALID_TOKEN,
-            "line %d: 'TOLRANCE' is re-defined in '!COUPLE BOUNDARY'",
+            "line %d: 'TOLERANCE' is re-defined in '!COUPLE BOUNDARY'",
             HECMW_ctrllex_get_lineno());
         return -1;
       }

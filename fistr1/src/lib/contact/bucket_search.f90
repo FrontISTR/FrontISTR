@@ -310,7 +310,7 @@ contains
     integer(kind=kint), intent(in) :: sid   !< member ID
     integer(kind=kint) :: baddr(3)
     baddr = decode_bid(bktdb, bid)
-    call assert(all(baddr > 0) .and. all(baddr <= bktdb%ndiv), 'bucketDB_register: block ID our of range')
+    call assert(all(baddr > 0) .and. all(baddr <= bktdb%ndiv), 'bucketDB_register: block ID out of range')
     call bucket_register(bktdb%buckets(baddr(1),baddr(2),baddr(3)), sid)
     if (BUCKET_DEBUG >= 2) write(0,*) '  DEBUG: bucketDB_register: ', baddr, sid
   end subroutine bucketDB_register

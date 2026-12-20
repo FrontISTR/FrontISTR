@@ -140,7 +140,7 @@ contains
         call hecmw_abort(hecmw_comm_get_comm())
       endif
     else
-      write(0,*) 'NLC-SBLAS single presicion version is not implemented'
+      write(0,*) 'NLC-SBLAS single precision version is not implemented'
     endif
     END_TIME = hecmw_Wtime()
     write(0,*) 'sblas mv setup time=', END_TIME-START_TIME

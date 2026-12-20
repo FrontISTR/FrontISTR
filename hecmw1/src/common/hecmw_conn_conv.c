@@ -44,7 +44,7 @@ int HECMW_convert_connectivity(int from, int hecmw_etype, int *conn) {
 
   if (conn == NULL) {
     HECMW_set_error(HECMW_ALL_E0101,
-                    "Connectivity contversion: 'conn' is NULL");
+                    "Connectivity conversion: 'conn' is NULL");
     return -1;
   }
 

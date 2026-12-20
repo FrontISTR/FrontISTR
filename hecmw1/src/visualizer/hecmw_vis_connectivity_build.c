@@ -872,7 +872,7 @@ p1=b_patch;
           }
     }
     if(flag_deform==0)
-            HECMW_vis_print_exit("No displament data for displaying deform");
+            HECMW_vis_print_exit("No displacement data for displaying deform");
 }
    */
 

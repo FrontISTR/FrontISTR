@@ -529,8 +529,8 @@ contains
     fstr_ctrl_get_MPC = fstr_ctrl_get_data_ex( ctrl, 1,   'r ', penalty )
     if( penalty <= 1.0 ) then
       if (myrank == 0) then
-        write(IMSG,*) "Warging : !MPC : too small penalty: ", penalty
-        write(*,*) "Warging : !MPC : too small penalty: ", penalty
+        write(IMSG,*) "Warning : !MPC : too small penalty: ", penalty
+        write(*,*) "Warning : !MPC : too small penalty: ", penalty
       endif
     endif
 

@@ -455,7 +455,7 @@ contains
         if( .not. yes ) then
           open( fstrDYNAMIC%dynamic_IW10, file='dyna_energy.txt', status='replace', iostat=ierr )
           if( ierr/=0 ) then
-            write(*,*) 'stop due to file opening error <dyna_enrgy.txt>'
+            write(*,*) 'stop due to file opening error <dyna_energy.txt>'
             call hecmw_abort( hecmw_comm_get_comm() )
           endif
           write( fstrDYNAMIC%dynamic_IW10, * ) &

@@ -73,7 +73,7 @@ static int read_pe(void) {
   /* NEIBPEtot */
   token = HECMW_gflex_next_token_skip(HECMW_GFLEX_NL);
   if (token != HECMW_GFLEX_INT) {
-    set_err_token(token, HECMW_IO_GEOFEM_E0004, "NEIBOEtot required");
+    set_err_token(token, HECMW_IO_GEOFEM_E0004, "NEIBPEtot required");
     return -1;
   }
   n_neighbor_pe = HECMW_gflex_get_number();

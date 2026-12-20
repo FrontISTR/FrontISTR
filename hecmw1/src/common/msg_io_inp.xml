@@ -75,15 +75,15 @@
 			<description>*ELEMENT読み込み中に予期しないトークンを検出した</description>
 		</define>
 		<define type="error" name="E0601">
-			<message>*ELEMENT: Unsuppotred element type</message>
+			<message>*ELEMENT: Unsupported element type</message>
 			<description>未対応な要素タイプを検出した</description>
 		</define>
 		<define type="error" name="E0603">
-			<message>*ELEMENT: Element ID must be posivive integer</message>
+			<message>*ELEMENT: Element ID must be positive integer</message>
 			<description>不正な要素IDを検出した</description>
 		</define>
 		<define type="error" name="E0604">
-			<message>*ELEMENT: Connectivity must be posivive integer</message>
+			<message>*ELEMENT: Connectivity must be positive integer</message>
 			<description>不正なコネクティビティを検出した</description>
 		</define>
 		<define type="error" name="E0605">
@@ -131,7 +131,7 @@
 			<description>*INITIAL CONDITIONの必須パラメータTYPEが見つからない</description>
 		</define>
 		<define type="error" name="E1002">
-			<message>*INITIAL CONDITION: Node ID must be posivive integer</message>
+			<message>*INITIAL CONDITION: Node ID must be positive integer</message>
 			<description>不正な節点IDを検出した</description>
 		</define>
 		<define type="error" name="E1100">
@@ -272,7 +272,7 @@
 		</define>
 		<define type="error" name="E2108">
 			<message>*SOLID SECTION: Missing MATERIAL or COMPOSITE</message>
-			<description>*SOLID SECIOTNの必須パラメータMATERIALまたはCOMPOSITEが見つからない</description>
+			<description>*SOLID SECTIONの必須パラメータMATERIALまたはCOMPOSITEが見つからない</description>
 		</define>
 		<define type="error" name="E2200">
 			<message>*DENSITY: Invalid token</message>

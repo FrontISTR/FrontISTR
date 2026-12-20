@@ -2439,7 +2439,7 @@ void hecmw_dist_copy_c2f_set_if(char *struct_name, char *var_name, void *dst,
     return;
   }
   if (var_name == NULL) {
-    HECMW_set_error(HECMW_ALL_E0101, "mesh copy(C->Fotran): 'vname' is NULL");
+    HECMW_set_error(HECMW_ALL_E0101, "mesh copy(C->Fortran): 'vname' is NULL");
     return;
   }
   if (dst == NULL) {

@@ -3503,7 +3503,7 @@ static int post_initial_check_node_exists(void) {
 
     ignore = 0;
     if (HECMW_io_get_node(p->node) == NULL) {
-      set_warn(HECMW_IO_W1016, "Node %d does not eixist", p->node);
+      set_warn(HECMW_IO_W1016, "Node %d does not exist", p->node);
       ignore = 1;
     }
     if (ignore) {
@@ -3547,7 +3547,7 @@ static int post_initial_ngrp_to_node(void) {
     /* check existence */
     ignore = 0;
     if (HECMW_io_get_ngrp(p->ngrp) == NULL) {
-      set_warn(HECMW_IO_W1017, "Node group %s does not eixist", p->ngrp);
+      set_warn(HECMW_IO_W1017, "Node group %s does not exist", p->ngrp);
       ignore = 1;
     }
     if (ignore) {

@@ -752,7 +752,7 @@ contains
       youngs = ee(1)
       poisson = ee(2)
     endif
-    if( youngs==0.d0 ) stop "YOUNG's ratio==0"
+    if( youngs==0.d0 ) stop "YOUNG's modulus==0"
     G = youngs/ ( 2.d0*(1.d0+poisson) )
     K = youngs/ ( 3.d0*(1.d0-2.d0*poisson) )
 
@@ -863,7 +863,7 @@ contains
       youngs = ee(1)
       poisson = ee(2)
     endif
-    if( youngs==0.d0 ) stop "YOUNG's ratio==0"
+    if( youngs==0.d0 ) stop "YOUNG's modulus==0"
     G = youngs/ ( 2.d0*(1.d0+poisson) )
     K = youngs/ ( 3.d0*(1.d0-2.d0*poisson) )
 
@@ -1043,7 +1043,7 @@ contains
       youngs = ee(1)
       poisson = ee(2)
     endif
-    if( youngs==0.d0 ) stop "YOUNG's ratio==0"
+    if( youngs==0.d0 ) stop "YOUNG's modulus==0"
     G = youngs/ ( 2.d0*(1.d0+poisson) )
     K = youngs/ ( 3.d0*(1.d0-2.d0*poisson) )
 

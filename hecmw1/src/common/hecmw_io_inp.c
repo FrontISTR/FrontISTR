@@ -580,7 +580,7 @@ static int read_mat_data_line_common(int nval, int nval_line, double *val,
     token = HECMW_inplex_next_token();
     if (token != HECMW_INPLEX_DOUBLE && token != HECMW_INPLEX_INT &&
         token != ',' && token != HECMW_INPLEX_NL) {
-      set_err_token(token, errmsgno, "VAL or ',' or NL reuqired");
+      set_err_token(token, errmsgno, "VAL or ',' or NL required");
       return -1;
     }
     if (token == HECMW_INPLEX_NL) {
@@ -3197,8 +3197,8 @@ static int read_nset(void) {
         /* oprtional */
         flag_generate = 1;
       } else if (token == HECMW_INPLEX_K_UNSORTED) {
-        /* oprtional */
-        log_warn(HECMW_IO_INP_W0097, "UNSORTED is not suppotred. Ignored.");
+        /* optional */
+        log_warn(HECMW_IO_INP_W0097, "UNSORTED is not supported. Ignored.");
       } else if (token == HECMW_INPLEX_K_INSTANCE) {
         read_nset_param_instance();
       } else {
@@ -3368,7 +3368,7 @@ static int read_node_data(int *id, double *x, double *y, double *z) {
   token = HECMW_inplex_next_token();
   if (token == HECMW_INPLEX_NL) return 0;
   if (token != ',') {
-    set_err_token(token, HECMW_IO_INP_E1600, "',' required after nood ID");
+    set_err_token(token, HECMW_IO_INP_E1600, "',' required after node ID");
     return -1;
   }
 
@@ -3589,7 +3589,7 @@ static int read_shellsect_param_elset(char *elset, size_t elset_len) {
 
   token = HECMW_inplex_next_token();
   if (token != '=') {
-    set_err_token(token, HECMW_IO_INP_E1700, "'=' reuqired after ELSET");
+    set_err_token(token, HECMW_IO_INP_E1700, "'=' required after ELSET");
     return -1;
   }
   token = HECMW_inplex_next_token();
@@ -3618,7 +3618,7 @@ static int read_shellsect_param_material(char *material, size_t material_len) {
 
   token = HECMW_inplex_next_token();
   if (token != '=') {
-    set_err_token(token, HECMW_IO_INP_E1700, "'=' reuqired after MATERIAL");
+    set_err_token(token, HECMW_IO_INP_E1700, "'=' required after MATERIAL");
     return -1;
   }
   token = HECMW_inplex_next_token();
@@ -3652,7 +3652,7 @@ static int read_shellsect_data(double *thickness, int *integpoints) {
   } else if (token == HECMW_INPLEX_DOUBLE || token == HECMW_INPLEX_INT) {
     *thickness = HECMW_inplex_get_number();
   } else {
-    set_err_token(token, HECMW_IO_INP_E1700, "THICKNESS reuiqred");
+    set_err_token(token, HECMW_IO_INP_E1700, "THICKNESS required");
     return -1;
   }
   if (*thickness <= 0.0) {
@@ -3805,7 +3805,7 @@ static int read_solidsect_param_elset(char *elset, size_t elset_len) {
 
   token = HECMW_inplex_next_token();
   if (token != '=') {
-    set_err_token(token, HECMW_IO_INP_E2100, "'=' reuqired after ELSET");
+    set_err_token(token, HECMW_IO_INP_E2100, "'=' required after ELSET");
     return -1;
   }
   token = HECMW_inplex_next_token();
@@ -3834,7 +3834,7 @@ static int read_solidsect_param_material(char *material, size_t material_len) {
 
   token = HECMW_inplex_next_token();
   if (token != '=') {
-    set_err_token(token, HECMW_IO_INP_E2100, "'=' reuqired after MATERIAL");
+    set_err_token(token, HECMW_IO_INP_E2100, "'=' required after MATERIAL");
     return -1;
   }
   token = HECMW_inplex_next_token();
@@ -3864,7 +3864,7 @@ static int read_solidsect_param_orientation(char *orientation, size_t orientatio
   token = HECMW_inplex_next_token();
   if (token != '=') {
     set_err_token(token, HECMW_IO_INP_E2100,
-                  "'=' reuqired after ORIENTATION");
+                  "'=' required after ORIENTATION");
     return -1;
   }
   token = HECMW_inplex_next_token();
