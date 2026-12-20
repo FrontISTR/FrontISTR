@@ -4191,6 +4191,27 @@ static int read_beam_section(void) {
       goto problem;
     }
   }
+  if (beamsect_kind[kind].shape == HECMW_SECT_BEAM_PIPE && dim[1] > dim[0]) {
+    msgno = HECMW_IO_INP_E3202;
+    snprintf(msg, sizeof(msg),
+             "the thickness of PIPE must not exceed the outer radius");
+    goto problem;
+  }
+  if (beamsect_kind[kind].shape == HECMW_SECT_BEAM_BOX) {
+    /* the centroid must be on the line of the nodes */
+    if (dim[4] != dim[2] || dim[5] != dim[3]) {
+      msgno = HECMW_IO_INP_E3202;
+      snprintf(msg, sizeof(msg),
+               "a wall of BOX of a thickness other than that of the opposite "
+               "wall is not supported");
+      goto problem;
+    }
+    if (dim[0] - 2.0 * dim[2] <= 0.0 || dim[1] - 2.0 * dim[3] <= 0.0) {
+      msgno = HECMW_IO_INP_E3202;
+      snprintf(msg, sizeof(msg), "the walls of BOX must leave a hollow");
+      goto problem;
+    }
+  }
   if (beamsect_kind[kind].shape == HECMW_SECT_BEAM_CIRC && n == 1)
     log_warn(HECMW_IO_INP_W3203,
              "SECTION=CIRC takes the diameters, not the radius; %g is the "

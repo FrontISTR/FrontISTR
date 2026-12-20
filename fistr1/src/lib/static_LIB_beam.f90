@@ -74,9 +74,10 @@ contains
 
   !> Area, moments of inertia Iyy and Izz and torsion constant Jx of the cross-section of the shape ishape from its
   !> dimensions dim, as section(4:7) of the beam elements. x1 is along the reference vector (the local z of framtr)
-  !> and x2 across it (the local y), so that Iyy = int x1^2 dA and Izz = int x2^2 dA. The caller has checked the
-  !> shape and the dimensions: PIPE is no thicker than its outer radius, and the walls of BOX have the thickness of
-  !> the opposite walls and leave a hollow. The torsion constant of BOX is that of a thin-walled closed section.
+  !> and x2 across it (the local y), so that Iyy = int x1^2 dA and Izz = int x2^2 dA. The reader of the mesh has
+  !> checked the shape and the dimensions: PIPE is no thicker than its outer radius, and the walls of BOX have the
+  !> thickness of the opposite walls and leave a hollow. The torsion constant of BOX is that of a thin-walled closed
+  !> section.
   subroutine get_beam_section_constants( ishape, dim, c )
     integer(kind=kint), intent(in) :: ishape
     real(kind=kreal), intent(in) :: dim(:)
