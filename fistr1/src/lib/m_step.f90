@@ -57,6 +57,7 @@ module m_step
     real(kind=kreal) :: starttime             !< start time of this step
     integer, pointer :: Boundary(:)=>null()   !< active group of boundary conditions of current step
     integer, pointer :: Load(:)=>null()       !< active group of external load conditions of current step
+    integer, pointer :: LoadRemoved(:)=>null() !< group of Load decreasing linearly to zero in current step
     integer, pointer :: Contact(:)=>null()    !< active group of contact conditions of current step
     integer, pointer :: ElemActivation(:)=>null()      !< active group of elemact conditions of current step
     integer :: timepoint_id                   !< id of timepoint
@@ -169,6 +170,15 @@ contains
     if( any( stepinfo%Load == bnd ) ) isLoadActive = .true.
   end function
 
+  !> Is external load in this step removed, decreasing to zero in the step
+  logical function isLoadRemoved( bnd, stepinfo )
+    integer, intent(in)           :: bnd      !< group number of boundary condition
+    type( step_info ), intent(in) :: stepinfo !< current step info
+    isLoadRemoved = .false.
+    if( .not. associated( stepinfo%LoadRemoved ) ) return
+    if( any( stepinfo%LoadRemoved == bnd ) ) isLoadRemoved = .true.
+  end function
+
   !> Is contact condition in this step active
   logical function isContactActive( bnd, stepinfo )
     integer, intent(in)           :: bnd      !< group number of boundary condition
@@ -192,6 +202,7 @@ contains
     type(step_info), intent(inout) :: step  !< step info
     if( associated( step%Boundary ) ) deallocate( step%Boundary )
     if( associated( step%Load ) )     deallocate( step%Load )
+    if( associated( step%LoadRemoved ) ) deallocate( step%LoadRemoved )
     if( associated( step%Contact ) )  deallocate( step%Contact )
     if( associated( step%ElemActivation ) )    deallocate( step%ElemActivation )
   end subroutine

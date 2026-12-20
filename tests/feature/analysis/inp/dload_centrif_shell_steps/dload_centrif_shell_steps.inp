@@ -1,0 +1,65 @@
+**
+** CENTRIF on shells, changed in step 2 and removed in step 3 of a geometrically nonlinear static analysis read from
+** this inp file alone. Steps 2 and 3 have two fixed increments, so that the result in the middle of each step has half
+** of the load that decreases linearly to zero in it.
+** A strip of 4 S4 elements (0 <= x <= 4) in the x-y plane is fixed at x=0. E = 1.0E5, nu = 0 and the density is 0.01,
+** so that the strip is a bar, and the strains are below 1.0E-4.
+** Step 1: CENTRIF of the squared speed w1 = 10 about the axis in y through x=0.
+** Step 2: CENTRIF of w2 = 30 about the axis in y through x=4 replaces it.
+** Step 3: OP=NEW removes it, and GRAV of 100 in x is given.
+** With k = 0.01/1.0E5, the displacement in x is the sum of the following, the exact values at the nodes:
+**   CENTRIF of w1 : k*w1*(16*x/2 - x**3/6),          21.333*k*w1 at x=4
+**   CENTRIF of w2 : -k*w2*(64 - (4 - x)**3)/6,       -10.667*k*w2 at x=4
+**   GRAV          : k*100*(4*x - x**2/2),            800*k at x=4
+** At x=4, it is 213.33*k in step 1, -53.333*k in the middle of step 2, -320*k at its end, 240*k in the middle of
+** step 3 and 800*k at its end.
+**
+*HEADING
+CENTRIF on shells changed and removed in later steps
+*NODE, NSET=NALL
+1, 0.0, 0.0, 0.0
+2, 1.0, 0.0, 0.0
+3, 2.0, 0.0, 0.0
+4, 3.0, 0.0, 0.0
+5, 4.0, 0.0, 0.0
+6, 0.0, 1.0, 0.0
+7, 1.0, 1.0, 0.0
+8, 2.0, 1.0, 0.0
+9, 3.0, 1.0, 0.0
+10, 4.0, 1.0, 0.0
+*ELEMENT, TYPE=S4, ELSET=EALL
+1, 1, 2, 7, 6
+2, 2, 3, 8, 7
+3, 3, 4, 9, 8
+4, 4, 5, 10, 9
+*NSET, NSET=FIX
+1, 6
+*MATERIAL, NAME=M
+*ELASTIC
+1.0E5, 0.0
+*DENSITY
+0.01
+*SHELL SECTION, ELSET=EALL, MATERIAL=M
+0.5, 3
+*CONVERG_PARAM, NAME=CP1
+RESIDUAL, L2, CHECK, 1.0e-8
+*BOUNDARY
+FIX, 1, 6
+*STEP, NLGEOM, CONVERGPARAM=CP1
+*STATIC, DIRECT
+1.0, 1.0
+*DLOAD
+EALL, CENTRIF, 10.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0
+*END STEP
+*STEP, CONVERGPARAM=CP1
+*STATIC, DIRECT
+0.5, 1.0
+*DLOAD
+EALL, CENTRIF, 30.0, 4.0, 0.0, 0.0, 0.0, 1.0, 0.0
+*END STEP
+*STEP, CONVERGPARAM=CP1
+*STATIC, DIRECT
+0.5, 1.0
+*DLOAD, OP=NEW
+EALL, GRAV, 100.0, 1.0, 0.0, 0.0
+*END STEP
