@@ -1,0 +1,23 @@
+!!
+!! Control File for FSTR solver
+!!
+!! Checks that GMRES gives the solution when the new basis vector becomes exactly
+!! 0 in the 2nd iteration. The 2 iterations allowed are just enough for it.
+!!
+!! Three bars of stiffness k=EA/L=1024 in a row, both ends fixed, forces F2 and
+!! F3 on the two free nodes. By hand: u2=(2*F2+F3)/(3*k), u3=(F2+2*F3)/(3*k),
+!! that is u2=2/3072 and u3=1/3072 for F2=1 and F3=0.
+!!
+!VERSION
+ 3
+!SOLUTION, TYPE=STATIC
+!BOUNDARY
+ ENDS, 1, 3, 0.0
+ MID, 2, 3, 0.0
+!CLOAD
+ N2, 1, 1.0
+!SOLVER, METHOD=GMRES, PRECOND=3, ITERLOG=YES, TIMELOG=YES
+ 2, 1, 10
+ 1.0e-8, 1.0, 0.0
+!WRITE, RESULT
+!END

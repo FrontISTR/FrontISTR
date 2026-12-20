@@ -228,6 +228,17 @@ contains
           H(K,I)= val
         enddo
 
+        !C
+        !C-- Plane Rotation
+        !C   This comes before the exit below, since {y} is then solved with this column, too.
+        do k = 1, I-1
+          VCS= H(k,CS)
+          VSN= H(k,SN)
+          DTEMP   = VCS*H(k  ,I) + VSN*H(k+1,I)
+          H(k+1,I)= VCS*H(k+1,I) - VSN*H(k  ,I)
+          H(k  ,I)= DTEMP
+        enddo
+
         call hecmw_InnerProduct_R(hecMESH, NDOF, WW(:,W), WW(:,W), val, Tcomm)
         if (val == 0.d0) exit ! converged
 
@@ -241,16 +252,6 @@ contains
         !C | GIVENS ROTARION |
         !C +-----------------+
         !C===
-
-        !C
-        !C-- Plane Rotation
-        do k = 1, I-1
-          VCS= H(k,CS)
-          VSN= H(k,SN)
-          DTEMP   = VCS*H(k  ,I) + VSN*H(k+1,I)
-          H(k+1,I)= VCS*H(k+1,I) - VSN*H(k  ,I)
-          H(k  ,I)= DTEMP
-        enddo
 
         !C
         !C-- Construct Givens Plane Rotation
