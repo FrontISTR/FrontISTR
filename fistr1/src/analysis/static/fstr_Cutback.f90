@@ -201,6 +201,7 @@ contains
         call fstr_copy_gauss( fstrSOLID%elements(i)%gausses(j), fstrSOLID%elements_bkup(i)%gausses(j) )
       end do
       call fstr_copy_shell_layer_gausses( fstrSOLID%elements(i), fstrSOLID%elements_bkup(i) )
+      fstrSOLID%elements_bkup(i)%elemact_flag = fstrSOLID%elements(i)%elemact_flag
       if( associated( fstrSOLID%elements(i)%aux ) ) then
         fstrSOLID%elements_bkup(i)%aux(:,:) = fstrSOLID%elements(i)%aux(:,:)
       endif
@@ -288,6 +289,7 @@ contains
         call fstr_copy_gauss( fstrSOLID%elements_bkup(i)%gausses(j), fstrSOLID%elements(i)%gausses(j) )
       end do
       call fstr_copy_shell_layer_gausses( fstrSOLID%elements_bkup(i), fstrSOLID%elements(i) )
+      fstrSOLID%elements(i)%elemact_flag = fstrSOLID%elements_bkup(i)%elemact_flag
       if( associated( fstrSOLID%elements(i)%aux ) ) then
         fstrSOLID%elements(i)%aux(:,:) = fstrSOLID%elements_bkup(i)%aux(:,:)
       endif
