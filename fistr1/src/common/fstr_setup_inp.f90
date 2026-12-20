@@ -38,7 +38,8 @@ module m_fstr_setup_inp
     , fstr_setup_CONTACT_PARAM
   use m_fstr_setup_finish
   use fstr_ctrl_util_f
-  use fstr_ctrl_material, only : fstr_ctrl_get_MATERIAL, fstr_ctrl_set_ELASTICITY, fstr_ctrl_set_EXPANSION_COEFF
+  use fstr_ctrl_material, only : fstr_ctrl_get_MATERIAL, fstr_ctrl_set_ELASTICITY, fstr_ctrl_set_EXPANSION_COEFF, &
+    fstr_ctrl_set_HYPERELASTIC, fstr_ctrl_set_PLASTICITY, fstr_ctrl_set_VISCOPLASTICITY
   implicit none
   private
   public :: fstr_setup_inp
@@ -69,6 +70,8 @@ contains
     type(fstr_card_table) :: T
     integer(kind=kint) :: total(FSTR_CARD_MAX)
     type(fstr_setup_counts) :: counts
+    logical :: is_hyperelastic
+    character(len=HECMW_MSG_LEN) :: msg
 
     ! packaging
     P%MESH   => hecMESH
@@ -101,6 +104,25 @@ contains
     P%STATE%step = 0
     P%STATE%in_step = .false.
     call fstr_setup_inp_read_cards( ctrl, T, 1, total, P )
+    ! *HYPERELASTIC is solved only in a geometrically nonlinear analysis, with or without NLGEOM
+    is_hyperelastic = P%PARAM%solution_type == kstSTATIC .and. fstr_card_total( T, total, 'HYPERELASTIC' ) > 0
+    if( P%STATE%nlgeom_later > 0 .and. .not. is_hyperelastic ) then
+      write( msg, '(a,i0,a)' ) '### Error: *STEP (line:', P%STATE%nlgeom_later, &
+        ') : NLGEOM given first in a later step is not supported yet'
+      call fstr_setup_util_err_stop( trim(msg) )
+    endif
+    ! A static analysis without NLGEOM is in the infinitesimal strains, in which *PLASTIC and *CREEP cannot be solved yet
+    if( P%PARAM%solution_type == kstSTATIC .and. .not. P%PARAM%nlgeom .and. fstr_card_total( T, total, 'PLASTIC' ) &
+      + fstr_card_total( T, total, 'CREEP' ) > 0 ) &
+      call fstr_setup_util_err_stop( '### Error: *PLASTIC or *CREEP without NLGEOM of *STEP is not supported yet' )
+    if( is_hyperelastic .and. P%STATE%nlgeom_no > 0 .and. P%MESH%my_rank == 0 ) &
+      write(*,'(a,i0,a)') ' Warning: *STEP (line:', P%STATE%nlgeom_no, &
+      ') : NLGEOM=NO is not used, since *HYPERELASTIC makes the analysis geometrically nonlinear'
+    if( is_hyperelastic ) P%PARAM%nlgeom = .true.
+    ! The pressures follow the deformation in a geometrically nonlinear analysis, as the default FOLLOW=YES of !DLOAD.
+    ! Set here, since the cards after *DLOAD and *DSLOAD may also make the analysis so.
+    P%SOLID%DLOAD_follow = 0
+    if( P%PARAM%nlgeom ) P%SOLID%DLOAD_follow = 1
 
     ! ----- the other counts stay 0: the materials are those of the mesh,
     ! and the other cards are not stored in the arrays that fstr_setup_prepare allocates.
@@ -115,7 +137,7 @@ contains
     P%STATE%n_contact_pair = fstr_card_total( T, total, 'CONTACT PAIR' )
     counts%contact_pairs  = P%STATE%n_contact_pair + fstr_card_total( T, total, 'TIE' )
     if( counts%steps > 0 .and. fstr_card_total( T, total, 'analysis' ) /= counts%steps ) &
-      call fstr_setup_util_err_stop( '### Error: *STEP : each step needs one *STATIC or *DYNAMIC' )
+      call fstr_setup_util_err_stop( '### Error: *STEP : each step needs one *STATIC, *VISCO or *DYNAMIC' )
     if( P%PARAM%solution_type /= kstDYNAMIC .and. P%SOLID%VELOCITY_ngrp_tot + P%SOLID%ACCELERATION_ngrp_tot > 0 ) &
       call fstr_setup_util_err_stop( '### Error: *BOUNDARY : TYPE=VELOCITY and TYPE=ACCELERATION need *DYNAMIC' )
     ! A dynamic analysis stops at any temperatures given, with or without a thermal expansion (dynamic_mat_ass_load)
@@ -137,6 +159,7 @@ contains
     P%STATE%ipid = 0
     call fstr_setup_inp_read_cards( ctrl, T, 2, total, P )
     call fstr_setup_inp_contacts( P, fstr_card_total( T, total, 'CONTACT_ALGO' ) > 0 )
+    call fstr_setup_inp_materials_end( P )
     call fstr_setup_inp_steps( P )
 
     call fstr_setup_finish( P, counts )
@@ -160,6 +183,7 @@ contains
     call fstr_card_add( T, 'STATIC',   first=fstr_setup_inp_STATIC, second=fstr_setup_inp_STATIC_store, seq='analysis' )
     call fstr_card_add( T, 'FREQUENCY', first=fstr_setup_inp_FREQUENCY, seq='analysis' )
     call fstr_card_add( T, 'DYNAMIC',  first=fstr_setup_inp_DYNAMIC, second=fstr_setup_inp_DYNAMIC_store, seq='analysis' )
+    call fstr_card_add( T, 'VISCO',    first=fstr_setup_inp_VISCO, second=fstr_setup_inp_VISCO_store, seq='analysis' )
     call fstr_card_add( T, 'BOUNDARY', first=fstr_setup_inp_BOUNDARY )
     call fstr_card_add( T, 'CLOAD',    first=fstr_setup_inp_CLOAD )
     call fstr_card_add( T, 'DLOAD',    first=fstr_setup_inp_DLOAD )
@@ -169,12 +193,17 @@ contains
       second=fstr_setup_inp_INITIAL_VELOCITY )
 
     ! The material constants, stored in the material of the last *MATERIAL. hecmw1 also reads *ELASTIC
-    ! and *DENSITY into the materials of the mesh.
-    call fstr_card_add( T, 'MATERIAL',  second=fstr_setup_inp_MATERIAL )
+    ! and *DENSITY into the materials of the mesh, where a material without *ELASTIC has no elastic constants
+    ! (fstr_mesh_has_elastic).
+    call fstr_card_add( T, 'MATERIAL',  first=fstr_setup_inp_MATERIAL_first, second=fstr_setup_inp_MATERIAL )
     call fstr_card_add( T, 'ELASTIC',   second=fstr_setup_inp_ELASTIC )
     call fstr_card_add( T, 'DENSITY',   second=fstr_setup_inp_DENSITY )
     call fstr_card_add( T, 'EXPANSION', second=fstr_setup_inp_EXPANSION )
     call fstr_card_add( T, 'DAMPING',   second=fstr_setup_inp_DAMPING )
+    call fstr_card_add( T, 'HYPERELASTIC', second=fstr_setup_inp_HYPERELASTIC )
+    call fstr_card_add( T, 'PLASTIC',   second=fstr_setup_inp_PLASTIC )
+    call fstr_card_add( T, 'CYCLIC HARDENING', second=fstr_setup_inp_CYCLIC_HARDENING )
+    call fstr_card_add( T, 'CREEP',     second=fstr_setup_inp_CREEP )
 
     ! The contact. Each data line of *CONTACT PAIR and *TIE is a contact pair that hecmw1 made. The pairs are stored
     ! in the second reading and initialized after it (fstr_setup_inp_contacts), since a pair refers by name to a
@@ -234,7 +263,7 @@ contains
   !> Reads the cards of the inp file in order, and calls the reader of each card in the table T for the reading ipass
   !> (1 or 2), as fstr_setup_read_cards does for a cnt file. The first reading stops at a card not in T, since the cards
   !> of the inp format that are not read yet would change the analysis. A parameter of a card of the analysis data that
-  !> its reader does not read is skipped with a warning.
+  !> its reader does not read is skipped with a warning, and stops on the cards whose parameters give the potential.
   subroutine fstr_setup_inp_read_cards( ctrl, T, ipass, total, P )
     implicit none
     integer(kind=kint) :: ctrl
@@ -243,10 +272,10 @@ contains
     integer(kind=kint), intent(inout) :: total(:)
     type(fstr_param_pack) :: P
 
-    integer(kind=kint) :: rcode, k, comma, next_comma, i, c
+    integer(kind=kint) :: rcode, k, n, j
     integer(kind=kint) :: pos(size(total))
     character(len=HECMW_NAME_LEN) :: header_name
-    character(len=256) :: header, param
+    character(len=256) :: names(20), param
     logical :: supported
 
     pos(:) = 0
@@ -258,81 +287,80 @@ contains
         select case( trim(header_name) )
         case( '*STEP', '*END STEP', '*STATIC', '*FREQUENCY', '*DYNAMIC', '*BOUNDARY', '*CLOAD', '*DLOAD', '*DSLOAD', &
             '*TEMPERATURE', '*INITIAL CONDITIONS', '*ELASTIC', '*EXPANSION', '*DAMPING', '*CONTACT PAIR', '*TIE', &
-            '*SURFACE INTERACTION', '*SURFACE BEHAVIOR', '*FRICTION' )
-          rcode = fstr_ctrl_get_line( ctrl, fstr_ctrl_get_c_h_pos(ctrl), header, len(header) )
-          if( rcode /= 0 ) call fstr_ctrl_err_stop
-          comma = index( header, ',' )
-          do while( comma > 0 )
-            header = adjustl( header(comma+1:) )
-            next_comma = index( header, ',' )
-            param = header
-            if( next_comma > 0 ) param = header(:next_comma-1)
-            if( len_trim(param) > 0 ) then
-              i = index( param, '=' )
-              if( i > 0 ) param = param(:i-1)
-              do i = 1, len_trim(param)
-                c = iachar( param(i:i) )
-                if( c >= iachar('a') .and. c <= iachar('z') ) param(i:i) = achar( c - iachar('a') + iachar('A') )
-              enddo
-              supported = .false.
-              select case( trim(header_name) )
-              case( '*STEP' )
-                supported = param == 'NLGEOM' .or. param == 'INC' .or. param == 'AUTOINCPARAM' &
-                  .or. param == 'CONVERGPARAM'
-              case( '*STATIC' )
-                supported = param == 'DIRECT'
-              case( '*FREQUENCY' )
-                supported = param == 'SOLVER' .or. param == 'STORAGE'
-              case( '*DYNAMIC' )
-                supported = param == 'DIRECT' .or. param == 'EXPLICIT' .or. param == 'ALPHA' .or. param == 'SOLVER'
-              case( '*BOUNDARY' )
-                supported = param == 'AMPLITUDE' .or. param == 'OP' .or. param == 'FIXED' .or. param == 'TYPE'
-              case( '*CLOAD', '*DLOAD' )
-                supported = param == 'AMPLITUDE' .or. param == 'OP'
-              case( '*DSLOAD' )
-                supported = param == 'AMPLITUDE' .or. param == 'OP'
-              case( '*TEMPERATURE' )
-                supported = param == 'AMPLITUDE' .or. param == 'USER' .or. param == 'SUBMODEL' .or. param == 'FILE' &
-                  .or. param == 'INPUT'
-              case( '*INITIAL CONDITIONS' )
-                supported = param == 'TYPE' .or. param == 'INPUT'
-              case( '*ELASTIC' )
-                supported = param == 'TYPE'
-              case( '*EXPANSION' )
-                supported = param == 'TYPE' .or. param == 'ZERO'
-              case( '*DAMPING' )
-                supported = param == 'ALPHA' .or. param == 'BETA' .or. param == 'STRUCTURAL'
-              case( '*CONTACT PAIR' )
-                supported = param == 'INTERACTION' .or. param == 'TYPE' .or. param == 'SMALL SLIDING' &
-                  .or. param == 'CONTACTPARAM'
-              case( '*TIE' )
-                supported = param == 'NAME' .or. param == 'ADJUST' .or. param == 'POSITION TOLERANCE' &
-                  .or. param == 'CONTACTPARAM'
-              case( '*SURFACE INTERACTION' )
-                supported = param == 'NAME'
-              case( '*SURFACE BEHAVIOR' )
-                supported = param == 'PRESSURE-OVERCLOSURE'
-              end select
-              ! FrontISTR cannot shift the time of an amplitude
-              if( param == 'TIME DELAY' .and. ( header_name == '*BOUNDARY' .or. header_name == '*CLOAD' &
-                .or. header_name == '*DLOAD' .or. header_name == '*DSLOAD' ) ) &
-                call fstr_setup_inp_err_stop( ctrl, 'TIME DELAY is not supported yet' )
-              if( ( header_name == '*DLOAD' .and. ( param == 'LOAD CASE' .or. param == 'SECTOR' ) ) .or. &
-                ( header_name == '*DSLOAD' .and. param == 'SUBMODEL' ) .or. &
-                ( header_name == '*DYNAMIC' .and. param == 'RELATIVE TO ABSOLUTE' ) ) &
-                call fstr_setup_inp_err_stop( ctrl, trim(param)//' is not supported yet' )
-              ! the field variables are more columns of the data lines
-              if( param == 'DEPENDENCIES' .and. header_name == '*EXPANSION' ) &
-                call fstr_setup_inp_err_stop( ctrl, 'DEPENDENCIES is not supported yet' )
-              ! ADJUST moves the slave nodes, and the other kinds of a tie are not of the contact
-              if( ( header_name == '*CONTACT PAIR' .and. param == 'ADJUST' ) .or. ( header_name == '*TIE' .and. &
-                ( param == 'CYCLIC SYMMETRY' .or. param == 'MULTISTAGE' .or. param == 'FLUID PERIODIC' &
-                .or. param == 'FLUID CYCLIC' ) ) ) &
-                call fstr_setup_inp_err_stop( ctrl, trim(param)//' is not supported yet' )
-              if( .not. supported ) call fstr_setup_inp_warn( ctrl, P, &
-                'unsupported parameter '//trim(param)//' is skipped' )
-            endif
-            comma = next_comma
+            '*SURFACE INTERACTION', '*SURFACE BEHAVIOR', '*FRICTION', '*HYPERELASTIC', '*PLASTIC', &
+            '*CYCLIC HARDENING', '*CREEP', '*VISCO' )
+          call fstr_setup_inp_param_names( ctrl, names, n )
+          do j = 1, n
+            param = names(j)
+            supported = .false.
+            select case( trim(header_name) )
+            case( '*STEP' )
+              supported = param == 'NLGEOM' .or. param == 'INC' .or. param == 'AUTOINCPARAM' &
+                .or. param == 'CONVERGPARAM'
+            case( '*STATIC' )
+              supported = param == 'DIRECT'
+            case( '*FREQUENCY' )
+              supported = param == 'SOLVER' .or. param == 'STORAGE'
+            case( '*DYNAMIC' )
+              supported = param == 'DIRECT' .or. param == 'EXPLICIT' .or. param == 'ALPHA' .or. param == 'SOLVER'
+            case( '*BOUNDARY' )
+              supported = param == 'AMPLITUDE' .or. param == 'OP' .or. param == 'FIXED' .or. param == 'TYPE'
+            case( '*CLOAD', '*DLOAD' )
+              supported = param == 'AMPLITUDE' .or. param == 'OP'
+            case( '*DSLOAD' )
+              supported = param == 'AMPLITUDE' .or. param == 'OP'
+            case( '*TEMPERATURE' )
+              supported = param == 'AMPLITUDE' .or. param == 'USER' .or. param == 'SUBMODEL' .or. param == 'FILE' &
+                .or. param == 'INPUT'
+            case( '*INITIAL CONDITIONS' )
+              supported = param == 'TYPE' .or. param == 'INPUT'
+            case( '*ELASTIC' )
+              supported = param == 'TYPE'
+            case( '*EXPANSION' )
+              supported = param == 'TYPE' .or. param == 'ZERO'
+            case( '*DAMPING' )
+              supported = param == 'ALPHA' .or. param == 'BETA' .or. param == 'STRUCTURAL'
+            case( '*CONTACT PAIR' )
+              supported = param == 'INTERACTION' .or. param == 'TYPE' .or. param == 'SMALL SLIDING' &
+                .or. param == 'CONTACTPARAM'
+            case( '*TIE' )
+              supported = param == 'NAME' .or. param == 'ADJUST' .or. param == 'POSITION TOLERANCE' &
+                .or. param == 'CONTACTPARAM'
+            case( '*SURFACE INTERACTION' )
+              supported = param == 'NAME'
+            case( '*SURFACE BEHAVIOR' )
+              supported = param == 'PRESSURE-OVERCLOSURE'
+            case( '*HYPERELASTIC' )
+              supported = param == 'NEO HOOKE' .or. param == 'MOONEY-RIVLIN' .or. param == 'ARRUDA-BOYCE' &
+                .or. param == 'POLYNOMIAL' .or. param == 'REDUCED POLYNOMIAL' .or. param == 'N'
+              ! not skipped, since a parameter may give the potential or the way of giving the constants
+              if( .not. supported ) call fstr_setup_inp_err_stop( ctrl, trim(param)//' is not supported yet' )
+            case( '*PLASTIC' )
+              supported = param == 'HARDENING'
+            case( '*CREEP' )
+              supported = param == 'LAW'
+            case( '*VISCO' )
+              supported = param == 'DIRECT'
+            end select
+            ! FrontISTR cannot shift the time of an amplitude
+            if( param == 'TIME DELAY' .and. ( header_name == '*BOUNDARY' .or. header_name == '*CLOAD' &
+              .or. header_name == '*DLOAD' .or. header_name == '*DSLOAD' ) ) &
+              call fstr_setup_inp_err_stop( ctrl, 'TIME DELAY is not supported yet' )
+            if( ( header_name == '*DLOAD' .and. ( param == 'LOAD CASE' .or. param == 'SECTOR' ) ) .or. &
+              ( header_name == '*DSLOAD' .and. param == 'SUBMODEL' ) .or. &
+              ( header_name == '*DYNAMIC' .and. param == 'RELATIVE TO ABSOLUTE' ) ) &
+              call fstr_setup_inp_err_stop( ctrl, trim(param)//' is not supported yet' )
+            ! the field variables are more columns of the data lines
+            if( param == 'DEPENDENCIES' .and. ( header_name == '*EXPANSION' .or. header_name == '*PLASTIC' &
+                .or. header_name == '*CYCLIC HARDENING' .or. header_name == '*CREEP' ) ) &
+              call fstr_setup_inp_err_stop( ctrl, 'DEPENDENCIES is not supported yet' )
+            ! ADJUST moves the slave nodes, and the other kinds of a tie are not of the contact
+            if( ( header_name == '*CONTACT PAIR' .and. param == 'ADJUST' ) .or. ( header_name == '*TIE' .and. &
+              ( param == 'CYCLIC SYMMETRY' .or. param == 'MULTISTAGE' .or. param == 'FLUID PERIODIC' &
+              .or. param == 'FLUID CYCLIC' ) ) ) &
+              call fstr_setup_inp_err_stop( ctrl, trim(param)//' is not supported yet' )
+            if( .not. supported ) call fstr_setup_inp_warn( ctrl, P, &
+              'unsupported parameter '//trim(param)//' is skipped' )
           enddo
         end select
       endif
@@ -352,6 +380,40 @@ contains
     end do
     if( ipass == 1 ) total(:) = pos(:)
   end subroutine fstr_setup_inp_read_cards
+
+  !> Gets the names of the parameters of the card at the current header of ctrl into names(1:n), in upper case and
+  !> without the values. A name of the inp format may have spaces, with which fstr_ctrl_get_param_ex does not find it.
+  subroutine fstr_setup_inp_param_names( ctrl, names, n )
+    implicit none
+    integer(kind=kint) :: ctrl
+    character(len=*), intent(out) :: names(:)
+    integer(kind=kint), intent(out) :: n
+
+    integer(kind=kint) :: rcode, comma, next_comma, i, c
+    character(len=256) :: header, param
+
+    n = 0
+    rcode = fstr_ctrl_get_line( ctrl, fstr_ctrl_get_c_h_pos(ctrl), header, len(header) )
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
+    comma = index( header, ',' )
+    do while( comma > 0 .and. n < size(names) )
+      header = adjustl( header(comma+1:) )
+      next_comma = index( header, ',' )
+      param = header
+      if( next_comma > 0 ) param = header(:next_comma-1)
+      if( len_trim(param) > 0 ) then
+        i = index( param, '=' )
+        if( i > 0 ) param = param(:i-1)
+        do i = 1, len_trim(param)
+          c = iachar( param(i:i) )
+          if( c >= iachar('a') .and. c <= iachar('z') ) param(i:i) = achar( c - iachar('a') + iachar('A') )
+        enddo
+        n = n + 1
+        names(n) = param
+      endif
+      comma = next_comma
+    enddo
+  end subroutine fstr_setup_inp_param_names
 
   !> Stops with msg about the card at the current header of ctrl and its line in the inp file
   subroutine fstr_setup_inp_err_stop( ctrl, msg )
@@ -418,7 +480,8 @@ contains
   !> P%STATE%step is set to this step, after the conditions of the previous step replace those of the earlier steps
   !> (fstr_setup_inp_replace). NLGEOM given in the first step makes the analysis geometrically nonlinear,
   !> as NLSTATIC of !SOLUTION, and stays in the later steps as in the inp format. Since a FrontISTR analysis is
-  !> geometrically nonlinear in all the steps or in none, NLGEOM given first in a later step stops.
+  !> geometrically nonlinear in all the steps or in none, NLGEOM given first in a later step stops after the cards
+  !> are read, unless *HYPERELASTIC makes all the steps so (fstr_setup_inp).
   !> AMPLITUDE= of a condition stops with more than one step, since FrontISTR takes the amplitude again in each step
   !> a condition is active, while the inp format keeps the value at the end of the step in the later steps.
   !> *FREQUENCY stops with more than one step, since an eigen analysis takes the default step. So does *TEMPERATURE,
@@ -457,12 +520,14 @@ contains
     nlgeom = 1
     rcode = fstr_ctrl_get_param_ex( ctrl, 'NLGEOM ', 'YES,NO ', 0, 'P', nlgeom )
     if( rcode /= 0 ) call fstr_ctrl_err_stop
-    if( nlgeom == 1 ) then
-      if( P%STATE%step > 1 .and. .not. P%PARAM%nlgeom ) &
-        call fstr_setup_inp_err_stop( ctrl, 'NLGEOM given first in a later step is not supported yet' )
+    if( nlgeom == 1 .and. P%STATE%step > 1 .and. .not. P%PARAM%nlgeom ) then
+      if( P%STATE%nlgeom_later == 0 ) P%STATE%nlgeom_later = fstr_ctrl_get_c_h_line_no( ctrl )
+    else if( nlgeom == 1 ) then
       P%PARAM%nlgeom = .true.
     else if( P%PARAM%nlgeom ) then
       call fstr_setup_inp_warn( ctrl, P, 'NLGEOM=NO is not used, since NLGEOM of an earlier step stays' )
+    else if( P%STATE%nlgeom_no == 0 ) then
+      P%STATE%nlgeom_no = fstr_ctrl_get_c_h_line_no( ctrl )  ! warned if *HYPERELASTIC makes NLGEOM (fstr_setup_inp)
     endif
   end subroutine fstr_setup_inp_STEP
 
@@ -505,7 +570,7 @@ contains
 
     if( P%STATE%slot%first > max( P%STATE%step, 1 ) ) &
       call fstr_setup_inp_err_stop( ctrl, 'only one analysis card is allowed in a step' )
-    if( P%STATE%slot%first < P%STATE%step ) call fstr_setup_inp_err_stop( ctrl, 'each step needs one *STATIC' )
+    if( P%STATE%slot%first < P%STATE%step ) call fstr_setup_inp_err_stop( ctrl, 'each step needs one *STATIC or *VISCO' )
 
     P%PARAM%solution_type = kstSTATIC
   end subroutine fstr_setup_inp_STATIC
@@ -553,6 +618,54 @@ contains
       P%SOLID%step_ctrl(k)%maxdt = dtmax
     endif
   end subroutine fstr_setup_inp_STATIC_store
+
+  !-----------------------------------------------------------------------------!
+  !> Read in *VISCO                                                             !
+  !-----------------------------------------------------------------------------!
+  !> A step of a static analysis in which the creep strain of *CREEP increases, as TYPE=VISCO of !STEP of a cnt file.
+  !> A load of the step is applied at its start. TYPE=VISCO now increases a new concentrated or distributed load and
+  !> the temperatures over the step unless they have an amplitude, and decreases the loads removed by OP=NEW. So
+  !> *CLOAD, *DLOAD and *DSLOAD without AMPLITUDE= or with OP=NEW, and *TEMPERATURE, in the step stop, here and in
+  !> their readers. The loads of the earlier steps stay in the step, and the prescribed displacements are given at
+  !> its start (fstr_setup_inp_VISCO_store).
+  !> CETOL, the tolerance of the automatic increments, is skipped with a warning (fstr_setup_inp_read_cards).
+  subroutine fstr_setup_inp_VISCO( ctrl, P )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+
+    integer(kind=kint) :: n
+
+    if( P%STATE%step == 0 ) call fstr_setup_inp_err_stop( ctrl, 'outside *STEP is not supported' )
+    call fstr_setup_inp_STATIC( ctrl, P )
+    P%STATE%visco = P%STATE%step
+    n = P%SOLID%CLOAD_ngrp_tot
+    if( n > 0 ) then
+      if( any( P%SOLID%CLOAD_ngrp_GRPID(1:n) == P%STATE%step .and. P%SOLID%CLOAD_ngrp_amp(1:n) == 0 ) ) &
+        call fstr_setup_inp_err_stop( ctrl, '*CLOAD without AMPLITUDE= in the step is not supported yet' )
+    endif
+    n = P%SOLID%DLOAD_ngrp_tot
+    if( n > 0 ) then
+      if( any( P%SOLID%DLOAD_ngrp_GRPID(1:n) == P%STATE%step .and. P%SOLID%DLOAD_ngrp_amp(1:n) == 0 ) ) &
+        call fstr_setup_inp_err_stop( ctrl, '*DLOAD or *DSLOAD without AMPLITUDE= in the step is not supported yet' )
+    endif
+    if( P%STATE%cload_new == P%STATE%step ) &
+      call fstr_setup_inp_err_stop( ctrl, '*CLOAD with OP=NEW in the step is not supported yet' )
+    if( P%STATE%dload_new == P%STATE%step ) &
+      call fstr_setup_inp_err_stop( ctrl, '*DLOAD or *DSLOAD with OP=NEW in the step is not supported yet' )
+    if( P%SOLID%TEMP_ngrp_tot > 0 ) call fstr_setup_inp_err_stop( ctrl, '*TEMPERATURE in the step is not supported yet' )
+  end subroutine fstr_setup_inp_VISCO
+
+  !> Read in *VISCO after fstr_setup_prepare and store its time increments in the step as those of *STATIC
+  subroutine fstr_setup_inp_VISCO_store( ctrl, P )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+
+    call fstr_setup_inp_STATIC_store( ctrl, P )
+    P%SOLID%step_ctrl(P%STATE%step)%solution = stepVisco
+    P%SOLID%step_ctrl(P%STATE%step)%amp_default_type = stepAmpStep  ! as TYPE=VISCO of !STEP
+  end subroutine fstr_setup_inp_VISCO_store
 
   !-----------------------------------------------------------------------------!
   !> Read in *FREQUENCY                                                         !
@@ -851,6 +964,8 @@ contains
     rcode = fstr_ctrl_get_param_ex( ctrl, 'AMPLITUDE ', '# ', 0, 'S', amp )
     if( rcode /= 0 ) call fstr_ctrl_err_stop
     if( amp /= ' ' .and. P%STATE%step > 1 ) call fstr_setup_inp_steps_err_stop( ctrl, 'AMPLITUDE= of a condition' )
+    if( amp == ' ' .and. P%STATE%step > 0 .and. P%STATE%visco == P%STATE%step ) &
+      call fstr_setup_inp_err_stop( ctrl, 'without AMPLITUDE= in a step of *VISCO is not supported yet' )
     op = 1
     rcode = fstr_ctrl_get_param_ex( ctrl, 'OP ', 'MOD,NEW ', 0, 'P', op )
     if( rcode /= 0 ) call fstr_ctrl_err_stop
@@ -998,10 +1113,11 @@ contains
 
     integer(kind=kint) :: op, step, follow, old_size
 
+    if( amp == ' ' .and. P%STATE%step > 0 .and. P%STATE%visco == P%STATE%step ) &
+      call fstr_setup_inp_err_stop( ctrl, 'without AMPLITUDE= in a step of *VISCO is not supported yet' )
     op = op_given
     step = max( P%STATE%step, 1 )
-    follow = 0
-    if( P%PARAM%nlgeom ) follow = 1
+    follow = P%SOLID%DLOAD_follow  ! set after the cards are read (fstr_setup_inp)
     old_size = P%SOLID%DLOAD_ngrp_tot
     if( op == 2 .and. P%STATE%step > 1 ) &
       call fstr_setup_inp_first_op( ctrl, P, '*DLOAD or *DSLOAD', P%SOLID%DLOAD_ngrp_GRPID, old_size, step, op )
@@ -1189,6 +1305,8 @@ contains
     character(len=9), parameter :: params(5) = [ 'AMPLITUDE', 'USER     ', 'SUBMODEL ', 'FILE     ', 'INPUT    ' ]
 
     if( P%STATE%step > 1 ) call fstr_setup_inp_steps_err_stop( ctrl, '*TEMPERATURE' )
+    if( P%STATE%step > 0 .and. P%STATE%visco == P%STATE%step ) &
+      call fstr_setup_inp_err_stop( ctrl, 'in a step of *VISCO is not supported yet' )
     do i = 1, size(params)
       is_given = 0
       rcode = fstr_ctrl_get_param_ex( ctrl, params(i)//' ', '# ', 0, 'E', is_given )
@@ -1301,6 +1419,7 @@ contains
     integer(kind=kint) :: i
     character(len=HECMW_FILENAME_LEN) :: mName
 
+    call fstr_setup_inp_combined_end( P )
     if( fstr_ctrl_get_MATERIAL( ctrl, mName ) /= 0 ) call fstr_ctrl_err_stop
     P%STATE%cid = -1
     do i = 1, P%MESH%material%n_mat
@@ -1310,6 +1429,19 @@ contains
       endif
     end do
   end subroutine fstr_setup_inp_MATERIAL
+
+  !> In the first reading, P%STATE%first_cid is set to the material of the first *MATERIAL, which may not be the first
+  !> material of the mesh, since hecmw1 registers a material without *ELASTIC and the thermal cards after the others
+  subroutine fstr_setup_inp_MATERIAL_first( ctrl, P )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+
+    if( P%STATE%first_cid /= 0 ) return
+    call fstr_setup_inp_MATERIAL( ctrl, P )
+    P%STATE%first_cid = P%STATE%cid
+    P%STATE%cid = 0
+  end subroutine fstr_setup_inp_MATERIAL_first
 
   !-----------------------------------------------------------------------------!
   !> Read in *ELASTIC                                                           !
@@ -1329,6 +1461,12 @@ contains
 
     cid = P%STATE%cid
     if( cid <= 0 ) return
+    if( isHyperelastic( P%SOLID%materials(cid)%mtype ) ) &
+      call fstr_setup_inp_err_stop( ctrl, 'with *HYPERELASTIC in the material is not supported yet' )
+    if( isElastoplastic( P%SOLID%materials(cid)%mtype ) ) &
+      call fstr_setup_inp_err_stop( ctrl, 'must be before *PLASTIC in the material' )
+    if( isCreep( P%SOLID%materials(cid)%mtype ) ) &
+      call fstr_setup_inp_err_stop( ctrl, 'must be before *CREEP in the material' )
     type_name = 'ISOTROPIC'
     rcode = fstr_ctrl_get_param_ex( ctrl, 'TYPE ', '# ', 0, 'S', type_name )
     if( rcode /= 0 ) call fstr_ctrl_err_stop
@@ -1362,7 +1500,7 @@ contains
       call fstr_setup_inp_err_stop( ctrl, 'a table of temperatures with the temperatures given is not supported yet' )
   end subroutine fstr_setup_inp_DENSITY
 
-  !> Reads the n data lines of a material card of ncol constants, followed by the temperature, into fval as the
+  !> Reads the n data lines of a material card of ncol (1 to 3) constants, followed by the temperature, into fval as the
   !> stores of the cnt cards take them. One line is a constant independent of the temperature (depends = 0), and
   !> more lines are a table of temperatures (depends = 1), which must be in ascending order to be looked up.
   subroutine fstr_setup_inp_material_table( ctrl, ncol, fval, depends )
@@ -1373,22 +1511,26 @@ contains
     integer(kind=kint), intent(out) :: depends
 
     integer(kind=kint) :: rcode, n, m
-    character(len=4) :: data_fmt
-    real(kind=kreal), allocatable :: c1(:), c2(:), c3(:)
+    character(len=8) :: data_fmt
+    real(kind=kreal), allocatable :: c1(:), c2(:), c3(:), c4(:)
 
     n = fstr_ctrl_get_data_line_n( ctrl )
     depends = 0
     if( n > 1 ) depends = 1
     data_fmt = repeat( 'R', ncol )//'r '
     if( depends == 1 ) data_fmt = repeat( 'R', ncol+1 )//' '
-    allocate( c1(n), c2(n), c3(n) )
+    allocate( c1(n), c2(n), c3(n), c4(n) )
     c2(:) = 0.d0
     c3(:) = 0.d0
-    if( ncol == 1 ) then
+    c4(:) = 0.d0
+    select case( ncol )
+    case( 1 )
       rcode = fstr_ctrl_get_data_array_ex( ctrl, data_fmt, c1, c2 )
-    else
+    case( 2 )
       rcode = fstr_ctrl_get_data_array_ex( ctrl, data_fmt, c1, c2, c3 )
-    endif
+    case default
+      rcode = fstr_ctrl_get_data_array_ex( ctrl, data_fmt, c1, c2, c3, c4 )
+    end select
     if( rcode /= 0 ) call fstr_ctrl_err_stop
 
     m = ncol + depends
@@ -1396,6 +1538,7 @@ contains
     fval(1,:) = c1
     if( m > 1 ) fval(2,:) = c2
     if( m > 2 ) fval(3,:) = c3
+    if( m > 3 ) fval(4,:) = c4
     if( any( fval(m,2:n) <= fval(m,1:n-1) ) ) &
       call fstr_setup_inp_err_stop( ctrl, 'the temperatures of a table must be in ascending order' )
   end subroutine fstr_setup_inp_material_table
@@ -1435,6 +1578,302 @@ contains
       1, depends, fval )
     if( rcode /= 0 ) call fstr_setup_inp_err_stop( ctrl, 'the data lines are not stored' )
   end subroutine fstr_setup_inp_EXPANSION
+
+  !> Gives cid the material of the last *MATERIAL for a card of a nonlinear material, solved in a geometrically nonlinear
+  !> static analysis (fstr_setup_inp), or 0 or less if the card is not stored. The card stops in an eigen analysis and
+  !> with *DYNAMIC, since the results of these materials there are not checked.
+  subroutine fstr_setup_inp_nonlinear_material( ctrl, P, cid )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+    integer(kind=kint), intent(out) :: cid
+
+    if( P%PARAM%solution_type == kstDYNAMIC ) &
+      call fstr_setup_inp_err_stop( ctrl, 'not supported with *DYNAMIC yet' )
+    if( P%PARAM%solution_type /= kstSTATIC ) &
+      call fstr_setup_inp_err_stop( ctrl, 'not supported in an eigen analysis yet' )
+    cid = P%STATE%cid
+  end subroutine fstr_setup_inp_nonlinear_material
+
+  !-----------------------------------------------------------------------------!
+  !> Read in *HYPERELASTIC                                                      !
+  !-----------------------------------------------------------------------------!
+  !> Stored as !HYPERELASTIC of a cnt file in the material of the last *MATERIAL, of the same potential: NEO HOOKE
+  !> and REDUCED POLYNOMIAL of N=1 as NEOHOOKE, MOONEY-RIVLIN and POLYNOMIAL of N=1, the default, as MOONEY-RIVLIN,
+  !> and ARRUDA-BOYCE. The other potentials stop in fstr_setup_inp_read_cards. N other than 1, a table of
+  !> temperatures and D=0 of an incompressible material stop, as MOONEY-RIVLIN would drop the volumetric term.
+  !> *ELASTIC in the same material stops, here or in fstr_setup_inp_ELASTIC, since either would replace the type.
+  subroutine fstr_setup_inp_HYPERELASTIC( ctrl, P )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+
+    integer(kind=kint) :: rcode, cid, ipt, ncol, norder, depends, n, i
+    character(len=256) :: names(20)
+    real(kind=kreal), allocatable :: fval(:,:)
+    type(tTable), pointer :: elastic
+    logical :: ierr
+
+    call fstr_setup_inp_nonlinear_material( ctrl, P, cid )
+    if( cid <= 0 ) return
+    call fetch_Table( MC_ISOELASTIC, P%SOLID%materials(cid)%dict, elastic, ierr )
+    if( .not. ierr ) call fstr_setup_inp_err_stop( ctrl, 'with *ELASTIC in the material is not supported yet' )
+    ipt = 2
+    call fstr_setup_inp_param_names( ctrl, names, n )
+    do i = 1, n
+      select case( names(i) )
+      case( 'NEO HOOKE', 'REDUCED POLYNOMIAL' )
+        ipt = 1
+      case( 'MOONEY-RIVLIN', 'POLYNOMIAL' )
+        ipt = 2
+      case( 'ARRUDA-BOYCE' )
+        ipt = 3
+      end select
+    enddo
+    norder = 1
+    rcode = fstr_ctrl_get_param_ex( ctrl, 'N ', '# ', 0, 'I', norder )
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
+    if( norder /= 1 ) call fstr_setup_inp_err_stop( ctrl, 'N other than 1 is not supported yet' )
+    if( fstr_ctrl_get_data_line_n( ctrl ) > 1 ) &
+      call fstr_setup_inp_err_stop( ctrl, 'a table of temperatures is not supported yet' )
+
+    ncol = 3
+    if( ipt == 1 ) ncol = 2
+    call fstr_setup_inp_material_table( ctrl, ncol, fval, depends )
+    if( size(fval,2) == 1 ) then
+      if( .not. abs( fval(ncol,1) ) > 0.d0 ) &
+        call fstr_setup_inp_err_stop( ctrl, 'D=0 of an incompressible material is not supported yet' )
+    endif
+    rcode = fstr_ctrl_set_HYPERELASTIC( P%SOLID%materials(cid)%mtype, P%SOLID%materials(cid)%dict, ipt, fval )
+    if( rcode /= 0 ) call fstr_setup_inp_err_stop( ctrl, 'the data lines are not stored' )
+  end subroutine fstr_setup_inp_HYPERELASTIC
+
+  !-----------------------------------------------------------------------------!
+  !> Read in *PLASTIC                                                           !
+  !-----------------------------------------------------------------------------!
+  !> Stored as !PLASTIC of a cnt file of YIELD=MISES in the material of the last *MATERIAL, which must have *ELASTIC
+  !> before it. HARDENING=ISOTROPIC, the default, is BILINEAR of one point and MULTILINEAR of
+  !> more points, after whose last point the stress stays, or of the curves of a table of
+  !> temperatures (fstr_setup_inp_hardening_curve). A curve of zero stresses is BILINEAR, the zero yield stress
+  !> without hardening. HARDENING=KINEMATIC is KINEMATIC, the linear kinematic hardening C of the slope of a curve of
+  !> one or two points from the yield stress, so that the uniaxial stress is the yield stress + C times the plastic
+  !> strain. HARDENING=COMBINED is stored as KINEMATIC until *CYCLIC HARDENING, which must follow it.
+  subroutine fstr_setup_inp_PLASTIC( ctrl, P )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+
+    integer(kind=kint) :: rcode, cid, hardening, n, nb, hipt, depends
+    real(kind=kreal), allocatable :: curve(:,:), fval(:,:)
+    type(tTable), pointer :: elastic
+    logical :: ierr
+    character(len=9), parameter :: hardening_names(4) = [ 'ISOTROPIC', 'KINEMATIC', 'COMBINED ', 'USER     ' ]
+
+    call fstr_setup_inp_nonlinear_material( ctrl, P, cid )
+    if( cid <= 0 ) return
+    call fetch_Table( MC_ISOELASTIC, P%SOLID%materials(cid)%dict, elastic, ierr )
+    if( ierr ) call fstr_setup_inp_err_stop( ctrl, 'needs *ELASTIC before it in the material' )
+    if( isCreep( P%SOLID%materials(cid)%mtype ) ) &
+      call fstr_setup_inp_err_stop( ctrl, 'must be before *CREEP in the material' )
+    hardening = 1
+    rcode = fstr_ctrl_get_param_ex( ctrl, 'HARDENING ', 'ISOTROPIC,KINEMATIC,COMBINED,USER ', 0, 'P', hardening )
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
+    if( hardening == 4 ) call fstr_setup_inp_err_stop( ctrl, 'HARDENING=USER is not supported yet' )
+
+    call fstr_setup_inp_hardening_curve( ctrl, curve, nb )
+    n = size(curve,2)
+    depends = 0
+    if( nb > 1 ) depends = 1
+    if( hardening == 1 ) then
+      if( depends == 1 .and. P%MESH%hecmw_flag_initcon == 1 .and. P%SOLID%TEMP_ngrp_tot == 0 ) &
+        call fstr_setup_inp_err_stop( ctrl, &
+          'a table of temperatures with *INITIAL CONDITIONS and without *TEMPERATURE is not supported yet' )
+      if( n == nb .and. depends == 0 .or. .not. any( abs( curve(1,:) ) > 0.d0 ) ) then
+        hipt = 1
+        allocate( fval(2,min(n,1)) )
+        fval(:,:) = 0.d0
+        fval(1,:) = curve(1,1:min(n,1))
+      else
+        hipt = 2
+        allocate( fval(2+depends,n) )
+        fval(:,:) = curve(1:2+depends,:)
+      endif
+    else
+      if( depends == 1 ) call fstr_setup_inp_err_stop( ctrl, 'a table of temperatures with HARDENING='// &
+        trim(hardening_names(hardening))//' is not supported yet' )
+      if( n > 2 ) call fstr_setup_inp_err_stop( ctrl, 'more than two points with HARDENING='// &
+        trim(hardening_names(hardening))//' are not supported yet' )
+      hipt = 5
+      allocate( fval(2,min(n,1)) )
+      fval(:,:) = 0.d0
+      fval(1,:) = curve(1,1:min(n,1))
+      if( n == 2 ) fval(2,1) = ( curve(1,2) - curve(1,1) )/curve(2,2)
+      if( hardening == 3 ) P%STATE%combined = fstr_ctrl_get_c_h_line_no( ctrl )
+    endif
+    rcode = fstr_ctrl_set_PLASTICITY( P%SOLID%materials(cid)%mtype, P%SOLID%materials(cid)%variables, &
+      P%SOLID%materials(cid)%dict, 1, hipt, depends, fval )
+    if( rcode /= 0 ) call fstr_setup_inp_err_stop( ctrl, 'the data lines are not stored' )
+    P%SOLID%materials(cid)%nlgeom_flag = UPDATELAG
+  end subroutine fstr_setup_inp_PLASTIC
+
+  !-----------------------------------------------------------------------------!
+  !> Read in *CYCLIC HARDENING                                                  !
+  !-----------------------------------------------------------------------------!
+  !> The isotropic hardening of *PLASTIC, HARDENING=COMBINED, which it must follow in the material. Stored with it as
+  !> COMBINED of !PLASTIC of a cnt file, of the yield stress and the kinematic hardening C of *PLASTIC and the isotropic
+  !> hardening H of the slope of this curve of one or two points, whose first stress must be the yield stress.
+  subroutine fstr_setup_inp_CYCLIC_HARDENING( ctrl, P )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+
+    integer(kind=kint) :: rcode, cid, n, nb
+    real(kind=kreal), allocatable :: curve(:,:)
+    real(kind=kreal) :: fval(3,1)
+
+    call fstr_setup_inp_nonlinear_material( ctrl, P, cid )
+    if( cid <= 0 ) return
+    if( P%STATE%combined == 0 ) &
+      call fstr_setup_inp_err_stop( ctrl, 'needs *PLASTIC, HARDENING=COMBINED before it in the material' )
+    call fstr_setup_inp_hardening_curve( ctrl, curve, nb )
+    n = size(curve,2)
+    if( nb > 1 ) call fstr_setup_inp_err_stop( ctrl, 'a table of temperatures is not supported yet' )
+    if( n > 2 ) call fstr_setup_inp_err_stop( ctrl, 'more than two points are not supported yet' )
+    if( n == 0 ) call fstr_setup_inp_err_stop( ctrl, 'a data line is required' )
+    fval(1,1) = P%SOLID%materials(cid)%variables(M_PLCONST1)
+    if( abs( curve(1,1) - fval(1,1) ) > 0.d0 ) &
+      call fstr_setup_inp_err_stop( ctrl, 'the first stress must be the first stress of *PLASTIC' )
+    fval(2,1) = 0.d0
+    if( n == 2 ) fval(2,1) = ( curve(1,2) - curve(1,1) )/curve(2,2)
+    fval(3,1) = P%SOLID%materials(cid)%variables(M_PLCONST3)
+    rcode = fstr_ctrl_set_PLASTICITY( P%SOLID%materials(cid)%mtype, P%SOLID%materials(cid)%variables, &
+      P%SOLID%materials(cid)%dict, 1, 6, 0, fval )
+    if( rcode /= 0 ) call fstr_setup_inp_err_stop( ctrl, 'the data lines are not stored' )
+    P%STATE%combined = 0
+  end subroutine fstr_setup_inp_CYCLIC_HARDENING
+
+  !-----------------------------------------------------------------------------!
+  !> Read in *CREEP                                                             !
+  !-----------------------------------------------------------------------------!
+  !> Stored as !CREEP of a cnt file of TYPE=NORTON in the material of the last *MATERIAL, which must have *ELASTIC
+  !> before it. The data lines are A, n and m of the creep strain rate A sigma^n t^m of the total
+  !> time t, followed by the temperature of a table. LAW=NORTON and LAW=TIME are this law, and so is LAW=STRAIN of
+  !> m = 0. LAW can be omitted only with m = 0, since the laws differ with the other m. The creep strain increases in
+  !> the steps of *VISCO. Without *PLASTIC, the material is of the zero yield stress without hardening, and so is
+  !> *PLASTIC of zero stresses before *CREEP. The other *PLASTIC stops, since a material is either plastic or of creep.
+  subroutine fstr_setup_inp_CREEP( ctrl, P )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+
+    integer(kind=kint) :: rcode, cid, law, is_law, depends, mtype
+    real(kind=kreal), allocatable :: fval(:,:)
+    type(tTable), pointer :: elastic
+    logical :: ierr
+
+    call fstr_setup_inp_nonlinear_material( ctrl, P, cid )
+    if( cid <= 0 ) return
+    call fetch_Table( MC_ISOELASTIC, P%SOLID%materials(cid)%dict, elastic, ierr )
+    if( ierr ) call fstr_setup_inp_err_stop( ctrl, 'needs *ELASTIC before it in the material' )
+    mtype = P%SOLID%materials(cid)%mtype
+    if( isElastoplastic( mtype ) ) then
+      if( getHardenType( mtype ) /= 0 .or. abs( P%SOLID%materials(cid)%variables(M_PLCONST1) ) > 0.d0 .or. &
+          abs( P%SOLID%materials(cid)%variables(M_PLCONST2) ) > 0.d0 ) &
+        call fstr_setup_inp_err_stop( ctrl, 'with *PLASTIC other than of zero stresses is not supported yet' )
+    endif
+    is_law = 0
+    rcode = fstr_ctrl_get_param_ex( ctrl, 'LAW ', '# ', 0, 'E', is_law )
+    law = 1
+    rcode = fstr_ctrl_get_param_ex( ctrl, 'LAW ', 'NORTON,TIME,STRAIN,USER ', 0, 'P', law )
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
+    if( law == 4 ) call fstr_setup_inp_err_stop( ctrl, 'LAW=USER is not supported yet' )
+
+    call fstr_setup_inp_material_table( ctrl, 3, fval, depends )
+    if( depends == 1 .and. P%MESH%hecmw_flag_initcon == 1 .and. P%SOLID%TEMP_ngrp_tot == 0 ) &
+      call fstr_setup_inp_err_stop( ctrl, &
+        'a table of temperatures with *INITIAL CONDITIONS and without *TEMPERATURE is not supported yet' )
+    if( is_law == 0 .and. any( abs( fval(3,:) ) > 0.d0 ) ) &
+      call fstr_setup_inp_err_stop( ctrl, 'm other than 0 needs LAW=NORTON or LAW=TIME' )
+    if( law == 3 .and. any( abs( fval(3,:) ) > 0.d0 ) ) &
+      call fstr_setup_inp_err_stop( ctrl, 'LAW=STRAIN with m other than 0 is not supported yet' )
+    rcode = fstr_ctrl_set_VISCOPLASTICITY( P%SOLID%materials(cid)%mtype, P%SOLID%materials(cid)%dict, depends, fval )
+    if( rcode /= 0 ) call fstr_setup_inp_err_stop( ctrl, 'the data lines are not stored' )
+    P%SOLID%materials(cid)%nlgeom_flag = UPDATELAG
+  end subroutine fstr_setup_inp_CREEP
+
+  !> Stops if *PLASTIC, HARDENING=COMBINED of the material read last has no *CYCLIC HARDENING after it,
+  !> at the next *MATERIAL and after the material cards are read
+  subroutine fstr_setup_inp_combined_end( P )
+    implicit none
+    type(fstr_param_pack) :: P
+
+    character(len=HECMW_MSG_LEN) :: s
+
+    if( P%STATE%combined == 0 ) return
+    write( s, '(a,i0,a)' ) '### Error: *PLASTIC (line:', P%STATE%combined, &
+      ') : HARDENING=COMBINED needs *CYCLIC HARDENING after it in the material'
+    call fstr_setup_util_err_stop( trim(s) )
+  end subroutine fstr_setup_inp_combined_end
+
+  !> Reads the data lines of *PLASTIC or *CYCLIC HARDENING into curve(1:3,:), the von Mises stress, the equivalent
+  !> plastic strain and the temperature (0 if omitted), and gives nb the number of the curves, the blocks of the lines
+  !> of a temperature. The plastic strains of each curve must be ascending from 0, and the temperatures of the curves
+  !> ascending. More curves must have the same plastic strains, since the table needs a value at each
+  !> plastic strain and temperature (init_table).
+  subroutine fstr_setup_inp_hardening_curve( ctrl, curve, nb )
+    implicit none
+    integer(kind=kint) :: ctrl
+    real(kind=kreal), allocatable, intent(out) :: curve(:,:)
+    integer(kind=kint), intent(out) :: nb
+
+    integer(kind=kint) :: rcode, n, np, i, first
+    real(kind=kreal), allocatable :: s(:), e(:), t(:)
+
+    n = fstr_ctrl_get_data_line_n( ctrl )
+    allocate( s(n), e(n), t(n), curve(3,n) )
+    t(:) = 0.d0
+    if( n > 0 ) then
+      rcode = fstr_ctrl_get_data_array_ex( ctrl, 'RRr ', s, e, t )
+      if( rcode /= 0 ) call fstr_ctrl_err_stop
+    endif
+    curve(1,:) = s
+    curve(2,:) = e
+    curve(3,:) = t
+    nb = 0
+    if( n == 0 ) return
+    nb = 1 + count( abs( t(2:n) - t(1:n-1) ) > 0.d0 )
+    np = n / nb
+    if( n /= np*nb ) &
+      call fstr_setup_inp_err_stop( ctrl, 'the curves of a table of temperatures must have the same plastic strains' )
+    do i = 1, nb
+      first = (i-1)*np + 1
+      if( any( abs( t(first:first+np-1) - t(first) ) > 0.d0 ) .or. any( abs( e(first:first+np-1) - e(1:np) ) > 0.d0 ) ) &
+        call fstr_setup_inp_err_stop( ctrl, 'the curves of a table of temperatures must have the same plastic strains' )
+      if( i == 1 ) cycle
+      if( t(first) <= t(first-np) ) &
+        call fstr_setup_inp_err_stop( ctrl, 'the temperatures of a table must be in ascending order' )
+    enddo
+    if( abs( e(1) ) > 0.d0 ) call fstr_setup_inp_err_stop( ctrl, 'the first plastic strain of a curve must be 0' )
+    if( any( e(2:np) <= e(1:np-1) ) ) &
+      call fstr_setup_inp_err_stop( ctrl, 'the plastic strains of a curve must be in ascending order' )
+  end subroutine fstr_setup_inp_hardening_curve
+
+  !> After the material cards are read, stops *PLASTIC, HARDENING=COMBINED of the last material without *CYCLIC HARDENING,
+  !> and a shell or a beam section of a material other than an elastic one, which has not been checked with them
+  subroutine fstr_setup_inp_materials_end( P )
+    implicit none
+    type(fstr_param_pack) :: P
+
+    integer(kind=kint) :: i, cid
+
+    call fstr_setup_inp_combined_end( P )
+    do i = 1, P%MESH%section%n_sect
+      if( P%MESH%section%sect_type(i) /= 2 .and. P%MESH%section%sect_type(i) /= 3 ) cycle
+      cid = P%MESH%section%sect_mat_ID_item(i)
+      if( P%SOLID%materials(cid)%mtype /= ELASTIC ) call fstr_setup_util_err_stop( '### Error: material '// &
+        trim(P%MESH%material%mat_name(cid))//' : a shell or a beam supports only *ELASTIC yet' )
+    enddo
+  end subroutine fstr_setup_inp_materials_end
 
   !-----------------------------------------------------------------------------!
   !> Read in *DAMPING                                                           !
@@ -1618,8 +2057,8 @@ contains
     P%STATE%ipid = k
   end subroutine fstr_setup_inp_SURFACE_INTERACTION
 
-  !> The first elastic constant of the first material, from which the inp format takes the default stiffnesses of
-  !> the contact. Stops if the first material has none.
+  !> The first elastic constant of the material of the first *MATERIAL, from which the default stiffnesses of the
+  !> contact are taken. Stops if the material has none.
   real(kind=kreal) function fstr_setup_inp_first_elastic( ctrl, P )
     use mMaterial, only : M_YOUNGS
     implicit none
@@ -1627,7 +2066,7 @@ contains
     type(fstr_param_pack) :: P
 
     fstr_setup_inp_first_elastic = 0.d0
-    if( size(P%SOLID%materials) > 0 ) fstr_setup_inp_first_elastic = P%SOLID%materials(1)%variables(M_YOUNGS)
+    if( P%STATE%first_cid > 0 ) fstr_setup_inp_first_elastic = P%SOLID%materials(P%STATE%first_cid)%variables(M_YOUNGS)
     if( .not. fstr_setup_inp_first_elastic > 0.d0 ) call fstr_setup_inp_err_stop( ctrl, &
       'the default stiffnesses of the contact need the elastic constant of the first *MATERIAL' )
   end function fstr_setup_inp_first_elastic

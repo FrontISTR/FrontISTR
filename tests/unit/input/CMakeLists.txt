@@ -22,11 +22,31 @@ foreach(case data_line solver_twice parameters unknown_card static_frequency fre
     contact_param contact_node_slave contact_surface contact_plane contact_second_order contact_warnings
     tie_cyclic tie_warnings friction_outside
     beam_offset beam_box_walls beam_pipe_thickness beam_nodal_thickness beam_orientation
-    beam_circ_one_dimension)
+    beam_circ_one_dimension beam_no_elastic beam_plastic
+    hyperelastic_nlgeom_no hyperelastic_d_zero hyperelastic_table hyperelastic_ogden hyperelastic_order
+    hyperelastic_elastic elastic_hyperelastic hyperelastic_dynamic hyperelastic_frequency contact_hyperelastic_first
+    hyperelastic_nlgeom_later thermal_material thermal_material_one thermal_elemcheck
+    plastic_no_elastic plastic_no_nlgeom plastic_elastic_after plastic_user plastic_table_strains plastic_first_strain
+    plastic_kinematic_points plastic_combined_alone cyclic_hardening_alone cyclic_hardening_yield plastic_dynamic
+    plastic_frequency creep_no_nlgeom creep_no_elastic creep_plastic creep_plastic_after creep_law_strain
+    creep_law_user creep_law_omitted visco_cload visco_cload_before visco_dload visco_dsload_before visco_cload_new
+    visco_dload_new visco_temperature visco_cetol material_cnt_defined material_cnt_undefined)
   add_test(NAME test_serial_unit/input/${case}
     COMMAND ${CMAKE_COMMAND}
       -DPROGRAM=$<TARGET_FILE:fistr1>
       -DINPUT=${FrontISTR_SOURCE_DIR}/tests/feature/analysis/inp/standalone_static/standalone_static.inp
+      -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/${case}
+      -DCASE=${case}
+      -P ${CMAKE_CURRENT_SOURCE_DIR}/check_inp_input.cmake)
+  set_tests_properties(test_serial_unit/input/${case} PROPERTIES
+    LABELS unit/input,serial)
+endforeach()
+
+foreach(case shell_plastic shell_cnt_no_elastic)
+  add_test(NAME test_serial_unit/input/${case}
+    COMMAND ${CMAKE_COMMAND}
+      -DPROGRAM=$<TARGET_FILE:fistr1>
+      -DINPUT=${FrontISTR_SOURCE_DIR}/tests/feature/analysis/inp/shell_static/shell_static.inp
       -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/${case}
       -DCASE=${case}
       -P ${CMAKE_CURRENT_SOURCE_DIR}/check_inp_input.cmake)
