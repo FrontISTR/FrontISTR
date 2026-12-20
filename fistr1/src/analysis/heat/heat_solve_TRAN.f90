@@ -75,7 +75,8 @@ contains
         delta_time_base = end_time - current_time
       endif
       if( 0.0d0 < DELMIN .and. fstrHEAT%timepoint_id > 0 ) then
-        remain_time = get_remain_to_next_timepoints(total_time, 0.0d0, fstrPARAM%timepoints(fstrHEAT%timepoint_id))
+        remain_time = get_remain_to_next_timepoints(start_time + current_time, 0.0d0, &
+          & fstrPARAM%timepoints(fstrHEAT%timepoint_id))
         delta_time = dmin1(delta_time_base, remain_time)
       else
         delta_time = delta_time_base
@@ -119,7 +120,7 @@ contains
         do i = 1, hecMESH%n_node
           fstrHEAT%TEMP(i) = fstrHEAT%TEMP0(i)
         enddo
-        delta_time_base = 0.5d0*delta_time_base
+        delta_time_base = 0.5d0*delta_time
         cycle tr_loop
       endif
 
@@ -144,7 +145,7 @@ contains
             write(*,*) ' *** EXCEEDED TOLERANCE OF VARIATION IN TEMPERATUTE.'
             write(*,*) ' : NODE NUMBER  = ', mnod, ' : DELTA TEMP   = ', tmpmax
           endif
-          delta_time_base = 0.5d0*delta_time_base
+          delta_time_base = 0.5d0*delta_time
           cycle tr_loop
         endif
 
