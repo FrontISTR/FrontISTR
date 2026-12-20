@@ -43,6 +43,7 @@ foreach(case data_line solver_twice parameters unknown_card static_frequency fre
     tie_cyclic tie_warnings friction_outside
     beam_offset beam_box_walls beam_pipe_thickness beam_nodal_thickness beam_orientation
     beam_circ_one_dimension beam_no_elastic beam_plastic beam_ortho beam_parallel_axis beam_box_hollow
+    beam_no_elset beam_no_material beam_no_section beam_cnt_skipped
     hyperelastic_nlgeom_no hyperelastic_d_zero hyperelastic_table hyperelastic_ogden hyperelastic_order
     hyperelastic_elastic elastic_hyperelastic hyperelastic_dynamic hyperelastic_frequency contact_hyperelastic_first
     hyperelastic_nlgeom_later thermal_material thermal_material_one thermal_elemcheck
