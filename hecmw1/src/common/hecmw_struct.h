@@ -32,6 +32,12 @@ struct hecmwST_section {
   int *sect_mat_ID_item;
   int *sect_I_index;
   int *sect_I_item;
+/* the integer item of a BEAM section given by the shape of its cross-section,
+ * whose dimensions follow the reference vector in place of the area to Jx */
+#define HECMW_SECT_BEAM_RECT 1 /* rectangle: the two sides */
+#define HECMW_SECT_BEAM_CIRC 2 /* ellipse: the two diameters */
+#define HECMW_SECT_BEAM_PIPE 3 /* tube: the outer radius and the thickness */
+#define HECMW_SECT_BEAM_BOX 4  /* rectangular tube: the sides and the walls */
   int *sect_R_index;
   double *sect_R_item;
 };

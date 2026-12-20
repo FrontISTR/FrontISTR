@@ -80,6 +80,7 @@ contains
       call fstr_convert_contact_type( P%MESH )
     endif
     call fstr_convert_rotation_dof( P )
+    call fstr_convert_beam_section( P%MESH )
     fstrSOLID%n_embeds = counts%embed_pairs
     if( counts%embed_pairs>0 )  allocate( fstrSOLID%embeds( counts%embed_pairs ) )
     if( counts%weld_lines>0 ) allocate( fstrHEAT%weldline( counts%weld_lines ) )
@@ -1039,5 +1040,103 @@ contains
     deallocate( array )
     array => new_array
   end subroutine remap_real_array
+
+  !-----------------------------------------------------------------------------!
+  !> Convert the dimensions of beam sections to their constants                 !
+  !-----------------------------------------------------------------------------!
+
+  !> A BEAM section of an inp file gives the shape of its cross-section as its integer item, and the
+  !> dimensions of the shape after the reference vector. They are replaced by the area, the moments of
+  !> inertia Iyy and Izz and the torsion constant Jx, which the beam elements read, so that the section
+  !> is the same as a BEAM section of a mesh file, without an integer item.
+  subroutine fstr_convert_beam_section( hecMESH )
+    use m_static_LIB_beam, only: get_beam_section_constants
+    implicit none
+    type(hecmwST_local_mesh), pointer :: hecMESH  !< mesh definition
+    type(hecmwST_section), pointer :: sect
+    integer(kind=kint), pointer :: I_index(:), I_item(:), R_index(:)
+    real(kind=kreal), pointer :: R_item(:)
+    integer(kind=kint), allocatable :: beam_shape(:)
+    integer(kind=kint) :: i, is, ie, ir, ire
+
+    sect => hecMESH%section
+    allocate( beam_shape(sect%n_sect) )
+    beam_shape = 0
+    do i = 1, sect%n_sect
+      if( sect%sect_type(i) /= HECMW_SECT_TYPE_BEAM ) cycle
+      if( sect%sect_I_index(i) > sect%sect_I_index(i-1) ) beam_shape(i) = sect%sect_I_item(sect%sect_I_index(i))
+    enddo
+    if( all( beam_shape == 0 ) ) return
+
+    allocate( I_index(0:sect%n_sect), R_index(0:sect%n_sect) )
+    I_index(0) = 0
+    R_index(0) = 0
+    do i = 1, sect%n_sect
+      if( beam_shape(i) > 0 ) then
+        I_index(i) = I_index(i-1)
+        R_index(i) = R_index(i-1) + 7
+      else
+        I_index(i) = I_index(i-1) + sect%sect_I_index(i) - sect%sect_I_index(i-1)
+        R_index(i) = R_index(i-1) + sect%sect_R_index(i) - sect%sect_R_index(i-1)
+      endif
+    enddo
+    nullify( I_item )
+    if( I_index(sect%n_sect) > 0 ) allocate( I_item(I_index(sect%n_sect)) )
+    allocate( R_item(R_index(sect%n_sect)) )
+
+    do i = 1, sect%n_sect
+      is = sect%sect_I_index(i-1)
+      ie = sect%sect_I_index(i)
+      ir = sect%sect_R_index(i-1)
+      ire = sect%sect_R_index(i)
+      if( beam_shape(i) > 0 ) then
+        R_item(R_index(i-1)+1:R_index(i-1)+3) = sect%sect_R_item(ir+1:ir+3)
+        call check_beam_section_dims( i, beam_shape(i), sect%sect_R_item(ir+4:ire) )
+        call get_beam_section_constants( beam_shape(i), sect%sect_R_item(ir+4:ire), R_item(R_index(i-1)+4:R_index(i)) )
+      else
+        if( ie > is ) I_item(I_index(i-1)+1:I_index(i)) = sect%sect_I_item(is+1:ie)
+        R_item(R_index(i-1)+1:R_index(i)) = sect%sect_R_item(ir+1:ire)
+      endif
+    enddo
+
+    deallocate( sect%sect_I_index, sect%sect_R_index, sect%sect_R_item )
+    if( associated( sect%sect_I_item ) ) deallocate( sect%sect_I_item )
+    sect%sect_I_index => I_index
+    sect%sect_I_item => I_item
+    sect%sect_R_index => R_index
+    sect%sect_R_item => R_item
+  end subroutine fstr_convert_beam_section
+
+  !> Stop at the shape of a BEAM section, or at its dimensions dim, that get_beam_section_constants does not take.
+  !> The reader of the mesh has checked the number of the dimensions and that they are positive.
+  subroutine check_beam_section_dims( isect, ishape, dim )
+    implicit none
+    integer(kind=kint), intent(in) :: isect, ishape
+    real(kind=kreal), intent(in) :: dim(:)
+
+    select case( ishape )
+    case( HECMW_SECT_BEAM_RECT, HECMW_SECT_BEAM_CIRC )
+    case( HECMW_SECT_BEAM_PIPE )
+      if( dim(2) > dim(1) ) call beam_section_err_stop( isect, 'the thickness of PIPE must not exceed the outer radius' )
+    case( HECMW_SECT_BEAM_BOX )
+      ! the centroid must be on the line of the nodes
+      if( abs(dim(5) - dim(3)) > 0.0d0 .or. abs(dim(6) - dim(4)) > 0.0d0 ) call beam_section_err_stop( isect, &
+        'a wall of BOX of a thickness other than that of the opposite wall is not supported' )
+      if( dim(1) - 2.0d0*dim(3) <= 0.0d0 .or. dim(2) - 2.0d0*dim(4) <= 0.0d0 ) &
+        call beam_section_err_stop( isect, 'the walls of BOX must leave a hollow' )
+    case default
+      call beam_section_err_stop( isect, 'unknown shape of the cross-section' )
+    end select
+  end subroutine check_beam_section_dims
+
+  subroutine beam_section_err_stop( isect, msg )
+    implicit none
+    integer(kind=kint), intent(in) :: isect
+    character(len=*), intent(in) :: msg
+    character(len=256) :: line
+
+    write( line, '(a,i0,2a)' ) '### Error: !SECTION ', isect, ' : ', msg
+    call fstr_setup_util_err_stop( trim(line) )
+  end subroutine beam_section_err_stop
 
 end module m_fstr_setup_finish

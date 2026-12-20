@@ -66,6 +66,8 @@ file		([a-zA-Z]:)*[\\/._a-zA-Z0-9-]+
 
 ^"*"AMPLITUDE	{ set_flag_header(1); return HECMW_INPLEX_H_AMPLITUDE; }
 "*"AMPLITUDE	{ return flag_header ? HECMW_INPLEX_H_AMPLITUDE : ' '; }
+^"*"BEAM" "?SECTION	{ set_flag_header(1); return HECMW_INPLEX_H_BEAM_SECTION; }
+"*"BEAM" "?SECTION		{ return flag_header ? HECMW_INPLEX_H_BEAM_SECTION : ' '; }
 ^"*"BOUNDARY	{ set_flag_header(1); return HECMW_INPLEX_H_BOUNDARY; }
 "*"BOUNDARY		{ return flag_header ? HECMW_INPLEX_H_BOUNDARY : ' '; }
 ^"*"CONDUCTIVITY	{ set_flag_header(1); return HECMW_INPLEX_H_CONDUCTIVITY; }
