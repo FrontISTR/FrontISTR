@@ -82,7 +82,8 @@ contains
     m3max = 0
     do im = 1, hecMESH%material%n_mat
       ihead = hecMESH%material%mat_ITEM_index(im-1)
-      valid = hecMESH%material%mat_ITEM_index(im) - ihead == 3
+      ! the items of a material of an inp file are followed by the empty one of *ELASTIC
+      valid = hecMESH%material%mat_ITEM_index(im) - ihead >= 3
       if( valid ) valid = all( hecMESH%material%mat_subITEM_index(ihead+1:ihead+3) &
         - hecMESH%material%mat_subITEM_index(ihead:ihead+2) == 1 )
       if( .not. valid ) call fstr_setup_util_err_stop( '### Error: material '//trim(hecMESH%material%mat_name(im))// &

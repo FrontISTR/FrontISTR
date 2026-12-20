@@ -155,12 +155,20 @@ contains
         if( cid>n ) stop "Error in material property definition!"
         if( fstrPARAM%nlgeom .or. fstrPARAM%solution_type==kstSTATICEIGEN ) &
           fstrSOLID%materials(cid)%nlgeom_flag = 1
-        ! A material without items in the mesh stays undefined until its material cards are read
-        ! (checked in fstr_setup_finish), as a solid only: a shell or a beam takes its constants from the items.
-        if( hecMESH%material%mat_ITEM_index(cid) == hecMESH%material%mat_ITEM_index(cid-1) ) then
-          if( hecMESH%section%sect_type(i) /= 1 ) call fstr_setup_util_err_stop( '### Error: material '// &
-            trim(hecMESH%material%mat_name(cid))//' : a shell or a beam needs the elastic constants in the mesh' )
+        ! A material without the elastic constants in the mesh stays undefined until its material cards are read
+        ! (checked in fstr_setup_finish), as a solid only: a shell or a beam takes its constants from the mesh.
+        ! The other analyses, such as the heat one, do not use the elastic constants.
+        if( .not. fstr_mesh_has_elastic( hecMESH, cid, rho ) ) then
+          fstrSOLID%sections(i)%thickness = hecMESH%section%sect_R_item( hecMESH%section%sect_R_index(i-1) + 1 )
           fstrSOLID%materials(cid)%name = hecMESH%material%mat_name(cid)
+          fstrSOLID%materials(cid)%variables(M_DENSITY) = rho
+          if( fstrPARAM%solution_type == kstSTATIC .or. fstrPARAM%solution_type == kstDYNAMIC .or. &
+              fstrPARAM%solution_type == kstEIGEN .or. fstrPARAM%solution_type == kstSTATICEIGEN ) then
+            if( hecMESH%section%sect_type(i) /= 1 ) call fstr_setup_util_err_stop( '### Error: material '// &
+              trim(hecMESH%material%mat_name(cid))//' : a shell or a beam needs the elastic constants in the mesh' )
+          else
+            fstrSOLID%materials(cid)%mtype = ELASTIC
+          endif
           cycle
         endif
         nullify(shmat)
@@ -218,11 +226,10 @@ contains
       enddo
     endif
 
-    ! ----- a material of a section without items in the mesh, left undefined by fstr_setup_prepare
+    ! ----- a material of a section without the elastic constants in the mesh, left undefined by fstr_setup_prepare
     do i = 1, hecMESH%section%n_sect
       if( hecMESH%section%sect_type(i) == 4 ) cycle
       cid = hecMESH%section%sect_mat_ID_item(i)
-      if( hecMESH%material%mat_ITEM_index(cid) > hecMESH%material%mat_ITEM_index(cid-1) ) cycle
       if( fstrSOLID%materials(cid)%mtype == -1 ) call fstr_setup_util_err_stop( '### Error: material '// &
         trim(hecMESH%material%mat_name(cid))//' : no material card defines it' )
     enddo
