@@ -4105,9 +4105,7 @@ static void mask_contact_master_elem(
   long long k;
   int node;
 
-  if (!EVAL_BIT(elem_flag[elem - 1], INTERNAL)) {
-    MASK_BIT(elem_flag[elem - 1], BOUNDARY);
-  }
+  MASK_BIT(elem_flag[elem - 1], BOUNDARY);
   for (k = global_mesh->elem_node_index[elem - 1];
        k < global_mesh->elem_node_index[elem]; k++) {
     node = global_mesh->elem_node_item[k];
@@ -4120,8 +4118,8 @@ static void mask_contact_master_elem(
  * the master adjacency graph from the local surfaces alone, so a partial master
  * surface leaves that graph cut at the domain boundary.
  * Master-node owners keep their master elements BOUNDARY as well, because
- * mask_comm_node intersects the BOUNDARY sets of the two domains and the
- * intersection would otherwise be empty.
+ * mask_comm_node and mask_comm_elem intersect the BOUNDARY sets of the two
+ * domains and the intersections would otherwise be empty.
  */
 static int mask_contact_replicate_master_to_slave_owner(
     const struct hecmwST_local_mesh *global_mesh, char *elem_flag,
