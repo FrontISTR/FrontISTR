@@ -1401,9 +1401,10 @@ contains
 
     if( jj_n_amp <= 0 ) then  ! Amplitude not defined
       if(myrank == 0) then
+        write(*,*) 'internal error: amplitude table not defined'
         write(imsg,*) 'internal error: amplitude table not defined'
       endif
-      call hecmw_abort( hecmw_comm_get_comm() )
+      call fstr_abort( HECMW_EXIT_INTERNAL )
     endif
 
     if( hecMESH%amp%amp_type_time(jj_n_amp) == HECMW_AMP_TYPETIME_TOTAL ) then

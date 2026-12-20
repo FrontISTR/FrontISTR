@@ -354,9 +354,10 @@ contains
     if( fstrSOLID%TEMP_ngrp_tot > 0 ) then
 
       if( hecMESH%my_rank .eq. 0 ) then
+        write(*,*) 'stop: THERMAL LOAD is not yet available in dynamic analysis!'
         write(imsg,*) 'stop: THERMAL LOAD is not yet available in dynamic analysis!'
       endif
-      call hecmw_abort( hecmw_comm_get_comm())
+      call fstr_abort( HECMW_EXIT_MODEL )
 
       allocate ( temp(hecMESH%n_node) )
       temp=0
@@ -469,7 +470,7 @@ contains
                 'not yet available.'
               write(IMSG,*) '*------------------------', &
                 '-------------------*'
-              call hecmw_abort( hecmw_comm_get_comm())
+              call fstr_abort( HECMW_EXIT_MODEL )
             endif
           endif
           !C** Add vector

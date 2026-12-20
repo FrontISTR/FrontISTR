@@ -39,9 +39,10 @@ contains
 
     if(dabs(fstrDYNAMIC%t_delta) < 1.0e-20) then
       if( hecMESH%my_rank == 0 ) then
+        write(*,*) 'stop due to fstrDYNAMIC%t_delta = 0'
         write(imsg,*) 'stop due to fstrDYNAMIC%t_delta = 0'
       end if
-      call hecmw_abort( hecmw_comm_get_comm())
+      call fstr_abort( HECMW_EXIT_MODEL )
     end if
     call fstr_dynamic_alloc( hecMESH, fstrDYNAMIC )
 
@@ -216,9 +217,10 @@ contains
 
       if( fstrPARAM%nlgeom ) then
         if( hecMESH%my_rank .eq. 0 ) then
+          write(*,*) 'stop: frequency response analysis is not available with NONLINEAR !'
           write(imsg,*) 'stop: frequency response analysis is not available with NONLINEAR !'
         end if
-        call hecmw_abort( hecmw_comm_get_comm())
+        call fstr_abort( HECMW_EXIT_MODEL )
       end if
 
       call fstr_solve_frequency_analysis(hecMESH, hecMAT, fstrSOLID, fstrEIG, fstrDYNAMIC, &
