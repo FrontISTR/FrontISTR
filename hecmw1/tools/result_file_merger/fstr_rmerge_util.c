@@ -486,6 +486,9 @@ void fstr_free_result(fstr_res_info** res, int area_n) {
 
 /**
  * @brief Create table for global ID, local ID and belonging area records fstr_glt
+ *
+ * The nodes and elements made by refinement, whose global IDs are negative, are
+ * left out.
  */
 
 static int cmp_global_glt(const fstr_gl_rec* g1, const fstr_gl_rec* g2) {
@@ -505,8 +508,11 @@ fstr_glt* fstr_create_glt(struct hecmwST_local_mesh** mesh, int area_n) {
 
   all_n = 0;
   for (i = 0; i < area_n; i++) {
-    fstr_out_log("area:%d -- nn_internal:%d\n", i, mesh[i]->nn_internal);
-    all_n += mesh[i]->nn_internal;
+    count = 0;
+    for (j = 0; j < mesh[i]->nn_internal; j++)
+      if (mesh[i]->global_node_ID[j] > 0) count++;
+    fstr_out_log("area:%d -- nn_internal:%d\n", i, count);
+    all_n += count;
   }
   fstr_out_log("total nn_internal:%d\n", all_n);
 
@@ -516,6 +522,7 @@ fstr_glt* fstr_create_glt(struct hecmwST_local_mesh** mesh, int area_n) {
   count = 0;
   for (i = 0; i < area_n; i++) {
     for (j = 0; j < mesh[i]->nn_internal; j++) {
+      if (mesh[i]->global_node_ID[j] < 0) continue;
       nrec[count].global = mesh[i]->global_node_ID[j];
       nrec[count].local  = j;
       nrec[count].area   = i;
@@ -539,6 +546,7 @@ fstr_glt* fstr_create_glt(struct hecmwST_local_mesh** mesh, int area_n) {
       eid = mesh[i]->elem_internal_list[j] - 1;
       if ( HECMW_is_etype_patch(area_etype_list[eid]) ) continue;
       if ( HECMW_is_etype_link(area_etype_list[eid]) ) continue;
+      if ( mesh[i]->global_elem_ID[eid] < 0 ) continue;
       area_e++;
     }
 
@@ -565,6 +573,7 @@ fstr_glt* fstr_create_glt(struct hecmwST_local_mesh** mesh, int area_n) {
       eid = mesh[i]->elem_internal_list[j] - 1;
       if ( HECMW_is_etype_patch(area_etype_list[eid]) ) continue;
       if ( HECMW_is_etype_link(area_etype_list[eid]) ) continue;
+      if ( mesh[i]->global_elem_ID[eid] < 0 ) continue;
 
       erec[count].global = mesh[i]->global_elem_ID[eid];
       erec[count].local = eid;
