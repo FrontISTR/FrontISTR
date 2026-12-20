@@ -570,7 +570,7 @@ contains
   !>
   !> Called by every Newton driver right after the linear solve, so the drivers share one definition of a usable
   !> solution.
-  subroutine fstr_check_linear_solver( hecMESH, hecMAT, fstrSOLID, cstep, sub_step, iterStatus, istat )
+  subroutine fstr_check_linear_solver( hecMESH, hecMAT, fstrSOLID, cstep, sub_step, iterStatus )
     implicit none
 
     type(hecmwST_local_mesh), intent(in)     :: hecMESH
@@ -579,33 +579,18 @@ contains
     integer(kind=kint), intent(in)           :: cstep
     integer(kind=kint), intent(in)           :: sub_step
     integer(kind=kint), intent(out)          :: iterStatus  !< kitrContinue if the solution is usable
-    integer(kind=kint), intent(in), optional :: istat       !< status returned by solve_LINEQ_contact
 
     iterStatus = kitrContinue
+    if( .not. hecmw_solve_failed(hecMAT) ) return
 
-    ! direct solvers report a genuine failure only through istat
-    if( present(istat) ) then
-      if( istat /= 0 ) then
-        iterStatus = kitrDiverged
-        fstrSOLID%NRstat_i(knstDRESN) = 4
-      endif
+    iterStatus = kitrDiverged
+    if( hecmw_mat_get_solver_type(hecMAT) /= 1 ) then
+      fstrSOLID%NRstat_i(knstDRESN) = 4   ! direct solver: the factorization or the solution failed
+    else if( hecmw_mat_get_flag_diverged(hecMAT) /= kNO ) then
+      fstrSOLID%NRstat_i(knstDRESN) = 6   ! broke down: indefinite preconditioner/matrix, or NaN
+    else
+      fstrSOLID%NRstat_i(knstDRESN) = 5   ! ran out of iterations
     endif
-
-    if( iterStatus == kitrContinue ) then
-      if( hecmw_mat_get_flag_diverged(hecMAT) /= kNO ) then
-        ! broke down: indefinite preconditioner/matrix, or NaN
-        iterStatus = kitrDiverged
-        fstrSOLID%NRstat_i(knstDRESN) = 6
-      else if( hecmw_mat_get_solver_type(hecMAT) == 1 .and. &
-               hecmw_mat_get_flag_converged(hecMAT) == kNO ) then
-        ! ran out of iterations. Restricted to iterative solvers because a direct solver leaves the same flag unset
-        ! whenever its residual exceeds the tolerance, and hecmw_solve only warns and keeps going in that case
-        iterStatus = kitrDiverged
-        fstrSOLID%NRstat_i(knstDRESN) = 5
-      endif
-    endif
-
-    if( iterStatus == kitrContinue ) return
 
     if( hecMESH%my_rank == 0 ) then
       write(*,'(a,i5,a,i5)') '     ### Fail to Converge  : at total_step=', cstep, '  sub_step=', sub_step

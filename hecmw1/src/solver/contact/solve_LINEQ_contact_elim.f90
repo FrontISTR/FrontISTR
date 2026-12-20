@@ -69,11 +69,10 @@ contains
     INITIALIZED = .true.
   end subroutine solve_LINEQ_contact_elim_init
 
-  subroutine solve_LINEQ_contact_elim(hecMESH, hecMAT, hecEBC, istat, is_contact_active)
+  subroutine solve_LINEQ_contact_elim(hecMESH, hecMAT, hecEBC, is_contact_active)
     type(hecmwST_local_mesh),      intent(inout) :: hecMESH           !< mesh
     type(hecmwST_matrix),          intent(inout) :: hecMAT            !< matrix
     type(hecmwST_ebc),             intent(inout) :: hecEBC            !< prescribed displacements imposed after the MPC processing
-    integer(kind=kint),            intent(out)   :: istat             !< status
     logical,                       intent(in)    :: is_contact_active !< if contact is active or not
     !
     integer(kind=kint) :: solver_type, method_org
@@ -115,8 +114,6 @@ contains
       PREV_BRANCH = 2
       call solve_eliminate(hecMESH, hecMAT, hecEBC)
     endif
-
-    istat = hecmw_mat_get_flag_diverged(hecMAT)
   end subroutine solve_LINEQ_contact_elim
 
   subroutine solve_with_MPC(hecMESH, hecMAT, hecEBC)

@@ -12,6 +12,7 @@
 | `boundary` | `!BOUNDARY`、`!FACCELERATION` | `FQB01` 片持ち、`FQB02` すべり支持を追加、`FQB03` 両端拘束、`FQB04` 自由端に加速度入力、`FQB05` 固定端に加速度入力（支持点加振）、`FQB06` FQB05 の自由度に虚部も入力 |
 | `modal`    | 減衰とモード範囲 | `FQM01` 質量比例減衰、`FQM02` 質量+剛性比例減衰、`FQM03` `!EIGENREAD` を2次モードから、`FQM04` `!MODAL_DAMPING` でモード減衰を追加 |
 | `output`   | `!OUTPUT_RES` | `FQO01` 節点ひずみと主値、`FQO02` 要素値 |
+| `solver`   | `!SOLVER` | `FQS01` FQB04 で線形ソルバーを収束させない（解析が止まることを確かめる） |
 
 基準の構成は次のとおりである。
 

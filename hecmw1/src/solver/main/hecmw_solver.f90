@@ -6,6 +6,13 @@
 module hecmw_solver
 contains
 
+  !> Solve the linear equations in hecMAT.
+  !>
+  !> When the values of the matrix keep it from a solution (no acceptable pivot, a breakdown, too many iterations), it
+  !> prints the reason, sets the flags of hecMAT, the same on all ranks, and returns, able to solve the next matrix.
+  !> The caller must check the flags, as hecmw_solve_failed does, before it uses the solution.
+  !> It stops the program only for an error that another matrix cannot remedy, such as a wrong setting, a solver not
+  !> built in, or an internal inconsistency, and for a zero on the diagonal found before the iterations.
   subroutine hecmw_solve (hecMESH, hecMAT)
 
     use hecmw_util
@@ -91,6 +98,20 @@ contains
     call hecmw_mat_dump_solution(hecMAT)
 
   end subroutine hecmw_solve
+
+  !> Whether the last solve of hecMAT failed.
+  !> A direct solver that leaves a residual above the tolerance only warns, so the flag of convergence is read for the
+  !> iterative solvers alone.
+  logical function hecmw_solve_failed (hecMAT)
+    use hecmw_util
+    use hecmw_matrix_misc
+    implicit none
+    type (hecmwST_matrix), intent(in) :: hecMAT
+
+    hecmw_solve_failed = hecmw_mat_get_flag_diverged(hecMAT) /= 0
+    if (hecmw_mat_get_solver_type(hecMAT) == 1 .and. hecmw_mat_get_flag_converged(hecMAT) == 0) &
+      hecmw_solve_failed = .true.
+  end function hecmw_solve_failed
 
   subroutine hecmw_substitute_solver(hecMESH, hecMATorig, NDOF)
 

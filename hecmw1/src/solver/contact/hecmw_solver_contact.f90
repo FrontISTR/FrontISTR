@@ -86,19 +86,19 @@ contains
   end subroutine solve_LINEQ_contact_init
 
 
-  !> \brief This subroutine
-  subroutine solve_LINEQ_contact(hecMESH,hecMAT,hecEBC,istat,rf,is_contact_active)
+  !> \brief Solve the linear equations with the Lagrange multipliers. A failure is reported by the flags of hecMAT as
+  !> hecmw_solve does
+  subroutine solve_LINEQ_contact(hecMESH,hecMAT,hecEBC,rf,is_contact_active)
 
     type (hecmwST_local_mesh)                :: hecMESH        !< hecmw mesh
     type (hecmwST_matrix)                    :: hecMAT         !< type hecmwST_matrix
     type (hecmwST_ebc)                       :: hecEBC         !< prescribed displacements imposed after the MPC processing
-    integer(kind=kint), intent(out)          :: istat
     real(kind=kreal), optional               :: rf
     logical                                  :: is_contact_active
 
     real(kind=kreal)                         :: factor
     real(kind=kreal) :: t1, t2, resid
-    integer(kind=kint) :: ndof
+    integer(kind=kint) :: ndof, istat
     integer(kind=kint) :: contact_elim, solver_type
 
     contact_elim = hecmw_mat_get_contact_elim(hecMAT)
@@ -115,13 +115,12 @@ contains
     t1 = hecmw_wtime()
 
     istat = 0
-    ! the direct-solver branches below report failure through istat only and never
-    ! touch these flags; clear them so a stale verdict from an earlier solve is not
-    ! mistaken for this one's. The elimination branch overwrites them with the real result.
+    ! the direct solvers below report a failure by istat and do not touch these flags;
+    ! the elimination branch overwrites them with its own result
     call hecmw_mat_set_flag_converged(hecMAT, 1)
     call hecmw_mat_set_flag_diverged(hecMAT, 0)
     if( contact_elim==1 )then
-      call solve_LINEQ_contact_elim(hecMESH,hecMAT,hecEBC,istat,is_contact_active)
+      call solve_LINEQ_contact_elim(hecMESH,hecMAT,hecEBC,is_contact_active)
     else
       if( solver_type==1 )then
         write(*,*) 'ERROR: iterative solver without elimination not available in contact analysis'
@@ -143,6 +142,14 @@ contains
             ' please use MUMPS or DIRECTmkl instead'
         call hecmw_abort(hecmw_comm_get_comm())
       endif
+    endif
+
+    if( istat /= 0 )then
+      call hecmw_mat_set_flag_converged(hecMAT, 0)
+      call hecmw_mat_set_flag_diverged(hecMAT, 1)
+      hecMAT%X = 0.0d0
+      if( associated(hecMAT%lagmat%X_lagrange) ) hecMAT%lagmat%X_lagrange = 0.0d0
+      return
     endif
 
     ndof = hecMAT%NDOF

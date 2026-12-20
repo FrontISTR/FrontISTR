@@ -110,6 +110,19 @@ contains
       call heat_solve_main(hecMESH, hecMAT, hecMESHmpc, hecMATmpc, &
        & fstrSOLID, fstrPARAM, fstrHEAT, ISTEP, iterALL, total_time, delta_time)
 
+      if(fstrHEAT%is_solver_failed)then
+        if(hecMESH%my_rank == 0)then
+          write(*,*)    ' *** LINEAR SOLVER FAILED.'
+          write(IMSG,*) ' *** LINEAR SOLVER FAILED.'
+        endif
+        if(DELMIN <= 0.0d0) call fstr_abort( HECMW_EXIT_NOCONV )
+        do i = 1, hecMESH%n_node
+          fstrHEAT%TEMP(i) = fstrHEAT%TEMP0(i)
+        enddo
+        delta_time_base = 0.5d0*delta_time_base
+        cycle tr_loop
+      endif
+
       if(0.0d0 < DELMIN)then
         tmpmax = 0.0d0
         do i = 1, hecMESH%nn_internal
