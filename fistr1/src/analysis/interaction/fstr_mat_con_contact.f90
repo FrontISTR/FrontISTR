@@ -300,7 +300,7 @@ contains
       if( any(fstrSOLID%contacts(:)%fcoeff /= 0.0d0) )  is_in_contact = 1
     endif
     call hecmw_allreduce_I1(hecMESH, is_in_contact, HECMW_MAX)
-    if( is_in_contact == 0 .and. hecMESH%n_dof /= 4 .and. fstr_is_tangent_symmetric(fstrSOLID,hecMESH) ) then
+    if( is_in_contact == 0 .and. fstr_is_tangent_symmetric(fstrSOLID,hecMESH) ) then
       fstr_is_matrixStruct_symmetric = .true.
     else
       fstr_is_matrixStruct_symmetric = .false.
@@ -350,6 +350,14 @@ contains
         endif
       enddo
     endif
+    ! The convection and stabilization terms make the matrix of the fluid element unsymmetric.
+    ! The element type is checked because a matrix with 4 DOF per node is not always unsymmetric.
+    do i = 1, hecMESH%n_elem
+      if( hecMESH%elem_type(i) == fe_tet4n_pipi ) then
+        is_unsymmetric = 1
+        exit
+      endif
+    enddo
     ! Finite-rotation UL shells have an unsymmetric tangent even for elastic materials.
     if( associated(fstrSOLID%elements) ) then
       do i = 1, hecMESH%n_elem
