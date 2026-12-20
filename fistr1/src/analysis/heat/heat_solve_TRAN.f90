@@ -75,7 +75,7 @@ contains
         delta_time_base = end_time - current_time
       endif
       if( 0.0d0 < DELMIN .and. fstrHEAT%timepoint_id > 0 ) then
-        remain_time = get_remain_to_next_timepoints(start_time + current_time, 0.0d0, &
+        remain_time = get_remain_to_next_timepoints(start_time + current_time, start_time, &
           & fstrPARAM%timepoints(fstrHEAT%timepoint_id))
         delta_time = dmin1(delta_time_base, remain_time)
       else
@@ -91,7 +91,7 @@ contains
       endif
 
       if( 0.0d0 < DELMIN .and. fstrHEAT%timepoint_id > 0 ) then
-        outflag = is_end .or. is_at_timepoints(total_time, 0.0d0, fstrPARAM%timepoints(fstrHEAT%timepoint_id))
+        outflag = is_end .or. is_at_timepoints(total_time, start_time, fstrPARAM%timepoints(fstrHEAT%timepoint_id))
       else
         outflag = is_end
       endif
