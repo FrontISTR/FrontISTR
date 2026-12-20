@@ -289,6 +289,7 @@ contains
       enddo
     endif
 
+    call fstr_check_material_inputs(hecMESH, fstrSOLID)
     call fstr_check_explicit_step_inputs(fstrSOLID, fstrDYNAMIC, p%PARAM%solution_type)
     call fstr_check_freq_damping_inputs(fstrSOLID, P%FREQ, fstrDYNAMIC, p%PARAM%solution_type)
     call fstr_check_curing_inputs(hecMESH, fstrSOLID, fstrPARAM)
@@ -398,6 +399,20 @@ contains
       call fstr_abort( HECMW_EXIT_MODEL )
     enddo
   end subroutine fstr_check_explicit_step_inputs
+
+  subroutine fstr_check_material_inputs(hecMESH, fstrSOLID)
+    implicit none
+    type(hecmwST_local_mesh), intent(in) :: hecMESH
+    type(fstr_solid), intent(in) :: fstrSOLID
+    integer(kind=kint) :: i, cid
+    ! ----- a material of a section without the elastic constants in the mesh, left undefined by fstr_setup_prepare
+    do i = 1, hecMESH%section%n_sect
+      if( hecMESH%section%sect_type(i) == 4 ) cycle
+      cid = hecMESH%section%sect_mat_ID_item(i)
+      if( fstrSOLID%materials(cid)%mtype == -1 ) call fstr_setup_util_err_stop( '### Error: material '// &
+        trim(hecMESH%material%mat_name(cid))//' : no material card defines it' )
+    enddo
+  end subroutine
 
   !> Curing materials are supported by 3D solid elements in the nonlinear static analysis whose steps are
   !> all TYPE=VISCO, since the cure advances with the time increment, which is 0 in TYPE=STATIC

@@ -482,14 +482,6 @@ contains
 
     enddo
 
-    ! ----- a material of a section without the elastic constants in the mesh, left undefined by fstr_setup_prepare
-    do i = 1, hecMESH%section%n_sect
-      if( hecMESH%section%sect_type(i) == 4 ) cycle
-      cid = hecMESH%section%sect_mat_ID_item(i)
-      if( fstrSOLID%materials(cid)%mtype == -1 ) call fstr_setup_util_err_stop( '### Error: material '// &
-        trim(hecMESH%material%mat_name(cid))//' : no material card defines it' )
-    enddo
-
     n_totlyr = 1
     do i=1,hecMESH%section%n_sect
       cid = hecMESH%section%sect_mat_ID_item(i)
