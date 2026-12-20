@@ -12,20 +12,27 @@ contains
 
   !> Apply amplitude-based element activation control
   !> amp_val > 0.5: ACTIVE, amp_val <= 0.5: INACTIVE
-  subroutine apply_amplitude_control( hecMESH, elemact, dumid, elements, amp_id, ctime )
+  subroutine apply_amplitude_control( hecMESH, elemact, dumid, elements, amp_id, ctime, stime )
     type(hecmwST_local_mesh), intent(in)   :: hecMESH
     type(tElemact), intent(in)             :: elemact
     integer(kind=kint), intent(in)         :: dumid, amp_id
     type(tElement), pointer, intent(inout) :: elements(:)
-    real(kind=kreal), intent(in)           :: ctime
-    
-    real(kind=kreal)   :: amp_val
+    real(kind=kreal), intent(in)           :: ctime        !< total time
+    real(kind=kreal), intent(in)           :: stime        !< total time at the origin of STEP TIME
+
+    real(kind=kreal)   :: amp_val, t_eval
     integer(kind=kint) :: amp_state
+
+    if( hecMESH%amp%amp_type_time(amp_id) == HECMW_AMP_TYPETIME_TOTAL ) then
+      t_eval = ctime
+    else
+      t_eval = ctime - stime
+    endif
 
     ! RELATIVE amplitude (the default) scales the value given on entry, so the nominal value must be set first
     amp_val = 1.d0
-    call hecmw_get_amplitude_value(hecMESH%amp, amp_id, ctime, amp_val)
-    
+    call hecmw_get_amplitude_value(hecMESH%amp, amp_id, t_eval, amp_val)
+
     ! Simple rule: amp_val > 0.5 -> ACTIVE, otherwise INACTIVE
     if( amp_val > 0.5d0 ) then
       amp_state = kELACT_ACTIVE
@@ -36,14 +43,19 @@ contains
     call set_elemact_flag( hecMESH, elemact, dumid, elements, amp_state, .false. )
   end subroutine apply_amplitude_control
 
-  subroutine fstr_update_elemact_solid( hecMESH, fstrSOLID, cstep, ctime )
+  subroutine fstr_update_elemact_solid( hecMESH, fstrSOLID, cstep, ctime, stime )
     type(hecmwST_local_mesh), intent(in)   :: hecMESH      !< mesh information
     type(fstr_solid), intent(inout)        :: fstrSOLID    !< fstr_solid
     integer(kind=kint), intent(in)         :: cstep        !< current step number
     real(kind=kreal), intent(in)           :: ctime        !< current analysis time
+    real(kind=kreal), intent(in), optional :: stime        !< origin of STEP TIME (default: the start of the step)
 
     integer(kind=kint) :: idum, amp_id, gid
     integer(kind=kint) :: target_state  ! Target state from control file (STATE=ON/OFF)
+    real(kind=kreal)   :: step_start
+
+    step_start = fstrSOLID%step_ctrl(cstep)%starttime
+    if( present(stime) ) step_start = stime
 
     do idum = 1, fstrSOLID%elemact%ELEMACT_egrp_tot
       gid = fstrSOLID%elemact%ELEMACT_egrp_GRPID(idum)
@@ -55,7 +67,7 @@ contains
       amp_id = fstrSOLID%elemact%ELEMACT_egrp_amp(idum)
       if( amp_id > 0 ) then
         ! Amplitude control overrides STATE
-        call apply_amplitude_control( hecMESH, fstrSOLID%elemact, idum, fstrSOLID%elements, amp_id, ctime )
+        call apply_amplitude_control( hecMESH, fstrSOLID%elemact, idum, fstrSOLID%elements, amp_id, ctime, step_start )
         cycle
       end if
 
@@ -89,7 +101,8 @@ contains
       amp_id = fstrSOLID%elemact%ELEMACT_egrp_amp(idum)
       if( amp_id > 0 ) then
         ! Amplitude control overrides stress-based control
-        call apply_amplitude_control( hecMESH, fstrSOLID%elemact, idum, fstrSOLID%elements, amp_id, ctime )
+        call apply_amplitude_control( hecMESH, fstrSOLID%elemact, idum, fstrSOLID%elements, amp_id, ctime, &
+          &  fstrSOLID%step_ctrl(cstep)%starttime )
         cycle
       end if
 

@@ -130,7 +130,7 @@ contains
       fstrDYNAMIC%kineticEnergy = fstr_calc_kinetic_energy( &
         hecMESH, fstrSOLID, fstrDYNAMIC, fstrDYNAMIC%VEL(:,1))
       if( fstrSOLID%elemact%ELEMACT_egrp_tot > 0 ) &
-        &  call fstr_update_elemact_solid( hecMESH, fstrSOLID, 1, 0.d0 )
+        &  call fstr_update_elemact_solid( hecMESH, fstrSOLID, 1, 0.d0, 0.d0 )
       call fstr_dynamic_Output(1, 0, 0.d0, hecMESH, fstrSOLID, fstrDYNAMIC, fstrPARAM, .true.)
       call dynamic_output_monit(1, 0, 0.d0, hecMESH, fstrDYNAMIC, fstrEIG, fstrSOLID)
     endif

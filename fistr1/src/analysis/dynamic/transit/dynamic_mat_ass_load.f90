@@ -67,7 +67,7 @@ contains
     if( fstrSOLID%elemact%ELEMACT_egrp_tot > 0 ) then
       t_t = fstrDYNAMIC%t_curr
       if( fstrDYNAMIC%idx_eqa == 11 ) t_t = t_t - fstrDYNAMIC%t_delta
-      call fstr_update_elemact_solid( hecMESH, fstrSOLID, 1, t_t )
+      call fstr_update_elemact_solid( hecMESH, fstrSOLID, 1, t_t, 0.d0 )
     end if
 
     !C
