@@ -306,37 +306,14 @@ fstr_res_info** fstr_get_all_result(char* name_ID, int step, int area_n,
         }
       }
 
-      res[i]->result->ne_component = data->ne_component;
-      res[i]->result->ne_dof = HECMW_malloc(data->ne_component * sizeof(int));
-      if (!res[i]->result->ne_dof) return NULL;
-      res[i]->result->elem_label =
-          HECMW_malloc(data->ne_component * sizeof(char*));
-      if (!res[i]->result->elem_label) return NULL;
-      num = 0;
-      for (j = 0; j < data->ne_component; j++) {
-        res[i]->result->ne_dof[j]     = data->ne_dof[j];
-        res[i]->result->elem_label[j] = HECMW_strdup(data->elem_label[j]);
-        if (!res[i]->result->elem_label[j]) return NULL;
-        num += data->ne_dof[j];
-      }
-
-      count = 0;
-      for (j = 0; j < nelem; j++)
-        if (elem_gid[j] > 0) count++;
-      fstr_out_log("\narea:%d -- ne_original from result:%d", i, count);
-      res[i]->nelem_gid = count;
-      res[i]->result->elem_val_item =
-          HECMW_malloc(num * count * sizeof(double));
-      if (!res[i]->result->elem_val_item) return NULL;
-      count = 0;
-      for (j = 0; j < nelem; j++) {
-        if (elem_gid[j] > 0) {
-          for (k = 0; k < num; k++) {
-            res[i]->result->elem_val_item[count++] =
-                data->elem_val_item[num * j + k];
-          }
-        }
-      }
+      /* an original element has been divided, and no element of the result
+       * stands for it */
+      if (i == 0 && data->ne_component > 0)
+        fstr_out_log("\nelement results of a refined mesh are not output");
+      res[i]->result->ne_component  = 0;
+      res[i]->result->ne_dof        = NULL;
+      res[i]->result->elem_label    = NULL;
+      res[i]->result->elem_val_item = NULL;
 
       HECMW_result_free(data);
       HECMW_result_free_nodeID();
@@ -350,12 +327,8 @@ fstr_res_info** fstr_get_all_result(char* name_ID, int step, int area_n,
       }
       free(node_gid);
 
-      res[i]->elem_gid = HECMW_malloc(res[i]->nelem_gid * sizeof(int));
-      if (!res[i]->elem_gid) return NULL;
-      count = 0;
-      for (j = 0; j < nelem; j++) {
-        if (elem_gid[j] > 0) res[i]->elem_gid[count++] = elem_gid[j];
-      }
+      res[i]->nelem_gid = 0;
+      res[i]->elem_gid  = NULL;
       free(elem_gid);
     } else {
       res[i]->result    = data;
@@ -375,8 +348,8 @@ fstr_res_info** fstr_get_all_result(char* name_ID, int step, int area_n,
  * @brief Combine data in all areas of the step
  */
 
-struct hecmwST_result_data* fstr_all_result(fstr_glt* glt, fstr_res_info** res,
-                                            int refine) {
+struct hecmwST_result_data* fstr_all_result(fstr_glt* glt,
+                                            fstr_res_info** res) {
   int i, j, k, l_id, area;
   int gitem, nitem, eitem, count, irec;
   struct hecmwST_result_data* data;
@@ -446,12 +419,7 @@ struct hecmwST_result_data* fstr_all_result(fstr_glt* glt, fstr_res_info** res,
     irec = eitem * l_id;
     for (j = 0; j < res[0]->result->ne_component; j++) {
       for (k = 0; k < res[0]->result->ne_dof[j]; k++) {
-        if (refine) {
-          data->elem_val_item[count++] = 0.0;
-        } else {
-          data->elem_val_item[count++] =
-              res[area]->result->elem_val_item[irec++];
-        }
+        data->elem_val_item[count++] = res[area]->result->elem_val_item[irec++];
       }
     }
   }

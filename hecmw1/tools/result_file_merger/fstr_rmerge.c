@@ -205,7 +205,7 @@ int main(int argc, char** argv) {
     }
 
     fstr_out_log("step:%d .. combining .. ", step);
-    data = fstr_all_result(glt, res, refine);
+    data = fstr_all_result(glt, res);
     if (!data) {
       fprintf(stderr, "ERROR : Cannot combine result structure.\n");
       fstr_free_glt(glt);
