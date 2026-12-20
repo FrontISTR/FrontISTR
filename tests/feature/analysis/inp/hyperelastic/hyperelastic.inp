@@ -1,0 +1,83 @@
+** A uniaxial tension of four cubes of hyperelastic materials, read from this inp file alone without NLGEOM.
+** *HYPERELASTIC makes the analysis geometrically nonlinear, and is stored as !HYPERELASTIC of a cnt file:
+** NEO HOOKE as NEOHOOKE (C10, D1), MOONEY-RIVLIN and the default POLYNOMIAL of N=1 as MOONEY-RIVLIN
+** (C10, C01, D1), and ARRUDA-BOYCE (mu, lambda_m, D). The materials have no *ELASTIC, so that the mesh has no
+** elastic constants. Each cube of side 1 is stretched by 0.3 in x, with the symmetry conditions on its faces
+** at the minimum coordinates, and has a uniform stress sxx with syy = szz = 0.
+*HEADING
+four unit cubes, one C3D8 element each
+*NODE, NSET=NALL
+1, 0., 0., 0.
+2, 1., 0., 0.
+3, 1., 1., 0.
+4, 0., 1., 0.
+5, 0., 0., 1.
+6, 1., 0., 1.
+7, 1., 1., 1.
+8, 0., 1., 1.
+9, 2., 0., 0.
+10, 3., 0., 0.
+11, 3., 1., 0.
+12, 2., 1., 0.
+13, 2., 0., 1.
+14, 3., 0., 1.
+15, 3., 1., 1.
+16, 2., 1., 1.
+17, 4., 0., 0.
+18, 5., 0., 0.
+19, 5., 1., 0.
+20, 4., 1., 0.
+21, 4., 0., 1.
+22, 5., 0., 1.
+23, 5., 1., 1.
+24, 4., 1., 1.
+25, 6., 0., 0.
+26, 7., 0., 0.
+27, 7., 1., 0.
+28, 6., 1., 0.
+29, 6., 0., 1.
+30, 7., 0., 1.
+31, 7., 1., 1.
+32, 6., 1., 1.
+*ELEMENT, TYPE=C3D8, ELSET=E1
+1, 1, 2, 3, 4, 5, 6, 7, 8
+*ELEMENT, TYPE=C3D8, ELSET=E2
+2, 9, 10, 11, 12, 13, 14, 15, 16
+*ELEMENT, TYPE=C3D8, ELSET=E3
+3, 17, 18, 19, 20, 21, 22, 23, 24
+*ELEMENT, TYPE=C3D8, ELSET=E4
+4, 25, 26, 27, 28, 29, 30, 31, 32
+*NSET, NSET=XMIN
+1, 4, 5, 8, 9, 12, 13, 16, 17, 20, 21, 24, 25, 28, 29, 32
+*NSET, NSET=XMAX
+2, 3, 6, 7, 10, 11, 14, 15, 18, 19, 22, 23, 26, 27, 30, 31
+*NSET, NSET=Y0
+1, 2, 5, 6, 9, 10, 13, 14, 17, 18, 21, 22, 25, 26, 29, 30
+*NSET, NSET=Z0
+1, 2, 3, 4, 9, 10, 11, 12, 17, 18, 19, 20, 25, 26, 27, 28
+*MATERIAL, NAME=NH
+*Hyperelastic, neo hooke
+0.5, 0.2
+*MATERIAL, NAME=MR
+*HYPERELASTIC, MOONEY-RIVLIN
+0.3, 0.2, 0.2
+*MATERIAL, NAME=AB
+*HYPERELASTIC, ARRUDA-BOYCE
+1.0, 3.0, 0.2
+*MATERIAL, NAME=POLY
+*HYPERELASTIC
+0.4, 0.1, 0.1
+*SOLID SECTION, ELSET=E1, MATERIAL=NH
+*SOLID SECTION, ELSET=E2, MATERIAL=MR
+*SOLID SECTION, ELSET=E3, MATERIAL=AB
+*SOLID SECTION, ELSET=E4, MATERIAL=POLY
+*BOUNDARY
+XMIN, 1
+Y0, 2
+Z0, 3
+*STEP
+*STATIC
+0.25, 1.0
+*BOUNDARY
+XMAX, 1, 1, 0.3
+*END STEP

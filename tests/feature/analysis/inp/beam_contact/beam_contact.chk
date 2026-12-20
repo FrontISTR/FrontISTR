@@ -1,0 +1,5 @@
+# the column and the contact are read with no warning, and the contact is solved by the Lagrange multipliers without
+# the augmentation
+no:^ Warning:
+no:HECMW-IO-INP-W
+no:Augmentation iter

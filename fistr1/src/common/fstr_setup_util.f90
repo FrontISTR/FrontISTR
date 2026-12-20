@@ -26,8 +26,15 @@ module fstr_setup_util
     integer(kind=kint) :: ipid = 0     !< interaction property of the last !INTERACTION_PROPERTY, 0 before the first one
     logical :: ipid_referred = .false. !< a !CONTACT has referred to the interaction property ipid
     integer(kind=kint) :: step = 0     !< *STEP of an inp file the card is in, 0 before the first one
+    integer(kind=kint) :: nlgeom_no = 0  !< line of the first NLGEOM=NO of *STEP of an inp file before NLGEOM, 0 if none
+    integer(kind=kint) :: nlgeom_later = 0  !< line of the first NLGEOM of *STEP if not in the first step, 0 if none
+    integer(kind=kint) :: first_cid = 0  !< material of the first *MATERIAL of an inp file, as cid, 0 before it is read
     !> step of an inp file from which each !BOUNDARY entry is not active, 0 if it is active to the end
     integer(kind=kint), pointer :: boundary_end(:) => null()
+    !> step of an inp file in which each !CLOAD entry is removed, 0 if it is active to the end
+    integer(kind=kint), pointer :: cload_end(:) => null()
+    !> step of an inp file in which each !DLOAD entry is removed, 0 if it is active to the end
+    integer(kind=kint), pointer :: dload_end(:) => null()
     integer(kind=kint) :: cload_new = 0  !< last *STEP of an inp file whose first *CLOAD has OP=NEW
     integer(kind=kint) :: dload_new = 0  !< last *STEP of an inp file whose first *DLOAD or *DSLOAD has OP=NEW
     integer(kind=kint) :: initial_velocities = 0  !< initial conditions of *INITIAL CONDITIONS, TYPE=VELOCITY, one per dof
@@ -39,6 +46,9 @@ module fstr_setup_util
     character(len=HECMW_NAME_LEN), pointer :: contact_iprop(:) => null()
     character(len=HECMW_NAME_LEN), pointer :: contact_cparam(:) => null()
     integer(kind=kint), pointer :: overclosure(:) => null()
+    !> line of *PLASTIC of an inp file with HARDENING=COMBINED until its *CYCLIC HARDENING is read, 0 otherwise
+    integer(kind=kint) :: combined = 0
+    integer(kind=kint) :: visco = 0  !< last *STEP of an inp file whose analysis card is *VISCO
   end type fstr_card_state
 
   !> Package of all data needs to initialize

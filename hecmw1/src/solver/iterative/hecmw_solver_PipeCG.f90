@@ -191,8 +191,11 @@ contains
         endif
       endif
 
-      if (GAMMA.eq.0.0d0) exit
-      if (GAMMA.ne.GAMMA) then
+      if (GAMMA.eq.0.0d0) then
+        error = HECMW_SOLVER_ERROR_DIVERGE_PC
+        ITER = i
+        exit
+      elseif (GAMMA.ne.GAMMA) then
         error = HECMW_SOLVER_ERROR_DIVERGE_NAN
         ITER = i
         exit

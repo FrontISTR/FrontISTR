@@ -23,6 +23,7 @@ module fstr_matrix_con_contact
   public :: fstr_s2s_profile_needs_refresh
   public :: fstr_is_matrixStruct_symmetric
   public :: fstr_is_contactALag_symmetric
+  public :: fstr_is_contact_symmetric
   public :: fstr_is_tangent_symmetric
 
   integer(kind=kint), save         :: NPL_org, NPU_org !< original number of non-zero items
@@ -300,7 +301,7 @@ contains
       if( any(fstrSOLID%contacts(:)%fcoeff /= 0.0d0) )  is_in_contact = 1
     endif
     call hecmw_allreduce_I1(hecMESH, is_in_contact, HECMW_MAX)
-    if( is_in_contact == 0 .and. hecMESH%n_dof /= 4 .and. fstr_is_tangent_symmetric(fstrSOLID,hecMESH) ) then
+    if( is_in_contact == 0 .and. fstr_is_tangent_symmetric(fstrSOLID,hecMESH) ) then
       fstr_is_matrixStruct_symmetric = .true.
     else
       fstr_is_matrixStruct_symmetric = .false.
@@ -327,6 +328,21 @@ contains
 
   end function fstr_is_contactALag_symmetric
 
+  !> \brief this function judges whether the matrix of the given contact algorithm is symmetric or not
+  logical function fstr_is_contact_symmetric(contact_algo,fstrSOLID,hecMESH)
+
+    integer(kind=kint), intent(in) :: contact_algo  !< contact algorithm (kcaALagrange/kcaSLagrange)
+    type(fstr_solid )        :: fstrSOLID
+    type(hecmwST_local_mesh) :: hecMESH
+
+    if( contact_algo == kcaALagrange ) then
+      fstr_is_contact_symmetric = fstr_is_contactALag_symmetric(fstrSOLID,hecMESH)
+    else
+      fstr_is_contact_symmetric = fstr_is_matrixStruct_symmetric(fstrSOLID,hecMESH)
+    endif
+
+  end function fstr_is_contact_symmetric
+
   !> \brief this function judges whether the material and element tangents are symmetric
   logical function fstr_is_tangent_symmetric(fstrSOLID,hecMESH)
 
@@ -350,6 +366,14 @@ contains
         endif
       enddo
     endif
+    ! The convection and stabilization terms make the matrix of the fluid element unsymmetric.
+    ! The element type is checked because a matrix with 4 DOF per node is not always unsymmetric.
+    do i = 1, hecMESH%n_elem
+      if( hecMESH%elem_type(i) == fe_tet4n_pipi ) then
+        is_unsymmetric = 1
+        exit
+      endif
+    enddo
     ! Finite-rotation UL shells have an unsymmetric tangent even for elastic materials.
     if( associated(fstrSOLID%elements) ) then
       do i = 1, hecMESH%n_elem

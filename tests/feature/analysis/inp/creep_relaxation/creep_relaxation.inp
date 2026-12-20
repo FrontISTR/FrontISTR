@@ -1,0 +1,50 @@
+** A uniaxial stress relaxation of a cube of side 1 of *CREEP of LAW=NORTON, the creep strain rate A sigma^n, read
+** from this inp file alone with NLGEOM, with the symmetry conditions on its faces at the minimum coordinates.
+** Step 1 of *STATIC stretches the cube by the displacement 0.001 in x, and step 2 of *VISCO by 0.002, which is
+** given at the start of step 2, as in !STEP, TYPE=VISCO of a cnt file. The stress relaxes from about 400 as
+** sigma^-2 = 400^-2 + 2 E A t of the time t of step 2, to 49.6 at its end t = 10. The increments of 0.5 give 53.1
+** there, and those of 0.05 give 50.0. The first increment gives 247.7, the root of sigma + E A 0.5 sigma^3 = 400 of
+** the implicit Euler method.
+*HEADING
+one unit cube of one C3D8 element
+*NODE, NSET=NALL
+1, 0., 0., 0.
+2, 1., 0., 0.
+3, 1., 1., 0.
+4, 0., 1., 0.
+5, 0., 0., 1.
+6, 1., 0., 1.
+7, 1., 1., 1.
+8, 0., 1., 1.
+*ELEMENT, TYPE=C3D8, ELSET=E1
+1, 1, 2, 3, 4, 5, 6, 7, 8
+*NSET, NSET=XMIN
+1, 4, 5, 8
+*NSET, NSET=XMAX
+2, 3, 6, 7
+*NSET, NSET=Y0
+1, 2, 5, 6
+*NSET, NSET=Z0
+1, 2, 3, 4
+*MATERIAL, NAME=N0
+*ELASTIC
+200000., 0.3
+*CREEP
+1.0e-10, 3., 0.
+*SOLID SECTION, ELSET=E1, MATERIAL=N0
+*BOUNDARY
+XMIN, 1
+Y0, 2
+Z0, 3
+*STEP, NLGEOM
+*STATIC, DIRECT
+1., 1.
+*BOUNDARY
+XMAX, 1, 1, 0.001
+*END STEP
+*STEP
+*VISCO, DIRECT
+0.5, 10.
+*BOUNDARY
+XMAX, 1, 1, 0.002
+*END STEP

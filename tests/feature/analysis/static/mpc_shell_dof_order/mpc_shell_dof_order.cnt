@@ -1,0 +1,15 @@
+# The equation 0.5*rx(15) + uy(5) - uy(15) = 0 has the term of the DOF 4 before those of the DOF 2.
+# The reference result satisfies it, and equals the result with the term of the DOF 4 moved to the last.
+!VERSION
+ 3
+!SOLUTION, TYPE=STATIC
+!BOUNDARY
+ FIX, 1, 6, 0.0
+!CLOAD
+ LOAD, 2, 1.0
+ LOAD, 4, 1.0
+!SOLVER, METHOD=CG, PRECOND=1, ITERLOG=NO, TIMELOG=NO, MPCMETHOD=3
+ 10000, 1
+ 1.0e-12, 1.0, 0.0
+!WRITE, RESULT
+!END

@@ -8,6 +8,7 @@
 #include <string.h>
 #include <assert.h>
 #include <errno.h>
+#include <float.h>
 #include <math.h>
 
 #include "hecmw_util.h"
@@ -939,7 +940,7 @@ static void spdup_freelist(const struct hecmwST_local_mesh *global_mesh) {
 
 static int is_spdup_available(const struct hecmwST_local_mesh *global_mesh) {
   return global_mesh->hecmw_flag_parttype == HECMW_FLAG_PARTTYPE_NODEBASED &&
-         global_mesh->mpc->n_mpc == 0 && global_mesh->contact_pair->n_pair == 0;
+         global_mesh->contact_pair->n_pair == 0;
 }
 
 /*================================================================================================*/
@@ -2375,6 +2376,27 @@ static int kmetis_interface_with_weight(int n_vertex, int n_con, int n_domain,
   return (int)edgecut;
 }
 
+static void contact_agg_mark_node(int *mark, int n_node, int nid, int agg_id,
+                                  int *agg_dup) {
+  int i;
+
+  HECMW_assert(0 <= nid && nid < n_node);
+
+  if (0 <= mark[nid] && mark[nid] < agg_id) {
+    /* the node is included in some other contact pair */
+    if (*agg_dup == -1) {
+      *agg_dup = mark[nid];
+    } else if (mark[nid] != *agg_dup) {
+      /* this pair joins two aggregates */
+      int joined = mark[nid];
+      for (i = 0; i < n_node; i++) {
+        if (mark[i] == joined) mark[i] = *agg_dup;
+      }
+    }
+  }
+  mark[nid] = agg_id;
+}
+
 static int contact_agg_mark_node_group(int *mark,
                                        struct hecmwST_local_mesh *global_mesh,
                                        int gid, int agg_id, int *agg_dup) {
@@ -2386,21 +2408,8 @@ static int contact_agg_mark_node_group(int *mark,
   istart = ngrp->grp_index[gid - 1];
   iend   = ngrp->grp_index[gid];
   for (i = istart; i < iend; i++) {
-    int nid = ngrp->grp_item[i] - 1;
-    HECMW_assert(0 <= nid && nid < global_mesh->n_node);
-    if (0 <= mark[nid] && mark[nid] < agg_id) {
-      /* the node is included in some other contact pair */
-      if (*agg_dup == -1) {
-        *agg_dup = mark[nid];
-      } else if (mark[nid] != *agg_dup) {
-        fprintf(stderr,
-                "ERROR: node included in multiple node groups in different "
-                "contact pairs,\n"
-                "       which is not supported by CONTACT=AGGREGATE\n");
-        HECMW_abort(HECMW_comm_get_comm());
-      }
-    }
-    mark[nid] = agg_id;
+    contact_agg_mark_node(mark, global_mesh->n_node, ngrp->grp_item[i] - 1,
+                          agg_id, agg_dup);
   }
   return RTC_NORMAL;
 }
@@ -2495,15 +2504,32 @@ static int mark_contact_master_nodes(struct hecmwST_local_mesh *global_mesh,
   int i, j, k;
   struct hecmwST_contact_pair *cp = global_mesh->contact_pair;
   struct hecmwST_surf_grp *sgrp   = global_mesh->surf_group;
+  struct hecmwST_elem_grp *egrp   = global_mesh->elem_group;
 
   for (i = 0; i < global_mesh->n_node; i++) {
     mark[i] = 0;
   }
 
   for (i = 0; i < cp->n_pair; i++) {
-    int gid    = cp->master_grp_id[i];
-    int jstart = sgrp->grp_index[gid - 1];
-    int jend   = sgrp->grp_index[gid];
+    int gid = cp->master_grp_id[i];
+    int jstart, jend;
+
+    if (cp->type[i] == HECMW_CONTACT_TYPE_NODE_ELEM) {
+      for (j = egrp->grp_index[gid - 1]; j < egrp->grp_index[gid]; j++) {
+        int eid = egrp->grp_item[j] - 1;
+        long long l;
+        for (l = global_mesh->elem_node_index[eid];
+             l < global_mesh->elem_node_index[eid + 1]; l++) {
+          int nid = global_mesh->elem_node_item[l] - 1;
+          HECMW_assert(0 <= nid && nid < global_mesh->n_node);
+          mark[nid] = 1;
+        }
+      }
+      continue;
+    }
+
+    jstart = sgrp->grp_index[gid - 1];
+    jend   = sgrp->grp_index[gid];
     for (j = jstart; j < jend; j++) {
       int eid = sgrp->grp_item[j * 2] - 1;
       int sid = sgrp->grp_item[j * 2 + 1];
@@ -2545,21 +2571,8 @@ static int contact_agg_mark_surf_group(int *mark,
     const int *snode = HECMW_fistr_get_surf_node(etype, sid);
     if (num_snode < 0 || snode == NULL) return RTC_ERROR;
     for (j = 0; j < num_snode; j++) {
-      int nid = nop[snode[j]] - 1;
-      HECMW_assert(0 <= nid && nid < global_mesh->n_node);
-      if (0 <= mark[nid] && mark[nid] < agg_id) {
-        /* the node is included in some other contact pair */
-        if (*agg_dup == -1) {
-          *agg_dup = mark[nid];
-        } else if (mark[nid] != *agg_dup) {
-          fprintf(stderr,
-                  "ERROR: node included in multiple surface groups in "
-                  "different contact pairs,\n"
-                  "       which is not supported by CONTACT=AGGREGATE\n");
-          HECMW_abort(HECMW_comm_get_comm());
-        }
-      }
-      mark[nid] = agg_id;
+      contact_agg_mark_node(mark, global_mesh->n_node, nop[snode[j]] - 1,
+                            agg_id, agg_dup);
     }
   }
   return RTC_NORMAL;
@@ -2574,9 +2587,10 @@ static int metis_partition_nb_contact_agg(
   idx_t *node_graph_item  = NULL; /* member of nodal graph */
   idx_t *belong_domain    = NULL;
   int rtc;
-  int i;
+  int i, j;
   struct hecmwST_contact_pair *cp;
-  int *mark = NULL;
+  int *mark   = NULL;
+  int *new_id = NULL;
   int agg_id, agg_dup, gid;
   int n_node2;
   const idx_t *node_graph_index2;
@@ -2624,6 +2638,9 @@ static int metis_partition_nb_contact_agg(
   agg_id = 0;
   /* mark contact pairs */
   for (i = 0; i < cp->n_pair; i++) {
+    /* an embed pair may cover the whole mesh, which leaves nothing to divide */
+    if (cp->type[i] == HECMW_CONTACT_TYPE_NODE_ELEM) continue;
+
     agg_dup = -1;
     /* slave */
     if (cp->type[i] == HECMW_CONTACT_TYPE_NODE_SURF) {
@@ -2636,11 +2653,6 @@ static int metis_partition_nb_contact_agg(
       rtc =
           contact_agg_mark_surf_group(mark, global_mesh, gid, agg_id, &agg_dup);
       if (rtc != RTC_NORMAL) goto error;
-    } else if(cp->type[i] == HECMW_CONTACT_TYPE_NODE_ELEM) {
-      gid = cp->slave_grp_id[i];
-      rtc =
-          contact_agg_mark_surf_group(mark, global_mesh, gid, agg_id, &agg_dup);
-      if (rtc != RTC_NORMAL) goto error;
     }
     /* master */
     gid = cp->master_grp_id[i];
@@ -2648,19 +2660,34 @@ static int metis_partition_nb_contact_agg(
     if (rtc != RTC_NORMAL) goto error;
 
     if (agg_dup >= 0) {
-      for (i = 0; i < global_mesh->n_node; i++) {
-        if (mark[i] == agg_id) {
-          mark[i] = agg_dup;
+      for (j = 0; j < global_mesh->n_node; j++) {
+        if (mark[j] == agg_id) {
+          mark[j] = agg_dup;
         }
       }
     } else {
       agg_id++;
     }
   }
+  /* renumber the aggregates, since the joined ones leave gaps */
+  new_id = (int *)HECMW_calloc(agg_id + 1, sizeof(int));
+  if (new_id == NULL) {
+    HECMW_set_error(errno, "");
+    goto error;
+  }
+  for (i = 0; i < global_mesh->n_node; i++) {
+    if (mark[i] >= 0) new_id[mark[i]] = 1;
+  }
+  for (i = 0, j = 0; i < agg_id; i++) {
+    if (new_id[i]) new_id[i] = j++;
+  }
+  agg_id = j;
   /* mark other nodes */
   for (i = 0; i < global_mesh->n_node; i++) {
     if (mark[i] < 0) {
       mark[i] = agg_id++;
+    } else {
+      mark[i] = new_id[mark[i]];
     }
   }
   n_node2 = agg_id;
@@ -2722,6 +2749,7 @@ static int metis_partition_nb_contact_agg(
   HECMW_free(node_graph_index);
   HECMW_free(node_graph_item);
   HECMW_free(mark);
+  HECMW_free(new_id);
   HECMW_free(node_weight2);
   HECMW_free(belong_domain);
 
@@ -2731,6 +2759,7 @@ error:
   HECMW_free(node_graph_index);
   HECMW_free(node_graph_item);
   HECMW_free(mark);
+  HECMW_free(new_id);
   HECMW_free(node_weight2);
   HECMW_free(belong_domain);
 
@@ -2812,6 +2841,7 @@ static int metis_partition_nb_contact_dist(
     }
 
     HECMW_free(mark);
+    mark = NULL;
   }
 
   belong_domain = (idx_t *)HECMW_calloc(global_mesh->n_node, sizeof(idx_t));
@@ -9279,6 +9309,7 @@ extern struct hecmwST_local_mesh *HECMW_partition_inner(
   int rtc;
   int i;
   int error_in_ompsection = 0;
+  int error_in_any_rank   = 0;
 
   if (global_mesh == NULL) {
     HECMW_set_error(HECMW_PART_E_INV_ARG, "\'global_mesh\' is NULL");
@@ -9430,6 +9461,14 @@ extern struct hecmwST_local_mesh *HECMW_partition_inner(
   if (rtc != RTC_NORMAL) goto error;
 
 #ifdef _OPENMP
+  {
+    /* some C libraries (e.g. on macOS) build the tables of the decimal conversion
+     * of double on first use without a lock, and threads converting for the first
+     * time at once may write wrong digits: build all of them before the threads */
+    char buf[32];
+    snprintf(buf, sizeof(buf), "%.16E", DBL_MIN * DBL_EPSILON);
+    snprintf(buf, sizeof(buf), "%.16E", DBL_MAX);
+  }
 #pragma omp parallel default(none), \
     private(node_flag, elem_flag, local_mesh, nrank, iS, iE, i,         \
             current_domain, rtc, ofheader, ofname),                     \
@@ -9594,6 +9633,8 @@ extern struct hecmwST_local_mesh *HECMW_partition_inner(
     }
 
   error_omp:
+    /* local_mesh may still share arrays with global_mesh after an error */
+    clean_struct_local_mesh(local_mesh);
     HECMW_dist_free(local_mesh);
     HECMW_free(node_flag);
     HECMW_free(elem_flag);
@@ -9604,8 +9645,12 @@ extern struct hecmwST_local_mesh *HECMW_partition_inner(
 
 #ifdef _OPENMP
   } /* omp end parallel */
-  if (error_in_ompsection) goto error;
 #endif
+
+  /* all the processes stop if one of them fails */
+  rtc = HECMW_Allreduce(&error_in_ompsection, &error_in_any_rank, 1, HECMW_INT,
+                        HECMW_MAX, HECMW_comm_get_comm());
+  if (rtc != 0 || error_in_any_rank) goto error;
 
   if (cont_data->is_print_ucd == 1) {
     if (global_mesh->my_rank == 0) {
@@ -9663,8 +9708,6 @@ extern struct hecmwST_local_mesh *HECMW_partition_inner(
   return global_mesh;
 
 error:
-  HECMW_free(node_flag);
-  HECMW_free(elem_flag);
   HECMW_free(num_elem);
   HECMW_free(num_node);
   HECMW_free(num_ielem);
@@ -9675,7 +9718,6 @@ error:
   HECMW_free(sum_ielem);
   HECMW_free(sum_inode);
   HECMW_free(sum_nbpe);
-  HECMW_dist_free(local_mesh);
   if (ofheader) {
     HECMW_ctrl_free_meshfiles(ofheader);
   }

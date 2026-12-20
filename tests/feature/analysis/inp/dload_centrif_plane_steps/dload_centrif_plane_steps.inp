@@ -1,0 +1,79 @@
+**
+** CENTRIF on two-dimensional elements, changed in step 2 and removed in step 3 of a linear static analysis read from
+** this inp file alone.
+** BAR is a strip of 4 CPS4 elements (0 <= x <= 4) fixed in x at x=0, and RING a ring of 4 CAX4 elements
+** (1 <= r <= 3). E = 1.0E5, nu = 0 and the density is 0.01, so that BAR is a bar.
+** Step 1: CENTRIF of the squared speed w = 10 about the y axis on all the elements.
+** Step 2: w = 30 replaces it.
+** Step 3: OP=NEW removes it, and GRAV of 100 in -y is given.
+** With k = 0.01*w/1.0E5, the displacements by CENTRIF are
+**   BAR : u_x(x) = k*(16*x/2 - x**3/6), the exact values at the nodes, 21.333*k at x=4
+**   RING: u_r(r) = k*(3*(1 + 9)*r/8 + 3*9/(8*r) - r**3/8), 7.0*k at r=1 and 9.0*k at r=3, to which the mesh converges
+** and those by GRAV are 0 in x and r, and -0.01*100/1.0E5*(1 - 1/2) = -5.0E-6 in y at the top edges.
+**
+*HEADING
+CENTRIF on two-dimensional elements changed and removed in later steps
+*NODE, NSET=NALL
+1, 0.0, 0.0, 0.0
+2, 1.0, 0.0, 0.0
+3, 2.0, 0.0, 0.0
+4, 3.0, 0.0, 0.0
+5, 4.0, 0.0, 0.0
+6, 0.0, 1.0, 0.0
+7, 1.0, 1.0, 0.0
+8, 2.0, 1.0, 0.0
+9, 3.0, 1.0, 0.0
+10, 4.0, 1.0, 0.0
+11, 1.0, 2.0, 0.0
+12, 1.5, 2.0, 0.0
+13, 2.0, 2.0, 0.0
+14, 2.5, 2.0, 0.0
+15, 3.0, 2.0, 0.0
+16, 1.0, 3.0, 0.0
+17, 1.5, 3.0, 0.0
+18, 2.0, 3.0, 0.0
+19, 2.5, 3.0, 0.0
+20, 3.0, 3.0, 0.0
+*ELEMENT, TYPE=CPS4, ELSET=BAR
+1, 1, 2, 7, 6
+2, 2, 3, 8, 7
+3, 3, 4, 9, 8
+4, 4, 5, 10, 9
+*ELEMENT, TYPE=CAX4, ELSET=RING
+11, 11, 12, 17, 16
+12, 12, 13, 18, 17
+13, 13, 14, 19, 18
+14, 14, 15, 20, 19
+*ELSET, ELSET=EALL
+BAR, RING
+*NSET, NSET=FIX
+1, 6
+*NSET, NSET=BOTTOM, GENERATE
+1, 5
+11, 15
+*MATERIAL, NAME=M
+*ELASTIC
+1.0E5, 0.0
+*DENSITY
+0.01
+*SOLID SECTION, ELSET=BAR, MATERIAL=M
+1.0
+*SOLID SECTION, ELSET=RING, MATERIAL=M
+*BOUNDARY
+FIX, 1, 1
+BOTTOM, 2, 2
+*STEP
+*STATIC
+*DLOAD
+EALL, CENTRIF, 10.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0
+*END STEP
+*STEP
+*STATIC
+*DLOAD
+EALL, CENTRIF, 30.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0
+*END STEP
+*STEP
+*STATIC
+*DLOAD, OP=NEW
+EALL, GRAV, 100.0, 0.0, -1.0, 0.0
+*END STEP

@@ -30,7 +30,7 @@ subroutine hecmw_ML_getrow_nn(id, n_requested_rows, requested_rows, &
     nl = (hecMAT%indexL(inod) - hecMAT%indexL(inod-1)) * ndof
     nd = ndof
     nu = (hecMAT%indexU(inod) - hecMAT%indexU(inod-1)) * ndof
-    if (allocated_space < m + nl + nd + nu) return
+    if (allocated_space < m - 1 + nl + nd + nu) return
     start = m
     js = hecMAT%indexL(inod-1)+1
     je = hecMAT%indexL(inod)

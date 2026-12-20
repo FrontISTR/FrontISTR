@@ -2,11 +2,19 @@
     image: ${REGISTRY}/build:ubuntu2404
 build/ubuntu2404:
     extends: [".build",".ubuntu2404"]
+    rules:
+        - !reference [.build, rules]
+        # The weekly benchmark also needs the current revision in all four build modes.
+        - if: '$PIPELINE_JOBS =~ /benchmark/'
+        - if: '$PIPELINE_JOBS =~ /quick/ && $BUILD_TYPE == "serial"'
     parallel:
         matrix:
             - BUILD_TYPE: [serial, openmp, mpi, hybrid]
 test/ubuntu2404:
     extends: [".test",".ubuntu2404"]
+    rules:
+        - !reference [.test, rules]
+        - if: '$PIPELINE_JOBS =~ /quick/ && $BUILD_TYPE == "serial" && $RUN_TYPE == "serial"'
     parallel:
         matrix: &test-matrix
             - {BUILD_TYPE: serial, RUN_TYPE: serial, RUNNER: small}

@@ -104,6 +104,38 @@ static int skip_to_next_keyword(void) {
   return token;
 }
 
+/* Reads the words of a parameter name up to '=', ',' or NL, joined by a space
+ * in upper case, and returns the token after them. A ',' at the end of the
+ * keyword line continues it on the next line. */
+static int read_param_name(char *name, size_t name_len) {
+  int token;
+  size_t n = 0;
+  char *p;
+
+  name[0] = '\0';
+  while ((token = HECMW_inplex_next_token()) == HECMW_INPLEX_NL)
+    ;
+  while (token && token != '=' && token != ',' && token != HECMW_INPLEX_NL) {
+    p = HECMW_inplex_get_text();
+    if (n > 0 && n + 1 < name_len) name[n++] = ' ';
+    while (*p && n + 1 < name_len) name[n++] = *p++;
+    name[n] = '\0';
+    token   = HECMW_inplex_next_token();
+  }
+  HECMW_toupper(name);
+  return token;
+}
+
+/* Skips the value of a parameter after '=', and returns the token after it */
+static int skip_param_value(void) {
+  int token;
+
+  while ((token = HECMW_inplex_next_token()) && token != ',' &&
+         token != HECMW_INPLEX_NL)
+    ;
+  return token;
+}
+
 /*----------------------------------------------------------------------------*/
 
 typedef struct { int i; } Integer;
@@ -170,6 +202,56 @@ static struct material_data {
   struct hecmw_io_matitem *matitem;
   struct material_data *next;
 } * matdata;
+
+/* materials without *ELASTIC, *SPECIFIC HEAT or *CONDUCTIVITY, not registered
+ * until all the sections are read */
+static struct hecmw_io_material *unregistered_mat;
+
+/* names of the materials of the sections */
+static struct mat_name {
+  char name[HECMW_NAME_LEN + 1];
+  struct mat_name *next;
+} * sect_mat;
+
+static int add_mat_name(struct mat_name **list, const char *name) {
+  struct mat_name *p, *q;
+
+  for (q = NULL, p = *list; p; p = (q = p)->next) {
+    if (strcmp(p->name, name) == 0) return 0;
+  }
+  p = HECMW_malloc(sizeof(*p));
+  if (p == NULL) {
+    set_err(errno, "");
+    return -1;
+  }
+  snprintf(p->name, sizeof(p->name), "%s", name);
+  p->next = NULL;
+  if (q == NULL) {
+    *list = p;
+  } else {
+    q->next = p;
+  }
+  return 0;
+}
+
+static int has_mat_name(struct mat_name *list, const char *name) {
+  struct mat_name *p;
+
+  for (p = list; p; p = p->next) {
+    if (strcmp(p->name, name) == 0) return 1;
+  }
+  return 0;
+}
+
+static void free_mat_names(struct mat_name **list) {
+  struct mat_name *p, *q;
+
+  for (p = *list; p; p = q) {
+    q = p->next;
+    HECMW_free(p);
+  }
+  *list = NULL;
+}
 
 static int is_material_zone(void) { return flag_material_zone; }
 
@@ -272,15 +354,27 @@ static void order_structural_mat_data(void) {
   }
 }
 
-/* heat_init_material takes items 1, 2 and 3 as *DENSITY, *SPECIFIC HEAT and
- * *CONDUCTIVITY */
-static void order_thermal_mat_data(void) {
-  static const int to_head[] = {HECMW_INPLEX_H_SPECIFIC_HEAT,
-                                HECMW_INPLEX_H_DENSITY};
+/* Without *ELASTIC, items 1, 2 and 3 are *DENSITY, *SPECIFIC HEAT and
+ * *CONDUCTIVITY, as heat_init_material takes them, and item 4 is *ELASTIC.
+ * An item not given is empty, so that the empty item 4 tells fistr1 that item 1
+ * is not *ELASTIC (fstr_mesh_has_elastic). */
+static int order_nonelastic_mat_data(void) {
+  static const int to_head[] = {
+      HECMW_INPLEX_H_ELASTIC, HECMW_INPLEX_H_CONDUCTIVITY,
+      HECMW_INPLEX_H_SPECIFIC_HEAT, HECMW_INPLEX_H_DENSITY};
   struct material_data *p, *q, *prev;
+  struct hecmw_io_matitem *item;
   int i;
 
   for (i = 0; i < sizeof(to_head) / sizeof(to_head[0]); i++) {
+    if (!has_mat_data(to_head[i])) {
+      item = HECMW_calloc(1, sizeof(*item));
+      if (item == NULL) {
+        set_err(errno, "");
+        return -1;
+      }
+      if (add_mat_data(to_head[i], item)) return -1;
+    }
     for (prev = NULL, p = matdata; p; p = q) {
       q = p->next;
       if (p->keyword == to_head[i] && prev) {
@@ -292,34 +386,22 @@ static void order_thermal_mat_data(void) {
       }
     }
   }
+  return 0;
 }
 
 static int regist_material(void) {
-  int i, n;
+  int i, n, has_elastic, has_thermal;
   struct hecmw_io_material *mat = NULL;
+  struct hecmw_io_material **last;
   struct material_data *p, *q;
 
-  if (!has_mat_data(HECMW_INPLEX_H_ELASTIC) &&
-      !has_mat_data(HECMW_INPLEX_H_SPECIFIC_HEAT) &&
-      !has_mat_data(HECMW_INPLEX_H_CONDUCTIVITY)) {
-    HECMW_print_msg(HECMW_LOG_WARN, HECMW_IO_INP_W0099,
-                    "*MATERIAL %s without *ELASTIC, *SPECIFIC HEAT or "
-                    "*CONDUCTIVITY",
-                    matname);
-    for (p = matdata; p; p = q) {
-      q = p->next;
-      free_mat_item(p->matitem);
-      HECMW_free(p);
-    }
-    matname[0] = '\0';
-    matdata    = NULL;
-    return 0;
-  }
-
-  if (has_mat_data(HECMW_INPLEX_H_ELASTIC)) {
+  has_elastic = has_mat_data(HECMW_INPLEX_H_ELASTIC);
+  has_thermal = has_mat_data(HECMW_INPLEX_H_SPECIFIC_HEAT) ||
+                has_mat_data(HECMW_INPLEX_H_CONDUCTIVITY);
+  if (has_elastic) {
     order_structural_mat_data();
-  } else {
-    order_thermal_mat_data();
+  } else if (order_nonelastic_mat_data()) {
+    return -1;
   }
   n = count_mat_item();
 
@@ -348,7 +430,13 @@ static int regist_material(void) {
     HECMW_free(p);
   }
 
-  if (HECMW_io_add_mat(matname, mat) == NULL) goto error;
+  if (has_elastic || has_thermal) {
+    if (HECMW_io_add_mat(matname, mat) == NULL) goto error;
+  } else {
+    for (last = &unregistered_mat; *last; last = &(*last)->next)
+      ;
+    *last = mat;
+  }
 
   matname[0] = '\0';
   matdata = NULL;
@@ -360,6 +448,42 @@ error:
     HECMW_free(mat);
   }
   return -1;
+}
+
+static void free_unregistered_mat(struct hecmw_io_material *mat) {
+  struct hecmw_io_matsubitem *p, *q;
+  int i;
+
+  for (i = 0; i < mat->nitem; i++) {
+    for (p = mat->item[i].subitem; p; p = q) {
+      q = p->next;
+      HECMW_free(p->val);
+      HECMW_free(p);
+    }
+  }
+  HECMW_free(mat->item);
+  HECMW_free(mat);
+}
+
+/* A material without *ELASTIC, *SPECIFIC HEAT or *CONDUCTIVITY is registered
+ * if a section refers to it, and skipped otherwise. */
+static int regist_referred_materials(void) {
+  struct hecmw_io_material *mat;
+
+  while ((mat = unregistered_mat)) {
+    unregistered_mat = mat->next;
+    mat->next        = NULL;
+    if (has_mat_name(sect_mat, mat->name) && !HECMW_io_get_mat(mat->name)) {
+      if (HECMW_io_add_mat(mat->name, mat) == NULL) return -1;
+    } else {
+      HECMW_print_msg(HECMW_LOG_WARN, HECMW_IO_INP_W0099,
+                      "*MATERIAL %s without *ELASTIC, *SPECIFIC HEAT or "
+                      "*CONDUCTIVITY",
+                      mat->name);
+      free_unregistered_mat(mat);
+    }
+  }
+  return 0;
 }
 
 static int read_mat_data_line_common(int nval, int nval_line, double *val,
@@ -3549,6 +3673,7 @@ static int read_shell_section(void) {
 
       /* add */
       if (HECMW_io_add_sect(&sect) == NULL) return -1;
+      if (add_mat_name(&sect_mat, material)) return -1;
 
       /* set next state */
       state = ST_FINISHED;
@@ -3775,6 +3900,7 @@ static int read_solid_section(void) {
       added = HECMW_io_add_sect(&sect);
       if (added == NULL) return -1;
       if (add_solid_sect_data(added)) return -1;
+      if (add_mat_name(&sect_mat, material)) return -1;
 
       /* set next state */
       state = ST_FINISHED;
@@ -3782,6 +3908,244 @@ static int read_solid_section(void) {
       HECMW_assert(0);
     }
   }
+  return 0;
+}
+
+/*----------------------------------------------------------------------------*/
+
+/* SECTION= of *BEAM SECTION, told by the first four letters as in the inp
+ * format, its shape in a section of FrontISTR, and the numbers of its
+ * dimensions */
+static const struct {
+  const char *name;
+  int shape;
+  int ndim_min, ndim_max;
+} beamsect_kind[] = {{"RECT", HECMW_SECT_BEAM_RECT, 1, 2},
+                     {"CIRC", HECMW_SECT_BEAM_CIRC, 1, 2},
+                     {"PIPE", HECMW_SECT_BEAM_PIPE, 2, 2},
+                     {"BOX", HECMW_SECT_BEAM_BOX, 6, 6}};
+
+#define N_BEAMSECT_KIND (sizeof(beamsect_kind) / sizeof(beamsect_kind[0]))
+
+/* Reads a data line of at most max numbers into val. Returns the number of
+ * them, 0 at the next keyword or the end of the file, and -1 at an error,
+ * with msg. The NL at its end is left unread, so that an error found in the
+ * numbers is told at their line. */
+static int read_beamsect_data(double *val, int max, char *msg,
+                              size_t msg_len) {
+  int token, n = 0;
+
+  do {
+    token = HECMW_inplex_next_token();
+  } while (token == HECMW_INPLEX_NL);
+  if (token == 0) return 0;
+  if (HECMW_inplex_get_text()[0] == '*') {
+    HECMW_inplex_unput_token();
+    return 0;
+  }
+  while (1) {
+    if (token != HECMW_INPLEX_DOUBLE && token != HECMW_INPLEX_INT) {
+      snprintf(msg, msg_len, "A number required");
+      return -1;
+    }
+    if (n == max) {
+      snprintf(msg, msg_len, "At most %d numbers allowed in a data line", max);
+      return -1;
+    }
+    val[n++] = HECMW_inplex_get_number();
+    token    = HECMW_inplex_next_token();
+    if (token == HECMW_INPLEX_NL || token == 0) break;
+    if (token != ',') {
+      snprintf(msg, msg_len, "',' or NL required after a number");
+      return -1;
+    }
+    token = HECMW_inplex_next_token();
+    if (token == HECMW_INPLEX_NL || token == 0) break;
+  }
+  if (token == HECMW_INPLEX_NL) HECMW_inplex_unput_token();
+  return n;
+}
+
+/* The first data line is the dimensions, kept with the shape for fistr1 to
+ * compute the constants of the section, and the second one the 1-direction,
+ * which is (0, 0, -1) if it is omitted. The 1-direction is the reference axis,
+ * along which the first dimension of RECT, CIRC and BOX is, and a dimension of
+ * RECT and CIRC given alone is that of both directions. CIRC is an ellipse, and
+ * its dimensions are the diameters, not the radii. One dimension alone is told
+ * with a warning, since it may be meant as a radius, as the first one of PIPE
+ * is. A card that cannot be made into the section of FrontISTR stops the
+ * reading of an inp file alone, and is skipped with a warning when the file is
+ * only the mesh of a cnt file, as every *BEAM SECTION was skipped before. */
+static int read_beam_section(void) {
+  int token, i, n, is_offset, has_orientation = 0, kind = -1;
+  int msgno = HECMW_IO_INP_E3200;
+  double dim[6], v[3] = {0.0, 0.0, -1.0};
+  char pname[HECMW_NAME_LEN + 1], name[HECMW_NAME_LEN + 1], key[5];
+  char elset[HECMW_NAME_LEN + 1]    = "";
+  char material[HECMW_NAME_LEN + 1] = "";
+  char msg[HECMW_MSG_LEN + 1];
+  char *p;
+  struct hecmw_io_section sect;
+
+  /* *BEAM SECTION */
+  token = HECMW_inplex_next_token();
+  HECMW_assert(token == HECMW_INPLEX_H_BEAM_SECTION);
+  token = HECMW_inplex_next_token();
+  while (token == ',') {
+    token = read_param_name(pname, sizeof(pname));
+    if (strcmp(pname, "ORIENTATION") == 0) {
+      has_orientation = 1;
+      if (token == '=') token = skip_param_value();
+      continue;
+    }
+    if (strcmp(pname, "NODAL THICKNESS") == 0) {
+      msgno = HECMW_IO_INP_E3202;
+      snprintf(msg, sizeof(msg), "NODAL THICKNESS is not supported");
+      goto header_problem;
+    }
+    is_offset = strcmp(pname, "OFFSET1") == 0 || strcmp(pname, "OFFSET2") == 0;
+    if (!is_offset && strcmp(pname, "ELSET") != 0 &&
+        strcmp(pname, "MATERIAL") != 0 && strcmp(pname, "SECTION") != 0) {
+      snprintf(msg, sizeof(msg), "Unknown parameter %s", pname);
+      goto header_problem;
+    }
+    if (token != '=') {
+      snprintf(msg, sizeof(msg), "'=' required after %s", pname);
+      goto header_problem;
+    }
+    token = HECMW_inplex_next_token();
+    if (is_offset) {
+      if (token != HECMW_INPLEX_DOUBLE && token != HECMW_INPLEX_INT) {
+        snprintf(msg, sizeof(msg), "A number required after %s=", pname);
+        goto header_problem;
+      }
+      /* the line of the nodes is the centroid of the section */
+      if (HECMW_inplex_get_number() != 0.0) {
+        msgno = HECMW_IO_INP_E3202;
+        snprintf(msg, sizeof(msg), "%s other than 0 is not supported", pname);
+        goto header_problem;
+      }
+      token = HECMW_inplex_next_token();
+      continue;
+    }
+    if (token == 0 || token == ',' || token == HECMW_INPLEX_NL) {
+      snprintf(msg, sizeof(msg), "A name required after %s=", pname);
+      goto header_problem;
+    }
+    p = HECMW_inplex_get_text();
+    if (strlen(p) > HECMW_NAME_LEN) {
+      snprintf(msg, sizeof(msg), "%s is too long: %s", pname, p);
+      goto header_problem;
+    }
+    snprintf(name, sizeof(name), "%s", p);
+    HECMW_toupper(name);
+    if (strcmp(pname, "SECTION") == 0) {
+      snprintf(key, sizeof(key), "%.4s", name);
+      for (kind = 0; kind < (int)N_BEAMSECT_KIND; kind++) {
+        if (strcmp(key, beamsect_kind[kind].name) == 0) break;
+      }
+      if (kind == (int)N_BEAMSECT_KIND) {
+        msgno = HECMW_IO_INP_E3202;
+        snprintf(msg, sizeof(msg), "SECTION=%s is not supported", name);
+        goto header_problem;
+      }
+    } else if (HECMW_io_is_reserved_name(name)) {
+      snprintf(msg, sizeof(msg), "Reserved name: %s", name);
+      goto header_problem;
+    } else if (strcmp(pname, "ELSET") == 0) {
+      snprintf(elset, sizeof(elset), "%s", name);
+    } else {
+      snprintf(material, sizeof(material), "%s", name);
+    }
+    token = HECMW_inplex_next_token();
+  }
+  if (token != HECMW_INPLEX_NL) {
+    snprintf(msg, sizeof(msg), "',' or NL required");
+    goto problem;
+  }
+  HECMW_inplex_unput_token();
+  if (has_orientation)
+    log_warn(HECMW_IO_INP_W0097,
+             "*BEAM SECTION: ORIENTATION is skipped, since the material of a "
+             "beam is isotropic");
+  if (elset[0] == '\0' || material[0] == '\0' || kind < 0) {
+    msgno = HECMW_IO_INP_E3201;
+    snprintf(msg, sizeof(msg), "%s required",
+             elset[0] == '\0' ? "ELSET" : material[0] == '\0' ? "MATERIAL"
+                                                              : "SECTION");
+    goto problem;
+  }
+
+  /* data lines */
+  n = read_beamsect_data(dim, 6, msg, sizeof(msg));
+  if (n < 0) goto problem;
+  if (n < beamsect_kind[kind].ndim_min || n > beamsect_kind[kind].ndim_max) {
+    if (beamsect_kind[kind].ndim_min == beamsect_kind[kind].ndim_max) {
+      snprintf(msg, sizeof(msg), "SECTION=%s needs %d dimensions",
+               beamsect_kind[kind].name, beamsect_kind[kind].ndim_min);
+    } else {
+      snprintf(msg, sizeof(msg), "SECTION=%s needs %d or %d dimensions",
+               beamsect_kind[kind].name, beamsect_kind[kind].ndim_min,
+               beamsect_kind[kind].ndim_max);
+    }
+    goto problem;
+  }
+  for (i = 0; i < n; i++) {
+    if (dim[i] <= 0.0) {
+      msgno = HECMW_IO_INP_E3202;
+      snprintf(msg, sizeof(msg), "the dimensions must be positive");
+      goto problem;
+    }
+  }
+  if (beamsect_kind[kind].shape == HECMW_SECT_BEAM_CIRC && n == 1)
+    log_warn(HECMW_IO_INP_W3203,
+             "SECTION=CIRC takes the diameters, not the radius; %g is the "
+             "diameter in both directions",
+             dim[0]);
+  sect.sect.beam.shape = beamsect_kind[kind].shape;
+  sect.sect.beam.ndim  = beamsect_kind[kind].ndim_max;
+  for (i = 0; i < sect.sect.beam.ndim; i++)
+    sect.sect.beam.dim[i] = i < n ? dim[i] : dim[0];
+  n = read_beamsect_data(v, 3, msg, sizeof(msg));
+  if (n < 0) goto problem;
+  if (n > 0) {
+    if (n < 3) {
+      snprintf(msg, sizeof(msg), "The 1-direction needs 3 numbers");
+      goto problem;
+    }
+    if (v[0] == 0.0 && v[1] == 0.0 && v[2] == 0.0) {
+      msgno = HECMW_IO_INP_E3202;
+      snprintf(msg, sizeof(msg), "the 1-direction must not be zero");
+      goto problem;
+    }
+    if (read_beamsect_data(dim, 6, msg, sizeof(msg)) != 0) {
+      snprintf(msg, sizeof(msg), "At most two data lines allowed");
+      goto problem;
+    }
+  }
+
+  for (i = 0; i < 3; i++) sect.sect.beam.vxyz[i] = v[i];
+  snprintf(sect.egrp, sizeof(sect.egrp), "%s", elset);
+  snprintf(sect.material, sizeof(sect.material), "%s", material);
+  sect.composite  = -1;
+  sect.secopt     = 0;
+  sect.type       = HECMW_SECT_TYPE_BEAM;
+  sect.split_from = NULL;
+  sect.next       = NULL;
+  if (HECMW_io_add_sect(&sect) == NULL) return -1;
+  if (add_mat_name(&sect_mat, material)) return -1;
+  return 0;
+
+header_problem:
+  /* tell the error at the keyword line when the NL after it is read */
+  if (token == HECMW_INPLEX_NL) HECMW_inplex_unput_token();
+problem:
+  if (is_control_input) {
+    set_err(msgno, "%s", msg);
+    return -1;
+  }
+  log_warn(HECMW_IO_INP_W0099, "*BEAM SECTION: %s", msg);
+  skip_to_next_keyword();
   return 0;
 }
 
@@ -4222,38 +4586,6 @@ static void free_contact_pair_data(void) {
   n_contact_pair_line = 0;
 }
 
-/* Reads the words of a parameter name up to '=', ',' or NL, joined by a space
- * in upper case, and returns the token after them. A ',' at the end of the
- * keyword line continues it on the next line. */
-static int read_contact_param_name(char *name, size_t name_len) {
-  int token;
-  size_t n = 0;
-  char *p;
-
-  name[0] = '\0';
-  while ((token = HECMW_inplex_next_token()) == HECMW_INPLEX_NL)
-    ;
-  while (token && token != '=' && token != ',' && token != HECMW_INPLEX_NL) {
-    p = HECMW_inplex_get_text();
-    if (n > 0 && n + 1 < name_len) name[n++] = ' ';
-    while (*p && n + 1 < name_len) name[n++] = *p++;
-    name[n] = '\0';
-    token   = HECMW_inplex_next_token();
-  }
-  HECMW_toupper(name);
-  return token;
-}
-
-/* Skips the value of a parameter after '=', and returns the token after it */
-static int skip_contact_param_value(void) {
-  int token;
-
-  while ((token = HECMW_inplex_next_token()) && token != ',' &&
-         token != HECMW_INPLEX_NL)
-    ;
-  return token;
-}
-
 /* Reads a data line of the slave and the master surfaces. Returns 1 if it is
  * read, 0 at the next keyword or the end of the file, and -1 at an error,
  * with msg. */
@@ -4322,8 +4654,8 @@ static int read_contact_pair(void) {
   }
   token = HECMW_inplex_next_token();
   while (token == ',') {
-    token = read_contact_param_name(pname, sizeof(pname));
-    if (token == '=') token = skip_contact_param_value();
+    token = read_param_name(pname, sizeof(pname));
+    if (token == '=') token = skip_param_value();
   }
   if (token != HECMW_INPLEX_NL) {
     set_err_token(token, HECMW_IO_INP_E3000, "',' or NL required");
@@ -4368,7 +4700,7 @@ static int read_tie(void) {
   }
   token = HECMW_inplex_next_token();
   while (token == ',') {
-    token = read_contact_param_name(pname, sizeof(pname));
+    token = read_param_name(pname, sizeof(pname));
     if (strcmp(pname, "NAME") == 0) {
       if (token != '=' || !HECMW_inplex_next_token()) {
         set_err(HECMW_IO_INP_E3100, "'=' and a name required after NAME");
@@ -4392,7 +4724,7 @@ static int read_tie(void) {
           strcmp(pname, "FLUID PERIODIC") == 0 ||
           strcmp(pname, "FLUID CYCLIC") == 0)
         is_pair = 0;
-      if (token == '=') token = skip_contact_param_value();
+      if (token == '=') token = skip_param_value();
     }
   }
   if (token != HECMW_INPLEX_NL) {
@@ -4782,6 +5114,7 @@ static struct read_func_table {
   ReadFunc func;
 } read_func_table[] = {
     {HECMW_INPLEX_H_AMPLITUDE, read_amplitude},
+    {HECMW_INPLEX_H_BEAM_SECTION, read_beam_section},
     {HECMW_INPLEX_H_BOUNDARY, read_boundary},
     {HECMW_INPLEX_H_CONDUCTIVITY, read_conductivity},
     {HECMW_INPLEX_H_CONTACT_PAIR, read_contact_pair},
@@ -4881,6 +5214,8 @@ static int post_inp(void) {
   free_contact_pair_data();
   free_plane_surf_data();
   free_node_surf_data();
+  if (rtc == 0) rtc = regist_referred_materials();
+  free_mat_names(&sect_mat);
 
   if (elem_type) {
     HECMW_map_int_finalize(elem_type);

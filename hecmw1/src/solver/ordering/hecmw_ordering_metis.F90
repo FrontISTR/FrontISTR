@@ -14,6 +14,18 @@ module hecmw_ordering_metis
   private
   public :: hecmw_ordering_metis_nodend
 
+  ! implemented in hecmw_ordering_metis_c.c
+  interface
+    function hecmw_ordering_metis_NodeND_c(neqns, xadj, adj0, perm, invp) &
+        bind(c,name='HECMW_ordering_metis_NodeND')
+      use iso_c_binding
+      integer(c_int) :: hecmw_ordering_metis_NodeND_c
+      integer(c_int), value :: neqns
+      integer(c_int), intent(in) :: xadj(*), adj0(*)
+      integer(c_int), intent(out) :: perm(*), invp(*)
+    end function hecmw_ordering_metis_NodeND_c
+  end interface
+
 contains
 
   !======================================================================!
@@ -30,30 +42,13 @@ contains
     !------
 #ifdef HECMW_WITH_METIS
 
-    integer(kind=kint), allocatable:: vwght(:), Xadj_c(:), Adj_c(:)
-    integer(kind=kint):: options(40)
-    integer(kind=kint):: nadj, ierror
+    integer(kind=kint):: ierror
 
-    nadj = Xadj(Neqns+1) - 1
-    allocate(vwght(Neqns),stat=ierror)
-    if ( ierror/=0 ) stop "ALLOCATION ERROR, vwght: SUB. gennd"
-    allocate(Xadj_c(Neqns+1),Adj_c(nadj),stat=ierror)
-    if ( ierror/=0 ) stop "ALLOCATION ERROR, Xadj_c: SUB. gennd"
-
-    vwght(:)=1
-
-    ! the index of METIS_OPTION_NUMBERING differs between METIS 5 releases; pass the graph in the default 0-based numbering
-    Xadj_c(:) = Xadj(1:Neqns+1) - 1
-    Adj_c(:) = Adj0(1:nadj) - 1
-
-    call METIS_SetDefaultOptions(options)
-
-    call METIS_NodeND(Neqns,Xadj_c,Adj_c,vwght,options,Perm,Invp)
-
-    Perm(1:Neqns) = Perm(1:Neqns) + 1
-    Invp(1:Neqns) = Invp(1:Neqns) + 1
-
-    deallocate(vwght, Xadj_c, Adj_c)
+    ierror = hecmw_ordering_metis_NodeND_c(Neqns,Xadj,Adj0,Perm,Invp)
+    if ( ierror/=0 ) then
+      write(*,'(a,i0)') 'ERROR: METIS_NodeND failed with return code ', ierror
+      call hecmw_abort(hecmw_comm_get_comm())
+    endif
 
 #else
     stop "METIS not available"

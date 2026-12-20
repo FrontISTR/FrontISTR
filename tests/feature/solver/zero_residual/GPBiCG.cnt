@@ -1,0 +1,24 @@
+!!
+!! Control File for FSTR solver
+!!
+!! Checks that GPBiCG ends as converged when the residual becomes exactly 0
+!! within an iteration, here the 1st one, instead of dividing 0 by 0.
+!!
+!! Three bars of stiffness k=EA/L=1024 in a row, both ends fixed, forces F2 and
+!! F3 on the two free nodes. By hand: u2=(2*F2+F3)/(3*k), u3=(F2+2*F3)/(3*k),
+!! that is u2=u3=1/1024 for F2=F3=1.
+!!
+!VERSION
+ 3
+!SOLUTION, TYPE=STATIC
+!BOUNDARY
+ ENDS, 1, 3, 0.0
+ MID, 2, 3, 0.0
+!CLOAD
+ N2, 1, 1.0
+ N3, 1, 1.0
+!SOLVER, METHOD=GPBiCG, PRECOND=3, ITERLOG=YES, TIMELOG=YES
+ 100, 1
+ 1.0e-8, 1.0, 0.0
+!WRITE, RESULT
+!END

@@ -36,7 +36,7 @@ foreach(parallel IN LISTS saamg_unit_parallels)
   file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/${parallel})
 endforeach()
 
-foreach(n RANGE 1 10)
+foreach(n RANGE 1 11)
   set(exe saamg_unit_step${n})
   add_executable(${exe} test_step${n}.f90 $<TARGET_OBJECTS:saamg_unit_core>)
   target_include_directories(${exe} PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/mod)

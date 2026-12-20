@@ -190,7 +190,10 @@ contains
       call hecmw_InnerProduct_R(hecMESH, NDOF, WW(:,R), WW(:,Z), RHO, Tcomm)
       ! if RHO is NaN or Inf then no converge
       if (RHO == 0.d0) then
-        ! converged due to RHO==0
+        ! an indefinite or failed preconditioner also gives RHO==0, so {r} itself tells whether it is converged
+        call hecmw_InnerProduct_R(hecMESH, NDOF, WW(:,R), WW(:,R), DNRM2, Tcomm)
+        RESID= dsqrt(DNRM2/BNRM2)
+        if (RESID > TOL) error = HECMW_SOLVER_ERROR_DIVERGE_PC
         exit
       elseif (iter > 1 .and. RHO*RHO1 <= 0) then
         n_indef_precond = n_indef_precond + 1

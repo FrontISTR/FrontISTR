@@ -1,0 +1,91 @@
+**
+** Three steps of a geometrically nonlinear static analysis read from this inp file alone, where the loads replaced
+** or removed in a step decrease linearly to zero in the step, as in the inp format. Steps 2 and 3 have two fixed
+** increments, so that the result in the middle of each step has half of the loads removed in it.
+** A cantilever of 4 C3D8 elements of the density 0.01 is fixed at x=0. TOP is the nodes at z=1, TIP those at x=4,
+** STOP the surface of the top faces (z=1), and E12 the elements 1 and 2.
+** Step 1: TOP is loaded in -z by 0.02 at each node, the pressure 0.05 on STOP by *DSLOAD, GRAV of 1 in -z, and
+**         CENTRIF of the squared speed 1 about the z axis.
+** Step 2: nodes 15 and 20 of TOP are loaded in -z by 0.1 instead, and the tip in x by 0.05. The pressure 0.1 on the
+**         top faces by *DLOAD, GRAV of 2 in -z and CENTRIF about the y axis replace those of step 1.
+** Step 3: OP=NEW removes the loads of the earlier steps: the tip is loaded in y by 0.02, and E12 by GRAV of 1 in -y.
+**
+*HEADING
+loads removed linearly in a step
+*NODE, NSET=NALL
+1, 0.0, 0.0, 0.0
+2, 1.0, 0.0, 0.0
+3, 2.0, 0.0, 0.0
+4, 3.0, 0.0, 0.0
+5, 4.0, 0.0, 0.0
+6, 0.0, 1.0, 0.0
+7, 1.0, 1.0, 0.0
+8, 2.0, 1.0, 0.0
+9, 3.0, 1.0, 0.0
+10, 4.0, 1.0, 0.0
+11, 0.0, 0.0, 1.0
+12, 1.0, 0.0, 1.0
+13, 2.0, 0.0, 1.0
+14, 3.0, 0.0, 1.0
+15, 4.0, 0.0, 1.0
+16, 0.0, 1.0, 1.0
+17, 1.0, 1.0, 1.0
+18, 2.0, 1.0, 1.0
+19, 3.0, 1.0, 1.0
+20, 4.0, 1.0, 1.0
+*ELEMENT, TYPE=C3D8, ELSET=EALL
+1, 1, 2, 7, 6, 11, 12, 17, 16
+2, 2, 3, 8, 7, 12, 13, 18, 17
+3, 3, 4, 9, 8, 13, 14, 19, 18
+4, 4, 5, 10, 9, 14, 15, 20, 19
+*ELSET, ELSET=E12
+1, 2
+*NSET, NSET=FIX
+1, 6, 11, 16
+*NSET, NSET=TOP
+11, 12, 13, 14, 15, 16, 17, 18, 19, 20
+*NSET, NSET=TIP
+5, 10, 15, 20
+*SURFACE, NAME=STOP
+EALL, S2
+*MATERIAL, NAME=M
+*ELASTIC
+1000.0, 0.3
+*DENSITY
+0.01
+*SOLID SECTION, ELSET=EALL, MATERIAL=M
+*CONVERG_PARAM, NAME=CP1
+RESIDUAL, L2, CHECK, 1.0e-8
+*BOUNDARY
+FIX, 1, 3
+*STEP, NLGEOM, CONVERGPARAM=CP1
+*STATIC, DIRECT
+1.0, 1.0
+*CLOAD
+TOP, 3, -0.02
+*DSLOAD
+STOP, P, 0.05
+*DLOAD
+EALL, GRAV, 1.0, 0.0, 0.0, -1.0
+EALL, CENTRIF, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0
+*END STEP
+*STEP, CONVERGPARAM=CP1
+*STATIC, DIRECT
+0.5, 1.0
+*CLOAD
+15, 3, -0.1
+20, 3, -0.1
+TIP, 1, 0.05
+*DLOAD
+EALL, P2, 0.1
+EALL, GRAV, 2.0, 0.0, 0.0, -1.0
+EALL, CENTRIF, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0
+*END STEP
+*STEP, CONVERGPARAM=CP1
+*STATIC, DIRECT
+0.5, 1.0
+*CLOAD, OP=NEW
+TIP, 2, 0.02
+*DLOAD, OP=NEW
+E12, GRAV, 1.0, 0.0, -1.0, 0.0
+*END STEP

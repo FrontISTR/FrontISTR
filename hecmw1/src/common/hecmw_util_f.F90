@@ -81,6 +81,11 @@ module hecmw_util
   integer(kind=kint),parameter :: HECMW_SECT_OPT_SOLID_IC     = 21
   integer(kind=kint),parameter :: HECMW_SECT_OPT_SOLID_RI     = 22
   integer(kind=kint),parameter :: HECMW_SECT_OPT_SOLID_FBAR   = 23
+  !C      for hecmwST_section%sect_I_item of a BEAM section given by its shape
+  integer(kind=kint),parameter :: HECMW_SECT_BEAM_RECT = 1
+  integer(kind=kint),parameter :: HECMW_SECT_BEAM_CIRC = 2
+  integer(kind=kint),parameter :: HECMW_SECT_BEAM_PIPE = 3
+  integer(kind=kint),parameter :: HECMW_SECT_BEAM_BOX  = 4
   !C===
 
   !C

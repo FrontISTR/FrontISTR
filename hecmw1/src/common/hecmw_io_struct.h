@@ -138,6 +138,9 @@ struct hecmw_io_section {
       double Iyy;
       double Izz;
       double Jx;
+      int shape;     /* HECMW_SECT_BEAM_* given by dim in place of area to Jx */
+      int ndim;      /* the number of dim, when shape is not 0 */
+      double dim[6]; /* the dimensions of the shape */
     } beam;
 
     struct hecmw_io_section_interface {

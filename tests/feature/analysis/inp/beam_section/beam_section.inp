@@ -1,0 +1,104 @@
+**
+** The sections of *BEAM SECTION, read from this inp file alone. Five cantilevers of B31 of the length 100, in 4
+** elements, are fixed at the root, and loaded at the tip by the forces 10 and 20 across the axis and the torque 1000
+** about it. The deflections of the tips are F L^3 / (3 E I) and the angles of twist T L / (G J) of the section, where
+** I is of the bending in the 1-direction n1 or in n2 = t x n1 of the tangent t.
+**   B1: RECT 10 (n1) x 5 (n2), along x, n1 = y. The forces in y (n1) and z (n2).
+**   B2: CIRC of the diameters 8 (n1) and 4 (n2), along x, n1 = z. The forces in y (n2) and z (n1).
+**   B3: PIPE of the outer radius 5 and the thickness 1, along x, n1 = (0, 1, 1). The forces in y and z.
+**   B4: BOX 10 (n1) x 6 (n2) of the walls 1 across n1 and 0.5 across n2, along x, n1 = y. The forces in y and z.
+**   B5: RECT 6 x 6 of one dimension, along y, without the line of n1, which is (0, 0, -1). The forces in x and z.
+**
+*HEADING
+beam_section
+*NODE
+101, 0.0, 0.0, 0.0
+102, 25.0, 0.0, 0.0
+103, 50.0, 0.0, 0.0
+104, 75.0, 0.0, 0.0
+105, 100.0, 0.0, 0.0
+201, 0.0, 50.0, 0.0
+202, 25.0, 50.0, 0.0
+203, 50.0, 50.0, 0.0
+204, 75.0, 50.0, 0.0
+205, 100.0, 50.0, 0.0
+301, 0.0, 100.0, 0.0
+302, 25.0, 100.0, 0.0
+303, 50.0, 100.0, 0.0
+304, 75.0, 100.0, 0.0
+305, 100.0, 100.0, 0.0
+401, 0.0, 150.0, 0.0
+402, 25.0, 150.0, 0.0
+403, 50.0, 150.0, 0.0
+404, 75.0, 150.0, 0.0
+405, 100.0, 150.0, 0.0
+501, 200.0, 0.0, 0.0
+502, 200.0, 25.0, 0.0
+503, 200.0, 50.0, 0.0
+504, 200.0, 75.0, 0.0
+505, 200.0, 100.0, 0.0
+*ELEMENT, TYPE=B31, ELSET=B1
+101, 101, 102
+102, 102, 103
+103, 103, 104
+104, 104, 105
+*ELEMENT, TYPE=B31, ELSET=B2
+201, 201, 202
+202, 202, 203
+203, 203, 204
+204, 204, 205
+*ELEMENT, TYPE=B31, ELSET=B3
+301, 301, 302
+302, 302, 303
+303, 303, 304
+304, 304, 305
+*ELEMENT, TYPE=B31, ELSET=B4
+401, 401, 402
+402, 402, 403
+403, 403, 404
+404, 404, 405
+*ELEMENT, TYPE=B31, ELSET=B5
+501, 501, 502
+502, 502, 503
+503, 503, 504
+504, 504, 505
+*NSET, NSET=FIX
+101, 201, 301, 401, 501
+*MATERIAL, NAME=STEEL
+*ELASTIC
+2.0E5, 0.3
+*BEAM SECTION, ELSET=B1, MATERIAL=STEEL, SECTION=RECT
+10.0, 5.0
+0.0, 1.0, 0.0
+*BEAM SECTION, ELSET=B2, MATERIAL=STEEL, SECTION=CIRC
+8.0, 4.0
+0.0, 0.0, 1.0
+*BEAM SECTION, ELSET=B3, MATERIAL=STEEL, SECTION=PIPE
+5.0, 1.0
+0.0, 1.0, 1.0
+*BEAM SECTION, ELSET=B4, MATERIAL=STEEL, SECTION=BOX
+10.0, 6.0, 1.0, 0.5, 1.0, 0.5
+0.0, 1.0, 0.0
+*BEAM SECTION, ELSET=B5, MATERIAL=STEEL, SECTION=RECT
+6.0
+*BOUNDARY
+FIX, 1, 6
+*STEP
+*STATIC
+*CLOAD
+105, 2, 10.0
+105, 3, 20.0
+105, 4, 1000.0
+205, 2, 10.0
+205, 3, 20.0
+205, 4, 1000.0
+305, 2, 10.0
+305, 3, 20.0
+305, 4, 1000.0
+405, 2, 10.0
+405, 3, 20.0
+405, 4, 1000.0
+505, 1, 10.0
+505, 3, 20.0
+505, 5, 1000.0
+*END STEP

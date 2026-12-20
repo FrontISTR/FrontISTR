@@ -1,0 +1,38 @@
+# The gravity on four unit cubes of hyperelastic materials defined here, on the mesh of an inp file whose materials
+# have no *ELASTIC. *DENSITY of the inp file is used as that of a material with *ELASTIC, and *SPECIFIC HEAT and
+# *CONDUCTIVITY are not read as the density:
+#  DENS has *DENSITY of 0.02, and HEAT has it after *SPECIFIC HEAT and *CONDUCTIVITY
+#  COND has *CONDUCTIVITY alone, and !DENSITY of 0.02 here
+#  CNTD has !DENSITY of 0.02 here, used instead of *DENSITY of 0.07
+# So the density is 0.02 and the displacements are the same in the four cubes.
+!VERSION
+ 3
+!SOLUTION, TYPE=NLSTATIC
+!BOUNDARY, GRPID=1
+ XMIN, 1, 1, 0.0
+ Y0, 2, 2, 0.0
+ Z0, 3, 3, 0.0
+!DLOAD, GRPID=1
+ EALL, GRAV, 10.0, 0.0, 0.0, -1.0
+!STEP, SUBSTEPS=2, CONVERG=1.0e-8
+ BOUNDARY, 1
+ LOAD, 1
+!MATERIAL, NAME=DENS
+!HYPERELASTIC, TYPE=NEOHOOKE
+ 0.5, 0.2
+!MATERIAL, NAME=HEAT
+!HYPERELASTIC, TYPE=NEOHOOKE
+ 0.5, 0.2
+!MATERIAL, NAME=COND
+!HYPERELASTIC, TYPE=NEOHOOKE
+ 0.5, 0.2
+!DENSITY
+ 0.02
+!MATERIAL, NAME=CNTD
+!HYPERELASTIC, TYPE=NEOHOOKE
+ 0.5, 0.2
+!DENSITY
+ 0.02
+!SOLVER, METHOD=DIRECT
+!WRITE, RESULT
+!END

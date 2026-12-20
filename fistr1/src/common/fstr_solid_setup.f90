@@ -220,7 +220,7 @@ contains
       allocate ( fstrSOLID%temperature( hecMESH%n_node )      ,stat=ierror )
       if( ierror /= 0 ) then
         write(idbg,*) 'stop due to allocation error <FSTR_SOLID, TEMPERATURE>'
-        write(idbg,*) '  rank = ', hecMESH%my_rank,'  ierror = ',ierror
+        write(idbg,*) '  rank = ', myrank,'  ierror = ',ierror
         call flush(idbg)
         call hecmw_abort( hecmw_comm_get_comm())
       end if
@@ -228,7 +228,7 @@ contains
       allocate ( fstrSOLID%last_temp( hecMESH%n_node )      ,stat=ierror )
       if( ierror /= 0 ) then
         write(idbg,*) 'stop due to allocation error <FSTR_SOLID, LAST_TEMP>'
-        write(idbg,*) '  rank = ', hecMESH%my_rank,'  ierror = ',ierror
+        write(idbg,*) '  rank = ', myrank,'  ierror = ',ierror
         call flush(idbg)
         call hecmw_abort( hecmw_comm_get_comm())
       end if
@@ -236,7 +236,7 @@ contains
       allocate ( fstrSOLID%temp_bak( hecMESH%n_node )      ,stat=ierror )
       if( ierror /= 0 ) then
         write(idbg,*) 'stop due to allocation error <FSTR_SOLID, TEMP_BAK>'
-        write(idbg,*) '  rank = ', hecMESH%my_rank,'  ierror = ',ierror
+        write(idbg,*) '  rank = ', myrank,'  ierror = ',ierror
         call flush(idbg)
         call hecmw_abort( hecmw_comm_get_comm())
       end if
@@ -480,6 +480,14 @@ contains
           fstr_initial_element_temperature( hecMESH, i ) )
       endif
 
+    enddo
+
+    ! ----- a material of a section without the elastic constants in the mesh, left undefined by fstr_setup_prepare
+    do i = 1, hecMESH%section%n_sect
+      if( hecMESH%section%sect_type(i) == 4 ) cycle
+      cid = hecMESH%section%sect_mat_ID_item(i)
+      if( fstrSOLID%materials(cid)%mtype == -1 ) call fstr_setup_util_err_stop( '### Error: material '// &
+        trim(hecMESH%material%mat_name(cid))//' : no material card defines it' )
     enddo
 
     n_totlyr = 1

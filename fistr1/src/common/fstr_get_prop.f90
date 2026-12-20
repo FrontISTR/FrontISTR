@@ -139,6 +139,30 @@ contains
 
   end subroutine fstr_get_prop
 
+  !> Whether the mesh has the elastic constants of the material mid. hecmw1 gives a material of an inp file without
+  !> *ELASTIC the items 1 to 3 of the density, the specific heat and the conductivity, and the empty item 4. Then rho is
+  !> the density, 0 if not given.
+  logical function fstr_mesh_has_elastic( hecMESH, mid, rho )
+    use m_fstr
+    implicit none
+    type(hecmwST_local_mesh), intent(in) :: hecMESH
+    integer(kind=kint), intent(in) :: mid
+    real(kind=kreal), intent(out) :: rho
+
+    integer(kind=kint) :: ihead, n_item, mpos
+
+    rho = 0.0d0
+    ihead = hecMESH%material%mat_ITEM_index(mid-1)
+    n_item = hecMESH%material%mat_ITEM_index(mid) - ihead
+    fstr_mesh_has_elastic = n_item /= 4
+    if( fstr_mesh_has_elastic ) return
+    fstr_mesh_has_elastic = hecMESH%material%mat_subITEM_index(ihead+4) > hecMESH%material%mat_subITEM_index(ihead+3)
+    if( fstr_mesh_has_elastic ) return
+    mpos = hecMESH%material%mat_subITEM_index(ihead)
+    if( hecMESH%material%mat_subITEM_index(ihead+1) > mpos ) &
+      rho = hecMESH%material%mat_VAL( hecMESH%material%mat_TABLE_index(mpos) + 1 )
+  end function fstr_mesh_has_elastic
+
   subroutine fstr_get_prop_shell(hecMESH,shell_var,n_subitem,ee,pp,thick, &
       n_totlyr,shell_ortho,mpos)
     use m_fstr

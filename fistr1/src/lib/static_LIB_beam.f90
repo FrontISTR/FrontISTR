@@ -56,6 +56,77 @@ contains
 
   end subroutine framtr
 
+  !> Area, moments of inertia Iyy and Izz and torsion constant Jx of the cross-section of the shape ishape from its
+  !> dimensions dim, as section(4:7) of the beam elements. x1 is along the reference vector (the local z of framtr)
+  !> and x2 across it (the local y), so that Iyy = int x1^2 dA and Izz = int x2^2 dA. The caller has checked the
+  !> shape and the dimensions: PIPE is no thicker than its outer radius, and the walls of BOX have the thickness of
+  !> the opposite walls and leave a hollow. The torsion constant of BOX is that of a thin-walled closed section.
+  subroutine get_beam_section_constants( ishape, dim, c )
+    integer(kind=kint), intent(in) :: ishape
+    real(kind=kreal), intent(in) :: dim(:)
+    real(kind=kreal), intent(out) :: c(4)
+    real(kind=kreal), parameter :: PI = 3.14159265358979323846D0
+    real(kind=kreal) :: a, b, r1, r2, ro, ri, ta, tb, ai, bi
+
+    select case( ishape )
+    case( HECMW_SECT_BEAM_RECT )
+      a = dim(1)
+      b = dim(2)
+      c(1) = a*b
+      c(2) = b*a*a*a/12.0d0
+      c(3) = a*b*b*b/12.0d0
+      c(4) = get_rect_torsion( a, b )
+    case( HECMW_SECT_BEAM_CIRC )
+      r1 = dim(1)/2.0d0
+      r2 = dim(2)/2.0d0
+      c(1) = PI*r1*r2
+      c(2) = PI*r1*r1*r1*r2/4.0d0
+      c(3) = PI*r1*r2*r2*r2/4.0d0
+      c(4) = PI*r1*r1*r1*r2*r2*r2/(r1*r1 + r2*r2)
+    case( HECMW_SECT_BEAM_PIPE )
+      ro = dim(1)
+      ri = ro - dim(2)
+      c(1) = PI*(ro*ro - ri*ri)
+      c(2) = PI*(ro*ro*ro*ro - ri*ri*ri*ri)/4.0d0
+      c(3) = c(2)
+      c(4) = 2.0d0*c(2)
+    case( HECMW_SECT_BEAM_BOX )
+      a = dim(1)
+      b = dim(2)
+      ta = dim(3)
+      tb = dim(4)
+      ai = a - 2.0d0*ta
+      bi = b - 2.0d0*tb
+      c(1) = a*b - ai*bi
+      c(2) = (b*a*a*a - bi*ai*ai*ai)/12.0d0
+      c(3) = (a*b*b*b - ai*bi*bi*bi)/12.0d0
+      c(4) = 2.0d0*ta*tb*(a - ta)*(a - ta)*(b - tb)*(b - tb)/(a*ta + b*tb - ta*ta - tb*tb)
+    case default
+      stop "Unknown shape of the cross-section of a beam section!"
+    end select
+  end subroutine get_beam_section_constants
+
+  !> Torsion constant of a solid rectangle of the sides a and b, by the series of Saint-Venant
+  real(kind=kreal) function get_rect_torsion( a, b )
+    real(kind=kreal), intent(in) :: a, b
+    real(kind=kreal), parameter :: PI = 3.14159265358979323846D0
+    real(kind=kreal) :: h, w, pi5, series, term
+    integer(kind=kint) :: n
+
+    h = max( a, b )
+    w = min( a, b )
+    pi5 = PI*PI*PI*PI*PI
+    series = 0.0d0
+    n = 1
+    do
+      term = tanh( n*PI*h/(2.0d0*w) )/(dble(n)*n*n*n*n)
+      series = series + term
+      if( term < 1.0d-17*series ) exit
+      n = n + 2
+    enddo
+    get_rect_torsion = h*w*w*w*(1.0d0/3.0d0 - 64.0d0/pi5*(w/h)*series)
+  end function get_rect_torsion
+
   !> Calculate the local stiffness matrix of 611 beam elements
   subroutine STF_Beam_local(le, section, E, P, formulation, stiff)
     real(kind=kreal), intent(in)  :: le
