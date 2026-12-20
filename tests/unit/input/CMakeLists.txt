@@ -37,7 +37,7 @@ foreach(case data_line solver_twice parameters unknown_card static_frequency fre
     contact_param contact_node_slave contact_surface contact_plane contact_second_order contact_warnings
     tie_cyclic tie_warnings friction_outside
     beam_offset beam_box_walls beam_pipe_thickness beam_nodal_thickness beam_orientation
-    beam_circ_one_dimension beam_no_elastic beam_plastic
+    beam_circ_one_dimension beam_no_elastic beam_plastic beam_ortho
     hyperelastic_nlgeom_no hyperelastic_d_zero hyperelastic_table hyperelastic_ogden hyperelastic_order
     hyperelastic_elastic elastic_hyperelastic hyperelastic_dynamic hyperelastic_frequency contact_hyperelastic_first
     hyperelastic_nlgeom_later thermal_material thermal_material_one thermal_elemcheck
@@ -48,7 +48,8 @@ foreach(case data_line solver_twice parameters unknown_card static_frequency fre
     visco_dload_new visco_temperature visco_cetol material_cnt_defined material_cnt_undefined
     orientation_after orientation_cylindrical orientation_offset orientation_parameter
     orientation_axis orientation_line orientation_twice orientation_undefined section_orientation
-    elastic_not_definite elastic_engineering_not_definite elastic_engineering_definite elastic_one_line ortho_up)
+    elastic_not_definite elastic_engineering_not_definite elastic_engineering_definite elastic_one_line ortho_up
+    ortho_hyperelastic ortho_plastic)
   add_test(NAME test_serial_unit/input/${case}
     COMMAND ${CMAKE_COMMAND}
       -DPROGRAM=$<TARGET_FILE:fistr1>

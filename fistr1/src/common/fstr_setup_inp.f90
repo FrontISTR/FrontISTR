@@ -162,9 +162,9 @@ contains
     P%STATE%ipid = 0
     call fstr_setup_inp_read_cards( ctrl, T, 2, total, P )
     call fstr_setup_inp_contacts( P, fstr_card_total( T, total, 'CONTACT_ALGO' ) > 0 )
+    call fstr_setup_inp_orthotropic( P )
     call fstr_setup_inp_materials_end( P )
     call fstr_setup_inp_steps( P )
-    call fstr_setup_inp_orthotropic( P )
 
     call fstr_setup_finish( P, counts )
     rcode = fstr_ctrl_close( ctrl )
@@ -1723,7 +1723,8 @@ contains
 
   !> Gives cid the material of the last *MATERIAL for a card of a nonlinear material, solved in a geometrically nonlinear
   !> static analysis (fstr_setup_inp), or 0 or less if the card is not stored. The card stops in an eigen analysis and
-  !> with *DYNAMIC, since the results of these materials there are not checked.
+  !> with *DYNAMIC, since the results of these materials there are not checked. It also stops if the material is
+  !> orthotropic, since it looks for *ELASTIC only in the isotropic constants.
   subroutine fstr_setup_inp_nonlinear_material( ctrl, P, cid )
     implicit none
     integer(kind=kint) :: ctrl
@@ -1735,6 +1736,9 @@ contains
     if( P%PARAM%solution_type /= kstSTATIC ) &
       call fstr_setup_inp_err_stop( ctrl, 'not supported in an eigen analysis yet' )
     cid = P%STATE%cid
+    if( cid <= 0 ) return
+    if( P%SOLID%materials(cid)%mtype == MN_ORTHOELASTIC ) &
+      call fstr_setup_inp_err_stop( ctrl, 'with an orthotropic *ELASTIC in the material is not supported yet' )
   end subroutine fstr_setup_inp_nonlinear_material
 
   !-----------------------------------------------------------------------------!
