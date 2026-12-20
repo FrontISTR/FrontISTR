@@ -2342,7 +2342,7 @@ contains
     type(fstr_param_pack) :: P
     integer(kind=kint), intent(in) :: k
 
-    integer(kind=kint) :: n, m, e, f, i, j, c, nc, nr, ig, etype
+    integer(kind=kint) :: n, m, e, f, i, j, c, nc, nr, ig
     integer(kind=kint), allocatable :: first(:), next(:), head_e(:), head_s(:), rep(:), mark(:), cnt(:), owner(:)
     real(kind=kreal), allocatable :: val(:), scale(:)
     logical, allocatable :: internal(:), removed(:)
@@ -2469,18 +2469,6 @@ contains
       nc = m
       if( nc == 0 ) return
     endif
-
-    do c = 1, nc
-      if( P%SOLID%DLOAD_ngrp_LID(first(c)) /= 5 ) cycle
-      ig = P%SOLID%DLOAD_ngrp_ID(first(c))
-      do j = P%MESH%elem_group%grp_index(ig-1) + 1, P%MESH%elem_group%grp_index(ig)
-        etype = P%MESH%elem_type( P%MESH%elem_group%grp_item(j) )
-        if( etype >= 300 .and. etype <= 700 ) cycle
-        write( msg, '(a,i0,a)' ) '### Error: *DLOAD : changing or removing CENTRIF on a two-dimensional element '// &
-          'or a shell in step ', k, ' is not supported yet'
-        call fstr_setup_util_err_stop( trim(msg) )
-      enddo
-    enddo
 
     allocate( removed(n) )
     removed(:) = .false.
