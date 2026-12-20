@@ -1,0 +1,46 @@
+###################################################################################
+##### A mesh partitioned with CONTACT_OWNER=SLAVE (see contact_owner.txt), where the
+##### domain boundary lies between the slave face and the opposite face of the same
+##### element. The domain owning the slave element owns no node of the slave face, and
+##### still needs the master surface to integrate the face. With 5 and 7 elements, the
+##### lower column and the slave face have half of the nodes, so that the partitioner
+##### puts the boundary of two domains there.
+##### Stacked columns of 5 and 7 elements under the uniform pressure p = 1.0, with
+##### nu = 0. To first order, the displacement is -p z/E in the lower column and
+##### -p z/E - p/K in the upper one, as each slave node penetrates by
+##### p/K = 5.0E-4 with AUGITER=1.
+###################################################################################
+!VERSION
+ 3
+!SOLUTION, TYPE=NLSTATIC
+!CONTACT_ALGO, TYPE=ALAGRANGE, AUGITER=1
+!WRITE,RESULT
+!WRITE,LOG
+!OUTPUT_RES
+DISP,ON
+REACTION,ON
+CONTACT_NFORCE,ON
+CONTACT_FRICTION,ON
+CONTACT_STATE,ON
+!SOLVER,METHOD=CG,PRECOND=1,NSET=0,ITERLOG=NO,TIMELOG=NO
+ 5000, 1
+ 1.0e-10, 1.00, 0.0
+!BOUNDARY, GRPID=1
+ BOTTOM, 3, 3, 0.0
+ XSYM,   1, 1, 0.0
+ YSYM,   2, 2, 0.0
+!DLOAD, GRPID=1
+ TOP, S, 1.0
+!INTERACTION_PROPERTY, NAME=IP1
+!PENALTY, TYPE=ABSOLUTE
+ 2.0E+3, 2.0E+1
+!CONTACT, GRPID=1, INTERACTION=FSLID, MORTAR=YES, INTERACTION_PROPERTY=IP1
+ CP1
+!MATERIAL, NAME=MAT1
+!ELASTIC
+ 1.0E+03, 0.0
+!STEP, SUBSTEPS=1, MAXITER=20, CONVERG=1.0E-8
+ BOUNDARY, 1
+ LOAD, 1
+ CONTACT, 1
+!END

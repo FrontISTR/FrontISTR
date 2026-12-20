@@ -302,7 +302,7 @@ contains
     fstr_contact_check = .true.
   end function
 
-  !>  Number of slave nodes of this contact owned by the current rank
+  !>  Number of the slave nodes, and of the slave faces of a surface-surface pair, owned by the current rank
   integer(kind=kint) function fstr_count_internal_slaves( contact, hecMESH )
     type(tContact), intent(in)        :: contact  !< contact definition
     type(hecmwST_local_mesh), pointer :: hecMESH  !< mesh definition
@@ -317,6 +317,18 @@ contains
     ie= hecMESH%node_group%grp_index(cgrp  )
     do i=is,ie
       if( hecMESH%node_group%grp_item(i) <= hecMESH%nn_internal ) then
+        fstr_count_internal_slaves = fstr_count_internal_slaves + 1
+      endif
+    enddo
+
+    ! a rank may own a slave element without owning any node of its slave face
+    if( contact%method /= CONTACTS2S ) return
+    cgrp = contact%surf_id1_sgrp
+    if( cgrp<=0 ) return
+    is= hecMESH%surf_group%grp_index(cgrp-1) + 1
+    ie= hecMESH%surf_group%grp_index(cgrp  )
+    do i=is,ie
+      if( hecMESH%elem_ID(hecMESH%surf_group%grp_item(2*i-1)*2) == hecMESH%my_rank ) then
         fstr_count_internal_slaves = fstr_count_internal_slaves + 1
       endif
     enddo
