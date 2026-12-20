@@ -71,6 +71,8 @@ contains
     type(fstr_card_table) :: T
     integer(kind=kint) :: total(FSTR_CARD_MAX)
     type(fstr_setup_counts) :: counts
+    logical :: is_hyperelastic
+    character(len=HECMW_MSG_LEN) :: msg
 
     ! packaging
     P%MESH   => hecMESH
@@ -103,16 +105,25 @@ contains
     P%STATE%step = 0
     P%STATE%in_step = .false.
     call fstr_setup_inp_read_cards( ctrl, T, 1, total, P )
+    ! *HYPERELASTIC is solved only in a geometrically nonlinear analysis, with or without NLGEOM
+    is_hyperelastic = P%PARAM%solution_type == kstSTATIC .and. fstr_card_total( T, total, 'HYPERELASTIC' ) > 0
+    if( P%STATE%nlgeom_later > 0 .and. .not. is_hyperelastic ) then
+      write( msg, '(a,i0,a)' ) '### Error: *STEP (line:', P%STATE%nlgeom_later, &
+        ') : NLGEOM given first in a later step is not supported yet'
+      call fstr_setup_util_err_stop( trim(msg) )
+    endif
     ! A static analysis without NLGEOM is in the infinitesimal strains, in which *PLASTIC and *CREEP cannot be solved yet
     if( P%PARAM%solution_type == kstSTATIC .and. .not. P%PARAM%nlgeom .and. fstr_card_total( T, total, 'PLASTIC' ) &
       + fstr_card_total( T, total, 'CREEP' ) > 0 ) &
       call fstr_setup_util_err_stop( '### Error: *PLASTIC or *CREEP without NLGEOM of *STEP is not supported yet' )
-    ! *HYPERELASTIC is solved only in a geometrically nonlinear analysis
-    if( P%PARAM%solution_type == kstSTATIC .and. P%STATE%nlgeom_no > 0 .and. P%MESH%my_rank == 0 ) then
-      if( fstr_card_total( T, total, 'HYPERELASTIC' ) > 0 ) write(*,'(a,i0,a)') ' Warning: *STEP (line:', P%STATE%nlgeom_no, &
-        ') : NLGEOM=NO is not used, since *HYPERELASTIC makes the analysis geometrically nonlinear'
-    endif
-    if( P%PARAM%solution_type == kstSTATIC .and. fstr_card_total( T, total, 'HYPERELASTIC' ) > 0 ) P%PARAM%nlgeom = .true.
+    if( is_hyperelastic .and. P%STATE%nlgeom_no > 0 .and. P%MESH%my_rank == 0 ) &
+      write(*,'(a,i0,a)') ' Warning: *STEP (line:', P%STATE%nlgeom_no, &
+      ') : NLGEOM=NO is not used, since *HYPERELASTIC makes the analysis geometrically nonlinear'
+    if( is_hyperelastic ) P%PARAM%nlgeom = .true.
+    ! The pressures follow the deformation in a geometrically nonlinear analysis, as the default FOLLOW=YES of !DLOAD.
+    ! Set here, since the cards after *DLOAD and *DSLOAD may also make the analysis so.
+    P%SOLID%DLOAD_follow = 0
+    if( P%PARAM%nlgeom ) P%SOLID%DLOAD_follow = 1
 
     ! ----- the other counts stay 0: the materials are those of the mesh,
     ! and the other cards are not stored in the arrays that fstr_setup_prepare allocates.
@@ -469,7 +480,8 @@ contains
   !> P%STATE%step is set to this step, after the conditions of the previous step replace those of the earlier steps
   !> (fstr_setup_inp_replace). NLGEOM given in the first step makes the analysis geometrically nonlinear,
   !> as NLSTATIC of !SOLUTION, and stays in the later steps as in the inp format. Since a FrontISTR analysis is
-  !> geometrically nonlinear in all the steps or in none, NLGEOM given first in a later step stops.
+  !> geometrically nonlinear in all the steps or in none, NLGEOM given first in a later step stops after the cards
+  !> are read, unless *HYPERELASTIC makes all the steps so (fstr_setup_inp).
   !> AMPLITUDE= of a condition stops with more than one step, since FrontISTR takes the amplitude again in each step
   !> a condition is active, while the inp format keeps the value at the end of the step in the later steps.
   !> *FREQUENCY stops with more than one step, since an eigen analysis takes the default step. So does *TEMPERATURE,
@@ -508,9 +520,9 @@ contains
     nlgeom = 1
     rcode = fstr_ctrl_get_param_ex( ctrl, 'NLGEOM ', 'YES,NO ', 0, 'P', nlgeom )
     if( rcode /= 0 ) call fstr_ctrl_err_stop
-    if( nlgeom == 1 ) then
-      if( P%STATE%step > 1 .and. .not. P%PARAM%nlgeom ) &
-        call fstr_setup_inp_err_stop( ctrl, 'NLGEOM given first in a later step is not supported yet' )
+    if( nlgeom == 1 .and. P%STATE%step > 1 .and. .not. P%PARAM%nlgeom ) then
+      if( P%STATE%nlgeom_later == 0 ) P%STATE%nlgeom_later = fstr_ctrl_get_c_h_line_no( ctrl )
+    else if( nlgeom == 1 ) then
       P%PARAM%nlgeom = .true.
     else if( P%PARAM%nlgeom ) then
       call fstr_setup_inp_warn( ctrl, P, 'NLGEOM=NO is not used, since NLGEOM of an earlier step stays' )
@@ -1101,8 +1113,7 @@ contains
       call fstr_setup_inp_err_stop( ctrl, 'without AMPLITUDE= in a step of *VISCO is not supported yet' )
     op = op_given
     step = max( P%STATE%step, 1 )
-    follow = 0
-    if( P%PARAM%nlgeom ) follow = 1
+    follow = P%SOLID%DLOAD_follow  ! set after the cards are read (fstr_setup_inp)
     old_size = P%SOLID%DLOAD_ngrp_tot
     if( op == 2 .and. P%STATE%step > 1 ) &
       call fstr_setup_inp_first_op( ctrl, P, '*DLOAD or *DSLOAD', P%SOLID%DLOAD_ngrp_GRPID, old_size, step, op )

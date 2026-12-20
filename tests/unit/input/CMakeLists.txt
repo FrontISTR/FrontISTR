@@ -25,6 +25,7 @@ foreach(case data_line solver_twice parameters unknown_card static_frequency fre
     beam_circ_one_dimension
     hyperelastic_nlgeom_no hyperelastic_d_zero hyperelastic_table hyperelastic_ogden hyperelastic_order
     hyperelastic_elastic elastic_hyperelastic hyperelastic_dynamic hyperelastic_frequency contact_hyperelastic_first
+    hyperelastic_nlgeom_later
     plastic_no_elastic plastic_no_nlgeom plastic_elastic_after plastic_user plastic_table_strains plastic_first_strain
     plastic_kinematic_points plastic_combined_alone cyclic_hardening_alone cyclic_hardening_yield plastic_dynamic
     plastic_frequency creep_no_nlgeom creep_no_elastic creep_plastic creep_plastic_after creep_law_strain

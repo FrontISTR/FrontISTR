@@ -455,6 +455,11 @@ elseif(CASE STREQUAL "hyperelastic_nlgeom_no")
   math(EXPR line "${n} + 3")
   list(APPEND found
     "Warning: *STEP (line:${line}) : NLGEOM=NO is not used, since *HYPERELASTIC makes the analysis geometrically nonlinear")
+elseif(CASE STREQUAL "hyperelastic_nlgeom_later")
+  # *HYPERELASTIC makes all the steps geometrically nonlinear, so that NLGEOM of step 2 changes nothing
+  replace_material("*Hyperelastic, NEO HOOKE\n40000., 1.e-5\n")
+  string(APPEND analysis "*STEP, NLGEOM\n*STATIC\n*END STEP\n")
+  set(absent "Warning: *STEP")
 elseif(CASE STREQUAL "hyperelastic_table")
   replace_material("*Hyperelastic, MOONEY-RIVLIN\n0.3, 0.2, 0.2, 0.\n0.3, 0.2, 0.2, 100.\n")
   set(status 2)
