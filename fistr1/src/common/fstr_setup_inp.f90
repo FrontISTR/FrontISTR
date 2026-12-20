@@ -2195,7 +2195,7 @@ contains
         mark( dof(e), P%MESH%node_group%grp_item(j) ) = .true.
       enddo
     enddo
-    call fstr_setup_inp_split( P%MESH, nc, cgrp, cdof, mark, .false., 'FSTR_INP_BOUNDARY_', k, part )
+    call fstr_setup_inp_split( P%MESH, nc, cgrp, cdof, mark, 'FSTR_INP_BOUNDARY_', k, part )
 
     m = 0
     do e = 1, n
@@ -2298,7 +2298,7 @@ contains
           mark( P%SOLID%CLOAD_ngrp_DOF(e), P%MESH%node_group%grp_item(j) ) = .true.
         enddo
       enddo
-      call fstr_setup_inp_split( P%MESH, nc, cgrp, cdof, mark, .false., 'FSTR_INP_CLOAD_', k, part )
+      call fstr_setup_inp_split( P%MESH, nc, cgrp, cdof, mark, 'FSTR_INP_CLOAD_', k, part )
     endif
 
     do e = 1, n
@@ -2400,7 +2400,6 @@ contains
       if( fstr_setup_inp_cancelled( val(c), scale(c) ) ) cycle
       m = m + 1
       first(m) = first(c)
-      val(m) = val(c)
     enddo
     nc = m
     if( nc == 0 ) return
@@ -2464,7 +2463,6 @@ contains
         endif
         m = m + 1
         first(m) = first(c)
-        val(m) = val(c)
       enddo
       nc = m
       if( nc == 0 ) return
@@ -2516,15 +2514,15 @@ contains
 
   !> Finds over all the ranks how the node group cgrp(i) of each of the nc pairs is given by the nodes marked at the
   !> dof cdof(i) (mark(dof, node)): part(i) is 0 if none of its nodes is marked, -1 if all of them are, and otherwise
-  !> a new node group of the nodes marked (if marked is .true.) or of those not marked, named by the prefix,
-  !> the step k and i. The nodes are counted on the ranks they are internal in, and summed over all the ranks in one
-  !> allreduce, so that all the ranks make the same groups, as the node groups are the same on all the ranks.
-  subroutine fstr_setup_inp_split( hecMESH, nc, cgrp, cdof, mark, marked, prefix, k, part )
+  !> a new node group of the nodes not marked, named by the prefix, the step k and i. The nodes are counted on the
+  !> ranks they are internal in, and summed over all the ranks in one allreduce, so that all the ranks make the same
+  !> groups, as the node groups are the same on all the ranks.
+  subroutine fstr_setup_inp_split( hecMESH, nc, cgrp, cdof, mark, prefix, k, part )
     use hecmw_setup_util, only : append_new_groups
     implicit none
     type(hecmwST_local_mesh), pointer :: hecMESH
     integer(kind=kint), intent(in) :: nc, cgrp(:), cdof(:), k
-    logical, intent(in) :: mark(:,:), marked
+    logical, intent(in) :: mark(:,:)
     character(len=*), intent(in) :: prefix
     integer(kind=kint), intent(out) :: part(:)
 
@@ -2566,7 +2564,7 @@ contains
       write( new_name(part(i)), '(a,i0,a,i0)' ) prefix, k, '_', i
       do j = hecMESH%node_group%grp_index(cgrp(i)-1) + 1, hecMESH%node_group%grp_index(cgrp(i))
         inode = hecMESH%node_group%grp_item(j)
-        if( mark(cdof(i), inode) .neqv. marked ) cycle
+        if( mark(cdof(i), inode) ) cycle
         m = m + 1
         new_list(m) = inode
       enddo
