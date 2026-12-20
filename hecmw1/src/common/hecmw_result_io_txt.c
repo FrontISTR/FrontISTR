@@ -491,7 +491,6 @@ static int output_result_global_ST(struct hecmwST_result_data *result, char *com
   }
 
   /* global_val_item */
-  if(result->ng_component == 0) return 0;
   n = 0;
   for(j=0; j < result->ng_component; j++) {
     for(k=0; k < result->ng_dof[j]; k++) {
@@ -803,6 +802,10 @@ static int input_result_global(struct hecmwST_result_data *result, FILE *fp) {
   }
 
   if(result->ng_component <= 0) {
+    /* skip data header */
+    if(get_line(Line_Buf, sizeof(Line_Buf), fp) < 0) {
+      return -1;
+    }
     return 0;
   }
 
