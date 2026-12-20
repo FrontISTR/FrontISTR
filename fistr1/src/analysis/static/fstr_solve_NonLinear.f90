@@ -62,7 +62,7 @@ contains
     call fstr_ass_load(cstep, ctime+dtime, hecMESH, hecMAT, fstrSOLID, fstrPARAM)
 
     if( fstrSOLID%elemact%ELEMACT_egrp_tot > 0 ) then
-      call fstr_UpdateNewton(hecMESH, hecMAT, fstrSOLID, fstrPARAM, ctime, tincr, 0)
+      call fstr_UpdateInitialQFORCE(hecMESH, hecMAT, fstrSOLID, fstrPARAM, ctime, tincr)
       call fstr_Update_NDForce(cstep, hecMESH, hecMAT, fstrSOLID)
     endif
 
