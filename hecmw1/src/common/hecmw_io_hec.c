@@ -404,14 +404,14 @@ static int read_contact_or_insert_pair_head(int *last_token, int *type) {
   } else if ( token == HECMW_HECLEX_H_EMBED_PAIR ){
     *type = HECMW_CONTACT_TYPE_NODE_ELEM;
   } else {
-    set_err_token(token, HECMW_IO_HEC_E2100, "!CONTACT or !EMBED required");
+    set_err_token(token, HECMW_IO_HEC_E2100, "!CONTACT PAIR or !EMBED PAIR required");
     return -1;
   }
 
   token = HECMW_heclex_next_token();
   if (token != ',' && token != HECMW_HECLEX_NL) {
     set_err_token(token, HECMW_IO_HEC_E2100,
-                  "',' or NL required after !CONTACT");
+                  "',' or NL required after !CONTACT PAIR or !EMBED PAIR");
     return -1;
   }
   *last_token = token;
@@ -515,7 +515,7 @@ static int read_contact_pair_data(char *name, int type) {
   /* ',' */
   token = HECMW_heclex_next_token();
   if (token != ',') {
-    set_err_token(token, HECMW_IO_HEC_E2100, "',' required after SGROUP");
+    set_err_token(token, HECMW_IO_HEC_E2100, "',' required after slave group name");
     return -1;
   }
 
@@ -534,14 +534,14 @@ static int read_contact_pair_data(char *name, int type) {
       return -1;
     }
   } else {
-    set_err_token(token, HECMW_IO_HEC_E2100, "SGROUP name required");
+    set_err_token(token, HECMW_IO_HEC_E2100, "master group name required");
     return -1;
   }
 
   /* NL */
   token = HECMW_heclex_next_token();
   if (token != HECMW_HECLEX_NL) {
-    set_err_token(token, HECMW_IO_HEC_E1000, "NL required after NGROUP");
+    set_err_token(token, HECMW_IO_HEC_E2100, "NL required after master group name");
     return -1;
   }
 

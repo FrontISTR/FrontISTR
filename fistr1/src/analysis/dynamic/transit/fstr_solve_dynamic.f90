@@ -216,7 +216,7 @@ contains
 
       if( fstrPARAM%nlgeom ) then
         if( hecMESH%my_rank .eq. 0 ) then
-          write(imsg,*) 'stop: steady-state harmonic response analysis is not yet available !'
+          write(imsg,*) 'stop: frequency response analysis is not available with NONLINEAR !'
         end if
         call hecmw_abort( hecmw_comm_get_comm())
       end if

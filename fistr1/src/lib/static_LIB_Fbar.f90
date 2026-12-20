@@ -112,13 +112,13 @@ contains
       jacob_ave = jacob_ave + jacob*wg
     enddo
     if( dabs(V0) > 1.d-12 ) then
-      if( dabs(jacob_ave) < 1.d-12 ) stop 'Error in Update_C3D8Fbar: too small average jacob'
+      if( dabs(jacob_ave) < 1.d-12 ) stop 'Error in STF_C3D8Fbar: too small average jacob'
       jacob_ave = jacob_ave/V0
       Jratio(1:8) = (dsign(dabs(jacob_ave)**(1.d0/3.d0),jacob_ave))*Jratio(1:8) !Jratio(1:8) = (jacob_ave**(1.d0/3.d0))*Jratio(1:8)
       gderiv1_ave(1:nn,1:ndof) = gderiv1_ave(1:nn,1:ndof)/(V0*jacob_ave)
       gderiv2_ave(1:ndof*nn,1:ndof*nn) = gderiv2_ave(1:ndof*nn,1:ndof*nn)/(V0*jacob_ave)
     else
-      stop 'Error in Update_C3D8Fbar: too small element volume'
+      stop 'Error in STF_C3D8Fbar: too small element volume'
     end if
 
     do LX = 1, NumOfQuadPoints(etype)

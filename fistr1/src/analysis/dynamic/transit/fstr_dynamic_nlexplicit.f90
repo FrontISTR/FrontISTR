@@ -62,7 +62,7 @@ contains
         allocate( prevB(hecMAT%NP*ndof)      ,stat=ierror )
         prevB = 0.0d0
         if( ierror /= 0 ) then
-          write(idbg,*) 'stop due to allocation error <fstr_solve_NONLINEAR_DYNAMIC, prevB>'
+          write(idbg,*) 'stop due to allocation error <fstr_solve_dynamic_nlexplicit, prevB>'
           write(idbg,*) '  rank = ', hecMESH%my_rank,'  ierror = ',ierror
           call flush(idbg)
           call hecmw_abort( hecmw_comm_get_comm())
@@ -161,7 +161,7 @@ contains
           fstrPARAM%fg_couple_type==6 ) then
         deallocate( prevB      ,stat=ierror )
         if( ierror /= 0 ) then
-          write(idbg,*) 'stop due to deallocation error <fstr_solve_NONLINEAR_DYNAMIC, prevB>'
+          write(idbg,*) 'stop due to deallocation error <fstr_solve_dynamic_nlexplicit, prevB>'
           write(idbg,*) '  rank = ', hecMESH%my_rank,'  ierror = ',ierror
           call flush(idbg)
           call hecmw_abort( hecmw_comm_get_comm())

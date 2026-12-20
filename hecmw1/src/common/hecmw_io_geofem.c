@@ -82,7 +82,7 @@ static int read_pe(void) {
     return -1;
   }
   if (n_neighbor_pe != 0) {
-    set_err(HECMW_IO_GEOFEM_E0301, "");
+    set_err(HECMW_IO_GEOFEM_E0302, "");
     return -1;
   }
 

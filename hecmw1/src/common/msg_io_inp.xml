@@ -59,8 +59,8 @@
 			<description>*ELSET読み込み中に予期しないトークンを検出した</description>
 		</define>
 		<define type="error" name="E0501">
-			<message>*ELSET: Missing EGRP</message>
-			<description>*ELSETの必須パラメータEGRPが見つからない</description>
+			<message>*ELSET: Missing ELSET</message>
+			<description>*ELSETの必須パラメータELSETが見つからない</description>
 		</define>
 		<define type="error" name="E0502">
 			<message>*ELSET: elem1,elem2 and increment must be positive integer</message>
@@ -183,8 +183,8 @@
 			<description>*NSET読み込み中に予期しないトークンを検出した</description>
 		</define>
 		<define type="error" name="E1501">
-			<message>*NSET: Missing NGRP</message>
-			<description>*NSETの必須パラメータNGRPが見つからない</description>
+			<message>*NSET: Missing NSET</message>
+			<description>*NSETの必須パラメータNSETが見つからない</description>
 		</define>
 		<define type="error" name="E1502">
 			<message>*NSET: nod1,nod2 and increment must be positive integer</message>

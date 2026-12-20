@@ -159,7 +159,7 @@
 			<description>分散メッシュファイル内に予期しないEOFを検出した</description>
 		</define>
 		<define type="error" name="E5004">
-			<message>IO error occurred while reading distributed mesh file</message>
+			<message>IO error occurred while reading or writing distributed mesh file</message>
 			<description>分散メッシュファイルの入出力中にIOエラーが発生した</description>
 		</define>
 		<define type="error" name="E5005">

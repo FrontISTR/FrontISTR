@@ -255,12 +255,12 @@ extern struct hecmw_couple_weight_list *HECMW_couple_s2n_with_area(
 
   if (mesh == NULL) {
     HECMW_set_error(HECMWCPL_E_INVALID_ARG,
-                    "HECMW_couple_s2n_by_area(): 'mesh' is NULL");
+                    "HECMW_couple_s2n_with_area(): 'mesh' is NULL");
     return NULL;
   }
   if (boundary == NULL) {
     HECMW_set_error(HECMWCPL_E_INVALID_ARG,
-                    "HECMW_couple_s2n_by_area(): 'boundary' is NULL");
+                    "HECMW_couple_s2n_with_area(): 'boundary' is NULL");
     return NULL;
   }
 

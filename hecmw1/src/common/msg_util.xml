@@ -162,7 +162,7 @@
 			<description>リスタートファイル内に予期しないEOFを検出した</description>
 		</define>
 		<define type="error" name="E0105">
-			<message>IO error occurred while reading restart file</message>
+			<message>IO error occurred while reading or writing restart file</message>
 			<description>リスタートファイルの入出力中にIOエラーが発生した</description>
 		</define>
 

@@ -343,7 +343,7 @@ contains
 
     case default
       !$omp critical
-      write(*,*) "Error: create_intermediate_points - Unsupported element type for Nagata patch.",etype
+      write(*,*) "Error: create_intermediate_points_single - Unsupported element type for Nagata patch.",etype
       !$omp end critical
       stop 
     end select
