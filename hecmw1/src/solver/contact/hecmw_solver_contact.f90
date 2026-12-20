@@ -144,13 +144,14 @@ contains
       endif
     endif
 
-    if( contact_elim/=1 .and. istat==0 )then
+    ! a positive value is a warning of MUMPS, which gives a solution
+    if( contact_elim/=1 .and. istat>=0 )then
       if( .not. is_solution_finite(hecMESH, hecMAT) )then
         if( hecmw_comm_get_rank()==0 ) write(*,"(a)") 'ERROR: the solution of the direct solver is not finite'
         istat = -1
       endif
     endif
-    if( istat /= 0 )then
+    if( istat < 0 )then
       call hecmw_mat_set_flag_converged(hecMAT, 0)
       call hecmw_mat_set_flag_diverged(hecMAT, 1)
       hecMAT%X = 0.0d0
