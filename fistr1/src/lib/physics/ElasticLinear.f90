@@ -209,6 +209,29 @@ contains
 
   end subroutine
 
+  !> Whether the elastic matrix of an orthotropic material given by its stiffness (MC_ORTHOSTIFFNESS) is positive definite
+  !> consts: D1111, D1122, D2222, D1133, D2233, D3333, D1212, D1313 and D2323 of the material axes
+  pure logical function isPositiveDefinite_orthoStiffness( consts )
+    real(kind=kreal), intent(in) :: consts(9)
+    real(kind=kreal) :: D1111, D1122, D2222, D1133, D2233, D3333, minor2, det
+
+    D1111 = consts(1)
+    D1122 = consts(2)
+    D2222 = consts(3)
+    D1133 = consts(4)
+    D2233 = consts(5)
+    D3333 = consts(6)
+
+    ! the leading principal minors of the stiffness of the normal stresses
+    minor2 = D1111*D2222 - D1122*D1122
+    det = D1111*( D2222*D3333 - D2233*D2233 ) &
+      - D1122*( D1122*D3333 - D2233*D1133 ) &
+      + D1133*( D1122*D2233 - D2222*D1133 )
+
+    isPositiveDefinite_orthoStiffness = .not. ( D1111<=0.d0 .or. minor2<=0.d0 .or. det<=0.d0 .or. &
+      any( consts(7:9)<=0.d0 ) )
+  end function isPositiveDefinite_orthoStiffness
+
   !< calculate contravariant elastic tensor
   !####################################################################
   subroutine LinearElastic_Shell                     &

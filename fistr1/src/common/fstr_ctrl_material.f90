@@ -223,6 +223,7 @@ contains
   !> Returns 1 if ipt, depends or the shape of fval is out of these. Writes the reason and returns 1
   !> if fval has no line, if a constant of ORTHOTROPIC is not positive, or if a stiffness is not positive definite.
   integer function fstr_ctrl_set_ELASTICITY( mattype, matval, dict, ipt, depends, fval )
+    use m_ElasticLinear, only: isPositiveDefinite_orthoStiffness
     integer(kind=kint), intent(inout) :: mattype
     real(kind=kreal),intent(inout)    :: matval(:)
     type(DICT_STRUCT), pointer        :: dict
@@ -231,7 +232,6 @@ contains
     real(kind=kreal), intent(in)      :: fval(:,:)
 
     integer(kind=kint) :: i, n
-    real(kind=kreal)   :: minor2, det
     type( tTable )        :: mattable
 
     fstr_ctrl_set_ELASTICITY = 1
@@ -277,13 +277,7 @@ contains
       ! orthotropic stiffness
     else
       do i=1,n
-        ! the leading principal minors of the stiffness of the normal stresses
-        minor2 = fval(1,i)*fval(3,i) - fval(2,i)*fval(2,i)
-        det = fval(1,i)*( fval(3,i)*fval(6,i) - fval(5,i)*fval(5,i) ) &
-          - fval(2,i)*( fval(2,i)*fval(6,i) - fval(5,i)*fval(4,i) ) &
-          + fval(4,i)*( fval(2,i)*fval(5,i) - fval(3,i)*fval(4,i) )
-        if( fval(1,i)<=0.d0 .or. minor2<=0.d0 .or. det<=0.d0 .or. &
-            fval(7,i)<=0.d0 .or. fval(8,i)<=0.d0 .or. fval(9,i)<=0.d0 ) then
+        if( .not. isPositiveDefinite_orthoStiffness( fval(1:9,i) ) ) then
           call write_store_error( 'ELASTIC : the orthotropic stiffness must be positive definite.' )
           fstr_ctrl_set_ELASTICITY = 1
           return
