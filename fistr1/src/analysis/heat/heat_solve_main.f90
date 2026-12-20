@@ -89,9 +89,7 @@ contains
     if(val < iter_eps)then
       if(hecMESH%my_rank == 0) write(IMSG,*) ' !!! CONVERGENCE ACHIEVED '
       is_congerged = .true.
-    endif
-
-    if(iter_max <= iterALL)then
+    else if(iter_max <= iterALL)then
       if(hecMESH%my_rank == 0) write(*,*) ' !!! ITERATION COUNT OVER : MAX = ', iter_max
       fstrHEAT%is_iter_max_limit = .true.
     endif
