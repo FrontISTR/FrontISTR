@@ -17,7 +17,6 @@ contains
     use m_fstr
     use m_static_lib
     use m_fstr_precheck
-    use m_fstr_elemact
     use m_table_dyn
     use m_common_struct
     use m_utilities
@@ -46,7 +45,7 @@ contains
 
     integer(kind=kint) :: flag_u
     integer(kind=kint), optional :: iter
-    real(kind=kreal) :: f_t, t_t
+    real(kind=kreal) :: f_t
 
     integer(kind=kint) :: iiS, idofS, idofE
     real(kind=kreal)   :: ecoord(3, 20)
@@ -62,13 +61,6 @@ contains
     ndof = hecMAT%NDOF
     ntdof = min(ndof,3)
     call hecmw_mat_clear_b( hecMAT )
-
-    ! ----- elemact element
-    if( fstrSOLID%elemact%ELEMACT_egrp_tot > 0 ) then
-      t_t = fstrDYNAMIC%t_curr
-      if( fstrDYNAMIC%idx_eqa == 11 ) t_t = t_t - fstrDYNAMIC%t_delta
-      call fstr_update_elemact_solid( hecMESH, fstrSOLID, 1, t_t, 0.d0 )
-    end if
 
     !C
     !C CLOAD

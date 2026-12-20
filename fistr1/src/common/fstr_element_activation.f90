@@ -43,19 +43,26 @@ contains
     call set_elemact_flag( hecMESH, elemact, dumid, elements, amp_state, .false. )
   end subroutine apply_amplitude_control
 
-  subroutine fstr_update_elemact_solid( hecMESH, fstrSOLID, cstep, ctime, stime )
+  subroutine fstr_update_elemact_solid( hecMESH, fstrSOLID, cstep, ctime, stime, is_changed )
     type(hecmwST_local_mesh), intent(in)   :: hecMESH      !< mesh information
     type(fstr_solid), intent(inout)        :: fstrSOLID    !< fstr_solid
     integer(kind=kint), intent(in)         :: cstep        !< current step number
     real(kind=kreal), intent(in)           :: ctime        !< current analysis time
     real(kind=kreal), intent(in), optional :: stime        !< origin of STEP TIME (default: the start of the step)
+    logical, intent(out), optional         :: is_changed   !< whether any element became active or inactive
 
     integer(kind=kint) :: idum, amp_id, gid
     integer(kind=kint) :: target_state  ! Target state from control file (STATE=ON/OFF)
+    integer(kind=kint) :: n_changed
     real(kind=kreal)   :: step_start
+    logical, allocatable :: was_inactive(:)
 
     step_start = fstrSOLID%step_ctrl(cstep)%starttime
     if( present(stime) ) step_start = stime
+    if( present(is_changed) ) then
+      allocate( was_inactive(size(fstrSOLID%elements)) )
+      was_inactive(:) = ( fstrSOLID%elements(:)%elemact_flag == kELACT_INACTIVE )
+    endif
 
     do idum = 1, fstrSOLID%elemact%ELEMACT_egrp_tot
       gid = fstrSOLID%elemact%ELEMACT_egrp_GRPID(idum)
@@ -80,6 +87,12 @@ contains
         call set_elemact_flag( hecMESH, fstrSOLID%elemact, idum, fstrSOLID%elements, target_state, .true. )
       endif
     end do
+
+    if( present(is_changed) ) then
+      n_changed = count( was_inactive .neqv. ( fstrSOLID%elements(:)%elemact_flag == kELACT_INACTIVE ) )
+      call hecmw_allreduce_I1( hecMESH, n_changed, HECMW_MAX )
+      is_changed = ( n_changed > 0 )
+    endif
 
   end subroutine
 

@@ -99,6 +99,11 @@ contains
       call fstr_abort( HECMW_EXIT_MODEL )
     endif
 
+    ! the active elements at time 0 decide the loads of dynamic_init_variables and the initial state.
+    ! STEP TIME is measured from time 0 in dynamic analysis, as for the loads (fstr_get_amplitude_dyn)
+    if( fstrSOLID%elemact%ELEMACT_egrp_tot > 0 .and. restart_step_num == 1 .and. restart_substep_num == 1 ) &
+      &  call fstr_update_elemact_solid( hecMESH, fstrSOLID, 1, 0.d0, 0.d0 )
+
     call setMASS(fstrSOLID,hecMESH,hecMAT,fstrEIG)
     call fstr_report_lumped_mass_fallback( hecMESH, fstrDYNAMIC )
 
@@ -129,8 +134,6 @@ contains
     if( restart_step_num == 1 ) then
       fstrDYNAMIC%kineticEnergy = fstr_calc_kinetic_energy( &
         hecMESH, fstrSOLID, fstrDYNAMIC, fstrDYNAMIC%VEL(:,1))
-      if( fstrSOLID%elemact%ELEMACT_egrp_tot > 0 ) &
-        &  call fstr_update_elemact_solid( hecMESH, fstrSOLID, 1, 0.d0, 0.d0 )
       call fstr_dynamic_Output(1, 0, 0.d0, hecMESH, fstrSOLID, fstrDYNAMIC, fstrPARAM, .true.)
       call dynamic_output_monit(1, 0, 0.d0, hecMESH, fstrDYNAMIC, fstrEIG, fstrSOLID)
     endif
@@ -352,6 +355,13 @@ contains
       fstrDYNAMIC%VEC1(j) = a1*fstrDYNAMIC%ACC(j,1) + a2*fstrDYNAMIC%VEL(j,1)
       fstrDYNAMIC%VEC2(j) = b1*fstrDYNAMIC%ACC(j,1) + b2*fstrDYNAMIC%VEL(j,1)
     enddo
+
+    ! ----- active elements at the end of the increment, as for the loads
+    if( fstrSOLID%elemact%ELEMACT_egrp_tot > 0 ) then
+      call fstr_update_elemact_solid( hecMESH, fstrSOLID, cstep, t_curr+t_delta, 0.d0 )
+      fstrSOLID%dunode(:) = 0.d0
+      call fstr_UpdateInitialQFORCE( hecMESH, hecMAT, fstrSOLID, fstrPARAM, t_curr, t_delta )
+    endif
 
     count_step = 0
     stepcnt = 0

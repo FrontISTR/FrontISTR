@@ -336,6 +336,7 @@ contains
     real(kind=kreal), parameter :: PI = 3.14159265358979323846D0
     real(kind=kreal)   :: a1, a2
     real(kind=kreal)   :: b1, b2, b3, a3
+    logical            :: is_changed
 
     !C-- central-difference coefficients (depend only on dt)
     a1 = 1.d0/fstrDYN%t_delta**2
@@ -343,6 +344,15 @@ contains
     !C-- coupling-only coefficients (kept zero for central difference)
     a3 = 0.d0
     b1 = 0.d0; b2 = 0.d0; b3 = 0.d0
+
+    !C-- active elements at the time of the loads (fstr_get_amplitude_dyn)
+    if( fstrSOLID%elemact%ELEMACT_egrp_tot > 0 ) then
+      call fstr_update_elemact_solid( hecMESH, fstrSOLID, cstep, fstrDYN%t_curr-fstrDYN%t_delta, 0.d0, is_changed )
+      if( is_changed ) then
+        fstrSOLID%dunode(:) = 0.d0
+        call fstr_UpdateInitialQFORCE( hecMESH, hecMAT, fstrSOLID, fstrPARAM, fstrDYN%t_curr, fstrDYN%t_delta )
+      endif
+    endif
 
     !C-- mechanical boundary condition
     call dynamic_mat_ass_load (cstep, fstrDYN%t_curr, hecMESH, hecMAT, fstrSOLID, fstrDYN, fstrPARAM)
