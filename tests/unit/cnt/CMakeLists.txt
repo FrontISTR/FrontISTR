@@ -12,7 +12,7 @@ foreach(case embed_smoothing hyperelastic_cauchy contact_algo_augiter contact_al
     contact_pair_node_elem embed_pair_node_surf embed_pair_node_elem friction_after_contact
     contact_on_embed_pair embed_on_contact_pair dload_type dload_type_dynamic dload_type_prefix
     solver_twice unknown_card unknown_parameter card_after_visual visual_exponent_d
-    extra_value unread_data_line dflux_type film_type radiate_type dynamic_type
+    extra_value unread_data_line unknown_output_item dflux_type film_type radiate_type dynamic_type
     modal_damping_negative modal_damping_range modal_damping_overlap modal_damping_not_freq
     shell_j2_integpoints_1 shell_j2_integpoints_16 explicit_rotation_mass
     explicit_rotation_mass_mix explicit_rotation_mass_dummy explicit_translation_mass

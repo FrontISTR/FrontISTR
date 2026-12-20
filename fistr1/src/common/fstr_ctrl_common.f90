@@ -546,7 +546,7 @@ contains
 
     integer(kind=kint) :: rcode, ipos
     integer(kind=kint) :: n, i, j
-    character(len=HECMW_NAME_LEN) :: data_fmt, ss
+    character(len=HECMW_NAME_LEN) :: data_fmt, ss, card_name
     character(len=HECMW_NAME_LEN), allocatable :: header_name(:), onoff(:), vtype(:)
 
     write( ss, * )  HECMW_NAME_LEN
@@ -571,7 +571,11 @@ contains
     if( rcode /= 0 ) return
     !  rcode = fstr_ctrl_get_data_array_ex( ctrl, data_fmt, header_name, onoff, vtype )
 
+    rcode = fstr_ctrl_get_c_h_name( ctrl, card_name, HECMW_NAME_LEN )
     do i = 1, n
+      if( myrank == 0 .and. all( outinfo%keyWord(1:outinfo%num_items) /= header_name(i) ) ) &
+        write(*,'(a,a,a,i0,a,a,a)') ' Warning: ', trim(card_name), ' (line:', fstr_ctrl_get_c_h_line_no( ctrl ), &
+        ') : unknown item ', trim(header_name(i)), ' is skipped'
       do j = 1, outinfo%num_items
         if( trim(header_name(i)) == outinfo%keyWord(j) ) then
           outinfo%on(j) = .true.
