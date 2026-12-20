@@ -61,7 +61,8 @@ contains
     integer(kind=kint) :: n_indef_precond
     logical :: restart_p
 
-    integer(kind=kint), parameter :: N_ITER_RECOMPUTE_R = 50
+    integer(kind=kint) :: N_ITER_RECOMPUTE_R
+    integer(kind=kint), parameter :: N_ITER_RECOMPUTE_R_DEFAULT = 50
     !C----- a replaced {r} is not orthogonal to the old {p}, and near the attainable accuracy the iteration diverges if it keeps
     !C----- that {p}.  The periodic replacement restarts {p} only when {r} moved by more than this ratio: restarting earlier slows
     !C----- the iteration down
@@ -83,6 +84,11 @@ contains
     MAXIT = hecmw_mat_get_iter(hecMAT)
     TOL = hecmw_mat_get_resid(hecMAT)
     ESTCOND = hecmw_mat_get_estcond(hecMAT)
+
+    N_ITER_RECOMPUTE_R = hecmw_mat_get_recompute_residual( hecMAT )
+    if (N_ITER_RECOMPUTE_R == 0) N_ITER_RECOMPUTE_R = N_ITER_RECOMPUTE_R_DEFAULT
+    !C----- negative: never recompute periodically.  i stops at MAXIT, so mod() below is never 0
+    if (N_ITER_RECOMPUTE_R < 0) N_ITER_RECOMPUTE_R = MAXIT + 1
 
     error = 0
     ITER = 0

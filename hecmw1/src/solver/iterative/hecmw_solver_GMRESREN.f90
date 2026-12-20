@@ -190,7 +190,8 @@ contains
            call hecmw_axpyz_R(NNDOF, -beta, u(:,iOrth), uin(:,iOrth), uin(:,iOrth+1))
         enddo
         call hecmw_InnerProduct_R(hecMESH, NDOF, cin(:,I), cin(:,I), coef, Tcomm)
-        coef = 1.0d0 / dsqrt(coef)
+        !C-- cin is 0 when xi is exactly 0; {x} then needs no more than the eta term
+        if (coef /= 0.0d0) coef = 1.0d0 / dsqrt(coef)
         call hecmw_axpby_R(NNDOF, coef, 0.0d0, cin(:,I), c(:,I))
         call hecmw_axpby_R(NNDOF, coef, 0.0d0, uin(:,I), u(:,I))
 

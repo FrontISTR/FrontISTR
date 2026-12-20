@@ -54,6 +54,7 @@ contains
     integer(kind=kint) :: nrecycle0, maxit0, maxit_first, niter_setup
     logical :: reused, setup_now
     character(len=64) :: reason
+    logical, save :: warned_unsymmetric = .false.
 
     !C PARAMETERs
     ITER      = hecmw_mat_get_iter(hecMAT)
@@ -87,6 +88,14 @@ contains
     !C ERROR CHECK
     call hecmw_solve_check_zerodiag(hecMESH, hecMAT) !C-- ZERO DIAGONAL component
 
+    ! the caller judges the symmetry, the same on all ranks. It is kept as it is for the solves that follow,
+    ! whatever method is used here
+    if (.not. hecMAT%symmetric .and. .not. warned_unsymmetric .and. &
+         (METHOD==1 .or. METHOD==7 .or. METHOD==8 .or. METHOD==9)) then
+      call hecmw_solve_error(hecMESH, HECMW_SOLVER_ERROR_UNSYM_MAT)
+      warned_unsymmetric = .true.
+    endif
+
     !C-- RECYCLE SETTING OF PRECONDITIONER
     nrecycle0 = hecmw_mat_get_nrecycle_precond(hecMAT)
     call hecmw_mat_recycle_precond_setting(hecMAT)
@@ -116,31 +125,22 @@ contains
 
       select case(METHOD)
         case (1)  !--CG
-          hecMAT%symmetric = .true.
           call hecmw_solve_CG( hecMESH, hecMAT, ITER, RESID, error, TIME_setup, TIME_sol, TIME_comm )
         case (2)  !--BiCGSTAB
-          hecMAT%symmetric = .false.
           call hecmw_solve_BiCGSTAB( hecMESH,hecMAT, ITER, RESID, error,TIME_setup, TIME_sol, TIME_comm )
         case (3)  !--GMRES
-          hecMAT%symmetric = .false.
           call hecmw_solve_GMRES( hecMESH,hecMAT, ITER, RESID, error, TIME_setup, TIME_sol, TIME_comm )
         case (4)  !--GPBiCG
-          hecMAT%symmetric = .false.
           call hecmw_solve_GPBiCG( hecMESH,hecMAT, ITER, RESID, error, TIME_setup, TIME_sol, TIME_comm )
         case (5)  !--GMRESR
-          hecMAT%symmetric = .false.
           call hecmw_solve_GMRESR( hecMESH,hecMAT, ITER, RESID, error, TIME_setup, TIME_sol, TIME_comm )
         case (6)  !--GMRESREN
-          hecMAT%symmetric = .false.
           call hecmw_solve_GMRESREN( hecMESH,hecMAT, ITER, RESID, error, TIME_setup, TIME_sol, TIME_comm )
         case (7)  !--CR
-          hecMAT%symmetric = .true.
           call hecmw_solve_CR( hecMESH, hecMAT, ITER, RESID, error, TIME_setup, TIME_sol, TIME_comm )
         case (8)  !--PipeCG
-          hecMAT%symmetric = .true.
           call hecmw_solve_PipeCG( hecMESH, hecMAT, ITER, RESID, error, TIME_setup, TIME_sol, TIME_comm )
         case (9)  !--GroppCG
-          hecMAT%symmetric = .true.
           call hecmw_solve_GroppCG( hecMESH, hecMAT, ITER, RESID, error, TIME_setup, TIME_sol, TIME_comm )
         case default
           error = HECMW_SOLVER_ERROR_INCONS_PC  !!未定義なMETHOD!!

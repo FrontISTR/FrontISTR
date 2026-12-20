@@ -1,0 +1,2 @@
+# the tangent of a TL shell is symmetric: no warning although the method is CG
+no:HEC-MW-SOLVER-W-1002

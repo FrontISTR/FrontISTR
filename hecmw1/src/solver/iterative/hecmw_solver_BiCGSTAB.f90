@@ -237,7 +237,12 @@ contains
       E_TIME= HECMW_WTIME()
       Tcomm = Tcomm + E_TIME - S_TIME
 
-      OMEGA = CG(1) / CG(2)
+      !C-- {t} is 0 when {s} is exactly 0; {x} then needs no more than the ALPHA term
+      if (CG(2) == 0.d0) then
+        OMEGA = 0.d0
+      else
+        OMEGA = CG(1) / CG(2)
+      endif
 
       !C===
       !C +----------------+
