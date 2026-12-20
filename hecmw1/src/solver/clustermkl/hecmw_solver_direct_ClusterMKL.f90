@@ -81,6 +81,7 @@ contains
 
     ! SOLVE
     call hecmw_clustermkl_wrapper(spMAT, phase_start, hecMAT%X, istat)
+    deallocate(spMAT%rhs)
     if (istat < 0) then
       call sparse_matrix_finalize(spMAT)
       INITIALIZED = .false.
