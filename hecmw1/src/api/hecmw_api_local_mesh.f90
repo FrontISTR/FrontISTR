@@ -536,4 +536,190 @@ contains
     count = ie - is + 1
   end subroutine
 
+  integer(c_int) function hecmw_api_mesh_n_sect(mesh) &
+    bind(C,name='hecmw_api_mesh_n_sect')
+    implicit none
+    type(c_ptr), value :: mesh
+    type(hecmwST_local_mesh), pointer :: hecMESH
+    call c_f_pointer(cptr=mesh, fptr=hecMESH)
+    hecmw_api_mesh_n_sect = hecMESH%section%n_sect
+  end function
+
+  subroutine hecmw_api_mesh_set_section(mesh,sectype,secopt,mat) &
+    bind(C,name='hecmw_api_mesh_set_section')
+    use hecmw_util
+    implicit none
+    type(c_ptr), value                :: mesh
+    integer(c_int), intent(in)        :: sectype(*)
+    integer(c_int), intent(in)        :: secopt(*)
+    integer(c_int), intent(in)        :: mat(*)
+
+    integer :: i, i_index, r_index, nnn
+    type(hecmwST_local_mesh), pointer :: hecMESH
+
+    call c_f_pointer(cptr=mesh, fptr=hecMESH)
+    allocate(hecMESH%section%sect_type(hecMESH%section%n_sect))
+    allocate(hecMESH%section%sect_opt(hecMESH%section%n_sect))
+    allocate(hecMESH%section%sect_orien_ID(hecMESH%section%n_sect))
+    allocate(hecMESH%section%sect_mat_ID_index(0:hecMESH%section%n_sect))
+    allocate(hecMESH%section%sect_I_index(0:hecMESH%section%n_sect))
+    allocate(hecMESH%section%sect_R_index(0:hecMESH%section%n_sect))
+
+    i_index = 0
+    r_index = 0
+    hecMESH%section%sect_mat_ID_index(0) = 0
+    hecMESH%section%sect_I_index(0) = 0
+    hecMESH%section%sect_R_index(0) = 0
+    do i=1,hecMESH%section%n_sect
+      hecMESH%section%sect_mat_ID_index(i) = i
+      hecMESH%section%sect_type(i) = sectype(i)
+      hecMESH%section%sect_opt(i) = secopt(i)
+      hecMESH%section%sect_orien_ID(i) = 0
+      if (sectype(i)==HECMW_SECT_TYPE_SOLID) then
+        r_index = r_index + 1
+      else if(sectype(i)==HECMW_SECT_TYPE_SHELL) then
+        r_index = r_index + 1
+        i_index = i_index + 1
+      else if(sectype(i)==HECMW_SECT_TYPE_BEAM) then
+        r_index = r_index + 7
+      else if(sectype(i)==HECMW_SECT_TYPE_INTERFACE) then
+      end if
+      hecMESH%section%sect_I_index(i) = i_index
+      hecMESH%section%sect_R_index(i) = r_index
+    end do
+
+    nnn = hecMESH%section%sect_mat_ID_index(hecMESH%section%n_sect)
+    allocate(hecMESH%section%sect_mat_ID_item(nnn))
+    hecMESH%section%sect_mat_ID_item(1:nnn) = mat(1:nnn)
+
+    nnn = hecMESH%section%sect_I_index(hecMESH%section%n_sect)
+    allocate(hecMESH%section%sect_I_item(nnn))
+
+    nnn = hecMESH%section%sect_R_index(hecMESH%section%n_sect)
+    allocate(hecMESH%section%sect_R_item(nnn))
+
+  end subroutine
+
+  integer(c_int) function hecmw_api_mesh_sect_type(mesh,i) &
+    bind(C,name='hecmw_api_mesh_sect_type')
+    implicit none
+    type(c_ptr), value :: mesh
+    integer(c_int), value :: i
+    type(hecmwST_local_mesh), pointer :: hecMESH
+    call c_f_pointer(cptr=mesh, fptr=hecMESH)
+    hecmw_api_mesh_sect_type = hecMESH%section%sect_type(i)
+  end function
+
+  integer(c_int) function hecmw_api_mesh_secopt(mesh,i) &
+    bind(C,name='hecmw_api_mesh_secopt')
+    implicit none
+    type(c_ptr), value :: mesh
+    integer(c_int), value :: i
+    type(hecmwST_local_mesh), pointer :: hecMESH
+    call c_f_pointer(cptr=mesh, fptr=hecMESH)
+    hecmw_api_mesh_secopt = hecMESH%section%sect_opt(i)
+  end function
+
+  integer(c_int) function hecmw_api_mesh_sect_mat_ID(mesh,i) &
+    bind(C,name='hecmw_api_mesh_sect_mat_ID')
+    implicit none
+    type(c_ptr), value :: mesh
+    integer(c_int), value :: i
+    type(hecmwST_local_mesh), pointer :: hecMESH
+    call c_f_pointer(cptr=mesh, fptr=hecMESH)
+    hecmw_api_mesh_sect_mat_ID = hecMESH%section%sect_mat_ID_item( &
+      hecMESH%section%sect_mat_ID_index(i) )
+  end function
+
+  subroutine hecmw_api_mesh_set_solid_section(mesh,i,area) &
+    bind(C,name='hecmw_api_mesh_set_solid_section')
+    implicit none
+    type(c_ptr), value :: mesh
+    integer(c_int), value, intent(in) :: i
+    real(c_double), value, intent(in) :: area
+    integer :: r_index
+    type(hecmwST_local_mesh), pointer :: hecMESH
+    call c_f_pointer(cptr=mesh, fptr=hecMESH)
+    r_index = hecMESH%section%sect_R_index(i)
+    hecMESH%section%sect_R_item(r_index) = area
+  end subroutine
+
+  subroutine hecmw_api_mesh_set_shell_section(mesh,i,num_integ,thick) &
+    bind(C,name='hecmw_api_mesh_set_shell_section')
+    implicit none
+    type(c_ptr), value :: mesh
+    integer(c_int), value, intent(in) :: i
+    integer(c_int), value, intent(in) :: num_integ
+    real(c_double), value, intent(in) :: thick
+    integer :: i_index, r_index
+    type(hecmwST_local_mesh), pointer :: hecMESH
+    call c_f_pointer(cptr=mesh, fptr=hecMESH)
+    i_index = hecMESH%section%sect_I_index(i)
+    r_index = hecMESH%section%sect_R_index(i)
+    hecMESH%section%sect_I_item(i_index) = num_integ
+    hecMESH%section%sect_R_item(r_index) = thick
+  end subroutine
+
+  subroutine hecmw_api_mesh_set_beam_section(mesh,i,vx,vy,vz,area,lyy,lzz,jx) &
+    bind(C,name='hecmw_api_mesh_set_beam_section')
+    implicit none
+    type(c_ptr), value :: mesh
+    integer(c_int), value, intent(in) :: i
+    real(c_double), value, intent(in) :: vx,vy,vz,area,lyy,lzz,jx
+    integer :: r_index
+    type(hecmwST_local_mesh), pointer :: hecMESH
+    call c_f_pointer(cptr=mesh, fptr=hecMESH)
+    r_index = hecMESH%section%sect_R_index(i)
+    hecMESH%section%sect_R_item(r_index-6) = vx
+    hecMESH%section%sect_R_item(r_index-5) = vy
+    hecMESH%section%sect_R_item(r_index-4) = vz
+    hecMESH%section%sect_R_item(r_index-3) = area
+    hecMESH%section%sect_R_item(r_index-2) = lyy
+    hecMESH%section%sect_R_item(r_index-1) = lzz
+    hecMESH%section%sect_R_item(r_index)   = jx
+  end subroutine
+
+  subroutine hecmw_api_mesh_get_solid_section(mesh,i,area) &
+    bind(C,name='hecmw_api_mesh_get_solid_section')
+    implicit none
+    type(c_ptr), value :: mesh
+    integer(c_int), value :: i
+    real(c_double), intent(out) :: area
+    type(hecmwST_local_mesh), pointer :: hecMESH
+    call c_f_pointer(cptr=mesh, fptr=hecMESH)
+    area = hecMESH%section%sect_R_item(hecMESH%section%sect_R_index(i))
+  end subroutine
+
+  subroutine hecmw_api_mesh_get_shell_section(mesh,i,num_integ,thick) &
+    bind(C,name='hecmw_api_mesh_get_shell_section')
+    implicit none
+    type(c_ptr), value :: mesh
+    integer(c_int), value :: i
+    integer(c_int), intent(out) :: num_integ
+    real(c_double), intent(out) :: thick
+    type(hecmwST_local_mesh), pointer :: hecMESH
+    call c_f_pointer(cptr=mesh, fptr=hecMESH)
+    num_integ = hecMESH%section%sect_I_item(hecMESH%section%sect_I_index(i))
+    thick = hecMESH%section%sect_R_item(hecMESH%section%sect_R_index(i))
+  end subroutine
+
+  subroutine hecmw_api_mesh_get_beam_section(mesh,i,vx,vy,vz,area,iyy,izz,jx) &
+    bind(C,name='hecmw_api_mesh_get_beam_section')
+    implicit none
+    type(c_ptr), value :: mesh
+    integer(c_int), value :: i
+    real(c_double), intent(out) :: vx,vy,vz,area,iyy,izz,jx
+    type(hecmwST_local_mesh), pointer :: hecMESH
+    integer :: index
+    call c_f_pointer(cptr=mesh, fptr=hecMESH)
+    index = hecMESH%section%sect_R_index(i)
+    vx = hecMESH%section%sect_R_item(index-6)
+    vy = hecMESH%section%sect_R_item(index-5)
+    vz = hecMESH%section%sect_R_item(index-4)
+    area = hecMESH%section%sect_R_item(index-3)
+    iyy = hecMESH%section%sect_R_item(index-2)
+    izz = hecMESH%section%sect_R_item(index-1)
+    jx = hecMESH%section%sect_R_item(index)
+  end subroutine
+
 end module
