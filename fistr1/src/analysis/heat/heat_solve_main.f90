@@ -27,7 +27,8 @@ contains
     logical :: is_converged
 
     if( fstrHEAT%elemact%ELEMACT_egrp_tot>0 ) &
-      &  call fstr_update_elemact_heat( hecMESH, fstrHEAT%elemact, next_time, fstrSOLID%elements )
+      &  call fstr_update_elemact_heat( hecMESH, fstrHEAT%elemact, next_time, &
+      &                                 sum(fstrHEAT%STEP_EETIME(1:ISTEP-1)), fstrSOLID%elements )
 
     iterALL = 0
     do
@@ -36,6 +37,8 @@ contains
 
       call heat_mat_ass_conductivity(hecMESH, hecMAT, fstrSOLID, fstrHEAT, fstrHEAT%beta)
       if(fstrHEAT%is_steady == 0) call heat_mat_ass_capacity(hecMESH, hecMAT, fstrSOLID, fstrHEAT, delta_time)
+      if( fstrHEAT%elemact%ELEMACT_egrp_tot>0 ) &
+        &  call heat_mat_ass_inactive_nodes(hecMESH, hecMAT, fstrSOLID, fstrHEAT)
       call heat_mat_ass_boundary(hecMESH, hecMAT, hecMESHmpc, hecMATmpc, &
        & fstrSOLID, fstrHEAT, ISTEP, next_time, delta_time)
 
@@ -61,6 +64,28 @@ contains
       if(is_converged .or. fstrHEAT%is_iter_max_limit .or. fstrHEAT%beta == 0.0d0) exit
     enddo
   end subroutine heat_solve_main
+
+  !> Keep the temperature of the nodes which belong to no active element.
+  !> No element is assembled on them, so that their diagonal would be zero.
+  subroutine heat_mat_ass_inactive_nodes(hecMESH, hecMAT, fstrSOLID, fstrHEAT)
+    use m_fstr
+    use m_fstr_elemact
+    implicit none
+    type(hecmwST_local_mesh)  :: hecMESH
+    type(hecmwST_matrix)      :: hecMAT
+    type(fstr_solid)          :: fstrSOLID
+    type(fstr_heat)           :: fstrHEAT
+    integer(kind=kint) :: i
+    real(kind=kreal), pointer :: active(:)
+
+    call fstr_get_active_nodes(hecMESH, fstrSOLID%elements, active)
+    do i = 1, hecMESH%n_node
+      if( active(i) > 0.0d0 ) cycle
+      hecMAT%D(i) = 1.0d0
+      hecMAT%B(i) = fstrHEAT%TEMP0(i)
+    enddo
+    deallocate(active)
+  end subroutine heat_mat_ass_inactive_nodes
 
   subroutine heat_check_convergence(hecMESH, fstrHEAT, fstrPARAM, ISTEP, iterALL, is_converged)
     use m_fstr

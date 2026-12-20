@@ -37,7 +37,7 @@ contains
     call heat_mat_ass_bc_FILM(hecMESH, hecMAT, fstrSOLID, fstrHEAT, ISTEP, next_time)
 
     !> !RADIATE
-    call heat_mat_ass_bc_RADIATE(hecMESH, hecMAT, fstrHEAT, ISTEP, next_time)
+    call heat_mat_ass_bc_RADIATE(hecMESH, hecMAT, fstrSOLID, fstrHEAT, ISTEP, next_time)
 
     !> !BOUNDARY
     call hecmw_ebc_init(hecMAT, hecEBC)

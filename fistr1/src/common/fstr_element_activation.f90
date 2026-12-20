@@ -120,40 +120,34 @@ contains
 
   end subroutine
 
-  subroutine fstr_update_elemact_heat( hecMESH, elemact, ctime, elements )
+  subroutine fstr_update_elemact_heat( hecMESH, elemact, ctime, stime, elements )
     type(hecmwST_local_mesh), intent(in)   :: hecMESH      !< mesh information
     type(tElemact), intent(in)               :: elemact        !< elemact info
     real(kind=kreal), intent(in)           :: ctime        !< current analysis time
+    real(kind=kreal), intent(in)           :: stime        !< start time of the current step
     type(tElement), pointer, intent(inout) :: elements(:)  !< elements info(elemact flags will be updated)
 
     integer(kind=kint) :: idum, amp_id
-    real(kind=kreal)   :: amp_val
-
-    call clear_elemact_flag_all( hecMESH, elemact, elements )
 
     do idum = 1, elemact%ELEMACT_egrp_tot
       amp_id = elemact%ELEMACT_egrp_amp(idum)
-      amp_val = 1.d0
       if( amp_id > 0 ) then
-        call hecmw_get_amplitude_value(hecMESH%amp, amp_id, ctime, amp_val)
-        if( amp_val < 1.d0 ) cycle
+        call apply_amplitude_control( hecMESH, elemact, idum, elements, amp_id, ctime, stime )
+      else
+        call set_elemact_flag( hecMESH, elemact, idum, elements, elemact%ELEMACT_egrp_state(idum), .false. )
       end if
-
-      call activate_elemact_flag( hecMESH, elemact, idum, elements )
     end do
 
   end subroutine
 
-  subroutine fstr_updatedof_elemact( ndof, hecMESH, elements, vec_old, vec_new )
-    integer(kind=kint), intent(in)            :: ndof
-    type(hecmwST_local_mesh), intent(in)      :: hecMESH      !< mesh information
-    type(tElement), pointer, intent(inout)    :: elements(:)  !< elements info(elemact flags will be updated)
-    real(kind=kreal), pointer, intent(in)     :: vec_old(:)
-    real(kind=kreal), pointer, intent(inout)  :: vec_new(:)
+  !> Mark the nodes which belong to an active element: 1 for them and -1 for the others
+  subroutine fstr_get_active_nodes( hecMESH, elements, active )
+    type(hecmwST_local_mesh), intent(in)   :: hecMESH      !< mesh information
+    type(tElement), pointer, intent(in)    :: elements(:)  !< elements info
+    real(kind=kreal), pointer, intent(out) :: active(:)    !< allocated here
 
-    integer(kind=kint) :: icel, in0
+    integer(kind=kint) :: itype, icel, in0, nn
     integer(kind=kint) :: iS, iE, ic_type, nodlocal, i
-    real(kind=kreal), pointer   :: active(:)
 
     allocate(active(hecMESH%n_node))
     active = -1.d0
@@ -164,6 +158,7 @@ contains
       ic_type = hecMESH%elem_type_item(itype)
 
       if (hecmw_is_etype_link(ic_type)) cycle
+      if (hecmw_is_etype_patch(ic_type)) cycle
       if(ic_type == 3414) cycle
 
       do icel = iS, iE
@@ -178,6 +173,20 @@ contains
     enddo
 
     call hecmw_update_R(hecMESH,active,hecMESH%n_node,1)
+
+  end subroutine
+
+  subroutine fstr_updatedof_elemact( ndof, hecMESH, elements, vec_old, vec_new )
+    integer(kind=kint), intent(in)            :: ndof
+    type(hecmwST_local_mesh), intent(in)      :: hecMESH      !< mesh information
+    type(tElement), pointer, intent(in)       :: elements(:)  !< elements info
+    real(kind=kreal), pointer, intent(in)     :: vec_old(:)
+    real(kind=kreal), pointer, intent(inout)  :: vec_new(:)
+
+    integer(kind=kint) :: i
+    real(kind=kreal), pointer   :: active(:)
+
+    call fstr_get_active_nodes( hecMESH, elements, active )
 
     do i = 1, hecMESH%n_node
       if( active(i) > 0.d0 ) cycle
@@ -198,28 +207,6 @@ contains
     outval = 0.d0
     do icel = 1, hecMESH%n_elem
       if( elements(icel)%elemact_flag /= kELACT_INACTIVE ) outval(icel) = 1.d0
-    end do
-
-  end subroutine
-
-  subroutine activate_elemact_flag( hecMESH, elemact, dumid, elements )
-    type(hecmwST_local_mesh), intent(in)   :: hecMESH      !< mesh information
-    type(tElemact), intent(in)               :: elemact        !< elemact info
-    integer(kind=kint), intent(in)         :: dumid        !< elemact id
-    type(tElement), pointer, intent(inout) :: elements(:)  !< elements info(elemact flags will be updated)
-
-    integer(kind=kint) :: ig, iS0, iE0, ik, icel
-
-    if( dumid < 0 .or. dumid > elemact%ELEMACT_egrp_tot ) return
-
-    ig = elemact%ELEMACT_egrp_ID(dumid)
-    iS0 = hecMESH%elem_group%grp_index(ig-1) + 1
-    iE0 = hecMESH%elem_group%grp_index(ig  )
-
-    do ik=iS0,iE0
-      icel = hecMESH%elem_group%grp_item(ik)
-      elements(icel)%elemact_flag = kELACT_INACTIVE
-      elements(icel)%elemact_coeff = elemact%ELEMACT_egrp_eps(dumid)
     end do
 
   end subroutine
@@ -325,26 +312,6 @@ contains
         elements(icel)%elemact_flag = flag
       endif
       elements(icel)%elemact_coeff = elemact%ELEMACT_egrp_eps(dumid)
-    end do
-
-  end subroutine
-
-  subroutine clear_elemact_flag_all( hecMESH, elemact, elements )
-    type(hecmwST_local_mesh), intent(in)   :: hecMESH      !< mesh information
-    type(tElemact), intent(in)               :: elemact        !< elemact info
-    type(tElement), pointer, intent(inout) :: elements(:)  !< elements info(elemact flags will be updated)
-
-    integer(kind=kint) :: idum, ig, iS0, iE0, ik, icel
-
-    do idum = 1, elemact%ELEMACT_egrp_tot
-      ig = elemact%ELEMACT_egrp_GRPID(idum)
-      iS0 = hecMESH%elem_group%grp_index(ig-1) + 1
-      iE0 = hecMESH%elem_group%grp_index(ig  )
-
-      do ik=iS0,iE0
-        icel = hecMESH%elem_group%grp_item(ik)
-        elements(icel)%elemact_flag = kELACT_UNDEFINED
-      end do
     end do
 
   end subroutine

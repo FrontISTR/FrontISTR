@@ -11,7 +11,7 @@ contains
   !C*** MAT_ASS_RADIATE
   !C***
   !C
-  subroutine heat_mat_ass_bc_RADIATE( hecMESH, hecMAT, fstrHEAT, ISTEP, CTIME )
+  subroutine heat_mat_ass_bc_RADIATE( hecMESH, hecMAT, fstrSOLID, fstrHEAT, ISTEP, CTIME )
 
     use m_fstr
     use m_heat_get_amplitude
@@ -21,6 +21,7 @@ contains
     integer(kind=kint) :: k, icel, isuf, iam1, iam2, ic_type, isect, nn, is, j, mm, m, ic, ip
     integer(kind=kint) :: jp, ISTEP
     real(kind=kreal)   :: CTIME, TZERO, RR, SINK, thick
+    type(fstr_solid)         :: fstrSOLID
     type(fstr_heat)          :: fstrHEAT
     type(hecmwST_matrix)     :: hecMAT
     type(hecmwST_local_mesh) :: hecMESH
@@ -33,6 +34,8 @@ contains
     !C
     do k = 1, fstrHEAT%R_SUF_tot
       icel    = fstrHEAT%R_SUF_elem(k)
+      if( fstrSOLID%elements(icel)%elemact_flag == kELACT_INACTIVE ) cycle
+
       isuf    = fstrHEAT%R_SUF_surf(k)
       iam1    = fstrHEAT%R_SUF_ampl(k,1)
       iam2    = fstrHEAT%R_SUF_ampl(k,2)
