@@ -1,0 +1,2 @@
+no acceptable pivot at node [0-9]+ dof [1-3] \(the matrix may be singular\)
+Fail to Converge  : at total_step=    1  sub_step=    1

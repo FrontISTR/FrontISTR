@@ -272,8 +272,12 @@ contains
 
     if( hecmw_mat_get_penalized_b(hecMAT) == 1) return
 
+    if( hecmw_mat_get_penalized(hecMAT) /= 1 )then
+      write(*,*) 'ERROR: penalty applied on vector before matrix'
+      call hecmw_abort(hecmw_comm_get_comm())
+    endif
+    ! not positive when the stiffness is 0 or NaN, which the solver reports as a failure
     ALPHA = hecmw_mat_get_penalty_alpha(hecMAT)
-    if (ALPHA <= 0.0) stop "ERROR: penalty applied on vector before matrix"
 
     ndof = hecMAT%NDOF
 
