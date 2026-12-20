@@ -341,7 +341,7 @@ contains
     type(tContactParam), target       :: cparam   !< contact parameter
 
     integer  :: i, j, is, ie, cgrp, nsurf, nslave, ic, ic_type, iss, nn, ii
-    integer  :: count, ID_area
+    integer  :: count, ID_area, outtype, fnodes(20)
     logical  :: slave_owner, take_master
     integer, allocatable  :: slave_index(:)  !< global node -> slave index (SURF-SURF only)
 
@@ -362,6 +362,20 @@ contains
     if( cgrp<=0 ) return
     is= hecMESH%surf_group%grp_index(cgrp-1) + 1
     ie= hecMESH%surf_group%grp_index(cgrp  )
+
+    ! The master faces are handled as surfaces; getSubFace gives an edge for the 2D and the shell elements.
+    do i=is,ie
+      ic      = hecMESH%surf_group%grp_item(2*i-1)
+      nsurf   = hecMESH%surf_group%grp_item(2*i)
+      ic_type = hecMESH%elem_type(ic)
+      call getSubFace( ic_type, nsurf, outtype, fnodes )
+      if( getSpaceDimension( outtype ) /= 2 ) then
+        write(*,'(3a,i0,a,i0)') ' ### Error: !CONTACT PAIR ', trim(contact%pair_name), &
+          ' : the master surface must be a face of a solid element : element ID = ', &
+          hecMESH%global_elem_ID(ic), ', element type = ', ic_type
+        stop HECMW_EXIT_MODEL
+      endif
+    enddo
 
     ! Owned-only master face count, independent of take_master: the SURF-SURF visibility
     ! guard in fstr_setup sums it over ranks to get the global unique master face count.
