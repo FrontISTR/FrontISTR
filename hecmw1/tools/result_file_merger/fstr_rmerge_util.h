@@ -79,8 +79,8 @@ fstr_res_info** fstr_get_all_result(char* name_ID, int step, int area_n,
 /**
  * @brief Combine data in all areas of the step
  */
-struct hecmwST_result_data* fstr_all_result(fstr_glt* glt, fstr_res_info** res,
-                                            int refine);
+struct hecmwST_result_data* fstr_all_result(fstr_glt* glt,
+                                            fstr_res_info** res);
 
 /**
  * @biref Delete fstr_res_info

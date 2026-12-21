@@ -1,0 +1,38 @@
+###################################################################################
+##### blocks_absolute of analysis/interaction/contact_s2s_mortar, refined once by
+##### fistr1 (refine.txt) after the partitioning with CONTACT_OWNER=SLAVE. Every domain
+##### owning slave faces must keep the whole refined master surface.
+##### To first order, the displacement is linear in each block (-p z/E in the lower
+##### one, -p z/E - p/K in the upper one, p/E = 1.0E-3, p/K = 5.0E-4), so the
+##### refinement does not change the values at the original nodes, which rmerge outputs.
+###################################################################################
+!VERSION
+ 3
+!SOLUTION, TYPE=NLSTATIC
+!CONTACT_ALGO, TYPE=ALAGRANGE, AUGITER=1
+!WRITE,RESULT
+!WRITE,LOG
+!OUTPUT_RES
+DISP,ON
+!SOLVER,METHOD=CG,PRECOND=3,NSET=0,ITERLOG=NO,TIMELOG=NO
+ 5000, 1
+ 1.0e-10, 1.00, 0.0
+!BOUNDARY, GRPID=1
+ BOTTOM, 3, 3, 0.0
+ XSYM,   1, 1, 0.0
+ YSYM,   2, 2, 0.0
+!DLOAD, GRPID=1
+ TOP, S, 1.0
+!INTERACTION_PROPERTY, NAME=IP1
+!PENALTY, TYPE=ABSOLUTE
+ 2.0E+3, 2.0E+1
+!CONTACT, GRPID=1, INTERACTION=FSLID, MORTAR=YES, INTERACTION_PROPERTY=IP1
+ CP1
+!MATERIAL, NAME=MAT1
+!ELASTIC
+ 1.0E+03, 0.0
+!STEP, SUBSTEPS=1, MAXITER=20, CONVERG=1.0E-8
+ BOUNDARY, 1
+ LOAD, 1
+ CONTACT, 1
+!END

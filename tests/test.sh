@@ -27,6 +27,8 @@
 #   depth.txt               DEPTH of the partitioning (default 1)
 #   contact_owner.txt       CONTACT_OWNER of the partitioning
 #   rmerge_global_step.txt  a step whose *global block must pass rmerge unchanged
+#   rmerge_count.txt        numbers of the nodes, the elements, the node items and the element
+#                           items in the results merged by rmerge
 #   is_tet_tet2.txt         adds "!TET_TET2, ON" to hecmw_ctrl.dat
 #   istrain.dat             copied into the working directory
 #
@@ -141,8 +143,7 @@ run_fistr1 () {
 
 check_global_result () {
   res_name=$1
-  # rmerge of refined single-domain results is affected by issue #1024.
-  if [ "$mpi_num_process" -eq 1 ] || [ ! -e "$ref_dir/rmerge_global_step.txt" ]; then
+  if [ ! -e "$ref_dir/rmerge_global_step.txt" ]; then
     return 0
   fi
 
@@ -198,9 +199,36 @@ merge_result () {
     | xargs -I{} $rmerge -n $mpi_num_process -s {} -e {} ${res_name} >/dev/null 2>&1
 }
 
+check_merged_count () {
+  res_name=$1
+  if [ ! -e "$ref_dir/rmerge_count.txt" ]; then
+    return 0
+  fi
+
+  # all the steps are merged in one run
+  steps=$(ls ${res_name}.0.* | awk -F. '{print $NF}' | sort -n)
+  if ! $rmerge -n $mpi_num_process -s $(echo "$steps" | head -n 1) -e $(echo "$steps" | tail -n 1) \
+       ${res_name} >/dev/null 2>&1; then
+    echo_err "  rmerge of all the steps: failure"
+    : $((errors++))
+  fi
+  expected=$(xargs < "$ref_dir/rmerge_count.txt")
+  for source_file in ${res_name}.0.*; do
+    step=${source_file##*.}
+    count=$(sed -n '/^\*data/{n;p;n;p;}' "${res_name}.${step}" | xargs)
+    if [ "$count" = "$expected" ]; then
+      echo_success "  rmerge count at step $step: success"
+    else
+      echo_err "  rmerge count at step $step: '$count' differs from '$expected'"
+      : $((errors++))
+    fi
+  done
+}
+
 check_result () {
   res_name=$1
   check_global_result "$res_name"
+  check_merged_count "$res_name"
   if ! ls $ref_dir/${res_name}.* > /dev/null 2>&1; then
     return 0
   fi

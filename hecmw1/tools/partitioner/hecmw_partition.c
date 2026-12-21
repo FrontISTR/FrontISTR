@@ -4039,9 +4039,12 @@ static int mask_contact_replicate_slave_to_master_owner(
   return RTC_NORMAL;
 }
 
-/* SURF_SURF is judged on the nodes of the slave elements, not on element
- * ownership: fistr1 searches per slave node, and this node set is a superset of
- * the sub-face nodes it registers, so no slave owner is missed. */
+/* With CONTACT_OWNER=SLAVE, SURF_SURF is judged on all the nodes of the solid
+ * elements having the slave faces: fistr1 integrates a slave face in the domain
+ * owning its element, which may own no node of the face, and the elements made
+ * from it by refinement can belong to any owner of those nodes.
+ * With CONTACT_OWNER=MASTER, it is judged on the nodes of the slave faces, which
+ * mask_contact_replicate_slave_to_master_owner uses. */
 static int classify_contact_slave_ownership(
     const struct hecmwST_local_mesh *global_mesh, const char *node_flag,
     int pair_idx, int *has_internal_slave, int *has_external_slave) {
@@ -4076,6 +4079,10 @@ static int classify_contact_slave_ownership(
       break;
 
     case HECMW_CONTACT_TYPE_SURF_SURF:
+      if (HECMW_partcontact_get_owner(global_mesh->hecmw_flag_partcontact) ==
+          HECMW_FLAG_PARTCONTACT_OWNER_SLAVE) {
+        slave_gid = cp->slave_orisgrp_id[pair_idx];
+      }
       jstart = sgrp->grp_index[slave_gid - 1];
       jend   = sgrp->grp_index[slave_gid];
       for (j = jstart; j < jend; j++) {
@@ -4105,9 +4112,7 @@ static void mask_contact_master_elem(
   long long k;
   int node;
 
-  if (!EVAL_BIT(elem_flag[elem - 1], INTERNAL)) {
-    MASK_BIT(elem_flag[elem - 1], BOUNDARY);
-  }
+  MASK_BIT(elem_flag[elem - 1], BOUNDARY);
   for (k = global_mesh->elem_node_index[elem - 1];
        k < global_mesh->elem_node_index[elem]; k++) {
     node = global_mesh->elem_node_item[k];
@@ -4120,8 +4125,8 @@ static void mask_contact_master_elem(
  * the master adjacency graph from the local surfaces alone, so a partial master
  * surface leaves that graph cut at the domain boundary.
  * Master-node owners keep their master elements BOUNDARY as well, because
- * mask_comm_node intersects the BOUNDARY sets of the two domains and the
- * intersection would otherwise be empty.
+ * mask_comm_node and mask_comm_elem intersect the BOUNDARY sets of the two
+ * domains and the intersections would otherwise be empty.
  */
 static int mask_contact_replicate_master_to_slave_owner(
     const struct hecmwST_local_mesh *global_mesh, char *elem_flag,
@@ -4551,8 +4556,9 @@ static int mask_neighbor_domain_nb_contact_slave_owner(
         break;
 
       case HECMW_CONTACT_TYPE_SURF_SURF:
-        jstart = sgrp->grp_index[slave_gid - 1];
-        jend   = sgrp->grp_index[slave_gid];
+        slave_gid = cp->slave_orisgrp_id[i];
+        jstart    = sgrp->grp_index[slave_gid - 1];
+        jend      = sgrp->grp_index[slave_gid];
         for (j = jstart; j < jend; j++) {
           selem = sgrp->grp_item[j * 2];
           for (k = global_mesh->elem_node_index[selem - 1];

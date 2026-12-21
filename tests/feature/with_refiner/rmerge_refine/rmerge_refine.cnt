@@ -1,0 +1,26 @@
+# rmerge of the results of a refined mesh, written for the node group OUT only.
+# The merged result must have the five original nodes of OUT and no element results,
+# since no element of the refined mesh stands for an original one (see rmerge_count.txt).
+# The bar is stretched by 10 % in z, and nu = 0.3, so the displacement is
+# (-0.03 x, -0.03 y, 0.1 z) at any refinement.
+!VERSION
+ 3
+!SOLUTION, TYPE=STATIC
+!BOUNDARY
+ BOTTOM, 3, 3, 0.0
+ TOP, 3, 3, 0.1
+ XSYM, 1, 1, 0.0
+ YSYM, 2, 2, 0.0
+!MATERIAL, NAME=M1
+!ELASTIC
+ 1.0E+05, 0.3
+!SOLVER, METHOD=CG, PRECOND=3, ITERLOG=NO, TIMELOG=NO
+ 10000, 1
+ 1.0E-10, 1.0, 0.0
+!WRITE, RESULT
+!OUTPUT_RES, GROUP=OUT
+ DISP, ON
+ NSTRESS, OFF
+ NMISES, OFF
+ ESTRESS, ON
+!END

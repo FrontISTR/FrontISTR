@@ -195,19 +195,17 @@ int main(int argc, char** argv) {
     fstr_out_log("end\n");
 
     /* the result files may hold only the nodes and elements of an output group */
-    if (!refine) {
-      fstr_free_glmesh(glmesh);
-      if (fstr_match_glt(glt, res, area_n) ||
-          (glmesh = fstr_create_glmesh(glt)) == NULL) {
-        fprintf(stderr, "ERROR : Cannot match result files with mesh.\n");
-        fstr_free_glt(glt);
-        fstr_free_result(res, area_n);
-        exit(-1);
-      }
+    fstr_free_glmesh(glmesh);
+    if (fstr_match_glt(glt, res, area_n) ||
+        (glmesh = fstr_create_glmesh(glt)) == NULL) {
+      fprintf(stderr, "ERROR : Cannot match result files with mesh.\n");
+      fstr_free_glt(glt);
+      fstr_free_result(res, area_n);
+      exit(-1);
     }
 
     fstr_out_log("step:%d .. combining .. ", step);
-    data = fstr_all_result(glt, res, refine);
+    data = fstr_all_result(glt, res);
     if (!data) {
       fprintf(stderr, "ERROR : Cannot combine result structure.\n");
       fstr_free_glt(glt);
@@ -258,6 +256,8 @@ int main(int argc, char** argv) {
     }
     fstr_out_log("end\n");
 
+    /* detach the ID arrays of glmesh, which are freed in the next step */
+    HECMW_result_finalize();
     fstr_free_result(res, area_n);
     HECMW_result_free(data);
   }

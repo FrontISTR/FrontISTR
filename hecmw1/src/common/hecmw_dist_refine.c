@@ -2479,11 +2479,48 @@ static int create_index_item(int n, const struct hecmw_varray_int *arrays,
   return HECMW_SUCCESS;
 }
 
+/*
+ * mark the master elements of the contact pairs, which the slave owners hold
+ * even without owning any of their nodes; no element is marked unless the mesh
+ * is partitioned in the slave-owner scheme
+ */
+static int mark_replicated_master_elems(const struct hecmwST_local_mesh *mesh,
+                                        struct hecmw_bit_array *mark) {
+  const struct hecmwST_contact_pair *cp = mesh->contact_pair;
+  int i, j;
+
+  if (HECMW_bit_array_init(mark, mesh->n_elem_gross) != HECMW_SUCCESS)
+    return HECMW_ERROR;
+  if (HECMW_partcontact_get_owner(mesh->hecmw_flag_partcontact) !=
+      HECMW_FLAG_PARTCONTACT_OWNER_SLAVE)
+    return HECMW_SUCCESS;
+
+  for (i = 0; i < cp->n_pair; i++) {
+    int gid = cp->master_grp_id[i];
+    if (cp->type[i] == HECMW_CONTACT_TYPE_NODE_ELEM) {
+      const struct hecmwST_elem_grp *grp = mesh->elem_group;
+      for (j = grp->grp_index[gid - 1]; j < grp->grp_index[gid]; j++) {
+        HECMW_bit_array_set(mark, grp->grp_item[j] - 1);
+      }
+    } else {
+      const struct hecmwST_surf_grp *grp = mesh->surf_group;
+      for (j = grp->grp_index[gid - 1]; j < grp->grp_index[gid]; j++) {
+        HECMW_bit_array_set(mark, grp->grp_item[2 * j] - 1);
+      }
+    }
+  }
+  return HECMW_SUCCESS;
+}
+
 static int new_shared_export_import(const struct hecmwST_local_mesh *mesh,
                                     const struct hecmw_varray_int *shared,
                                     struct hecmwST_local_mesh *ref_mesh) {
   struct hecmw_varray_int *new_shared, *new_export, *new_import;
+  struct hecmw_bit_array master;
   int i;
+
+  if (mark_replicated_master_elems(ref_mesh, &master) != HECMW_SUCCESS)
+    return HECMW_ERROR;
 
   /* prepare new shared, import and export lists */
   new_shared = (struct hecmw_varray_int *)HECMW_malloc(
@@ -2560,7 +2597,8 @@ static int new_shared_export_import(const struct hecmwST_local_mesh *mesh,
         if (myrank_included) HECMW_varray_int_cat(new_export + i, &exp_cand);
         if (rank_i_included) HECMW_varray_int_cat(new_import + i, &imp_cand);
       } else {
-        if (myrank_included && rank_i_included) { /* the element is shared */
+        if ((myrank_included && rank_i_included) ||
+            HECMW_bit_array_get(&master, eid - 1)) { /* the element is shared */
           HECMW_varray_int_append(new_shared + i, eid);
           HECMW_varray_int_cat(new_export + i, &exp_cand);
           HECMW_varray_int_cat(new_import + i, &imp_cand);
@@ -2615,6 +2653,7 @@ static int new_shared_export_import(const struct hecmwST_local_mesh *mesh,
   HECMW_free(new_shared);
   HECMW_free(new_export);
   HECMW_free(new_import);
+  HECMW_bit_array_finalize(&master);
 
   return HECMW_SUCCESS;
 }
@@ -5115,6 +5154,46 @@ static int refine_dist_mesh(struct hecmwST_local_mesh *mesh,
   return HECMW_SUCCESS;
 }
 
+/* the ranks of the new nodes are determined only in the shared elements */
+static int check_replicated_master_elems(const struct hecmwST_local_mesh *mesh) {
+  struct hecmw_bit_array master;
+  int n_error = 0, n_error_g;
+  int i, j;
+
+  if (HECMW_partcontact_get_owner(mesh->hecmw_flag_partcontact) !=
+      HECMW_FLAG_PARTCONTACT_OWNER_SLAVE)
+    return HECMW_SUCCESS;
+
+  if (mark_replicated_master_elems(mesh, &master) != HECMW_SUCCESS)
+    return HECMW_ERROR;
+  /* An element must be shared with its owner. Slave owners holding its copies
+   * share it with each other even if the owner does not. */
+  for (i = 0; i < mesh->n_neighbor_pe; i++) {
+    for (j = mesh->shared_index[i]; j < mesh->shared_index[i + 1]; j++) {
+      int eid = mesh->shared_item[j];
+      if (mesh->elem_ID[2 * (eid - 1) + 1] == mesh->neighbor_pe[i])
+        HECMW_bit_array_unset(&master, eid - 1);
+    }
+  }
+  for (i = 0; i < mesh->n_elem_gross; i++) {
+    if (HECMW_bit_array_get(&master, i) &&
+        mesh->elem_ID[2 * i + 1] != mesh->my_rank)
+      n_error++;
+  }
+  HECMW_bit_array_finalize(&master);
+
+  HECMW_Allreduce(&n_error, &n_error_g, 1, HECMW_INT, HECMW_SUM,
+                  HECMW_comm_get_comm());
+  if (n_error_g == 0) return HECMW_SUCCESS;
+  if (mesh->my_rank == 0) {
+    HECMW_log(HECMW_LOG_ERROR,
+              "Master elements of contact pairs are missing in the shared element table.\n");
+    HECMW_log(HECMW_LOG_ERROR,
+              "Re-partition the mesh with hecmw_part1, CONTACT_OWNER=SLAVE, before refinement.\n");
+  }
+  return HECMW_ERROR;
+}
+
 /*============================================================================*/
 /*                                                                            */
 /*  refine HEC-MW distributed mesh data                                       */
@@ -5133,6 +5212,8 @@ int HECMW_dist_refine(struct hecmwST_local_mesh **mesh, int refine,
     if (renumber_back_elements(*mesh) != HECMW_SUCCESS) return HECMW_ERROR;
     if (renumber_back_nodes(*mesh) != HECMW_SUCCESS) return HECMW_ERROR;
   }
+
+  if (check_replicated_master_elems(*mesh) != HECMW_SUCCESS) return HECMW_ERROR;
 
   if (prepare_refiner(*mesh, cad_filename, part_filename) != HECMW_SUCCESS)
     return HECMW_ERROR;
