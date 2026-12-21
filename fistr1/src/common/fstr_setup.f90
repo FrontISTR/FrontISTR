@@ -123,6 +123,7 @@ contains
     call fstr_card_add( T, 'AMPLITUDE',          first=fstr_setup_AMPLITUDE )
     call fstr_card_add( T, 'BOUNDARY',           first=fstr_setup_BOUNDARY )
     call fstr_card_add( T, 'CLOAD',              first=fstr_setup_CLOAD )
+    call fstr_card_add( T, 'TRANSFORM',          first=fstr_setup_TRANSFORM )
     call fstr_card_add( T, 'SPRING',             first=fstr_setup_SPRING )
     call fstr_card_add( T, 'VELOCITY',           first=fstr_setup_VELOCITY )
     call fstr_card_add( T, 'ACCELERATION',       first=fstr_setup_ACCELERATION )

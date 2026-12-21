@@ -416,6 +416,9 @@ contains
           if( hecEBC%mark(j) == 0 ) cycle
           hecMAT%B(j) = 0.0d0
         enddo
+        ! along the constrained local axes: the prescribed value at internal nodes, 0 at external nodes
+        call hecmw_ebc_project_local(hecEBC, hecMAT%NP, hecMAT%B)
+        call hecmw_ebc_prescribe_local(hecEBC, hecMAT%N, hecMAT%B)
 
         ! ----- check convergence
         call fstr_assemble_residual_contact(hecMAT, hecMESH, resid_work, nresid)

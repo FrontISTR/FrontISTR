@@ -273,6 +273,16 @@ module m_fstr
     integer(kind=kint), pointer :: CLOAD_ngrp_rotID     (:) =>null()
     integer(kind=kint), pointer :: CLOAD_ngrp_centerID  (:) =>null()
 
+    !> TRANSFORM
+    integer(kind=kint) :: TRANSFORM_ngrp_tot=0                 !< Following nodal coordinate systems
+    integer(kind=kint), pointer :: TRANSFORM_ngrp_ID    (:) =>null()
+    integer(kind=kint), pointer :: TRANSFORM_type       (:) =>null()  !< 1: R, 2: C
+    real(kind=kreal), pointer   :: TRANSFORM_ab         (:) =>null()  !< points a and b, 6 values each
+    integer(kind=kint), pointer :: node_frame           (:) =>null()  !< 0, or the frame of the node
+    real(kind=kreal), pointer   :: frame_rot        (:,:,:) =>null()  !< frame_rot(k,:,i): local axis k
+    logical, pointer            :: frame_on_axis        (:) =>null()  !< frame i is on the axis of TYPE=C
+    integer(kind=kint), pointer :: frame_src            (:) =>null()  !< the !TRANSFORM that gave frame i
+
     !> DLOAD
     integer(kind=kint) :: DLOAD_ngrp_tot=0                       !< Following distributed external load
     integer(kind=kint) :: DLOAD_follow=0

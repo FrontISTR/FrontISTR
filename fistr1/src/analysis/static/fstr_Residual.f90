@@ -98,7 +98,8 @@ contains
     real(kind=kreal), intent(inout)      :: B(:) !< right hand side
     !    Local variables
     integer(kind=kint) ndof, ig0, ig, ityp, iS0, iE0, ik, in, idof1, idof2, idof
-    integer(kind=kint) :: grpid
+    integer(kind=kint) :: grpid, iframe
+    real(kind=kreal) :: t(3)
 
     ndof = hecMESH%n_dof
 
@@ -117,9 +118,32 @@ contains
         if( fstrSOLID%BOUNDARY_ngrp_rotID(ig0) > 0 ) then
           idof1 = 1
           idof2 = min(ndof,3)
+        else if( fstrSOLID%TRANSFORM_ngrp_tot > 0 ) then
+          if( fstrSOLID%node_frame(in) > 0 ) cycle
         end if
         do idof=idof1,min(idof2,ndof)
           B( ndof*(in-1) + idof ) = 0.d0
+        enddo
+      enddo
+    enddo
+
+    !    Clear RHS along the constrained local axes
+    if( fstrSOLID%TRANSFORM_ngrp_tot == 0 ) return
+    do ig0= 1, fstrSOLID%BOUNDARY_ngrp_tot
+      grpid = fstrSOLID%BOUNDARY_ngrp_GRPID(ig0)
+      if( .not. fstr_isBoundaryActive( fstrSOLID, grpid, cstep ) ) cycle
+      if( fstrSOLID%BOUNDARY_ngrp_rotID(ig0) > 0 ) cycle
+      ig= fstrSOLID%BOUNDARY_ngrp_ID(ig0)
+      ityp= fstrSOLID%BOUNDARY_ngrp_type(ig0)
+      idof1 = ityp/10
+      idof2 = ityp - idof1*10
+      do ik= hecMESH%node_group%grp_index(ig-1) + 1, hecMESH%node_group%grp_index(ig)
+        in = hecMESH%node_group%grp_item(ik)
+        iframe = fstrSOLID%node_frame(in)
+        if( iframe == 0 ) cycle
+        do idof=idof1,idof2
+          t(:) = fstrSOLID%frame_rot(idof,:,iframe)
+          B(ndof*(in-1)+1:ndof*in) = B(ndof*(in-1)+1:ndof*in) - t(:)*dot_product(t(:), B(ndof*(in-1)+1:ndof*in))
         enddo
       enddo
     enddo
@@ -139,9 +163,9 @@ contains
     type(fstr_dynamic), intent(in), optional :: fstrDYNAMIC !< dynamic info (omit for static)
     !    Local variables
     integer(kind=kint) :: ndof, ig0, ig, ityp, iS0, iE0, ik, in, idof1, idof2, idof
-    integer(kind=kint) :: grpid
-    real(kind=kreal)   :: lambda
-    logical, allocatable :: held(:)
+    integer(kind=kint) :: grpid, iframe, k
+    real(kind=kreal)   :: lambda, t(3), q(3)
+    logical, allocatable :: held(:), held_local(:)
 
     ndof = hecMESH%n_dof
     fstrSOLID%REACTION = 0.d0
@@ -163,6 +187,8 @@ contains
         if( fstrSOLID%BOUNDARY_ngrp_rotID(ig0) > 0 ) then
           idof1 = 1
           idof2 = min(ndof,3)
+        else if( fstrSOLID%TRANSFORM_ngrp_tot > 0 ) then
+          if( fstrSOLID%node_frame(in) > 0 ) cycle
         end if
         do idof=idof1,min(idof2,ndof)
           held(ndof*(in-1)+idof) = .true.
@@ -173,6 +199,35 @@ contains
         enddo
       enddo
     enddo
+
+    ! displacement boundary along local axes: the component of the nodal force along each
+    ! constrained local axis, in global components
+    if( fstrSOLID%TRANSFORM_ngrp_tot > 0 ) then
+      allocate( held_local(size(fstrSOLID%REACTION)) )
+      held_local = .false.
+      do ig0= 1, fstrSOLID%BOUNDARY_ngrp_tot
+        grpid = fstrSOLID%BOUNDARY_ngrp_GRPID(ig0)
+        if( .not. fstr_isBoundaryActive( fstrSOLID, grpid, cstep ) ) cycle
+        if( fstrSOLID%BOUNDARY_ngrp_rotID(ig0) > 0 ) cycle
+        ig= fstrSOLID%BOUNDARY_ngrp_ID(ig0)
+        ityp= fstrSOLID%BOUNDARY_ngrp_type(ig0)
+        idof1 = ityp/10
+        idof2 = ityp - idof1*10
+        do ik= hecMESH%node_group%grp_index(ig-1) + 1, hecMESH%node_group%grp_index(ig)
+          in = hecMESH%node_group%grp_item(ik)
+          iframe = fstrSOLID%node_frame(in)
+          if( iframe == 0 ) cycle
+          q(:) = fstrSOLID%QFORCE(ndof*(in-1)+1:ndof*in)
+          if( associated(fstrSOLID%EMBED_NFORCE) ) q(:) = q(:) - fstrSOLID%EMBED_NFORCE(ndof*(in-1)+1:ndof*in)
+          do idof=idof1,idof2
+            held_local(ndof*(in-1)+idof) = .true.
+            t(:) = fstrSOLID%frame_rot(idof,:,iframe)
+            fstrSOLID%REACTION(ndof*(in-1)+1:ndof*in) = fstrSOLID%REACTION(ndof*(in-1)+1:ndof*in) &
+              & + t(:)*( dot_product(t(:), q(:)) - dot_product(t(:), fstrSOLID%REACTION(ndof*(in-1)+1:ndof*in)) )
+          enddo
+        enddo
+      enddo
+    endif
 
     ! velocity boundary (dynamic only; following type constrains the DOF)
     if( fstrSOLID%VELOCITY_type /= kbcInitial ) then
@@ -240,10 +295,20 @@ contains
           idof = hecMESH%mpc%mpc_dof(ik)
           if( held(ndof*(in-1)+idof) ) fstrSOLID%REACTION(ndof*(in-1)+idof) = &
             &  fstrSOLID%REACTION(ndof*(in-1)+idof) + hecMESH%mpc%mpc_val(ik)*lambda
+          if( .not. allocated(held_local) ) cycle
+          iframe = fstrSOLID%node_frame(in)
+          if( iframe == 0 ) cycle
+          do k = 1, ndof
+            if( .not. held_local(ndof*(in-1)+k) ) cycle
+            t(:) = fstrSOLID%frame_rot(k,:,iframe)
+            fstrSOLID%REACTION(ndof*(in-1)+1:ndof*in) = fstrSOLID%REACTION(ndof*(in-1)+1:ndof*in) &
+              & + t(:)*t(idof)*hecMESH%mpc%mpc_val(ik)*lambda
+          enddo
         enddo
       enddo OUTER
     endif
     deallocate( held )
+    if( allocated(held_local) ) deallocate( held_local )
     call hecmw_update_R(hecMESH, fstrSOLID%REACTION, hecMESH%n_node, ndof)
   end subroutine fstr_Update_REACTION_SPC
 

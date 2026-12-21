@@ -38,7 +38,7 @@ contains
     integer(kind=kint) :: nodLocal(20)
     real(kind=kreal)   :: tt(20), tt0(20), coords(3,3)
     real(kind=kreal),pointer:: temp(:)
-    integer(kind=kint) :: ndof, ig0, ig, ityp, ltype, iS0, iE0, ik, in, i, j, grpid
+    integer(kind=kint) :: ndof, ig0, ig, ityp, ltype, iS0, iE0, ik, in, i, j, grpid, iframe
     integer(kind=kint) :: icel, ic_type, nn, is, isect, id, iset, nsize
     integer(kind=kint) :: itype, iE, cdsys_ID
     real(kind=kreal)   :: val, rho, thick, pa1
@@ -103,6 +103,14 @@ contains
 
       do ik = iS0, iE0
         in = hecMESH%node_group%grp_item(ik)
+        if( fstrSOLID%TRANSFORM_ngrp_tot > 0 ) then
+          iframe = fstrSOLID%node_frame(in)
+          if( iframe > 0 ) then
+            hecMAT%B( ndof*(in-1)+1:ndof*in ) = hecMAT%B( ndof*(in-1)+1:ndof*in ) &
+              + val*fstrSOLID%frame_rot(ityp,:,iframe)
+            cycle
+          endif
+        endif
         hecMAT%B( ndof*(in-1)+ityp ) = hecMAT%B( ndof*(in-1)+ityp )+val
       enddo
     enddo

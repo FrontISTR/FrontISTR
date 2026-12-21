@@ -74,7 +74,7 @@ contains
     type(fstr_solid), intent(inout)      :: fstrSOLID
     
     integer(kind=kint) :: n_rot, rid, n_nodes, idof, ndof, ntdof
-    integer(kind=kint) :: ig0, ig, ityp, iS0, iE0, ik, in, grpid, jj_n_amp
+    integer(kind=kint) :: ig0, ig, ityp, iS0, iE0, ik, in, grpid, jj_n_amp, iframe
     real(kind=kreal)   :: aval, fval, tval
     real(kind=kreal)   :: normal(3), ccoord(3), cdisp(3), cdiff(3)
     real(kind=kreal)   :: vect(60)
@@ -125,6 +125,14 @@ contains
 
       do ik = iS0, iE0
         in = hecMESH%node_group%grp_item(ik)
+        if (fstrSOLID%TRANSFORM_ngrp_tot > 0) then
+          iframe = fstrSOLID%node_frame(in)
+          if (iframe > 0) then
+            fstrSOLID%GL(ndof*(in-1)+1:ndof*in) = fstrSOLID%GL(ndof*(in-1)+1:ndof*in) &
+              + aval * fstrSOLID%frame_rot(ityp,:,iframe)
+            cycle
+          endif
+        endif
         fstrSOLID%GL(ndof*(in-1)+ityp) = fstrSOLID%GL(ndof*(in-1)+ityp) + aval
       enddo
     enddo

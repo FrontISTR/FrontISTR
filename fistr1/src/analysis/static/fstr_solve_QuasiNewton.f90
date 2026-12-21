@@ -80,6 +80,11 @@ contains
     !! initialize du for non-zero Dirichlet condition
     call hecmw_ebc_init(hecMAT, hecEBC)
     call fstr_AddBC(cstep, hecMESH, hecMAT, fstrSOLID, fstrPARAM, 1, hecEBC, RHSvector=fstrSOLID%dunode)
+    if( hecmw_ebc_count_local(hecEBC, hecMESH%n_node) > 0 ) then
+      write(*,'(a)') '### Error: boundary conditions in local axes (!TRANSFORM) are not supported by' // &
+        ' !NONLINEAR_SOLVER, METHOD=QUASINEWTON'
+      call hecmw_abort( hecmw_comm_get_comm() )
+    endif
     !! update residual vector
     call fstr_calc_residual_vector(hecMESH, hecMAT, fstrSOLID, ctime, tincr, iter, cstep, dtime, fstrPARAM)
 
