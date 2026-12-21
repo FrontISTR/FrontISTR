@@ -354,9 +354,10 @@ contains
     if( fstrSOLID%TEMP_ngrp_tot > 0 ) then
 
       if( hecMESH%my_rank .eq. 0 ) then
+        write(*,*) 'stop: THERMAL LOAD is not yet available in dynamic analysis!'
         write(imsg,*) 'stop: THERMAL LOAD is not yet available in dynamic analysis!'
       endif
-      call hecmw_abort( hecmw_comm_get_comm())
+      call fstr_abort( HECMW_EXIT_MODEL )
 
       allocate ( temp(hecMESH%n_node) )
       temp=0
@@ -447,7 +448,7 @@ contains
               !call TLOAD_C3                                                          &
               !  ( ic_type, nn, xx(1:nn), yy(1:nn), zz(1:nn), tt(1:nn), tt0(1:nn), fstrSOLID%ref_temp, &
               !  fstrSOLID%elements(icel)%gausses, vect(1:nn*ndof), cdsys_ID, coords )
-              stop "FROM361=UP: TLOAD is not supported"
+              stop "FORM361=UP: TLOAD is not supported"
             else if( fstrSOLID%sections(isect)%elemopt361 == kel361RI ) then
               call TLOAD_C3D8RI                                                            &
                 ( ic_type, nn, xx(1:nn), yy(1:nn), zz(1:nn), tt(1:nn), tt0(1:nn), fstrSOLID%ref_temp, &
@@ -469,7 +470,7 @@ contains
                 'not yet available.'
               write(IMSG,*) '*------------------------', &
                 '-------------------*'
-              call hecmw_abort( hecmw_comm_get_comm())
+              call fstr_abort( HECMW_EXIT_MODEL )
             endif
           endif
           !C** Add vector

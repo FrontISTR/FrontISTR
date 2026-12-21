@@ -116,8 +116,11 @@ contains
 
         else
           !$omp critical
-          write(*,*)"** error setMASS"
+          write(*,*) '###ERROR### : Element type not supported for heat conduction analysis'
+          ! 641 is the element 611 converted by FrontISTR
+          write(*,*) ' ic_type = ', merge( 611, ic_type, ic_type == 641 )
           !$omp end critical
+          call fstr_abort( HECMW_EXIT_MODEL )
         endif
 
         if(ic_type == 541 .or. ic_type == 731 .or. ic_type == 741)then

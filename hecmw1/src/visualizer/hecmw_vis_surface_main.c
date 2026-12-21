@@ -372,7 +372,7 @@ static void conv_compname_integer(struct surface_module *sf,
             find               = 1;
           } else {
             fprintf(stderr,
-                    "ERROR: HEC-MW-VIS-E1052:The subcompnent name is not "
+                    "ERROR: HEC-MW-VIS-E1052:The subcomponent name is not "
                     "correct, it must be norm, x, y, or z. \n");
             HECMW_vis_print_exit("Please check it again");
           }
@@ -442,7 +442,7 @@ static void conv_compname_integer(struct surface_module *sf,
           find                = 1;
         } else {
           fprintf(stderr,
-                  "ERROR: HEC-MW-VIS-E1052:The subcompnent name is not "
+                  "ERROR: HEC-MW-VIS-E1052:The subcomponent name is not "
                   "correct, it must be norm, x, y, or z. \n");
           HECMW_vis_print_exit("Please check it again");
         }

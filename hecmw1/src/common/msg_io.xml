@@ -107,7 +107,7 @@
 			<description>定義されていない節点を指定した</description>
 		</define>
 		<define type="warning" name="W1020">
-			<message>EQUATION: Node grourp not found, ignored</message>
+			<message>EQUATION: Node group not found, ignored</message>
 			<description>定義されていない節点グループを指定した</description>
 		</define>
 		<define type="error" name="E1021">
@@ -159,7 +159,7 @@
 			<description>分散メッシュファイル内に予期しないEOFを検出した</description>
 		</define>
 		<define type="error" name="E5004">
-			<message>IO error occurred while reading distributed mesh file</message>
+			<message>IO error occurred while reading or writing distributed mesh file</message>
 			<description>分散メッシュファイルの入出力中にIOエラーが発生した</description>
 		</define>
 		<define type="error" name="E5005">

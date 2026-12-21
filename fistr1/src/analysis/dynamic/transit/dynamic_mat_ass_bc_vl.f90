@@ -117,9 +117,10 @@ contains
 
     if(dabs(fstrDYNAMIC%gamma) .lt. 1.0e-20) then
       if( hecMESH%my_rank == 0 ) then
+        write(*,*) 'stop due to fstrDYNAMIC%gamma = 0'
         write(imsg,*) 'stop due to fstrDYNAMIC%gamma = 0'
       end if
-      call hecmw_abort( hecmw_comm_get_comm())
+      call fstr_abort( HECMW_EXIT_MODEL )
     end if
 
     b2 = fstrDYNAMIC%t_delta   &
@@ -417,9 +418,10 @@ contains
 
     if(dabs(fstrDYNAMIC%gamma) .lt. 1.0e-20) then
       if( hecMESH%my_rank == 0 ) then
+        write(*,*) 'stop due to fstrDYNAMIC%gamma = 0'
         write(imsg,*) 'stop due to fstrDYNAMIC%gamma = 0'
       end if
-      call hecmw_abort( hecmw_comm_get_comm())
+      call fstr_abort( HECMW_EXIT_MODEL )
     end if
 
     b2 = fstrDYNAMIC%t_delta   &

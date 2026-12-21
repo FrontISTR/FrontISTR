@@ -163,7 +163,7 @@
 			<description>スタック配列がオーバーフローした</description>
 		</define>
 		<define type="error" name="E0301">
-			<message>Sub-domain number must be grater than or equal to 0</message>
+			<message>Sub-domain number must be greater than or equal to 0</message>
 			<description>部分領域番号が0より小さい</description>
 		</define>
 		<define type="error" name="E0302">
@@ -175,7 +175,7 @@
 			<description>節点数が自然数でない</description>
 		</define>
 		<define type="error" name="E0312">
-			<message>Number of internal nodes must be grater than or equal to 0</message>
+			<message>Number of internal nodes must be greater than or equal to 0</message>
 			<description>内部節点数が0より小さい</description>
 		</define>
 		<define type="error" name="E0313">
@@ -187,7 +187,7 @@
 			<description>要素数が0より小さい</description>
 		</define>
 		<define type="error" name="E0322">
-			<message>Number of internal elements must be grater than or equal to 0</message>
+			<message>Number of internal elements must be greater than or equal to 0</message>
 			<description>内部要素数が0より小さい</description>
 		</define>
 		<define type="error" name="E0323">
@@ -195,7 +195,7 @@
 			<description>内部要素数が要素数より大きい</description>
 		</define>
 		<define type="error" name="E0331">
-			<message>Number of neighboring sub-domains must be grater than or equal to 0</message>
+			<message>Number of neighboring sub-domains must be greater than or equal to 0</message>
 			<description>隣接部分領域数が0より小さい</description>
 		</define>
 		<define type="warn" name="W0401">

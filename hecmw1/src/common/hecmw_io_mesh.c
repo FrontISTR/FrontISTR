@@ -1372,19 +1372,19 @@ int HECMW_io_add_sgrp(const char *name, int n_item, int *elem, int *surf) {
   extern hecmw_hash_p *hash_sg;
 
   if (name == NULL) {
-    set_err(HECMW_ALL_E0101, "HECMW_add_sgrp(): name");
+    set_err(HECMW_ALL_E0101, "HECMW_io_add_sgrp(): name");
     return -1;
   }
   if (elem == NULL) {
-    set_err(HECMW_ALL_E0101, "HECMW_add_sgrp(): elem");
+    set_err(HECMW_ALL_E0101, "HECMW_io_add_sgrp(): elem");
     return -1;
   }
   if (surf == NULL) {
-    set_err(HECMW_ALL_E0101, "HECMW_add_sgrp(): surf");
+    set_err(HECMW_ALL_E0101, "HECMW_io_add_sgrp(): surf");
     return -1;
   }
   if (n_item <= 0) {
-    set_err(HECMW_ALL_E0101, "HECMW_add_sgrp(): n_item");
+    set_err(HECMW_ALL_E0101, "HECMW_io_add_sgrp(): n_item");
     return -1;
   }
 
@@ -1458,11 +1458,11 @@ struct hecmw_io_mpc *HECMW_io_add_mpc(int neq,
   struct hecmw_io_mpcitem *item;
 
   if (neq <= 0) {
-    set_err(HECMW_ALL_E0101, "HECMW_add_mpc(): neq");
+    set_err(HECMW_ALL_E0101, "HECMW_io_add_mpc(): neq");
     return NULL;
   }
   if (mpcitem == NULL) {
-    set_err(HECMW_ALL_E0101, "HECMW_add_mpc(): mpcitem");
+    set_err(HECMW_ALL_E0101, "HECMW_io_add_mpc(): mpcitem");
     return NULL;
   }
 
@@ -3503,7 +3503,7 @@ static int post_initial_check_node_exists(void) {
 
     ignore = 0;
     if (HECMW_io_get_node(p->node) == NULL) {
-      set_warn(HECMW_IO_W1016, "Node %d does not eixist", p->node);
+      set_warn(HECMW_IO_W1016, "Node %d does not exist", p->node);
       ignore = 1;
     }
     if (ignore) {
@@ -3547,7 +3547,7 @@ static int post_initial_ngrp_to_node(void) {
     /* check existence */
     ignore = 0;
     if (HECMW_io_get_ngrp(p->ngrp) == NULL) {
-      set_warn(HECMW_IO_W1017, "Node group %s does not eixist", p->ngrp);
+      set_warn(HECMW_IO_W1017, "Node group %s does not exist", p->ngrp);
       ignore = 1;
     }
     if (ignore) {

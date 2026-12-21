@@ -94,8 +94,8 @@ contains
     if( rcode /= 0 ) call fstr_ctrl_err_stop
     if(loadcase /= kFLOADCASE_RE .and. loadcase /= kFLOADCASE_IM) then
       !error
-      write(*,*)    "Error this load set is not defined!"
-      write(ilog,*) "Error this load set is not defined!"
+      write(*,*)    "Error: !FLOAD : LOAD CASE must be 1 or 2"
+      write(ilog,*) "Error: !FLOAD : LOAD CASE must be 1 or 2"
       stop HECMW_EXIT_MODEL
     end if
     call fstr_freq_append_fload( P%MESH, P%FREQ, '!FLOAD', gid, loadcase, &

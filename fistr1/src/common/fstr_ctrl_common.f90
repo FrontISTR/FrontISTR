@@ -529,8 +529,8 @@ contains
     fstr_ctrl_get_MPC = fstr_ctrl_get_data_ex( ctrl, 1,   'r ', penalty )
     if( penalty <= 1.0 ) then
       if (myrank == 0) then
-        write(IMSG,*) "Warging : !MPC : too small penalty: ", penalty
-        write(*,*) "Warging : !MPC : too small penalty: ", penalty
+        write(IMSG,*) "Warning : !MPC : too small penalty: ", penalty
+        write(*,*) "Warning : !MPC : too small penalty: ", penalty
       endif
     endif
 
@@ -886,17 +886,17 @@ contains
     !input check
     rcode = 1
     if( CLEARANCE<0.d0 .OR. 1.d0<CLEARANCE ) THEN
-      write(msg,*) 'fstr control file error : !CONTACT_PARAM : CLEARANCE must be 0 < CLEARANCE < 1.'
+      write(msg,*) 'fstr control file error : !CONTACT_PARAM : CLEARANCE must be 0 <= CLEARANCE <= 1.'
     else if( CLR_SAME_ELEM<0.d0 .or. 1.d0<CLR_SAME_ELEM ) then
-      write(msg,*) 'fstr control file error : !CONTACT_PARAM : CLR_SAME_ELEM must be 0 < CLR_SAME_ELEM < 1.'
+      write(msg,*) 'fstr control file error : !CONTACT_PARAM : CLR_SAME_ELEM must be 0 <= CLR_SAME_ELEM <= 1.'
     else if( CLR_DIFFLPOS<0.d0 .or. 1.d0<CLR_DIFFLPOS ) then
-      write(msg,*) 'fstr control file error : !CONTACT_PARAM : CLR_DIFFLPOS must be 0 < CLR_DIFFLPOS < 1.'
+      write(msg,*) 'fstr control file error : !CONTACT_PARAM : CLR_DIFFLPOS must be 0 <= CLR_DIFFLPOS <= 1.'
     else if( CLR_CAL_NORM<0.d0 .or. 1.d0<CLR_CAL_NORM ) then
-      write(msg,*) 'fstr control file error : !CONTACT_PARAM : CLR_CAL_NORM must be 0 < CLR_CAL_NORM < 1.'
+      write(msg,*) 'fstr control file error : !CONTACT_PARAM : CLR_CAL_NORM must be 0 <= CLR_CAL_NORM <= 1.'
     else if( DISTCLR_INIT<0.d0 .or. 1.d0<DISTCLR_INIT ) then
-      write(msg,*) 'fstr control file error : !CONTACT_PARAM : DISTCLR_INIT must be 0 < DISTCLR_INIT < 1.'
+      write(msg,*) 'fstr control file error : !CONTACT_PARAM : DISTCLR_INIT must be 0 <= DISTCLR_INIT <= 1.'
     else if( DISTCLR_FREE<-1.d0 .or. 1.d0<DISTCLR_FREE ) then
-      write(msg,*) 'fstr control file error : !CONTACT_PARAM : DISTCLR_FREE must be -1 < DISTCLR_FREE < 1.'
+      write(msg,*) 'fstr control file error : !CONTACT_PARAM : DISTCLR_FREE must be -1 <= DISTCLR_FREE <= 1.'
     else if( DISTCLR_NOCHECK<0.5d0 ) then
       write(msg,*) 'fstr control file error : !CONTACT_PARAM : DISTCLR_NOCHECK must be >= 0.5.'
     else if( TENSILE_FORCE>=0.d0 ) then
@@ -1104,21 +1104,21 @@ contains
     !input check
     rcode = 1
     if( Rs<0.d0 .or. Rs>1.d0 ) then
-      write(msg,*) 'fstr control file error : !AUTOINC_PARAM : decrease ratio Rs must 0 < Rs < 1.'
+      write(msg,*) 'fstr control file error : !AUTOINC_PARAM : decrease ratio Rs must be 0 <= Rs <= 1.'
     else if( any(bound_s<0) ) then
-      write(msg,*) 'fstr control file error : !AUTOINC_PARAM : decrease NR bound must >= 0.'
+      write(msg,*) 'fstr control file error : !AUTOINC_PARAM : decrease NR bound must be >= 0.'
     else if( aincparam%NRtimes_s < 1 ) then
-      write(msg,*) 'fstr control file error : !AUTOINC_PARAM : # of times to decrease must > 0.'
+      write(msg,*) 'fstr control file error : !AUTOINC_PARAM : # of times to decrease must be > 0.'
     else if( Rl<1.d0 ) then
-      write(msg,*) 'fstr control file error : !AUTOINC_PARAM : increase ratio Rl must > 1.'
+      write(msg,*) 'fstr control file error : !AUTOINC_PARAM : increase ratio Rl must be >= 1.'
     else if( any(bound_l<0) ) then
-      write(msg,*) 'fstr control file error : !AUTOINC_PARAM : increase NR bound must >= 0.'
+      write(msg,*) 'fstr control file error : !AUTOINC_PARAM : increase NR bound must be >= 0.'
     else if( aincparam%NRtimes_l < 1 ) then
-      write(msg,*) 'fstr control file error : !AUTOINC_PARAM : # of times to increase must > 0.'
+      write(msg,*) 'fstr control file error : !AUTOINC_PARAM : # of times to increase must be > 0.'
     elseif( aincparam%ainc_Rc<0.d0 .or. aincparam%ainc_Rc>1.d0 ) then
-      write(msg,*) 'fstr control file error : !AUTOINC_PARAM : cutback decrease ratio Rc must 0 < Rc < 1.'
+      write(msg,*) 'fstr control file error : !AUTOINC_PARAM : cutback decrease ratio Rc must be 0 <= Rc <= 1.'
     else if( aincparam%CBbound < 1 ) then
-      write(msg,*) 'fstr control file error : !AUTOINC_PARAM : maximum # of cutback times must > 0.'
+      write(msg,*) 'fstr control file error : !AUTOINC_PARAM : maximum # of cutback times must be > 0.'
     else
       rcode =0
     end if
@@ -1252,7 +1252,7 @@ contains
       if( fstr_ctrl_get_data_array_ex( ctrl, 'r ', tp%points ) /= 0 ) return
       do i=1,tp%n_points-1
         if( tp%points(i) < tp%points(i+1) ) cycle
-        call fstr_setup_util_err_stop( 'Error in reading !TIME_POINT: time points must be given in ascending order.' )
+        call fstr_setup_util_err_stop( 'Error in reading !TIME_POINTS: time points must be given in ascending order.' )
       end do
     end if
 

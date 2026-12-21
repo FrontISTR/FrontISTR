@@ -108,7 +108,9 @@ contains
 
         elseif( ic_type/100 == 5 )then !skip interface element
         else
-          write(*,*)"** error setMASS"
+          write(*,*) '###ERROR### : Element type not supported for the lumped mass matrix'
+          write(*,*) ' ic_type = ', ic_type
+          call fstr_abort( HECMW_EXIT_MODEL )
         endif
 
         do j = 1,nn

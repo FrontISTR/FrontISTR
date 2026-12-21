@@ -47,15 +47,15 @@
 			<description>無効なグローバル節点番号を検出した</description>
 		</define>
 		<define type="error" name="E0321">
-			<message>ELMtot must be ID must be greater than 0</message>
-			<description>無効な総内点数を検出した</description>
+			<message>ELMtot must be greater than 0</message>
+			<description>無効な総要素数を検出した</description>
 		</define>
 		<define type="error" name="E0322">
 			<message>Unsupported Element type</message>
 			<description>サポートしない要素番号を検出した</description>
 		</define>
 		<define type="error" name="E0323">
-			<message>Connectivity must be greater than 0 and &gt;= NODtot</message>
+			<message>Connectivity must be greater than 0</message>
 			<description>要素のコネクティビティが無効である</description>
 		</define>
 		<define type="error" name="E0324">
@@ -67,7 +67,7 @@
 			<description>無効な通信テーブルインデックスを検出した</description>
 		</define>
 		<define type="error" name="E0332">
-			<message>IMPORT/EXPORTnode must be greater than 0 and &gt;= NODtot</message>
+			<message>IMPORT/EXPORTnode must be greater than 0</message>
 			<description>無効な通信テーブルを検出した</description>
 		</define>
 		<define type="error" name="E0341">
@@ -79,7 +79,7 @@
 			<description>節点グループのインデックスが無効である</description>
 		</define>
 		<define type="error" name="E0343">
-			<message>NODgrpITEM must be greater than 0 and &gt;= NODtot</message>
+			<message>NODgrpITEM must be greater than 0</message>
 			<description>節点グループのアイテムが無効である</description>
 		</define>
 		<define type="error" name="E0351">
@@ -91,7 +91,7 @@
 			<description>要素グループのインデックスが無効である</description>
 		</define>
 		<define type="error" name="E0353">
-			<message>ELMgrpITEM must be greater than 0 and &gt;= ELMtot</message>
+			<message>ELMgrpITEM must be greater than 0</message>
 			<description>要素グループのアイテムが無効である</description>
 		</define>
 		<define type="error" name="E0361">

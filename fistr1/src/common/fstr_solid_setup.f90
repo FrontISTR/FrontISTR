@@ -129,7 +129,7 @@ contains
     end if
     allocate ( fstrSOLID%unode_bak( ntotal )  ,stat=ierror )
     if( ierror /= 0 ) then
-      write(idbg,*) 'stop due to allocation error <FSTR_SOLID, unode>'
+      write(idbg,*) 'stop due to allocation error <FSTR_SOLID, unode_bak>'
       write(idbg,*) '  rank = ', hecMESH%my_rank,'  ierror = ',ierror
       call flush(idbg)
       call hecmw_abort( hecmw_comm_get_comm())
@@ -692,7 +692,7 @@ contains
     if( associated(fstrSOLID%last_temp) ) then
       deallocate(fstrSOLID%last_temp       ,stat=ierror)
       if( ierror /= 0 ) then
-        write(idbg,*) 'stop due to deallocation error <FSTR_SOLID, reftemp>'
+        write(idbg,*) 'stop due to deallocation error <FSTR_SOLID, last_temp>'
         call flush(idbg)
         call hecmw_abort( hecmw_comm_get_comm())
       end if
@@ -700,7 +700,7 @@ contains
     if( associated(fstrSOLID%temp_bak) ) then
       deallocate(fstrSOLID%temp_bak       ,stat=ierror)
       if( ierror /= 0 ) then
-        write(idbg,*) 'stop due to deallocation error <FSTR_SOLID, reftemp>'
+        write(idbg,*) 'stop due to deallocation error <FSTR_SOLID, temp_bak>'
         call flush(idbg)
         call hecmw_abort( hecmw_comm_get_comm())
       end if
@@ -1923,7 +1923,7 @@ contains
         fstrSOLID%materials(cid)%nlgeom_flag, &
         fstrSOLID%materials(cid)%variables,   &
         fstrSOLID%materials(cid)%dict)/=0 ) then
-      write(*,*) '### Error: Fail in read in elasticity definition : ' , cid
+      write(*,*) '### Error: Fail in read in hyperelasticity definition : ' , cid
       call fstr_ctrl_err_stop
     endif
   end subroutine fstr_setup_HYPERELASTIC
@@ -1946,7 +1946,7 @@ contains
         fstrSOLID%materials(cid)%mtype,       &
         fstrSOLID%materials(cid)%nlgeom_flag, &
         fstrSOLID%materials(cid)%dict)/=0 ) then
-      write(*,*) '### Error: Fail in read in plasticity definition : ' , cid
+      write(*,*) '### Error: Fail in read in viscoelasticity definition : ' , cid
       call fstr_ctrl_err_stop
     endif
   end subroutine fstr_setup_VISCOELASTIC
@@ -1995,7 +1995,7 @@ contains
         fstrSOLID%materials(cid)%mtype,       &
         fstrSOLID%materials(cid)%nlgeom_flag, &
         fstrSOLID%materials(cid)%dict)/=0 ) then
-      write(*,*) '### Error: Fail in read in plasticity definition : ' , cid
+      write(*,*) '### Error: Fail in read in creep definition : ' , cid
       call fstr_ctrl_err_stop
     endif
   end subroutine fstr_setup_CREEP
@@ -2231,7 +2231,7 @@ contains
         fstrSOLID%materials(cid)%nlgeom_flag, &
         fstrSOLID%materials(cid)%variables_i,  &
         fstrSOLID%materials(cid)%dict)/=0 ) then
-      write(*,*) '### Error: Fail in read in spring_d definition : ' , cid
+      write(*,*) '### Error: Fail in read in dashpot_d definition : ' , cid
       call fstr_ctrl_err_stop
     endif
   end subroutine fstr_setup_DASHPOT_D
@@ -2255,7 +2255,7 @@ contains
         fstrSOLID%materials(cid)%nlgeom_flag, &
         fstrSOLID%materials(cid)%variables_i,  &
         fstrSOLID%materials(cid)%dict)/=0 ) then
-      write(*,*) '### Error: Fail in read in spring_a definition : ' , cid
+      write(*,*) '### Error: Fail in read in dashpot_a definition : ' , cid
       call fstr_ctrl_err_stop
     endif
   end subroutine fstr_setup_DASHPOT_A

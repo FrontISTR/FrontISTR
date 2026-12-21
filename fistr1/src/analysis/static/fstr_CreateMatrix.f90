@@ -509,7 +509,7 @@ contains
         fstrSOLID%sections(isect)%elemopt611)
 
     else if( ic_type == 641 ) then
-      if( material%nlgeom_flag /= INFINITESIMAL ) call CreateMat_abort( ic_type, 2 )
+      if( material%nlgeom_flag /= INFINITESIMAL ) call CreateMat_abort( 611, 2 )
       call STF_Beam_641_from_611(ecoord(1:3,1:4), fstrSOLID%elements(icel)%gausses(:), &
         hecMESH%section%sect_R_item(ihead+1:), stiff_mat(1:nn*ndof,1:nn*ndof), &
         fstrSOLID%sections(isect)%elemopt611)
@@ -736,9 +736,9 @@ contains
 
     !$omp critical
     if( flag == 1 ) then
-      write(*,*) '###ERROR### : Element type not supported for static analysis'
+      write(*,*) '###ERROR### : Element type not supported'
     else if( flag == 2 ) then
-      write(*,*) '###ERROR### : Element type not supported for nonlinear static analysis'
+      write(*,*) '###ERROR### : Element type not supported for geometrically nonlinear analysis'
     else if( flag == 3 ) then
       write(*,*) '###ERROR### : This element is not supported for this material'
     else if( flag == 4 ) then
@@ -747,7 +747,7 @@ contains
     write(*,*) ' ic_type = ', ic_type
     if( present(mtype) ) write(*,*) ' mtype = ', mtype
     !$omp end critical
-    call hecmw_abort(hecmw_comm_get_comm())
+    call fstr_abort( HECMW_EXIT_MODEL )
   end subroutine CreateMat_abort
 
 end module m_fstr_CreateMatrix_and_DampingForce

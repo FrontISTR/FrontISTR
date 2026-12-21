@@ -240,7 +240,7 @@ contains
             fstrSOLID%sections(isect)%elemopt611)
 
         else if( ic_type == 641 ) then
-          if( fstrSOLID%elements(icel)%gausses(1)%pMaterial%nlgeom_flag /= INFINITESIMAL ) call Update_abort( ic_type, 2 )
+          if( fstrSOLID%elements(icel)%gausses(1)%pMaterial%nlgeom_flag /= INFINITESIMAL ) call Update_abort( 611, 2 )
           call UpdateST_Beam_641_from_611(ecoord(1:3,1:4), total_disp(1:ndof,1:4), du(1:ndof,1:4), &
             fstrSOLID%elements(icel)%gausses(:), hecMESH%section%sect_R_item(ihead+1:), &
             qf(1:nn*ndof), fstrSOLID%sections(isect)%elemopt611)
@@ -288,10 +288,10 @@ contains
 
         else
           !$omp critical
-          write(*, *) '###ERROR### : Element type not supported for nonlinear static analysis'
+          write(*, *) '###ERROR### : Element type not supported'
           write(*, *) ' ic_type = ', ic_type
           !$omp end critical
-          call hecmw_abort(hecmw_comm_get_comm())
+          call fstr_abort( HECMW_EXIT_MODEL )
 
         endif
 
@@ -471,16 +471,16 @@ contains
 
     !$omp critical
     if( flag == 1 ) then
-      write(*,*) '###ERROR### : Element type not supported for static analysis'
+      write(*,*) '###ERROR### : Element type not supported'
     else if( flag == 2 ) then
-      write(*,*) '###ERROR### : Element type not supported for nonlinear static analysis'
+      write(*,*) '###ERROR### : Element type not supported for geometrically nonlinear analysis'
     else if( flag == 3 ) then
       write(*,*) '###ERROR### : This element is not supported for this material'
     endif
     write(*,*) ' ic_type = ', ic_type
     if( present(mtype) ) write(*,*) ' mtype = ', mtype
     !$omp end critical
-    call hecmw_abort(hecmw_comm_get_comm())
+    call fstr_abort( HECMW_EXIT_MODEL )
   end subroutine
 
 end module m_fstr_Update

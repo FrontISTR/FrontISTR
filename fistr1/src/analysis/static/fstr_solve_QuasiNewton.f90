@@ -508,7 +508,7 @@ contains
 
     call fstr_apply_alpha0(hecMESH, hecMAT, fstrSOLID, cstep, z_k, h_prime_0, pot_0)
     if (h_prime_0 > 0.0d0) then
-      write(6,*) 'residual vector is not directed to potential decretion.', h_prime_0
+      write(6,*) 'residual vector is not directed to potential decrease.', h_prime_0
       stop
     endif
 

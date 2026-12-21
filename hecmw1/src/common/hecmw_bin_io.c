@@ -355,7 +355,7 @@ int hecmw_write_bin(FILE *fp, const char *fmt, ...) {
         break;
 
       default:
-        fprintf(stderr, "Illeagal type : %c (0x%x)\n", type, type);
+        fprintf(stderr, "Illegal type : %c (0x%x)\n", type, type);
         assert(0);
     }
   }

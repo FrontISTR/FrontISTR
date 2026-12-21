@@ -946,7 +946,7 @@ contains
     if( nspace==2 ) then
       jacobian(1:2,1:2)=matmul( elecoord(1:2,1:NN), deriv(1:NN,1:2) )
       det=jacobian(1,1)*jacobian(2,2)-jacobian(2,1)*jacobian(1,2)
-      if( det==0.d0 ) stop "Math error in getJacobain! Determinant==0.0"
+      if( det==0.d0 ) stop "Math error in getJacobian! Determinant==0.0"
       dum=1.0/det
       inverse(1,1)= jacobian(2,2)*dum
       inverse(1,2)=-jacobian(1,2)*dum
@@ -962,7 +962,7 @@ contains
         -jacobian(3,1)*jacobian(2,2)*jacobian(1,3)                                         &
         -jacobian(2,1)*jacobian(1,2)*jacobian(3,3)                                         &
         -jacobian(1,1)*jacobian(3,2)*jacobian(2,3)
-      if( det==0.d0 ) stop "Math error in getJacobain! Determinant==0.0"
+      if( det==0.d0 ) stop "Math error in getJacobian! Determinant==0.0"
       ! INVERSION OF JACOBIAN
       dum=1.d0/det
       inverse(1,1)=DUM*( jacobian(2,2)*jacobian(3,3)-jacobian(3,2)*jacobian(2,3) )

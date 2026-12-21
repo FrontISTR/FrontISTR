@@ -79,7 +79,7 @@ static const int *get_enode_h2r(int etype, int *ierror) {
       break;
     default:
       HECMW_log(HECMW_LOG_ERROR,
-                "Element type %d not supported for rerinement.\n", etype);
+                "Element type %d not supported for refinement.\n", etype);
       *ierror   = 1;
       enode_h2r = NULL;
       break;

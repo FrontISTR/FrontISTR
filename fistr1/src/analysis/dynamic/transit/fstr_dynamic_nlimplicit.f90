@@ -93,9 +93,10 @@ contains
     !C-- check parameters
     if(dabs(fstrDYNAMIC%beta) < 1.0e-20) then
       if( hecMESH%my_rank == 0 ) then
+        write(*,*) 'stop due to Newmark-beta = 0'
         write(imsg,*) 'stop due to Newmark-beta = 0'
       endif
-      call hecmw_abort( hecmw_comm_get_comm())
+      call fstr_abort( HECMW_EXIT_MODEL )
     endif
 
     call setMASS(fstrSOLID,hecMESH,hecMAT,fstrEIG)
@@ -109,10 +110,12 @@ contains
       ! dynamic_init_varibles solves for the initial values with the lumped mass only
       if( fstrDYNAMIC%idx_mas == kMassConsistent ) then
         if( hecMESH%my_rank == 0 ) then
+          write(*,*) 'stop: initial velocity or acceleration with mass-proportional damping'// &
+            ' is not available for consistent mass matrix !'
           write(imsg,*) 'stop: initial velocity or acceleration with mass-proportional damping'// &
             ' is not available for consistent mass matrix !'
         endif
-        call hecmw_abort( hecmw_comm_get_comm())
+        call fstr_abort( HECMW_EXIT_MODEL )
       endif
       call dynamic_init_varibles( hecMESH, hecMAT, fstrSOLID, fstrEIG, fstrDYNAMIC, fstrPARAM )
     endif

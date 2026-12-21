@@ -404,14 +404,14 @@ static int read_contact_or_insert_pair_head(int *last_token, int *type) {
   } else if ( token == HECMW_HECLEX_H_EMBED_PAIR ){
     *type = HECMW_CONTACT_TYPE_NODE_ELEM;
   } else {
-    set_err_token(token, HECMW_IO_HEC_E2100, "!CONTACT or !EMBED required");
+    set_err_token(token, HECMW_IO_HEC_E2100, "!CONTACT PAIR or !EMBED PAIR required");
     return -1;
   }
 
   token = HECMW_heclex_next_token();
   if (token != ',' && token != HECMW_HECLEX_NL) {
     set_err_token(token, HECMW_IO_HEC_E2100,
-                  "',' or NL required after !CONTACT");
+                  "',' or NL required after !CONTACT PAIR or !EMBED PAIR");
     return -1;
   }
   *last_token = token;
@@ -515,7 +515,7 @@ static int read_contact_pair_data(char *name, int type) {
   /* ',' */
   token = HECMW_heclex_next_token();
   if (token != ',') {
-    set_err_token(token, HECMW_IO_HEC_E2100, "',' required after SGROUP");
+    set_err_token(token, HECMW_IO_HEC_E2100, "',' required after slave group name");
     return -1;
   }
 
@@ -534,14 +534,14 @@ static int read_contact_pair_data(char *name, int type) {
       return -1;
     }
   } else {
-    set_err_token(token, HECMW_IO_HEC_E2100, "SGROUP name required");
+    set_err_token(token, HECMW_IO_HEC_E2100, "master group name required");
     return -1;
   }
 
   /* NL */
   token = HECMW_heclex_next_token();
   if (token != HECMW_HECLEX_NL) {
-    set_err_token(token, HECMW_IO_HEC_E1000, "NL required after NGROUP");
+    set_err_token(token, HECMW_IO_HEC_E2100, "NL required after master group name");
     return -1;
   }
 
@@ -2045,7 +2045,7 @@ static int read_matitem_data(int subitem, int depend_temp,
     } else if (token == HECMW_HECLEX_NL) {
       break;
     } else {
-      set_err_token(token, HECMW_IO_HEC_E1100, "VAL or ',' or NL reuqired");
+      set_err_token(token, HECMW_IO_HEC_E1100, "VAL or ',' or NL required");
       return -1;
     }
 
@@ -2795,7 +2795,7 @@ static int read_node_data(int *id_arg, double *x_arg, double *y_arg,
   /* ',' */
   token = HECMW_heclex_next_token();
   if (token != ',') {
-    set_err_token(token, HECMW_IO_HEC_E1600, "',' required after nood ID");
+    set_err_token(token, HECMW_IO_HEC_E1600, "',' required after node ID");
     return -1;
   }
 
@@ -3044,7 +3044,7 @@ static int read_section_param_egrp(char *egrp, size_t egrp_len) {
 
   token = HECMW_heclex_next_token();
   if (token != '=') {
-    set_err_token(token, HECMW_IO_HEC_E1700, "'=' reuqired after EGRP");
+    set_err_token(token, HECMW_IO_HEC_E1700, "'=' required after EGRP");
     return -1;
   }
   token = HECMW_heclex_next_token();
@@ -3073,7 +3073,7 @@ static int read_section_param_material(char *material, size_t material_len) {
 
   token = HECMW_heclex_next_token();
   if (token != '=') {
-    set_err_token(token, HECMW_IO_HEC_E1700, "'=' reuqired after MATERIAL");
+    set_err_token(token, HECMW_IO_HEC_E1700, "'=' required after MATERIAL");
     return -1;
   }
   token = HECMW_heclex_next_token();
@@ -3106,7 +3106,7 @@ static int read_section_param_secopt(int *secopt_arg) {
   }
   token = HECMW_heclex_next_token();
   if (token != HECMW_HECLEX_INT) {
-    set_err_token(token, HECMW_IO_HEC_E1700, "SECOPT value reuqired");
+    set_err_token(token, HECMW_IO_HEC_E1700, "SECOPT value required");
     return -1;
   }
   secopt = HECMW_heclex_get_number();
@@ -3164,7 +3164,7 @@ static int read_section_shell(union hecmw_io_section_item *sect_item) {
   if (token == HECMW_HECLEX_DOUBLE || token == HECMW_HECLEX_INT) {
     thickness = HECMW_heclex_get_number();
   } else {
-    set_err_token(token, HECMW_IO_HEC_E1700, "THICKNESS reuiqred");
+    set_err_token(token, HECMW_IO_HEC_E1700, "THICKNESS required");
     return -1;
   }
   if (thickness <= 0.0) {
@@ -3215,7 +3215,7 @@ static int read_section_beam(union hecmw_io_section_item *sect_item) {
   if (token == HECMW_HECLEX_DOUBLE || token == HECMW_HECLEX_INT) {
     nx = HECMW_heclex_get_number();
   } else {
-    set_err_token(token, HECMW_IO_HEC_E1700, "vx reuiqred");
+    set_err_token(token, HECMW_IO_HEC_E1700, "vx required");
     return -1;
   }
 
@@ -3231,7 +3231,7 @@ static int read_section_beam(union hecmw_io_section_item *sect_item) {
   if (token == HECMW_HECLEX_DOUBLE || token == HECMW_HECLEX_INT) {
     ny = HECMW_heclex_get_number();
   } else {
-    set_err_token(token, HECMW_IO_HEC_E1700, "vy reuiqred");
+    set_err_token(token, HECMW_IO_HEC_E1700, "vy required");
     return -1;
   }
 
@@ -3247,7 +3247,7 @@ static int read_section_beam(union hecmw_io_section_item *sect_item) {
   if (token == HECMW_HECLEX_DOUBLE || token == HECMW_HECLEX_INT) {
     nz = HECMW_heclex_get_number();
   } else {
-    set_err_token(token, HECMW_IO_HEC_E1700, "vz reuiqred");
+    set_err_token(token, HECMW_IO_HEC_E1700, "vz required");
     return -1;
   }
 
@@ -3283,7 +3283,7 @@ static int read_section_beam(union hecmw_io_section_item *sect_item) {
   if (token == HECMW_HECLEX_DOUBLE || token == HECMW_HECLEX_INT) {
     Iyy = HECMW_heclex_get_number();
   } else {
-    set_err_token(token, HECMW_IO_HEC_E1700, "Iyy reuiqred");
+    set_err_token(token, HECMW_IO_HEC_E1700, "Iyy required");
     return -1;
   }
   if (Iyy <= 0) {
@@ -3303,7 +3303,7 @@ static int read_section_beam(union hecmw_io_section_item *sect_item) {
   if (token == HECMW_HECLEX_DOUBLE || token == HECMW_HECLEX_INT) {
     Izz = HECMW_heclex_get_number();
   } else {
-    set_err_token(token, HECMW_IO_HEC_E1700, "Izz reuiqred");
+    set_err_token(token, HECMW_IO_HEC_E1700, "Izz required");
     return -1;
   }
   if (Izz <= 0) {
@@ -3323,7 +3323,7 @@ static int read_section_beam(union hecmw_io_section_item *sect_item) {
   if (token == HECMW_HECLEX_DOUBLE || token == HECMW_HECLEX_INT) {
     Jx = HECMW_heclex_get_number();
   } else {
-    set_err_token(token, HECMW_IO_HEC_E1700, "Jx reuiqred");
+    set_err_token(token, HECMW_IO_HEC_E1700, "Jx required");
     return -1;
   }
   if (Jx <= 0) {
@@ -3376,7 +3376,7 @@ static int read_section_interface(union hecmw_io_section_item *sect_item) {
     token = HECMW_heclex_next_token();
     if (token != ',' && token != HECMW_HECLEX_NL) {
       set_err_token(token, HECMW_IO_HEC_E1700,
-                    "',' or NL reuqired after THICKNESS");
+                    "',' or NL required after THICKNESS");
       return -1;
     }
     if (token == HECMW_HECLEX_NL) break;
@@ -3390,7 +3390,7 @@ static int read_section_interface(union hecmw_io_section_item *sect_item) {
     } else if (token == HECMW_HECLEX_NL) {
       break;
     } else {
-      set_err_token(token, HECMW_IO_HEC_E1700, "GAPCON reuiqred");
+      set_err_token(token, HECMW_IO_HEC_E1700, "GAPCON required");
       return -1;
     }
 
@@ -3398,7 +3398,7 @@ static int read_section_interface(union hecmw_io_section_item *sect_item) {
     token = HECMW_heclex_next_token();
     if (token != ',' && token != HECMW_HECLEX_NL) {
       set_err_token(token, HECMW_IO_HEC_E1700,
-                    "',' or NL reuiqred after GAPCON");
+                    "',' or NL required after GAPCON");
       return -1;
     }
     if (token == HECMW_HECLEX_NL) break;
@@ -3412,7 +3412,7 @@ static int read_section_interface(union hecmw_io_section_item *sect_item) {
     } else if (token == HECMW_HECLEX_NL) {
       break;
     } else {
-      set_err_token(token, HECMW_IO_HEC_E1700, "GAPRAD1 reuiqred");
+      set_err_token(token, HECMW_IO_HEC_E1700, "GAPRAD1 required");
       return -1;
     }
 
@@ -3420,7 +3420,7 @@ static int read_section_interface(union hecmw_io_section_item *sect_item) {
     token = HECMW_heclex_next_token();
     if (token != ',' && token != HECMW_HECLEX_NL) {
       set_err_token(token, HECMW_IO_HEC_E1700,
-                    "',' or NL reuqired after GAPRAD1");
+                    "',' or NL required after GAPRAD1");
       return -1;
     }
     if (token == HECMW_HECLEX_NL) break;
@@ -3432,7 +3432,7 @@ static int read_section_interface(union hecmw_io_section_item *sect_item) {
     } else if (token == HECMW_HECLEX_NL) {
       HECMW_heclex_unput_token();
     } else {
-      set_err_token(token, HECMW_IO_HEC_E1700, "GAPRAD2 reuiqred");
+      set_err_token(token, HECMW_IO_HEC_E1700, "GAPRAD2 required");
       return -1;
     }
 
@@ -3698,7 +3698,7 @@ static int read_sgrp_data(char *sgrp) {
     /* ',' */
     token = HECMW_heclex_next_token();
     if (token != ',') {
-      set_err_token(token, HECMW_IO_HEC_E1800, "',' reuqired after element ID");
+      set_err_token(token, HECMW_IO_HEC_E1800, "',' required after element ID");
       return -1;
     }
 
@@ -3863,7 +3863,7 @@ static int read_zero(void) {
   /* NL */
   token = HECMW_heclex_next_token();
   if (token != HECMW_HECLEX_NL) {
-    set_err_token(token, HECMW_IO_HEC_E2000, "NL reqyured after !ZERO");
+    set_err_token(token, HECMW_IO_HEC_E2000, "NL required after !ZERO");
     return -1;
   }
 
@@ -3878,7 +3878,7 @@ static int read_zero(void) {
   /* NL */
   token = HECMW_heclex_next_token();
   if (token != HECMW_HECLEX_NL) {
-    set_err_token(token, HECMW_IO_HEC_E2000, "NL reqyured after ZERO");
+    set_err_token(token, HECMW_IO_HEC_E2000, "NL required after ZERO");
     return -1;
   }
 
@@ -3912,7 +3912,7 @@ static int read_connectivity(void) {
   token = HECMW_heclex_next_token();
   if (token != ',' && token != HECMW_HECLEX_NL) {
     set_err_token(token, HECMW_IO_HEC_E0200,
-                  "',' or NL reqyured after !CONNECTIVITY");
+                  "',' or NL required after !CONNECTIVITY");
     return -1;
   }
   if (token == HECMW_HECLEX_NL) {
@@ -3930,7 +3930,7 @@ static int read_connectivity(void) {
   /* = */
   token = HECMW_heclex_next_token();
   if (token != '=') {
-    set_err_token(token, HECMW_IO_HEC_E0200, "'=' reqyured after TYPE");
+    set_err_token(token, HECMW_IO_HEC_E0200, "'=' required after TYPE");
     return -1;
   }
 
@@ -3954,7 +3954,7 @@ static int read_connectivity(void) {
   /* NL */
   token = HECMW_heclex_next_token();
   if (token != HECMW_HECLEX_NL) {
-    set_err_token(token, HECMW_IO_HEC_E0200, "NL reqyured after TYPE value");
+    set_err_token(token, HECMW_IO_HEC_E0200, "NL required after TYPE value");
     return -1;
   }
 

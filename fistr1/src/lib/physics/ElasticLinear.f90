@@ -469,7 +469,7 @@ contains
 
     else
       !$omp critical
-      write(*,*) 'shell matl type isnot collect'
+      write(*,*) 'shell matl type is not correct'
       !$omp end critical
       stop
     endif

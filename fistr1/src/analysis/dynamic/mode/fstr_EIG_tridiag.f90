@@ -36,7 +36,7 @@ contains
     integer(kind=kint), intent(in) :: iter
     integer(kind=kint) :: NP, NDOF, NPNDOF
     integer(kind=kint) :: i, j, k, in, nget
-    integer(kind=kint) :: ierr, maxiter
+    integer(kind=kint) :: ierr, maxiter, n_conv
     real(kind=kreal)   :: resid, chk, sigma, tolerance
     real(kind=kreal), allocatable :: alpha(:), beta(:), temp(:)
     real(kind=kreal), allocatable :: L(:,:)
@@ -97,6 +97,7 @@ contains
 
     is_converge = .true.
     chk = 0.0d0
+    n_conv = 0
     ! Two extra modes absorb the reordering of modes sitting on the boundary of the requested set.
     do i = 1, min(nget+2, iter)
       in = iparm(i)
@@ -108,6 +109,7 @@ contains
       else
         is_converge = .false.
       endif
+      if(is_converge .and. i <= nget) n_conv = i
     enddo
     if(myrank == 0) write(*,"(i8,1pe12.5)")iter, chk
 
@@ -117,6 +119,16 @@ contains
       if(myrank == 0)then
         write(*,*)    '### WARNING: eigen analysis stopped at maxiter without convergence.'
         write(ILOG,*) '### WARNING: eigen analysis stopped at maxiter without convergence.'
+        if(n_conv > 1)then
+          write(*,'(a,i0,a)')    '              The lowest ', n_conv, ' modes satisfy the tolerance.'
+          write(ILOG,'(a,i0,a)') '              The lowest ', n_conv, ' modes satisfy the tolerance.'
+        else if(n_conv == 1)then
+          write(*,'(a)')    '              The lowest mode satisfies the tolerance.'
+          write(ILOG,'(a)') '              The lowest mode satisfies the tolerance.'
+        else
+          write(*,'(a)')    '              No mode satisfies the tolerance.'
+          write(ILOG,'(a)') '              No mode satisfies the tolerance.'
+        endif
       endif
       ! Only iter Ritz pairs exist. Reporting more would print entries of eigval and
       ! eigvec that no iteration has ever written.

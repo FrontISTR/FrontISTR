@@ -540,7 +540,7 @@ extern int HECMW_Group_incl(HECMW_Group group, int n, int *ranks,
   rtc = MPI_Group_incl(group, n, ranks, newgroup);
 
   if (rtc != MPI_SUCCESS) {
-    HECMW_set_error(HECMW_ALL_E1003, "MPI_Group_excl");
+    HECMW_set_error(HECMW_ALL_E1003, "MPI_Group_incl");
     goto error;
   }
 

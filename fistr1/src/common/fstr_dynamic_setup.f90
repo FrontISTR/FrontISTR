@@ -61,21 +61,21 @@ contains
     if(fstrDYNAMIC%idx_eqa == 11) then
       allocate( fstrDYNAMIC%DISP(ndof*nnod,3)  ,stat=ierror )
       if( ierror /= 0 ) then
-        write(idbg,*) 'stop due to allocation error <fstr_solve_LINEAR_DYNAMIC, DISP>'
+        write(idbg,*) 'stop due to allocation error <fstr_dynamic_alloc, DISP>'
         write(idbg,*) '  rank = ', hecMESH%my_rank,'  ierror = ',ierror
         call flush(idbg)
         call hecmw_abort( hecmw_comm_get_comm())
       end if
       allocate( fstrDYNAMIC%VEL (ndof*nnod,1)  ,stat=ierror )
       if( ierror /= 0 ) then
-        write(idbg,*) 'stop due to allocation error <fstr_solve_LINEAR_DYNAMIC, VEL>'
+        write(idbg,*) 'stop due to allocation error <fstr_dynamic_alloc, VEL>'
         write(idbg,*) '  rank = ', hecMESH%my_rank,'  ierror = ',ierror
         call flush(idbg)
         call hecmw_abort( hecmw_comm_get_comm())
       end if
       allocate( fstrDYNAMIC%ACC (ndof*nnod,1)  ,stat=ierror )
       if( ierror /= 0 ) then
-        write(idbg,*) 'stop due to allocation error <fstr_solve_LINEAR_DYNAMIC, ACC>'
+        write(idbg,*) 'stop due to allocation error <fstr_dynamic_alloc, ACC>'
         write(idbg,*) '  rank = ', hecMESH%my_rank,'  ierror = ',ierror
         call flush(idbg)
         call hecmw_abort( hecmw_comm_get_comm())
@@ -83,21 +83,21 @@ contains
     else
       allocate( fstrDYNAMIC%DISP(ndof*nnod,2)  ,stat=ierror )
       if( ierror /= 0 ) then
-        write(idbg,*) 'stop due to allocation error <fstr_solve_LINEAR_DYNAMIC, DISP>'
+        write(idbg,*) 'stop due to allocation error <fstr_dynamic_alloc, DISP>'
         write(idbg,*) '  rank = ', hecMESH%my_rank,'  ierror = ',ierror
         call flush(idbg)
         call hecmw_abort( hecmw_comm_get_comm())
       end if
       allocate( fstrDYNAMIC%VEL (ndof*nnod,2)  ,stat=ierror )
       if( ierror /= 0 ) then
-        write(idbg,*) 'stop due to allocation error <fstr_solve_LINEAR_DYNAMIC, VEL>'
+        write(idbg,*) 'stop due to allocation error <fstr_dynamic_alloc, VEL>'
         write(idbg,*) '  rank = ', hecMESH%my_rank,'  ierror = ',ierror
         call flush(idbg)
         call hecmw_abort( hecmw_comm_get_comm())
       end if
       allocate( fstrDYNAMIC%ACC (ndof*nnod,2)  ,stat=ierror )
       if( ierror /= 0 ) then
-        write(idbg,*) 'stop due to allocation error <fstr_solve_LINEAR_DYNAMIC, ACC>'
+        write(idbg,*) 'stop due to allocation error <fstr_dynamic_alloc, ACC>'
         write(idbg,*) '  rank = ', hecMESH%my_rank,'  ierror = ',ierror
         call flush(idbg)
         call hecmw_abort( hecmw_comm_get_comm())
@@ -107,21 +107,21 @@ contains
 
     allocate( fstrDYNAMIC%VEC1(ndof*nnod)    ,stat=ierror )
     if( ierror /= 0 ) then
-      write(idbg,*) 'stop due to allocation error <fstr_solve_LINEAR_DYNAMIC, VEC1>'
+      write(idbg,*) 'stop due to allocation error <fstr_dynamic_alloc, VEC1>'
       write(idbg,*) '  rank = ', hecMESH%my_rank,'  ierror = ',ierror
       call flush(idbg)
       call hecmw_abort( hecmw_comm_get_comm())
     end if
     allocate( fstrDYNAMIC%VEC2(ndof*nnod)    ,stat=ierror )
     if( ierror /= 0 ) then
-      write(idbg,*) 'stop due to allocation error <fstr_solve_LINEAR_DYNAMIC, VEC2>'
+      write(idbg,*) 'stop due to allocation error <fstr_dynamic_alloc, VEC2>'
       write(idbg,*) '  rank = ', hecMESH%my_rank,'  ierror = ',ierror
       call flush(idbg)
       call hecmw_abort( hecmw_comm_get_comm())
     end if
     allocate( fstrDYNAMIC%VEC3(ndof*nnod)    ,stat=ierror )
     if( ierror /= 0 ) then
-      write(idbg,*) 'stop due to allocation error <fstr_solve_LINEAR_DYNAMIC, VEC3>'
+      write(idbg,*) 'stop due to allocation error <fstr_dynamic_alloc, VEC3>'
       write(idbg,*) '  rank = ', hecMESH%my_rank,'  ierror = ',ierror
       call flush(idbg)
       call hecmw_abort( hecmw_comm_get_comm())
@@ -129,7 +129,7 @@ contains
     if( fstrDYNAMIC%idx_eqa == 2 ) then
       allocate( fstrDYNAMIC%HHT_FORCE(ndof*nnod)    ,stat=ierror )
       if( ierror /= 0 ) then
-        write(idbg,*) 'stop due to allocation error <fstr_solve_LINEAR_DYNAMIC, HHT_FORCE>'
+        write(idbg,*) 'stop due to allocation error <fstr_dynamic_alloc, HHT_FORCE>'
         write(idbg,*) '  rank = ', hecMESH%my_rank,'  ierror = ',ierror
         call flush(idbg)
         call hecmw_abort( hecmw_comm_get_comm())
@@ -148,28 +148,28 @@ contains
     if( associated(fstrDYNAMIC%DISP) )        &
       deallocate( fstrDYNAMIC%DISP    ,stat=ierror )
     if( ierror /= 0 ) then
-      write(idbg,*) 'stop due to deallocation error <fstr_solve_LINEAR_DYNAMIC, DISP>'
+      write(idbg,*) 'stop due to deallocation error <fstr_dynamic_finalize, DISP>'
       call flush(idbg)
       call hecmw_abort( hecmw_comm_get_comm())
     end if
     if( associated(fstrDYNAMIC%VEL) )        &
       deallocate( fstrDYNAMIC%VEL     ,stat=ierror )
     if( ierror /= 0 ) then
-      write(idbg,*) 'stop due to deallocation error <fstr_solve_LINEAR_DYNAMIC, VEL>'
+      write(idbg,*) 'stop due to deallocation error <fstr_dynamic_finalize, VEL>'
       call flush(idbg)
       call hecmw_abort( hecmw_comm_get_comm())
     end if
     if( associated(fstrDYNAMIC%ACC) )        &
       deallocate( fstrDYNAMIC%ACC     ,stat=ierror )
     if( ierror /= 0 ) then
-      write(idbg,*) 'stop due to deallocation error <fstr_solve_LINEAR_DYNAMIC, ACC>'
+      write(idbg,*) 'stop due to deallocation error <fstr_dynamic_finalize, ACC>'
       call flush(idbg)
       call hecmw_abort( hecmw_comm_get_comm())
     end if
     if( associated(fstrDYNAMIC%HHT_FORCE) ) then
       deallocate( fstrDYNAMIC%HHT_FORCE    ,stat=ierror )
       if( ierror /= 0 ) then
-        write(idbg,*) 'stop due to deallocation error <fstr_solve_LINEAR_DYNAMIC, HHT_FORCE>'
+        write(idbg,*) 'stop due to deallocation error <fstr_dynamic_finalize, HHT_FORCE>'
         call flush(idbg)
         call hecmw_abort( hecmw_comm_get_comm())
       end if
@@ -177,21 +177,21 @@ contains
     if( associated(fstrDYNAMIC%VEC1) )        &
       deallocate( fstrDYNAMIC%VEC1    ,stat=ierror )
     if( ierror /= 0 ) then
-      write(idbg,*) 'stop due to deallocation error <fstr_solve_LINEAR_DYNAMIC, VEC1>'
+      write(idbg,*) 'stop due to deallocation error <fstr_dynamic_finalize, VEC1>'
       call flush(idbg)
       call hecmw_abort( hecmw_comm_get_comm())
     end if
     if( associated(fstrDYNAMIC%VEC2) )        &
       deallocate( fstrDYNAMIC%VEC2    ,stat=ierror )
     if( ierror /= 0 ) then
-      write(idbg,*) 'stop due to deallocation error <fstr_solve_LINEAR_DYNAMIC, VEC2>'
+      write(idbg,*) 'stop due to deallocation error <fstr_dynamic_finalize, VEC2>'
       call flush(idbg)
       call hecmw_abort( hecmw_comm_get_comm())
     end if
     if( associated(fstrDYNAMIC%VEC3) )        &
       deallocate( fstrDYNAMIC%VEC3    ,stat=ierror )
     if( ierror /= 0 ) then
-      write(idbg,*) 'stop due to deallocation error <fstr_solve_LINEAR_DYNAMIC, VEC3>'
+      write(idbg,*) 'stop due to deallocation error <fstr_dynamic_finalize, VEC3>'
       call flush(idbg)
       call hecmw_abort( hecmw_comm_get_comm())
     end if

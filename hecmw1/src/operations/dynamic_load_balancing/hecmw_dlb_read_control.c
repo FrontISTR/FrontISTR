@@ -40,10 +40,11 @@ void HECMW_dlb_get_string_item(char *para, char *buf, int *start_location,
   i = *start_location;
   while ((buf[i] == ',') || (buf[i] == ' ') || (buf[i] == '=')) i++;
   if (buf[i] == '\n') {
-    fprintf(stderr, "No string value for %s\n", para);
-    HECMW_dlb_print_exit(
-        "ERROR: HEC-MW-VIS-E0002: The control parameter format error: should "
-        "start from !");
+    fprintf(stderr,
+            "ERROR: HEC-MW-VIS-E0002: The control parameter format error: No "
+            "string value for %s\n",
+            para);
+    HECMW_dlb_print_exit("Please re-input and run again!");
   }
   j = 0;
   while ((buf[i] != ' ') && (buf[i] != ',') && (buf[i] != '\n')) {
@@ -64,9 +65,11 @@ int HECMW_dlb_get_int_item(char *para, char *buf, int *start_location) {
   i = *start_location;
   while ((buf[i] == ',') || (buf[i] == ' ') || (buf[i] == '=')) i++;
   if (buf[i] == '\n') {
-    HECMW_dlb_print_exit(
-        "ERROR: HEC-MW-VIS-E0003:The control parameter format error:No integer "
-        "value for %s");
+    fprintf(stderr,
+            "ERROR: HEC-MW-VIS-E0003:The control parameter format error:No "
+            "integer value for %s\n",
+            para);
+    HECMW_dlb_print_exit("Please re-input and run again!");
   }
   j = 0;
   while ((buf[i] != ' ') && (buf[i] != ',') && (buf[i] != '\n')) {
@@ -92,7 +95,7 @@ double HECMW_dlb_get_double_item(char *para, char *buf, int *start_location) {
   i = *start_location;
   while ((buf[i] == ',') || (buf[i] == ' ') || (buf[i] == '=')) i++;
   if (buf[i] == '\n') {
-    fprintf(stderr, "No integer value for %s\n", para);
+    fprintf(stderr, "No real value for %s\n", para);
     HECMW_dlb_print_exit("The control parameter format error:!");
   }
   j = 0;

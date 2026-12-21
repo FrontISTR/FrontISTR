@@ -279,7 +279,7 @@ contains
           if ( hecMESH%section_ID(icel) == isect ) then
             iS = hecMESH%elem_node_index(icel-1)+1
             iE = hecMESH%elem_node_index(icel)
-            if( iE-iS+1 /= 4 ) stop "error in add_elemments_smoothed_by_node(1)"
+            if( iE-iS+1 /= 4 ) stop "error in create_node_smoothed_elements"
             nodlocal(1:4) = hecMESH%elem_node_item(is:iE)
             call reorder_tet1( i, nodlocal )
             if( HECMW_varray_int_get_nitem(nselems(n_nselems)) == 0 ) call HECMW_varray_int_add( nselems(n_nselems), nodlocal(1) )
@@ -451,7 +451,7 @@ contains
           if ( hecMESH%section_ID(icel) == isect ) then
             iS = hecMESH%elem_node_index(icel-1)+1
             iE = hecMESH%elem_node_index(icel)
-            if( iE-iS+1 /= 4 ) stop "error in add_elemments_smoothed_by_node(1)"
+            if( iE-iS+1 /= 4 ) stop "error in create_edge_smoothed_elements"
             nodlocal(1:4) = hecMESH%elem_node_item(is:iE)
             call reorder_tet1_edge( edges(2*i-1), edges(2*i), nodlocal )
             if( HECMW_varray_int_get_nitem(eselems(n_eselems)) == 0 ) &

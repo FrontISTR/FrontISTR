@@ -44,10 +44,11 @@ void get_string_item(char *para, char *buf, int *start_location,
   i = *start_location;
   while ((buf[i] == ',') || (buf[i] == ' ') || (buf[i] == '=')) i++;
   if (buf[i] == '\n') {
-    fprintf(stderr, "No string value for %s\n", para);
-    HECMW_vis_print_exit(
-        "ERROR: HEC-MW-VIS-E0002: The control parameter format error: should "
-        "start from !");
+    fprintf(stderr,
+            "ERROR: HEC-MW-VIS-E0002: The control parameter format error: No "
+            "string value for %s\n",
+            para);
+    HECMW_vis_print_exit("Please re-input and run again!");
   }
   j = 0;
   while ((buf[i] != ' ') && (buf[i] != ',') && (buf[i] != '\n')) {
@@ -68,9 +69,11 @@ int get_int_item(char *para, char *buf, int *start_location) {
   i = *start_location;
   while ((buf[i] == ',') || (buf[i] == ' ') || (buf[i] == '=')) i++;
   if (buf[i] == '\n') {
-    HECMW_vis_print_exit(
-        "ERROR: HEC-MW-VIS-E0003:The control parameter format error:No integer "
-        "value for %s");
+    fprintf(stderr,
+            "ERROR: HEC-MW-VIS-E0003:The control parameter format error:No "
+            "integer value for %s\n",
+            para);
+    HECMW_vis_print_exit("Please re-input and run again!");
   }
   j = 0;
   while ((buf[i] != ' ') && (buf[i] != ',') && (buf[i] != '\n')) {
@@ -97,7 +100,7 @@ double get_double_item(char *para, char *buf, int *start_location) {
   i = *start_location;
   while ((buf[i] == ',') || (buf[i] == ' ') || (buf[i] == '=')) i++;
   if (buf[i] == '\n') {
-    fprintf(stderr, "No integer value for %s\n", para);
+    fprintf(stderr, "No real value for %s\n", para);
     HECMW_vis_print_exit("The control parameter format error:!");
   }
   j = 0;
@@ -1250,13 +1253,13 @@ HECMW_vis_print_exit("Please re-input again");
             if (stat_para[62] == 0) sf[k].deform_style  = 1;
             if ((sf[k].initial_style < 0) || (sf[k].initial_style > 4)) {
               fprintf(stderr,
-                      "ERROR: HEC-MW-VIS-E1037: initial_display_style should "
+                      "ERROR: HEC-MW-VIS-E1037: initial_style should "
                       "be in (0, 4)");
               HECMW_vis_print_exit("Please re-input again");
             }
             if ((sf[k].deform_style < 0) || (sf[k].deform_style > 4)) {
               fprintf(stderr,
-                      "ERROR: HEC-MW-VIS-E1037: deform_display_style should be "
+                      "ERROR: HEC-MW-VIS-E1037: deform_style should be "
                       "in (0, 4)");
               HECMW_vis_print_exit("Please re-input again");
             }
@@ -1407,8 +1410,8 @@ HECMW_vis_print_exit("Please re-input again");
             (stat_para[35] == 0)) {
           fprintf(stderr,
                   "ERROR: HEC-MW-VIS-E1014: For color_mapping_style =2 or 3, "
-                  "the interval_point should be defined\n");
-          HECMW_vis_print_exit("Please re-input the interval_point");
+                  "interval_mapping should be defined\n");
+          HECMW_vis_print_exit("Please re-input the interval_mapping");
         }
         if (stat_para[36] == 0) {
           sr->rotate_style         = 0;
@@ -1450,13 +1453,13 @@ HECMW_vis_print_exit("Please re-input again");
 
         if ((sr->color_mapping_bar_on == 1) && (sr->xr < 40)) {
           fprintf(stderr,
-                  "ERROR: HEC-MW-VIS-E1018: x resolution should be larger than "
+                  "ERROR: HEC-MW-VIS-E1018: x resolution should be at least "
                   "40 for adding color_mapping_bar case\n");
           HECMW_vis_print_exit("please reinput x resolution");
         }
         if ((sr->scale_marking_on == 1) && (sr->xr < 65)) {
           fprintf(stderr,
-                  "ERROR: HEC-MW-VIS-E1019: x resolution should be larger than "
+                  "ERROR: HEC-MW-VIS-E1019: x resolution should be at least "
                   "65 for adding color_mapping and scale marking case\n");
           HECMW_vis_print_exit("please re-input x resolution again");
         }
@@ -1497,8 +1500,8 @@ HECMW_vis_print_exit("Please re-input again");
         if (stat_para[43] == 0) sr->font_size = 1.0;
         if (sr->font_size < 1.0 - EPSILON) {
           fprintf(stderr,
-                  "ERROR: HEC-MW-VIS-E1023: font_size parameters cannot be "
-                  "between 1.0 and 4.0\n");
+                  "ERROR: HEC-MW-VIS-E1023: font_size cannot be less than "
+                  "1.0\n");
           HECMW_vis_print_exit("Please re-input and run again");
         }
         if (sr->font_size > 4.0) sr->font_size      = 4.0;
@@ -1543,8 +1546,8 @@ HECMW_vis_print_exit("Please re-input again");
         if ((sr->transfer_function_style < 1) ||
             (sr->transfer_function_style > 9)) {
           fprintf(stderr,
-                  "ERROR: HEC-MW-VIS-E1028: transfer_function_style should be "
-                  "between 1 and 8\n");
+                  "ERROR: HEC-MW-VIS-E1028: opacity_mapping_style should be "
+                  "between 1 and 9\n");
           HECMW_vis_print_exit("Please re-input and run again");
         }
         if ((stat_para[50] == 1) && (sr->opa_value < 0)) {
@@ -1557,25 +1560,25 @@ HECMW_vis_print_exit("Please re-input again");
              (sr->transfer_function_style == 4)) &&
             (stat_para[51] == 0)) {
           fprintf(stderr,
-                  "ERROR: HEC-MW-VIS-E1030:When transfer_function_style =3 or "
+                  "ERROR: HEC-MW-VIS-E1030:When opacity_mapping_style =3 or "
                   "4, num_of_features should be defined\n");
           HECMW_vis_print_exit("Please re-input the num_of_features");
         }
         if ((stat_para[51] == 1) && (sr->num_of_features <= 0)) {
           fprintf(stderr,
-                  "ERROR: HEC-MW-VIS-E1031: When transfer_function_style =3 or "
+                  "ERROR: HEC-MW-VIS-E1031: When opacity_mapping_style =3 or "
                   "4, num_of_features should be greater than 0\n");
           HECMW_vis_print_exit("Please re-input and run again");
         }
         if ((stat_para[51] == 1) && (stat_para[52] == 0)) {
           fprintf(stderr,
-                  "ERROR: HEC-MW-VIS-E1032:For transfer_function_style =3 or "
-                  "4, feature_points should be defined\n");
+                  "ERROR: HEC-MW-VIS-E1032:For opacity_mapping_style =3 or "
+                  "4, fea_point should be defined\n");
           HECMW_vis_print_exit("Please re-input your control file");
         }
         if ((sr->transfer_function_style == 8) && (stat_para[53] == 0)) {
           fprintf(stderr,
-                  "ERROR: HEC-MW-VIS-E1033:For transfer_function_style=8, "
+                  "ERROR: HEC-MW-VIS-E1033:For opacity_mapping_style=8, "
                   "lookup_filename should be specified\n");
           HECMW_vis_print_exit("Please re-input the filename");
         }
@@ -1590,7 +1593,7 @@ HECMW_vis_print_exit("Please re-input again");
         if ((sr->boundary_line_on < 0) || (sr->boundary_line_on > 1)) {
           fprintf(
               stderr,
-              "ERROR: HEC-MW-VIS-E1035: histogram_on value should be 0 or 1");
+              "ERROR: HEC-MW-VIS-E1035: boundary_line_on value should be 0 or 1");
           HECMW_vis_print_exit("Please re-input again");
         }
         if (stat_para[56] == 0) {
@@ -2153,9 +2156,9 @@ if((stat_para[12]==1) && (vr->surface_opacity<0.0)) {
       if (((vr->color_mapping_style == 2) || (vr->color_mapping_style == 3)) &&
           (stat_para[15] == 0)) {
         fprintf(stderr,
-                "ERROR: HEC-MW-VIS-E1014:For color_mapping_style =2 or 3, the "
-                "interval_point should be defined\n");
-        HECMW_vis_print_exit("Please re-input the interval_point");
+                "ERROR: HEC-MW-VIS-E1014:For color_mapping_style =2 or 3, "
+                "interval_mapping should be defined\n");
+        HECMW_vis_print_exit("Please re-input the interval_mapping");
       }
       if (stat_para[16] == 0) {
         stat_para[16]               = 1;
@@ -2166,7 +2169,7 @@ if((stat_para[12]==1) && (vr->surface_opacity<0.0)) {
       if ((vr->transfer_function_style < 1) ||
           (vr->transfer_function_style > 8)) {
         fprintf(stderr,
-                "ERROR: HEC-MW-VIS-E1028:transfer_function_style should be "
+                "ERROR: HEC-MW-VIS-E1028:opacity_mapping_style should be "
                 "between 1 and 8\n");
         HECMW_vis_print_exit("Please re-input and run again");
       }
@@ -2181,25 +2184,25 @@ if((stat_para[12]==1) && (vr->surface_opacity<0.0)) {
            (vr->transfer_function_style == 4)) &&
           (stat_para[18] == 0)) {
         fprintf(stderr,
-                "ERROR: HEC-MW-VIS-E1030:When transfer_function_style =3 or 4, "
+                "ERROR: HEC-MW-VIS-E1030:When opacity_mapping_style =3 or 4, "
                 "num_of_features should be defined\n");
         HECMW_vis_print_exit("Please re-input the num_of_features");
       }
       if ((stat_para[18] == 1) && (vr->num_of_features <= 0)) {
         fprintf(stderr,
-                "ERROR: HEC-MW-VIS-E1031:When transfer_function_style =3 or 4, "
+                "ERROR: HEC-MW-VIS-E1031:When opacity_mapping_style =3 or 4, "
                 "num_of_features should be greater than 0\n");
         HECMW_vis_print_exit("Please re-input and run again");
       }
       if ((stat_para[18] == 1) && (stat_para[19] == 0)) {
         fprintf(stderr,
-                "ERROR: HEC-MW-VIS-E1032:For transfer_function_style =3 or 4, "
+                "ERROR: HEC-MW-VIS-E1032:For opacity_mapping_style =3 or 4, "
                 "feature_points should be defined\n");
         HECMW_vis_print_exit("Please re-input your control file");
       }
       if ((vr->transfer_function_style == 8) && (stat_para[20] == 0)) {
         fprintf(stderr,
-                "ERROR: HEC-MW-VIS-E1033:For transfer_function_style=8, "
+                "ERROR: HEC-MW-VIS-E1033:For opacity_mapping_style=8, "
                 "lookup_filename should be specified\n");
         HECMW_vis_print_exit("Please re-input the filename");
       }
@@ -2228,13 +2231,13 @@ if((stat_para[12]==1) && (vr->surface_opacity<0.0)) {
 
       if ((vr->color_mapping_bar_on == 1) && (vr->xr < 40)) {
         fprintf(stderr,
-                "ERROR: HEC-MW-VIS-E1018:x resolution should be larger than 40 "
+                "ERROR: HEC-MW-VIS-E1018:x resolution should be at least 40 "
                 "for adding color_mapping_bar case\n");
         HECMW_vis_print_exit("please reinput x resolution");
       }
       if ((vr->scale_marking_on == 1) && (vr->xr < 65)) {
         fprintf(stderr,
-                " ERROR: HEC-MW-VIS-E1019: x resolution should be larger than "
+                " ERROR: HEC-MW-VIS-E1019: x resolution should be at least "
                 "65 for adding color_mapping and scale marking case\n");
         HECMW_vis_print_exit("please re-input x resolution again");
       }
@@ -2327,8 +2330,8 @@ on case\n");
       if (stat_para[35] == 0) vr->font_size = 1.0;
       if (vr->font_size < 1.0 - EPSILON) {
         fprintf(stderr,
-                "ERROR: HEC-MW-VIS-E1023: font_size parameters cannot be "
-                "between 1.0 and 4.0\n");
+                "ERROR: HEC-MW-VIS-E1023: font_size cannot be less than "
+                "1.0\n");
         HECMW_vis_print_exit("Please re-input and run again");
       }
       if (vr->font_size > 4.0) vr->font_size      = 4.0;
@@ -2374,21 +2377,21 @@ on case\n");
       if (stat_para[42] == 0) vr->specified_level[1] = 0;
       if (vr->specified_level[0] < 0) {
         fprintf(stderr,
-                "ERROR: HEC-MW-VIS-E1046: x_specified_level should be greater "
+                "ERROR: HEC-MW-VIS-E1046: x_specified_level cannot be less "
                 "than 0\n");
         HECMW_vis_print_exit("Please input and run again");
       }
       if (stat_para[43] == 0) vr->specified_level[1] = 0;
       if (vr->specified_level[1] < 0) {
         fprintf(stderr,
-                "ERROR: HEC-MW-VIS-E1047: y_specified_level should be greater "
+                "ERROR: HEC-MW-VIS-E1047: y_specified_level cannot be less "
                 "than 0\n");
         HECMW_vis_print_exit("Please input and run again");
       }
       if (stat_para[44] == 0) vr->specified_level[2] = 0;
       if (vr->specified_level[2] < 0) {
         fprintf(stderr,
-                "ERROR: HEC-MW-VIS-E1048: z_specified_level should be greater "
+                "ERROR: HEC-MW-VIS-E1048: z_specified_level cannot be less "
                 "than 0\n");
         HECMW_vis_print_exit("Please input and run again");
       }

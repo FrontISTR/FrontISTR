@@ -90,8 +90,10 @@ contains
 
         else
           !$omp critical
-          write(*,*)"** error setMASS"
+          write(*,*) '###ERROR### : Element type not supported for heat conduction analysis'
+          write(*,*) ' ic_type = ', ic_type
           !$omp end critical
+          call fstr_abort( HECMW_EXIT_MODEL )
         endif
 
         do ip = 1, nn
