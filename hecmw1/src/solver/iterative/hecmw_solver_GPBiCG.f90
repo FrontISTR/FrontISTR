@@ -385,8 +385,8 @@ contains
       call hecmw_InnerProduct_R_nocomm(hecMESH, NDOF, WW(:,T ), WW(:,TT), CG(3)) ! r.s
 
       if (iter.gt.1) then
-        call hecmw_InnerProduct_R_nocomm(hecMESH, NDOF, WW(:,Y ), WW(:,Y ), CG(4)) ! myu
-        call hecmw_InnerProduct_R_nocomm(hecMESH, NDOF, WW(:,Y ), WW(:,TT), CG(5)) ! nyu
+        call hecmw_InnerProduct_R_nocomm(hecMESH, NDOF, WW(:,Y ), WW(:,Y ), CG(4)) ! mu
+        call hecmw_InnerProduct_R_nocomm(hecMESH, NDOF, WW(:,Y ), WW(:,TT), CG(5)) ! nu
         call hecmw_InnerProduct_R_nocomm(hecMESH, NDOF, WW(:,Y ), WW(:,T ), CG(6)) ! omega
         S_TIME= HECMW_WTIME()
         call hecmw_allreduce_R(hecMESH, CG, 6, HECMW_SUM)
@@ -396,8 +396,8 @@ contains
           gamma1 = 0.d0
           gamma2 = 0.d0
         else
-          gamma1 = CG(6)/CG(4) ! omega / myu
-          gamma2 = CG(5)/CG(4) ! nyu / myu
+          gamma1 = CG(6)/CG(4) ! omega / mu
+          gamma2 = CG(5)/CG(4) ! nu / mu
         endif
       else
         S_TIME= HECMW_WTIME()
