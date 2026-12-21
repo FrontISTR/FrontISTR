@@ -270,7 +270,7 @@ contains
 
           do ik = iS0, iE0
             in = hecMESH%node_group%grp_item(ik)
-            do idof = idofS, idofE
+            do idof = idofS, min(idofE, ndof)
               unode_tmp( ndof*(in-1)+idof ) = RHS
             enddo
           enddo

@@ -96,7 +96,7 @@ contains
         do ik = iS0, iE0
           in = hecMESH%node_group%grp_item(ik)
 
-          do idof = idofS, idofE
+          do idof = idofS, min(idofE, ndof)
             call hecmw_ebc_set(hecEBC, in, idof, RHS)
             if( fstr_is_contact_active() .and. fstrPARAM%contact_algo == kcaSLagrange  &
                 .and. fstrPARAM%nlgeom .and. fstrDYNAMIC%idx_resp == 1 )  then
@@ -181,7 +181,7 @@ contains
         do ik = iS0, iE0
           in = hecMESH%node_group%grp_item(ik)
 
-          do idof = idofS, idofE
+          do idof = idofS, min(idofE, NDOF)
             hecMAT%B        (NDOF*in-(NDOF-idof)) = RHS
             fstrDYNAMIC%VEC1(NDOF*in-(NDOF-idof)) = 1.0d0
           end do
@@ -237,7 +237,7 @@ contains
       do ik = iS0, iE0
         in = hecMESH%node_group%grp_item(ik)
 
-        do idof = idofS, idofE
+        do idof = idofS, min(idofE, NDOF)
           fstrDYNAMIC%DISP(NDOF*in-(NDOF-idof),1) = RHS
         end do
       enddo
@@ -313,7 +313,7 @@ contains
         do ik = iS0, iE0
           in = hecMESH%node_group%grp_item(ik)
 
-          do idof = idofS, idofE
+          do idof = idofS, min(idofE, NDOF)
             hecMAT%B(NDOF*in-(NDOF-idof)) = RHS*fstrDYNAMIC%VEC1(NDOF*in-(NDOF-idof))
         !    fstrDYNAMIC%VEC1(NDOF*in-(NDOF-idof)) = 1.0d0
           end do

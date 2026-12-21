@@ -164,7 +164,7 @@ contains
 
         do ik = iS0, iE0
           in = hecMESH%node_group%grp_item(ik)
-          do idof = idofS, idofE
+          do idof = idofS, min(idofE, NDOF)
 
             if( present(iter) ) then   ! increment
               if( iter>1 ) then
@@ -260,7 +260,7 @@ contains
 
         do ik = iS0, iE0
           in = hecMESH%node_group%grp_item(ik)
-          do idof = idofS, idofE
+          do idof = idofS, min(idofE, NDOF)
             RHS = fstrDYNAMIC%DISP(NDOF*in-(NDOF-idof),3)    &
               + c1*RHS0
             hecMAT%B        (NDOF*in-(NDOF-idof)) = RHS
@@ -356,7 +356,7 @@ contains
       do ik = iS0, iE0
         in = hecMESH%node_group%grp_item(ik)
 
-        do idof = idofS, idofE
+        do idof = idofS, min(idofE, NDOF)
           fstrDYNAMIC%VEL (NDOF*in-(NDOF-idof),1) = RHS
         end do
       enddo
@@ -459,7 +459,7 @@ contains
 
         do ik = iS0, iE0
           in = hecMESH%node_group%grp_item(ik)
-          do idof = idofS, idofE
+          do idof = idofS, min(idofE, NDOF)
             RHS = fstrDYNAMIC%DISP(NDOF*in-(NDOF-idof),3)    &
               + c1*RHS0
             hecMAT%B(NDOF*in-(NDOF-idof)) = RHS* fstrDYNAMIC%VEC1(NDOF*in-(NDOF-idof))

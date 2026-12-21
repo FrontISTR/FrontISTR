@@ -118,7 +118,7 @@ contains
           idof1 = 1
           idof2 = min(ndof,3)
         end if
-        do idof=idof1,idof2
+        do idof=idof1,min(idof2,ndof)
           B( ndof*(in-1) + idof ) = 0.d0
         enddo
       enddo
@@ -164,7 +164,7 @@ contains
           idof1 = 1
           idof2 = min(ndof,3)
         end if
-        do idof=idof1,idof2
+        do idof=idof1,min(idof2,ndof)
           held(ndof*(in-1)+idof) = .true.
           fstrSOLID%REACTION(ndof*(in-1)+idof) = fstrSOLID%QFORCE(ndof*(in-1)+idof)
           !count embed force as reaction force
@@ -191,7 +191,7 @@ contains
         end if
         do ik= iS0, iE0
           in   = hecMESH%node_group%grp_item(ik)
-          do idof=idof1,idof2
+          do idof=idof1,min(idof2,ndof)
             held(ndof*(in-1)+idof) = .true.
             fstrSOLID%REACTION(ndof*(in-1)+idof) = fstrSOLID%QFORCE(ndof*(in-1)+idof)
           enddo
@@ -212,7 +212,7 @@ contains
         idof2 = ityp - idof1*10
         do ik= iS0, iE0
           in   = hecMESH%node_group%grp_item(ik)
-          do idof=idof1,idof2
+          do idof=idof1,min(idof2,ndof)
             held(ndof*(in-1)+idof) = .true.
             fstrSOLID%REACTION(ndof*(in-1)+idof) = fstrSOLID%QFORCE(ndof*(in-1)+idof)
           enddo
