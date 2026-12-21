@@ -524,7 +524,7 @@ contains
         call fetch_TableData( MC_ORTHOEXP, gausses(LX)%pMaterial%dict, alpo(:), ierr, ina )
         if( ierr ) stop "Fails in fetching orthotropic expansion coefficient!"
       else
-        call fetch_TableData( MC_THEMOEXP, gausses(LX)%pMaterial%dict, outa(:), ierr, ina )
+        call fetch_TableData( MC_THERMOEXP, gausses(LX)%pMaterial%dict, outa(:), ierr, ina )
         if( ierr ) outa(1) = gausses(LX)%pMaterial%variables(M_EXPANSION)
         alp = outa(1)
       end if
@@ -533,7 +533,7 @@ contains
         call fetch_TableData( MC_ORTHOEXP, gausses(LX)%pMaterial%dict, alpo0(:), ierr, ina )
         if( ierr ) stop "Fails in fetching orthotropic expansion coefficient!"
       else
-        call fetch_TableData( MC_THEMOEXP, gausses(LX)%pMaterial%dict, outa(:), ierr, ina )
+        call fetch_TableData( MC_THERMOEXP, gausses(LX)%pMaterial%dict, outa(:), ierr, ina )
         if( ierr ) outa(1) = gausses(LX)%pMaterial%variables(M_EXPANSION)
         alp0 = outa(1)
       end if

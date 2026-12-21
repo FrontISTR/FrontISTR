@@ -382,7 +382,7 @@ contains
     integer(kind=kint) :: ndof, i, icel, icel0, ig
     real(kind=kreal), allocatable :: totload(:)
     real(kind=kreal) :: factor
-    real(kind=kreal) :: extenal_work, internal_work
+    real(kind=kreal) :: external_work, internal_work
 
     ndof = hecMAT%NDOF
     factor = fstrSOLID%factor(2)
@@ -412,14 +412,14 @@ contains
       enddo
       call hecmw_allreduce_R1(hecMESH, internal_work, hecmw_sum)
       ! calc external work
-      call hecmw_innerProduct_R(hecMESH,ndof,totload,fstrSOLID%dunode,extenal_work)      
-      potential = internal_work - extenal_work
+      call hecmw_innerProduct_R(hecMESH,ndof,totload,fstrSOLID%dunode,external_work)      
+      potential = internal_work - external_work
     else if( ptype == 2 ) then ! multiply internal force with displacement
       ! calc internal work
       call hecmw_innerProduct_R(hecMESH,ndof,0.5d0*(fstrSOLID%QFORCE+fstrSOLID%QFORCE_bak),fstrSOLID%dunode,internal_work)
       ! calc external work
-      call hecmw_innerProduct_R(hecMESH,ndof,totload,fstrSOLID%dunode,extenal_work)
-      potential = internal_work - extenal_work
+      call hecmw_innerProduct_R(hecMESH,ndof,totload,fstrSOLID%dunode,external_work)
+      potential = internal_work - external_work
     else if( ptype == 3 ) then ! norm of residual
       ! Consider internal force
       totload(:) = fstrSOLID%QFORCE(:) - totload(:)
@@ -431,7 +431,7 @@ contains
     else
       stop "ptype error in fstr_get_potential"
     endif
-    !write(IMSG,*) "internal_work,extenal_work",internal_work,extenal_work
+    !write(IMSG,*) "internal_work,external_work",internal_work,external_work
   end function fstr_get_potential
 
   function fstr_get_potential_with_X(cstep,hecMESH,hecMAT,fstrSOLID,ptype) result(potential)

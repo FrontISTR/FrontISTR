@@ -89,7 +89,7 @@ module mMaterial
   integer(kind=kint), parameter :: D3            = -1
   integer(kind=kint), parameter :: PlaneStress   = 1
   integer(kind=kint), parameter :: PlaneStrain   = 0
-  integer(kind=kint), parameter :: AxisSymetric  = 2
+  integer(kind=kint), parameter :: AxisSymmetric = 2
   integer(kind=kint), parameter :: Shell         = 3
 
   ! Material constants are saved in an array of size 100 and their physical meaning
@@ -118,7 +118,7 @@ module mMaterial
   integer(kind=kint), parameter :: M_BEAM_ANGLE5 = 27
   integer(kind=kint), parameter :: M_BEAM_ANGLE6 = 28
 
-  integer(kind=kint), parameter :: M_VISCOCITY = 29
+  integer(kind=kint), parameter :: M_VISCOSITY = 29
 
   ! additional plastic constitutive parameter
   integer(kind=kint), parameter :: M_PLCONST6 = 30
@@ -146,7 +146,7 @@ module mMaterial
   character(len=DICT_KEY_LENGTH) :: MC_ORTHOSTIFFNESS= 'ORTHOSTIFFNESS'  ! ortho elastic stiffness
   character(len=DICT_KEY_LENGTH) :: MC_HYPERELASTIC= 'HYPERELASTIC'  ! hyperelastic constants
   character(len=DICT_KEY_LENGTH) :: MC_YIELD = 'YIELD'               ! plastic strain, yield stress
-  character(len=DICT_KEY_LENGTH) :: MC_THEMOEXP = 'THEMOEXP'         ! thermo expansion coefficient
+  character(len=DICT_KEY_LENGTH) :: MC_THERMOEXP = 'THERMOEXP'       ! thermo expansion coefficient
   character(len=DICT_KEY_LENGTH) :: MC_ORTHOEXP = 'ORTHOEXP'         ! thermo expansion coefficient
   character(len=DICT_KEY_LENGTH) :: MC_VISCOELASTIC = 'VISCOELASTIC' ! Prony coeff only curr.
   character(len=DICT_KEY_LENGTH) :: MC_NORTON = 'NORTON'             ! NOrton's creep law
@@ -299,7 +299,7 @@ contains
       case( HECMW_SECT_OPT_PSTRAIN, HECMW_SECT_OPT_PSTRAIN_RI )
         getSectType = PlaneStrain
       case( HECMW_SECT_OPT_ASYMMETRY, HECMW_SECT_OPT_ASYMMETRY_RI )
-        getSectType = AxisSymetric
+        getSectType = AxisSymmetric
       case default
         stop "Section type not defined"
     end select

@@ -640,7 +640,7 @@ contains
 
     ina2(1) = tempc
 
-    call fetch_TableData( MC_THEMOEXP, gausses(1)%pMaterial%dict, outa2(:), ierr, ina2 )
+    call fetch_TableData( MC_THERMOEXP, gausses(1)%pMaterial%dict, outa2(:), ierr, ina2 )
 
     if( ierr ) stop "Fails in fetching expansion coefficient!"
 
@@ -650,7 +650,7 @@ contains
 
     ina2(1) = temp0
 
-    call fetch_TableData( MC_THEMOEXP, gausses(1)%pMaterial%dict, outa2(:), ierr, ina2 )
+    call fetch_TableData( MC_THERMOEXP, gausses(1)%pMaterial%dict, outa2(:), ierr, ina2 )
 
     if( ierr ) stop "Fails in fetching expansion coefficient!"
 

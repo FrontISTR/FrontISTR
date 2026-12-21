@@ -335,7 +335,7 @@ void CNFDB_507::Read(CNFData *nfd) {
   nfd->ReadRecord(buff, "FFF", &nl_conv[0], &nl_conv[1], &nl_conv[2]);
   // #15
   nfd->ReadLineEx(buff);
-  nfd->ReadRecord(buff, "FFFFFF", &nl_fstress, &nl_lseach_tol, &nl_mxadj_init,
+  nfd->ReadRecord(buff, "FFFFFF", &nl_fstress, &nl_lsearch_tol, &nl_mxadj_init,
                   &nl_max_rot, &nl_stab_tol, &nl_time_inc);
   // #16
   nfd->ReadLineEx(buff);
@@ -541,7 +541,7 @@ void CNFDB_507::WriteData(class CNFData *nfd, FILE *fp) {
   // #14
   nfd->WriteData(fp, "FFFn", nl_conv[0], nl_conv[1], nl_conv[2]);
   // #15
-  nfd->WriteData(fp, "FFFFFFn", nl_fstress, nl_lseach_tol, nl_mxadj_init,
+  nfd->WriteData(fp, "FFFFFFn", nl_fstress, nl_lsearch_tol, nl_mxadj_init,
                  nl_max_rot, nl_stab_tol, nl_time_inc);
 
   // #16

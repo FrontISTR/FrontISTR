@@ -113,12 +113,12 @@ contains
       if( ierr ) outa(1) = gausses(1)%pMaterial%variables(M_YOUNGS)
       young = outa(1)
 
-      call fetch_TableData( MC_THEMOEXP, gausses(1)%pMaterial%dict, outa(:), ierr, ina )
+      call fetch_TableData( MC_THERMOEXP, gausses(1)%pMaterial%dict, outa(:), ierr, ina )
       if( ierr ) outa(1) = gausses(1)%pMaterial%variables(M_EXPANSION)
       alp = outa(1)
 
       ina(1) = tt0
-      call fetch_TableData( MC_THEMOEXP, gausses(1)%pMaterial%dict, outa(:), ierr, ina )
+      call fetch_TableData( MC_THERMOEXP, gausses(1)%pMaterial%dict, outa(:), ierr, ina )
       if( ierr ) outa(1) = gausses(1)%pMaterial%variables(M_EXPANSION)
       alp0 = outa(1)
 

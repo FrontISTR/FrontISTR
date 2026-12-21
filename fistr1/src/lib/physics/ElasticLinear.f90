@@ -84,7 +84,7 @@ contains
         D(3,1)=0.d0
         D(3,2)=0.d0
         D(3,3)=COEF2
-      case (AxisSymetric)
+      case (AxisSymmetric)
         COEF1=EE*(1.d0-PP)/((1.d0+PP)*(1.d0-2.d0*PP))
         COEF2=(1.d0-2.d0*PP)/(2.d0*(1.d0-PP))
         D(1,1)=COEF1

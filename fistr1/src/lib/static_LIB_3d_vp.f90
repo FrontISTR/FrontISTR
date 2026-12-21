@@ -143,7 +143,7 @@ contains
 
       !----------------------------------------------------------
 
-      mu = mu+wg*gausses(LX)%pMaterial%variables(M_VISCOCITY)
+      mu = mu+wg*gausses(LX)%pMaterial%variables(M_VISCOSITY)
 
       rho = rho+wg*gausses(LX)%pMaterial%variables(M_DENSITY)
 
@@ -213,7 +213,7 @@ contains
 
       !----------------------------------------------------------
 
-      mu = gausses(LX)%pMaterial%variables(M_VISCOCITY)
+      mu = gausses(LX)%pMaterial%variables(M_VISCOSITY)
 
       rho = gausses(LX)%pMaterial%variables(M_DENSITY)
       rho_inv = 1.0D0/rho
@@ -529,7 +529,7 @@ contains
 
       !----------------------------------------------------------
 
-      mu = gausses(LX)%pMaterial%variables(M_VISCOCITY)
+      mu = gausses(LX)%pMaterial%variables(M_VISCOSITY)
 
       !----------------------------------------------------------
 
@@ -720,7 +720,7 @@ contains
 
       !----------------------------------------------------------
 
-      mu  = mu +wg*gausses(LX)%pMaterial%variables(M_VISCOCITY)
+      mu  = mu +wg*gausses(LX)%pMaterial%variables(M_VISCOSITY)
       rho = rho+wg*gausses(LX)%pMaterial%variables(M_DENSITY)
 
       !----------------------------------------------------------
@@ -789,7 +789,7 @@ contains
 
       !----------------------------------------------------------
 
-      mu = gausses(LX)%pMaterial%variables(M_VISCOCITY)
+      mu = gausses(LX)%pMaterial%variables(M_VISCOSITY)
 
       rho = gausses(LX)%pMaterial%variables(M_DENSITY)
       rho_inv = 1.0D0/rho
@@ -1067,7 +1067,7 @@ contains
 
       !----------------------------------------------------------
 
-      mu = gausses(LX)%pMaterial%variables(M_VISCOCITY)
+      mu = gausses(LX)%pMaterial%variables(M_VISCOSITY)
 
       rho = gausses(LX)%pMaterial%variables(M_DENSITY)
       rho_inv = 1.0D0/rho

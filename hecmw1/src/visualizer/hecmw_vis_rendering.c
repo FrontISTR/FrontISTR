@@ -606,8 +606,8 @@ t2=t3;
                   point_s[0] = x;
                   point_s[1] = y;
                   point_s[2] = 0.0;
-                  tranverse_transform(sr->screen_point, point_s, inv_matrix,
-                                      point_o);
+                  transverse_transform(sr->screen_point, point_s, inv_matrix,
+                                       point_o);
 
                   intersection = find_surface_point(
                       f, point_o, sr->view_point_d, inter_point, f_f, v_f,
@@ -689,8 +689,8 @@ t2=t3;
                   point_s[0] = x;
                   point_s[1] = y;
                   point_s[2] = 0.0;
-                  tranverse_transform(sr->screen_point, point_s, inv_matrix,
-                                      point_o);
+                  transverse_transform(sr->screen_point, point_s, inv_matrix,
+                                       point_o);
 
                   intersection = find_surface_point(
                       f_disp, point_o, sr->view_point_d, inter_point, f_f, v_f,
@@ -771,8 +771,8 @@ t2=t3;
                         point_s[0] = x;
                         point_s[1] = y;
                         point_s[2] = 0.0;
-                        tranverse_transform(sr->screen_point, point_s,
-                                            inv_matrix, point_o);
+                        transverse_transform(sr->screen_point, point_s,
+                                             inv_matrix, point_o);
 
                         intersection =
                             find_point_depth(f, point_o, sr->view_point_d, f_f,
@@ -814,8 +814,8 @@ t2=t3;
                         point_s[0] = x;
                         point_s[1] = y;
                         point_s[2] = 0.0;
-                        tranverse_transform(sr->screen_point, point_s,
-                                            inv_matrix, point_o);
+                        transverse_transform(sr->screen_point, point_s,
+                                             inv_matrix, point_o);
 
                         intersection =
                             find_point_depth(f, point_o, sr->view_point_d, f_f,
@@ -864,8 +864,8 @@ t2=t3;
                       point_s[0] = x;
                       point_s[1] = y;
                       point_s[2] = 0.0;
-                      tranverse_transform(sr->screen_point, point_s, inv_matrix,
-                                          point_o);
+                      transverse_transform(sr->screen_point, point_s, inv_matrix,
+                                           point_o);
 
                       intersection =
                           find_point_depth(f, point_o, sr->view_point_d, f_f,
@@ -907,8 +907,8 @@ t2=t3;
                       point_s[0] = x;
                       point_s[1] = y;
                       point_s[2] = 0.0;
-                      tranverse_transform(sr->screen_point, point_s, inv_matrix,
-                                          point_o);
+                      transverse_transform(sr->screen_point, point_s, inv_matrix,
+                                           point_o);
 
                       intersection =
                           find_point_depth(f, point_o, sr->view_point_d, f_f,
@@ -1009,8 +1009,8 @@ t2=t3;
                         point_s[0] = x;
                         point_s[1] = y;
                         point_s[2] = 0.0;
-                        tranverse_transform(sr->screen_point, point_s,
-                                            inv_matrix, point_o);
+                        transverse_transform(sr->screen_point, point_s,
+                                             inv_matrix, point_o);
 
                         intersection =
                             find_point_depth(f_disp, point_o, sr->view_point_d,
@@ -1052,8 +1052,8 @@ t2=t3;
                         point_s[0] = x;
                         point_s[1] = y;
                         point_s[2] = 0.0;
-                        tranverse_transform(sr->screen_point, point_s,
-                                            inv_matrix, point_o);
+                        transverse_transform(sr->screen_point, point_s,
+                                             inv_matrix, point_o);
 
                         intersection =
                             find_point_depth(f_disp, point_o, sr->view_point_d,
@@ -1102,8 +1102,8 @@ t2=t3;
                       point_s[0] = x;
                       point_s[1] = y;
                       point_s[2] = 0.0;
-                      tranverse_transform(sr->screen_point, point_s, inv_matrix,
-                                          point_o);
+                      transverse_transform(sr->screen_point, point_s, inv_matrix,
+                                           point_o);
 
                       intersection =
                           find_point_depth(f_disp, point_o, sr->view_point_d,
@@ -1145,8 +1145,8 @@ t2=t3;
                       point_s[0] = x;
                       point_s[1] = y;
                       point_s[2] = 0.0;
-                      tranverse_transform(sr->screen_point, point_s, inv_matrix,
-                                          point_o);
+                      transverse_transform(sr->screen_point, point_s, inv_matrix,
+                                           point_o);
 
                       intersection =
                           find_point_depth(f_disp, point_o, sr->view_point_d,
@@ -1250,8 +1250,8 @@ t2=t3;
                   point_s[0] = x;
                   point_s[1] = y;
                   point_s[2] = 0.0;
-                  tranverse_transform(sr->screen_point, point_s, inv_matrix,
-                                      point_o);
+                  transverse_transform(sr->screen_point, point_s, inv_matrix,
+                                       point_o);
 
                   intersection = find_surface_point(
                       f, point_o, sr->view_point_d, inter_point, f_f, v_f,
@@ -1318,8 +1318,8 @@ t2=t3;
                           point_s[0] = x;
                           point_s[1] = y;
                           point_s[2] = 0.0;
-                          tranverse_transform(sr->screen_point, point_s,
-                                              inv_matrix, point_o);
+                          transverse_transform(sr->screen_point, point_s,
+                                               inv_matrix, point_o);
 
                           intersection =
                               find_point_depth(f, point_o, sr->view_point_d,
@@ -1347,8 +1347,8 @@ t2=t3;
                           point_s[0] = x;
                           point_s[1] = y;
                           point_s[2] = 0.0;
-                          tranverse_transform(sr->screen_point, point_s,
-                                              inv_matrix, point_o);
+                          transverse_transform(sr->screen_point, point_s,
+                                               inv_matrix, point_o);
 
                           intersection =
                               find_point_depth(f, point_o, sr->view_point_d,
@@ -1383,8 +1383,8 @@ t2=t3;
                         point_s[0] = x;
                         point_s[1] = y;
                         point_s[2] = 0.0;
-                        tranverse_transform(sr->screen_point, point_s,
-                                            inv_matrix, point_o);
+                        transverse_transform(sr->screen_point, point_s,
+                                             inv_matrix, point_o);
 
                         intersection =
                             find_point_depth(f, point_o, sr->view_point_d, f_f,
@@ -1411,8 +1411,8 @@ t2=t3;
                         point_s[0] = x;
                         point_s[1] = y;
                         point_s[2] = 0.0;
-                        tranverse_transform(sr->screen_point, point_s,
-                                            inv_matrix, point_o);
+                        transverse_transform(sr->screen_point, point_s,
+                                             inv_matrix, point_o);
 
                         intersection =
                             find_point_depth(f, point_o, sr->view_point_d, f_f,
@@ -1758,8 +1758,8 @@ t2=t3;
                         point_s[0] = x;
                         point_s[1] = y;
                         point_s[2] = 0.0;
-                        tranverse_transform(sr->screen_point, point_s,
-                                            inv_matrix, point_o);
+                        transverse_transform(sr->screen_point, point_s,
+                                             inv_matrix, point_o);
                         intersection = find2_point_depth(
                             f, point_o, sr->view_point_d, inter_point);
                         if (intersection == 1)
@@ -1783,8 +1783,8 @@ t2=t3;
                         point_s[0] = x;
                         point_s[1] = y;
                         point_s[2] = 0.0;
-                        tranverse_transform(sr->screen_point, point_s,
-                                            inv_matrix, point_o);
+                        transverse_transform(sr->screen_point, point_s,
+                                             inv_matrix, point_o);
                         intersection = find2_point_depth(
                             f, point_o, sr->view_point_d, inter_point);
                         if (intersection == 1)
@@ -1815,8 +1815,8 @@ t2=t3;
                       point_s[0] = x;
                       point_s[1] = y;
                       point_s[2] = 0.0;
-                      tranverse_transform(sr->screen_point, point_s, inv_matrix,
-                                          point_o);
+                      transverse_transform(sr->screen_point, point_s, inv_matrix,
+                                           point_o);
                       intersection = find2_point_depth(
                           f, point_o, sr->view_point_d, inter_point);
                       if (intersection == 1)
@@ -1840,8 +1840,8 @@ t2=t3;
                       point_s[0] = x;
                       point_s[1] = y;
                       point_s[2] = 0.0;
-                      tranverse_transform(sr->screen_point, point_s, inv_matrix,
-                                          point_o);
+                      transverse_transform(sr->screen_point, point_s, inv_matrix,
+                                           point_o);
                       intersection = find2_point_depth(
                           f, point_o, sr->view_point_d, inter_point);
                       if (intersection == 1)

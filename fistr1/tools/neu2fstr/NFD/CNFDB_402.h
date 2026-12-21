@@ -35,7 +35,7 @@ class CNFDB_402 : public CNFDataBlock {
   // #2
   nf_char title[26];
   // #3
-  nf_int floag[4];
+  nf_int flag[4];
   // #4
   nf_int num_lam;
   // # ----------------------

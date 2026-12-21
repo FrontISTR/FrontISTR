@@ -1073,7 +1073,7 @@ static int get_boundary_1st_line(struct boundary_info_by_ctrl *p) {
   int is_specified_couple        = 0;
   int is_specified_direction     = 0;
   int is_specified_interpolation = 0;
-  int is_specified_tolrance      = 0;
+  int is_specified_tolerance     = 0;
   int is_specified_bbcoef        = 0;
   int is_specified_bgcoef        = 0;
 
@@ -1136,7 +1136,7 @@ static int get_boundary_1st_line(struct boundary_info_by_ctrl *p) {
 
       /* TOLERANCE=<tolerance> */
     } else if (token == HECMW_CTRLLEX_K_TOLERANCE) {
-      if (is_specified_tolrance) {
+      if (is_specified_tolerance) {
         HECMW_set_error(
             HECMWCPL_E_CTRL_INVALID_TOKEN,
             "line %d: 'TOLERANCE' is re-defined in '!COUPLE BOUNDARY'",
@@ -1144,7 +1144,7 @@ static int get_boundary_1st_line(struct boundary_info_by_ctrl *p) {
         return -1;
       }
       if (get_boundary_tolerance(&p->tolerance) != HECMW_SUCCESS) return -1;
-      is_specified_tolrance = 1;
+      is_specified_tolerance = 1;
 
       /* BBCOEF=<bounding-box-enlargement-coefficient> */
     } else if (token == HECMW_CTRLLEX_K_BBCOEF) {

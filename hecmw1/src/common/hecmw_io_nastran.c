@@ -148,7 +148,7 @@ static char* ngrp_name_by_SID_GID(int sid, int gid, char* name, size_t size);
 static char* ngrp_name_by_SID(int sid, int sub_id, char* name, size_t size);
 
 /* JP-40 */
-static char* matrial_name_by_MID(int mid, char* name, size_t size);
+static char* material_name_by_MID(int mid, char* name, size_t size);
 
 /* JP-41 */
 static char* egrp_CTRIAX6_name_by_MID(int mid, char* name, size_t size);
@@ -173,7 +173,7 @@ static int iff_field_empty(char* field);                   /* JP-46 */
 static int iff_is_blank_field(char* iff, int no);          /* JP-47 */
 static char* iff_get_field(char* iff, int no);             /* JP-48 */
 static void iff_set_field(char* iff, int no, char* field); /* JP-49 */
-static void iff_regulize(char* iff);                       /* JP-50 */
+static void iff_regularize(char* iff);                     /* JP-50 */
 static void iff_copy(char* dest, char* src);               /* JP-51 */
 static char* iff_get_continuous_line_pointer(char* iff);   /* JP-52 */
 static char* iff_get_pointing_line_pointer(char* iff);     /* JP-53 */
@@ -636,7 +636,7 @@ static char* ngrp_name_by_SID(int sid, int sub_id, char* name, size_t size) {
  */
 /* JP-145 */
 
-static char* matrial_name_by_MID(int mid, char* name, size_t size) {
+static char* material_name_by_MID(int mid, char* name, size_t size) {
   snprintf(name, size, "M%d", mid);
   return name;
 }
@@ -810,7 +810,7 @@ static void iff_set_field(char* iff, int no, char* field) {
  */
 /* JP-163 */
 
-static void iff_regulize(char* iff) {
+static void iff_regularize(char* iff) {
   char* last_field;
 
   /* JP-164 */
@@ -1182,7 +1182,7 @@ static void free_to_iff_format(char* line, char* iff) {
     iff_set_field(iff, i, token);
   }
 
-  iff_regulize(iff);
+  iff_regularize(iff);
 }
 
 /* ------------------------------------------------------------------------------------------------
@@ -1213,7 +1213,7 @@ static void small_to_iff_format(char* line, char* iff) {
       break;
   }
 
-  iff_regulize(iff);
+  iff_regularize(iff);
 }
 
 /* ------------------------------------------------------------------------------------------------
@@ -1271,7 +1271,7 @@ static void large_to_iff_format(char* line1, char* line2, char* iff) {
       iff_set_field(iff, i, token);
   }
 
-  iff_regulize(iff); /* JP-205 */
+  iff_regularize(iff); /* JP-205 */
 }
 
 /* ------------------------------------------------------------------------------------------------
@@ -2212,7 +2212,7 @@ static int iff_bulk_parse_MAT1(iff_bulk_t* bulk) {
     int sub_n[item_n] = {2, 1, 1};
     double data[4 + item_n];
 
-    matrial_name_by_MID(MID, name, sizeof(name));
+    material_name_by_MID(MID, name, sizeof(name));
 
     i         = 0;
     data[i++] = E;
@@ -2269,7 +2269,7 @@ static int iff_bulk_parse_MAT4(iff_bulk_t* bulk) {
     int sub_n[item_n] = {1, 1, 1};
     double data[3 + item_n];
 
-    matrial_name_by_MID(MID, name, sizeof(name));
+    material_name_by_MID(MID, name, sizeof(name));
 
     i         = 0;
     data[i++] = K;
@@ -2370,7 +2370,7 @@ static int iff_bulk_parse_PROD(iff_bulk_t* bulk) {
                           "A", &J, "J", &C, "C", &NSM, "NSM");
 
   snprintf(sect.egrp, sizeof(sect.egrp), "%s", egrp_name_by_PID(PID, grp_name, sizeof(grp_name)));
-  snprintf(sect.material, sizeof(sect.material), "%s", matrial_name_by_MID(MID, grp_name, sizeof(grp_name)));
+  snprintf(sect.material, sizeof(sect.material), "%s", material_name_by_MID(MID, grp_name, sizeof(grp_name)));
   sect.composite = 1;
   sect.secopt    = 0;
 
@@ -2426,7 +2426,7 @@ static int iff_bulk_parse_PSHELL(iff_bulk_t* bulk) {
                           "Z2", &MID4, "MID4");
 
   snprintf(sect.egrp, sizeof(sect.egrp), "%s", egrp_name_by_PID(PID, grp_name, sizeof(grp_name)));
-  snprintf(sect.material, sizeof(sect.material), "%s", matrial_name_by_MID(MID1, grp_name, sizeof(grp_name)));
+  snprintf(sect.material, sizeof(sect.material), "%s", material_name_by_MID(MID1, grp_name, sizeof(grp_name)));
   sect.composite = 1;
   sect.secopt    = 0;
 
@@ -2496,7 +2496,7 @@ static int iff_bulk_parse_PSOLID(iff_bulk_t* bulk) {
   sect.type = HECMW_SECT_TYPE_SOLID;
 
   snprintf(sect.egrp, sizeof(sect.egrp), "%s", egrp_name_by_PID(PID, grp_name, sizeof(grp_name)));
-  snprintf(sect.material, sizeof(sect.material), "%s", matrial_name_by_MID(MID, grp_name, sizeof(grp_name)));
+  snprintf(sect.material, sizeof(sect.material), "%s", material_name_by_MID(MID, grp_name, sizeof(grp_name)));
   sect.composite = 1; /* JP-340 */
 
   sect.secopt = 0; /* JP-341 */
@@ -2989,7 +2989,7 @@ static int iff_bulk_parse_CTRIAX6(iff_bulk_t* bulk) {
       char mat_name[HECMW_NAME_LEN + 1];
       struct hecmw_io_section sect;
       snprintf(sect.egrp, sizeof(sect.egrp), "%s", grp_name);
-      snprintf(sect.material, sizeof(sect.material), "%s", matrial_name_by_MID(MID, mat_name, sizeof(mat_name)));
+      snprintf(sect.material, sizeof(sect.material), "%s", material_name_by_MID(MID, mat_name, sizeof(mat_name)));
       sect.composite            = 1;                        /* JP-408 */
       sect.secopt               = HECMW_SECT_OPT_ASYMMETRY; /* JP-409 */
       sect.type                 = HECMW_SECT_TYPE_SOLID;

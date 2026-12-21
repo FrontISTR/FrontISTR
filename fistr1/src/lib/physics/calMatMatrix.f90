@@ -214,7 +214,7 @@ contains
         dij(3,1) = cijkl(1,2,1,1)   ! ---
         dij(3,2) = cijkl(1,2,2,2)
         dij(3,3) = cijkl(1,2,1,2)
-      case( AxisSymetric )
+      case( AxisSymmetric )
         dij(1,1) = cijkl(1,1,1,1)
         dij(1,2) = cijkl(1,1,2,2)
         dij(1,3) = cijkl(1,1,1,2)

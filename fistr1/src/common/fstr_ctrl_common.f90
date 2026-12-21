@@ -579,7 +579,7 @@ contains
           if( len( trim(vtype(i)) )>0 ) then
             if( hecmw_str2index( vtype(i), ipos ) ) then
               outinfo%vtype(j) = ipos
-            else if( trim(vtype(i)) == "SCALER" ) then
+            else if( trim(vtype(i)) == "SCALAR" ) then
               outinfo%vtype(j) = -1
             else if( trim(vtype(i)) == "VECTOR" ) then
               outinfo%vtype(j) = -2

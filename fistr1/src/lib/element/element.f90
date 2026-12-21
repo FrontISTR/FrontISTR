@@ -1341,7 +1341,7 @@ contains
   end subroutine
 
   !> This subroutine interapolate element nodes value into a point value
-  subroutine interapolateValue( lpos, fetype, nnode, pvalue, ndvalue )
+  subroutine interpolateValue( lpos, fetype, nnode, pvalue, ndvalue )
     real(kind=kreal), intent(in)  :: lpos(:)        !< position of value given
     integer, intent(in)           :: fetype         !< element type
     integer, intent(in)           :: nnode          !< number of element node
