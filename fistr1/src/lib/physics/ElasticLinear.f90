@@ -122,8 +122,8 @@ contains
     real(kind=kreal), intent(out) :: DMAT(:,:)  !> elastic matrix
     real(kind=kreal), intent(in)  :: temp       !> temperature
     integer(kind=kint), intent(in), optional :: hdflag  !> volumetric/deviatoric flag for selective ES/NS
-    real(kind=kreal) :: E1, E2, E3, G12, G23, G13, nyu12, nyu23,nyu13
-    real(kind=kreal) :: nyu21,nyu32,nyu31, delta1, ina(1), outa(9)
+    real(kind=kreal) :: E1, E2, E3, G12, G23, G13, nu12, nu23,nu13
+    real(kind=kreal) :: nu21,nu32,nu31, delta1, ina(1), outa(9)
     real(kind=kreal) :: tm(6,6)
     real(kind=kreal) :: cvol, DVOL(6,6), AMAT(6,6), uvec(6)
     integer :: ii, jj
@@ -155,23 +155,23 @@ contains
       E1    = outa(1)
       E2    = outa(2)
       E3    = outa(3)
-      nyu12 = outa(4)
-      nyu13 = outa(5)
-      nyu23 = outa(6)
+      nu12  = outa(4)
+      nu13  = outa(5)
+      nu23  = outa(6)
       G12   = outa(7)
       G13   = outa(8)
       G23   = outa(9)
-      nyu21 = E2/E1*nyu12
-      nyu32 = E3/E2*nyu23
-      nyu31 = E3/E1*nyu13
-      delta1 = 1.d0/(1.d0 -nyu12*nyu21 -nyu23*nyu32 -nyu31*nyu13 -2.d0*nyu21*nyu32*nyu13)
+      nu21  = E2/E1*nu12
+      nu32  = E3/E2*nu23
+      nu31  = E3/E1*nu13
+      delta1 = 1.d0/(1.d0 -nu12*nu21 -nu23*nu32 -nu31*nu13 -2.d0*nu21*nu32*nu13)
 
-      DMAT(1,1) = E1*(1.d0-nyu23*nyu32)*delta1
-      DMAT(2,2) = E2*(1.d0-nyu13*nyu31)*delta1
-      DMAT(3,3) = E3*(1.d0-nyu12*nyu21)*delta1
-      DMAT(1,2) = E1*(nyu21+nyu31*nyu23)*delta1
-      DMAT(1,3) = E1*(nyu31+nyu21*nyu32)*delta1
-      DMAT(2,3) = E2*(nyu32+nyu12*nyu31)*delta1
+      DMAT(1,1) = E1*(1.d0-nu23*nu32)*delta1
+      DMAT(2,2) = E2*(1.d0-nu13*nu31)*delta1
+      DMAT(3,3) = E3*(1.d0-nu12*nu21)*delta1
+      DMAT(1,2) = E1*(nu21+nu31*nu23)*delta1
+      DMAT(1,3) = E1*(nu31+nu21*nu32)*delta1
+      DMAT(2,3) = E2*(nu32+nu12*nu31)*delta1
       DMAT(4,4) = G12
       DMAT(5,5) = G23
       DMAT(6,6) = G13
@@ -211,10 +211,10 @@ contains
 
   !> Whether the elastic matrix of an orthotropic material given by its engineering constants (MC_ORTHOELASTIC)
   !> is positive definite
-  !> consts: E1, E2, E3, nyu12, nyu13, nyu23, G12, G13 and G23
+  !> consts: E1, E2, E3, nu12, nu13, nu23, G12, G13 and G23
   pure logical function isPositiveDefinite_orthoElastic( consts )
     real(kind=kreal), intent(in) :: consts(9)
-    real(kind=kreal) :: E1, E2, E3, nyu12, nyu13, nyu23, nyu21, nyu31, nyu32, minor2, det
+    real(kind=kreal) :: E1, E2, E3, nu12, nu13, nu23, nu21, nu31, nu32, minor2, det
 
     isPositiveDefinite_orthoElastic = .false.
     if( any( consts(1:3)<=0.d0 ) .or. any( consts(7:9)<=0.d0 ) ) return
@@ -222,17 +222,17 @@ contains
     E1    = consts(1)
     E2    = consts(2)
     E3    = consts(3)
-    nyu12 = consts(4)
-    nyu13 = consts(5)
-    nyu23 = consts(6)
-    nyu21 = E2/E1*nyu12
-    nyu31 = E3/E1*nyu13
-    nyu32 = E3/E2*nyu23
+    nu12  = consts(4)
+    nu13  = consts(5)
+    nu23  = consts(6)
+    nu21  = E2/E1*nu12
+    nu31  = E3/E1*nu13
+    nu32  = E3/E2*nu23
 
     ! the leading principal minors of the compliance of the normal stresses, scaled by E1, E2 and E3
     ! det is 1/delta1 of calElasticMatrix_ortho
-    minor2 = 1.d0 - nyu12*nyu21
-    det = minor2 - nyu23*nyu32 - nyu13*nyu31 - 2.d0*nyu21*nyu32*nyu13
+    minor2 = 1.d0 - nu12*nu21
+    det = minor2 - nu23*nu32 - nu13*nu31 - 2.d0*nu21*nu32*nu13
 
     isPositiveDefinite_orthoElastic = .not. ( minor2<=0.d0 .or. det<=0.d0 )
   end function isPositiveDefinite_orthoElastic
