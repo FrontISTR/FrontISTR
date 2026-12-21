@@ -160,6 +160,84 @@ static void free_Integer(void *v) {
 
 /*----------------------------------------------------------------------------*/
 
+/* The groups made of the numbers of *BOUNDARY, *CLOAD and *DLOAD when the file
+ * is only the mesh of a cnt file, which refers to them by these names. They are
+ * kept after the file is read, since the files of a mesh share the groups. */
+static struct auto_grp_data {
+  char name[HECMW_NAME_LEN + 1];
+  struct auto_grp_data *next;
+} * autongrp, *autoegrp;
+
+static int is_auto_grp(const struct auto_grp_data *grp, const char *name) {
+  const struct auto_grp_data *p;
+
+  for (p = grp; p; p = p->next) {
+    if (strcmp(p->name, name) == 0) return 1;
+  }
+  return 0;
+}
+
+static int add_auto_grp_data(struct auto_grp_data **grp, const char *name) {
+  struct auto_grp_data *p;
+
+  p = HECMW_malloc(sizeof(*p));
+  if (p == NULL) {
+    set_err(errno, "");
+    return -1;
+  }
+  snprintf(p->name, sizeof(p->name), "%s", name);
+  p->next = *grp;
+  *grp    = p;
+  return 0;
+}
+
+static void set_err_auto_ngrp(int msgno, const char *name) {
+  set_err(msgno,
+          "node set %s has the name of the group made of the node numbers",
+          name);
+}
+
+static void set_err_auto_egrp(int msgno, const char *name) {
+  set_err(msgno,
+          "element set %s has the name of the group made of the element numbers",
+          name);
+}
+
+/* Sets name to that of the group made of the numbers of the id-th card. No cnt
+ * file refers to the group when the inp file is read alone, so that its name is
+ * a reserved one, which no set of the file has. */
+static void make_auto_grp_name(const char *prefix, int id, char *name,
+                               size_t name_len) {
+  snprintf(name, name_len, "%s%s%d", is_control_input ? "HECMW-" : "", prefix,
+           id);
+}
+
+static int make_auto_ngrp_name(const char *prefix, int id, int msgno,
+                               char *name, size_t name_len) {
+  make_auto_grp_name(prefix, id, name, name_len);
+  if (is_control_input) return 0;
+  if (HECMW_io_get_ngrp(name)) {
+    HECMW_inplex_unput_token(); /* unput NL to tell the line of the numbers */
+    set_err_auto_ngrp(msgno, name);
+    return -1;
+  }
+  return add_auto_grp_data(&autongrp, name);
+}
+
+static int make_auto_egrp_name(const char *prefix, int id, int msgno,
+                               char *name, size_t name_len) {
+  make_auto_grp_name(prefix, id, name, name_len);
+  if (is_control_input) return 0;
+  if (HECMW_io_get_egrp(name)) {
+    HECMW_inplex_unput_token(); /* unput NL to tell the line of the numbers */
+    set_err_auto_egrp(msgno, name);
+    return -1;
+  }
+  return add_auto_grp_data(&autoegrp, name);
+}
+
+/*----------------------------------------------------------------------------*/
+
 static struct material_keywords {
   int keyword;
   char *string;
@@ -1202,6 +1280,10 @@ static int read_elset_param_elset(char *elset, size_t elset_len, int *isAll) {
     set_err(HECMW_IO_E0003, "");
     return -1;
   }
+  if (is_auto_grp(autoegrp, elset)) {
+    set_err_auto_egrp(HECMW_IO_INP_E0500, elset);
+    return -1;
+  }
   if (strcmp(elset, "ALL") == 0) {
     *isAll = 1;
     HECMW_print_msg(HECMW_LOG_WARN, HECMW_IO_W1030, "");
@@ -1576,6 +1658,10 @@ static int read_element_param_elset(char *elset, size_t elset_len) {
   HECMW_toupper(elset);
   if (HECMW_io_is_reserved_name(elset)) {
     set_err(HECMW_IO_E0003, "");
+    return -1;
+  }
+  if (is_auto_grp(autoegrp, elset)) {
+    set_err_auto_egrp(HECMW_IO_INP_E0600, elset);
     return -1;
   }
   if (strcmp(elset, "ALL") == 0) {
@@ -2839,6 +2925,10 @@ static int read_nset_param_nset(char *nset, size_t nset_len, int *isAll) {
     set_err(HECMW_IO_E0003, "Reserved name: %s", nset);
     return -1;
   }
+  if (is_auto_grp(autongrp, nset)) {
+    set_err_auto_ngrp(HECMW_IO_INP_E1500, nset);
+    return -1;
+  }
   if (strcmp(nset, "ALL") == 0) {
     HECMW_print_msg(HECMW_LOG_WARN, HECMW_IO_W1030, "");
     snprintf(nset, nset_len, "INP_NSET_ALL");
@@ -3238,6 +3328,10 @@ static int read_node_param_nset(char *nset, size_t nset_len, int *isAll) {
   HECMW_toupper(nset);
   if (HECMW_io_is_reserved_name(nset)) {
     set_err(HECMW_IO_E0003, "");
+    return -1;
+  }
+  if (is_auto_grp(autongrp, nset)) {
+    set_err_auto_ngrp(HECMW_IO_INP_E1600, nset);
     return -1;
   }
   if (strcmp(nset, "ALL") == 0) {
@@ -4930,10 +5024,13 @@ static int read_boundary(void) {
       if (read_boundary_data(&n, &node, HECMW_IO_INP_E2600)) return -1;
 
       if (n > 0) {
+        if (!isNodeInput &&
+            make_auto_ngrp_name("BND", nbound, HECMW_IO_INP_E2600, nset,
+                                sizeof(nset)))
+          return -1;
         isNodeInput = 1;
 
         /* add node to group */
-        snprintf(nset, sizeof(nset), "BND%d", nbound);
         if (HECMW_io_add_ngrp(nset, n, node) < 0) return -1;
         HECMW_free(node);
       }
@@ -5007,9 +5104,12 @@ static int read_cload(void) {
 
       /* add node to group */
       if (n != 0) {
+        if (!isCload &&
+            make_auto_ngrp_name("CLOAD", ncload, HECMW_IO_INP_E2700, nset,
+                                sizeof(nset)))
+          return -1;
         isCload = 1;
 
-        snprintf(nset, sizeof(nset), "CLOAD%d", ncload);
         if (HECMW_io_add_ngrp(nset, n, node) < 0) return -1;
         HECMW_free(node);
       }
@@ -5082,9 +5182,12 @@ static int read_dload(void) {
       if (read_boundary_data(&n, &elem, HECMW_IO_INP_E2800)) return -1;
 
       if (n != 0) {
+        if (!isDload &&
+            make_auto_egrp_name("DLOAD", ndload, HECMW_IO_INP_E2800, elset,
+                                sizeof(elset)))
+          return -1;
         isDload = 1;
         /* add node to group */
-        snprintf(elset, sizeof(elset), "DLOAD%d", ndload);
         if (HECMW_io_add_egrp(elset, n, elem) < 0) return -1;
         HECMW_free(elem);
       }
