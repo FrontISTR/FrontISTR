@@ -454,7 +454,126 @@ contains
         call fstr_setup_util_err_stop( trim(msg) )
       enddo
     enddo
+
+    if( fstrSOLID%BOUNDARY_ngrp_tot > 0 ) call fstr_transform_warn_mixed( hecMESH, fstrSOLID, &
+      '!BOUNDARY', fstrSOLID%BOUNDARY_ngrp_ID(1:fstrSOLID%BOUNDARY_ngrp_tot), &
+      fstrSOLID%BOUNDARY_ngrp_type(1:fstrSOLID%BOUNDARY_ngrp_tot)/10, &
+      mod(fstrSOLID%BOUNDARY_ngrp_type(1:fstrSOLID%BOUNDARY_ngrp_tot), 10), &
+      fstrSOLID%BOUNDARY_ngrp_val(1:fstrSOLID%BOUNDARY_ngrp_tot) == 0.d0 )
+    if( fstrSOLID%CLOAD_ngrp_tot > 0 ) call fstr_transform_warn_mixed( hecMESH, fstrSOLID, &
+      '!CLOAD', fstrSOLID%CLOAD_ngrp_ID(1:fstrSOLID%CLOAD_ngrp_tot), &
+      fstrSOLID%CLOAD_ngrp_DOF(1:fstrSOLID%CLOAD_ngrp_tot), &
+      fstrSOLID%CLOAD_ngrp_DOF(1:fstrSOLID%CLOAD_ngrp_tot), &
+      spread( .false., 1, fstrSOLID%CLOAD_ngrp_tot ) )
   end subroutine fstr_setup_TRANSFORM_post
+
+  !> Warn about each node group of a card (!BOUNDARY or !CLOAD) that has both nodes with a
+  !> local coordinate system and nodes without: the card is then taken in the local axes on
+  !> the former and in the global axes on the latter. The nodes are counted over all ranks.
+  !> A node with a local coordinate system is counted only if a local axis of a DOF given to
+  !> the node group (dofS to dofE of each row) differs from the global axis of that DOF:
+  !> where they are the same the result does not depend on the coordinate system. A local
+  !> axis opposite to the global one counts as the same if every row that gives the DOF to
+  !> the node group holds it at zero (zero(:) of the row): zero is the same in both.
+  subroutine fstr_transform_warn_mixed( hecMESH, fstrSOLID, card, grp_ID, dofS, dofE, zero )
+    implicit none
+    type(hecmwST_local_mesh) :: hecMESH
+    type(fstr_solid) :: fstrSOLID
+    character(len=*), intent(in) :: card
+    integer(kind=kint), intent(in) :: grp_ID(:), dofS(:), dofE(:)
+    logical, intent(in) :: zero(:)
+
+    integer(kind=kint) :: ig0, ig, ik, in, it, ngrp, idof
+    integer(kind=kint), allocatable :: nn(:), src(:)
+    logical, allocatable :: given(:,:), signed(:,:)
+    logical, allocatable :: done(:)
+    character(len=1024) :: msg
+    character(len=32) :: num(2)
+
+    ! nn(2*ig-1), nn(2*ig): nodes of node group ig with and without a local coordinate system
+    ngrp = hecMESH%node_group%n_grp
+    allocate( nn(2*ngrp), done(ngrp), src(fstrSOLID%TRANSFORM_ngrp_tot), given(3,ngrp), signed(3,ngrp) )
+    nn(:) = 0
+    ! given(idof,ig): DOF idof is given to node group ig
+    ! signed(idof,ig): by a row whose result depends on the sign of the axis
+    given(:,:) = .false.
+    signed(:,:) = .false.
+    do ig0 = 1, size(grp_ID)
+      do idof = max(dofS(ig0), 1), min(dofE(ig0), 3)
+        given(idof,grp_ID(ig0)) = .true.
+        if( .not. zero(ig0) ) signed(idof,grp_ID(ig0)) = .true.
+      enddo
+    enddo
+    done(:) = .false.
+    do ig0 = 1, size(grp_ID)
+      ig = grp_ID(ig0)
+      if( done(ig) ) cycle
+      done(ig) = .true.
+      do ik = hecMESH%node_group%grp_index(ig-1) + 1, hecMESH%node_group%grp_index(ig)
+        in = hecMESH%node_group%grp_item(ik)
+        if( in > hecMESH%nn_internal ) cycle
+        if( fstrSOLID%node_frame(in) == 0 ) then
+          nn(2*ig) = nn(2*ig) + 1
+        else if( axes_differ( fstrSOLID%node_frame(in), ig ) ) then
+          nn(2*ig-1) = nn(2*ig-1) + 1
+        endif
+      enddo
+    enddo
+    call hecmw_allreduce_I( hecMESH, nn, 2*ngrp, hecmw_sum )
+
+    done(:) = .false.
+    do ig0 = 1, size(grp_ID)
+      ig = grp_ID(ig0)
+      if( done(ig) ) cycle
+      done(ig) = .true.
+      if( nn(2*ig-1) == 0 .or. nn(2*ig) == 0 ) cycle
+      ! the !TRANSFORM cards that gave the local coordinate systems of this node group
+      src(:) = 0
+      do ik = hecMESH%node_group%grp_index(ig-1) + 1, hecMESH%node_group%grp_index(ig)
+        in = hecMESH%node_group%grp_item(ik)
+        if( in > hecMESH%nn_internal ) cycle
+        if( fstrSOLID%node_frame(in) == 0 ) cycle
+        if( .not. axes_differ( fstrSOLID%node_frame(in), ig ) ) cycle
+        src(fstrSOLID%frame_src(fstrSOLID%node_frame(in))) = 1
+      enddo
+      call hecmw_allreduce_I( hecMESH, src, size(src), hecmw_max )
+      if( myrank /= 0 ) cycle
+      write(num(1),'(i0)') nn(2*ig-1)
+      write(num(2),'(i0)') nn(2*ig)
+      msg = '### Warning: !TRANSFORM : node group '//trim(hecMESH%node_group%grp_name(ig))// &
+        ' of '//card//' has '//trim(num(1))//' node(s) with a local coordinate system (NGRP='
+      do it = 1, size(src)
+        if( src(it) == 0 ) cycle
+        if( msg(len_trim(msg):len_trim(msg)) /= '=' ) msg = trim(msg)//','
+        if( len_trim(msg) > 800 ) then   ! keep room for the rest of the line
+          msg = trim(msg)//'...'
+          exit
+        endif
+        msg = trim(msg)//trim(hecMESH%node_group%grp_name(fstrSOLID%TRANSFORM_ngrp_ID(it)))
+      enddo
+      msg = trim(msg)//') and '//trim(num(2))//' without; each node is taken in its own axes'
+      write(*,'(a)') trim(msg)
+      write(ILOG,'(a)') trim(msg)
+    enddo
+    deallocate( nn, done, src, given, signed )
+
+  contains
+
+    !> a local axis of frame iframe, among the DOFs given to node group ig, is not the
+    !> global axis of the same DOF (off by more than 1e-10, or opposite where the sign counts)
+    logical function axes_differ( iframe, ig )
+      integer(kind=kint), intent(in) :: iframe, ig
+      integer(kind=kint) :: idof, j
+      axes_differ = .false.
+      do idof = 1, 3
+        if( .not. given(idof,ig) ) cycle
+        if( fstrSOLID%frame_rot(idof,idof,iframe) < 0.d0 .and. signed(idof,ig) ) axes_differ = .true.
+        do j = 1, 3
+          if( j /= idof .and. abs(fstrSOLID%frame_rot(idof,j,iframe)) > 1.d-10 ) axes_differ = .true.
+        enddo
+      enddo
+    end function axes_differ
+  end subroutine fstr_transform_warn_mixed
 
   !> frame(k,:) = local axis k of a !TRANSFORM, in global components, at the node of the
   !> initial coordinates x0. TYPE=R: point a on local axis 1 and point b in the plane of local
