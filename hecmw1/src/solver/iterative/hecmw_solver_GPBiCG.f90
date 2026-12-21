@@ -52,7 +52,7 @@ contains
     real   (kind=kreal) :: S_TIME,S1_TIME,E_TIME,E1_TIME
     real   (kind=kreal) :: BNRM2
     real   (kind=kreal) :: RHO,RHO1,BETA,ALPHA,DNRM2
-    real   (kind=kreal) :: QSI,ETA,COEF1
+    real   (kind=kreal) :: ZETA,ETA,COEF1
     real   (kind=kreal) :: t_max,t_min,t_avg,t_sd
 
     integer(kind=kint), parameter :: R= 1
@@ -244,18 +244,18 @@ contains
       !C===
 
       !C
-      !C +-------------------+
-      !C | calc. QSI and ETA |
-      !C +-------------------+
+      !C +--------------------+
+      !C | calc. ZETA and ETA |
+      !C +--------------------+
       !C===
-      call pol_coef_vanilla2(iter, WW, T, TT, Y, QSI, ETA)
+      call pol_coef_vanilla2(iter, WW, T, TT, Y, ZETA, ETA)
       !C===
 
       !C
-      !C +----------------------------------------------------------+
-      !C | {u} = QSI [Minv]{pt} + ETA([Minv]{t0}-[Minv]{r}+BETA*{u} |
-      !C | {z} = QSI [Minv]{r}  + ETA*{z} - ALPHA*{u}               |
-      !C +----------------------------------------------------------+
+      !C +-----------------------------------------------------------+
+      !C | {u} = ZETA [Minv]{pt} + ETA([Minv]{t0}-[Minv]{r}+BETA*{u} |
+      !C | {z} = ZETA [Minv]{r}  + ETA*{z} - ALPHA*{u}               |
+      !C +-----------------------------------------------------------+
       !C===
 
       !C
@@ -264,14 +264,14 @@ contains
       if (iter.gt.1) then
         call hecmw_xpay_R (NNDOF,   BETA, WW(:,T0), WW(:,U))
         call hecmw_axpy_R (NNDOF, -1.0d0, WW(:, R), WW(:,U))
-        call hecmw_axpby_R(NNDOF, QSI, ETA, WW(:,W2), WW(:,U))
+        call hecmw_axpby_R(NNDOF, ZETA, ETA, WW(:,W2), WW(:,U))
         call hecmw_axpby_R(NNDOF, -ALPHA, ETA, WW(:, U), WW(:,Z))
-        call hecmw_axpy_R (NNDOF, QSI, WW(:,R), WW(:,Z))
+        call hecmw_axpy_R (NNDOF, ZETA, WW(:,R), WW(:,Z))
       else
         call hecmw_axpyz_R(NNDOF, -1.0d0, WW(:,R), WW(:,T0), WW(:,U))
-        call hecmw_axpby_R(NNDOF, QSI, ETA, WW(:,W2), WW(:,U))
+        call hecmw_axpby_R(NNDOF, ZETA, ETA, WW(:,W2), WW(:,U))
         call hecmw_axpby_R(NNDOF, -ALPHA, ETA, WW(:, U), WW(:,Z))
-        call hecmw_axpy_R (NNDOF, QSI, WW(:,R), WW(:,Z))
+        call hecmw_axpy_R (NNDOF, ZETA, WW(:,R), WW(:,Z))
       endif
       !C===
 
@@ -289,7 +289,7 @@ contains
         call hecmw_matresid(hecMESH, hecMAT, X, B, WW(:,R), Tcomm)
       else
         call hecmw_axpyz_R(NNDOF, -ETA, WW(:,Y), WW(:,T), WW(:,R))
-        call hecmw_axpy_R (NNDOF, -QSI, WW(:,TT), WW(:,R))
+        call hecmw_axpy_R (NNDOF, -ZETA, WW(:,TT), WW(:,R))
       endif
 
       call hecmw_InnerProduct_R_nocomm(hecMESH, NDOF, WW(:,R), WW(:,R), RR(1))
@@ -301,7 +301,7 @@ contains
       DNRM2 = RR(1)
       COEF1 = RR(2)
 
-      BETA = ALPHA*COEF1 / (QSI*RHO)
+      BETA = ALPHA*COEF1 / (ZETA*RHO)
       call hecmw_axpyz_R(NNDOF, BETA, WW(:,PT), WW(:,TT), WW(:,W1))
 
       RESID= dsqrt(DNRM2/BNRM2)
@@ -365,14 +365,14 @@ contains
   contains
 
     !C
-    !C*** pol_coef_vanilla2 : computes QSI and ETA with optimized strategy
+    !C*** pol_coef_vanilla2 : computes ZETA and ETA with optimized strategy
     !C
-    subroutine pol_coef_vanilla2(iter, WW, T, TT, Y, QSI, ETA)
+    subroutine pol_coef_vanilla2(iter, WW, T, TT, Y, ZETA, ETA)
       implicit none
       integer(kind=kint), intent(in) :: iter
       real(kind=kreal), intent(inout) :: WW(:,:)
       integer(kind=kint), intent(in) :: T, TT, Y
-      real(kind=kreal), intent(out) :: QSI, ETA
+      real(kind=kreal), intent(out) :: ZETA, ETA
 
       real(kind=kreal), dimension(6) :: CG
       real(kind=kreal) :: gamma1, gamma2
@@ -410,7 +410,7 @@ contains
 
       !C-- {t_tld} is 0 when {t} is exactly 0; {x} then needs no more than the ALPHA term
       if (CG(2) == 0.d0) then
-        QSI = 0.d0
+        ZETA = 0.d0
         ETA = 0.d0
         return
       endif
@@ -418,15 +418,15 @@ contains
       c = CG(3) / dsqrt(CG(1)*CG(2))
       c_abs = dabs(c)
       if (c_abs > OMEGA) then
-        QSI = c * dsqrt(CG(1)/CG(2))
+        ZETA = c * dsqrt(CG(1)/CG(2))
       else
         if (c >= 0.d0) then
-          QSI = OMEGA * dsqrt(CG(1)/CG(2))
+          ZETA = OMEGA * dsqrt(CG(1)/CG(2))
         else
-          QSI = -OMEGA * dsqrt(CG(1)/CG(2))
+          ZETA = -OMEGA * dsqrt(CG(1)/CG(2))
         endif
       endif
-      ETA = gamma1 - QSI*gamma2
+      ETA = gamma1 - ZETA*gamma2
     end subroutine pol_coef_vanilla2
 
   end subroutine  hecmw_solve_GPBiCG
