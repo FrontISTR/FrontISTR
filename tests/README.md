@@ -37,6 +37,7 @@ The cases of feature and numerical run in the following execution modes, dependi
 | `hybrid` | 2 | 2 |
 
 `openmp` needs a build with OpenMP enabled, `mpi` a build with MPI enabled, and `hybrid` a build with both enabled.
+In `mpi` and `hybrid`, a case with `np.txt` in its folder runs on the number of MPI processes given in `np.txt`.
 The execution modes of the unit tests are set in the `CMakeLists.txt` of each folder.
 Reconfigure after changing build options; CTest uses the generated test list rather than detecting libraries at run time.
 
