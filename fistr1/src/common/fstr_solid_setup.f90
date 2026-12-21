@@ -220,7 +220,7 @@ contains
       allocate ( fstrSOLID%temperature( hecMESH%n_node )      ,stat=ierror )
       if( ierror /= 0 ) then
         write(idbg,*) 'stop due to allocation error <FSTR_SOLID, TEMPERATURE>'
-        write(idbg,*) '  rank = ', myrank,'  ierror = ',ierror
+        write(idbg,*) '  rank = ', hecMESH%my_rank,'  ierror = ',ierror
         call flush(idbg)
         call hecmw_abort( hecmw_comm_get_comm())
       end if
@@ -228,7 +228,7 @@ contains
       allocate ( fstrSOLID%last_temp( hecMESH%n_node )      ,stat=ierror )
       if( ierror /= 0 ) then
         write(idbg,*) 'stop due to allocation error <FSTR_SOLID, LAST_TEMP>'
-        write(idbg,*) '  rank = ', myrank,'  ierror = ',ierror
+        write(idbg,*) '  rank = ', hecMESH%my_rank,'  ierror = ',ierror
         call flush(idbg)
         call hecmw_abort( hecmw_comm_get_comm())
       end if
@@ -236,7 +236,7 @@ contains
       allocate ( fstrSOLID%temp_bak( hecMESH%n_node )      ,stat=ierror )
       if( ierror /= 0 ) then
         write(idbg,*) 'stop due to allocation error <FSTR_SOLID, TEMP_BAK>'
-        write(idbg,*) '  rank = ', myrank,'  ierror = ',ierror
+        write(idbg,*) '  rank = ', hecMESH%my_rank,'  ierror = ',ierror
         call flush(idbg)
         call hecmw_abort( hecmw_comm_get_comm())
       end if
