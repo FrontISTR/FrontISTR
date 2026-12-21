@@ -47,7 +47,7 @@ contains
     write(*,*) mesh%hecmw_flag_adapt
     write(*,*) 'hecmw_flag_initcon:'
     write(*,*) mesh%hecmw_flag_initcon
-    write(*,*) 'hecmw_flag_prattype:'
+    write(*,*) 'hecmw_flag_parttype:'
     write(*,*) mesh%hecmw_flag_parttype
     write(*,*) 'hecmw_flag_version:'
     write(*,*) mesh%hecmw_flag_version

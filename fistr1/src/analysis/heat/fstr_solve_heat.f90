@@ -49,7 +49,7 @@ contains
         if(fstrHEAT%is_steady == 1)then
           write(IMSG,"(a)")"* Steady state analysis"
         else
-          write(IMSG,"(a)")"* Transient anslysis"
+          write(IMSG,"(a)")"* Transient analysis"
         endif
       endif
 

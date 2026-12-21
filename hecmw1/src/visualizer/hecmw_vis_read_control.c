@@ -1115,8 +1115,8 @@ void HECMW_vis_read_control(FILE *fp, int pesize, int mynode, PSF_link *psf,
 
             if (sf[k].surface_style == 1) { /* boundary and group surface */
               /*		  if(stat_para[1]==0) {
-fprintf(stderr, "Please specify the group name for the boundary surace
-generateion; if to find the whole boundary, please input boundary\n");
+fprintf(stderr, "Please specify the group name for the boundary surface
+generation; if to find the whole boundary, please input boundary\n");
 exit(0);
 }
                */

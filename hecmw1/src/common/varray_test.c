@@ -43,7 +43,7 @@ int main() {
   printf("\n");
 
   ndup = HECMW_varray_int_uniq(&va);
-  printf("%d elemeent(s) removed\n", ndup);
+  printf("%d element(s) removed\n", ndup);
 
   printf("After uniq va:");
   for (i = 0; i < HECMW_varray_int_nval(&va); i++) {

@@ -290,7 +290,7 @@ void set_run_name(char* argv0) {
 void help() {
   cout << "Neutral File Reporter Ver.1.0" << endl;
   cout << "Copyright (C) 2005 Noboru Imai" << endl;
-  cout << "[usage] " << run_name << " [NUE file]" << endl;
+  cout << "[usage] " << run_name << " [NEU file]" << endl;
 }
 
 int main(int argc, char** argv) {

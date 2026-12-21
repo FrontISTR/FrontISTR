@@ -67,7 +67,7 @@ if(WITH_MKL AND _MKL_SCALAPACK_INCLUDE AND _MKL_SCALAPACK_LP64)
       pthread
       m
       dl
-      CACHE STRING "MKL scakapack for GCC")
+      CACHE STRING "MKL scalapack for GCC")
   endif()
   set(SCALAPACK_MKL ON)
   find_package_handle_standard_args(Scalapack
