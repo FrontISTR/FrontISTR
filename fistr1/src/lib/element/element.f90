@@ -23,7 +23,7 @@
 !!        calculate external surface load, e.g.)
 !!-       And something else ...
 !!
-!>  \author     Xi YUAN (AdavanceSoft)
+!>  \author     Xi YUAN (AdvanceSoft)
 !>  \date       2009/04/16
 !>  \version    0.00
 !!
@@ -62,7 +62,7 @@ module elementInfo
   integer, parameter :: max_shell_thickness_points = 15
 
   !-------------------------------------------
-  !     Fllowing ID of element types
+  !     Following ID of element types
   !-------------------------------------------
   integer, parameter :: fe_unknown  = -1
 
@@ -1329,7 +1329,7 @@ contains
     real(kind=kreal), intent(in)  :: lpos(:)        !< position of value given
     integer, intent(in)           :: fetype         !< element type
     integer, intent(in)           :: nnode          !< number of element node
-    real(kind=kreal), intent(in)  :: pvalue(:)      !< value to be extropolated
+    real(kind=kreal), intent(in)  :: pvalue(:)      !< value to be extrapolated
     real(kind=kreal), intent(out) :: ndvalue(:,:)   !< equivalent nodal value
 
     integer         :: i
@@ -1340,12 +1340,12 @@ contains
     enddo
   end subroutine
 
-  !> This subroutine interapolate element nodes value into a point value
+  !> This subroutine interpolate element nodes value into a point value
   subroutine interpolateValue( lpos, fetype, nnode, pvalue, ndvalue )
     real(kind=kreal), intent(in)  :: lpos(:)        !< position of value given
     integer, intent(in)           :: fetype         !< element type
     integer, intent(in)           :: nnode          !< number of element node
-    real(kind=kreal), intent(out) :: pvalue(:)      !< value to be extropolated
+    real(kind=kreal), intent(out) :: pvalue(:)      !< value to be extrapolated
     real(kind=kreal), intent(in)  :: ndvalue(:,:)   !< equivalent nodal value
 
     integer         :: i
@@ -1357,7 +1357,7 @@ contains
     enddo
   end subroutine
 
-  !> This subroutine extroplate value in quadrature point to element nodes
+  !> This subroutine extrapolate value in quadrature point to element nodes
   subroutine Gauss2Node( fetype, gaussv, nodev )
     integer, intent(in)           :: fetype       !< element type
     real(kind=kreal), intent(in)  :: gaussv(:,:)  !< values in quadrature points

@@ -630,7 +630,7 @@ for mesh_path in $(find $target -type f \( -name "*.msh" -o -name "*.inp" \)); d
   check_all_results
 
   #
-  # Clenaup
+  # Cleanup
   #
   echo "  time: ${SECONDS}s"
   popd > /dev/null

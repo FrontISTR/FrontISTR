@@ -638,7 +638,7 @@ void HECMW_vis_find_boundary_surface(Surface *sff,
      * sizeof(int)))==NULL) */
     if ((connect = (int *)HECMW_calloc(index_connect[mesh->n_elem] * 3 + 20,
                                        sizeof(int))) ==
-        NULL) /* Modyfied S. Ito at 10/3/2007 */
+        NULL) /* Modified S. Ito at 10/3/2007 */
       HECMW_vis_memory_exit("connect");
     /*  i*3: elem_id; i*3+1: face_id   i*3+2: pe_id */
     for (i = 0; i < index_connect[mesh->n_elem] * 3; i++) connect[i] = -1;

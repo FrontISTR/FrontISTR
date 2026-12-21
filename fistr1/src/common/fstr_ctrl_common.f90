@@ -498,7 +498,7 @@ contains
 
   !> Read in !COUPLE
   function fstr_ctrl_get_COUPLE( ctrl, fg_type, fg_first, fg_window, surf_id, surf_id_len )
-    integer(kind=kint) :: ctrl                           !< readed data
+    integer(kind=kint) :: ctrl                           !< read data
     integer(kind=kint) :: fg_type                        !< if type
     integer(kind=kint) :: fg_first                       !< if first
     integer(kind=kint) :: fg_window                      !< if window
@@ -522,7 +522,7 @@ contains
 
   !> Read in !MPC
   function fstr_ctrl_get_MPC( ctrl, penalty )
-    integer(kind=kint), intent(in) :: ctrl      !< readed data
+    integer(kind=kint), intent(in) :: ctrl      !< read data
     real(kind=kreal), intent(inout)  :: penalty   !< penalty
     integer(kind=kint) :: fstr_ctrl_get_MPC
 
@@ -541,7 +541,7 @@ contains
     use hecmw_setup_util, only: hecmw_str2index
     use fstr_setup_util
     use m_out
-    integer(kind=kint), intent(in)        :: ctrl      !< readed data
+    integer(kind=kint), intent(in)        :: ctrl      !< read data
     type( output_info ), intent(inout)    :: outinfo   !< output information; num_items and keyWord are supplied by the caller
 
     integer(kind=kint) :: rcode, ipos
@@ -653,10 +653,10 @@ contains
     integer(kind=kint), intent(in)    :: ctrl          !< ctrl file
     integer(kind=kint), intent(in)    :: n             !< number of item defined in this section
     type(tContact), intent(out)       :: contact(n)    !< contact definition
-    real(kind=kreal), intent(out)      :: np             !< penalty along contact nomral
+    real(kind=kreal), intent(out)      :: np             !< penalty along contact normal
     real(kind=kreal), intent(out)      :: tp             !< penalty along contact tangent
-    real(kind=kreal), intent(out)      :: ntol           !< tolrence along contact nomral
-    real(kind=kreal), intent(out)      :: ttol           !< tolrence along contact tangent
+    real(kind=kreal), intent(out)      :: ntol           !< tolerance along contact normal
+    real(kind=kreal), intent(out)      :: ttol           !< tolerance along contact tangent
     character(len=*), intent(out)      :: cpname         !< name of contact parameter
     integer(kind=kint), intent(out)    :: smoothing     !< kcsNONE or kcsNAGATA
     character(len=*), intent(out)      :: ipname         !< name of interaction property, blank if not given

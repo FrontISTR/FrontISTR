@@ -13,7 +13,7 @@ contains
     use m_MatMatrix
     use elementInfo
     implicit none
-    type(tGaussStatus), intent(in) :: gausses(:)             !< status of qudrature points
+    type(tGaussStatus), intent(in) :: gausses(:)             !< status of quadrature points
     integer(kind=kint), intent(in) :: etype                  !< element type
     integer(kind=kint), intent(in) :: nn                     !< number of elemental nodes
     real(kind=kreal), intent(in)  :: ecoord(2,nn)           !< coordinates of elemental nodes
@@ -91,7 +91,7 @@ contains
     use m_MatMatrix
     use elementInfo
     implicit none
-    type(tGaussStatus), intent(in) :: gausses(:)             !< status of qudrature points
+    type(tGaussStatus), intent(in) :: gausses(:)             !< status of quadrature points
     integer(kind=kint), intent(in) :: etype                  !< element type
     integer(kind=kint), intent(in) :: nn                     !< number of elemental nodes
     real(kind=kreal), intent(in)  :: ecoord(3,nn)           !< coordinates of elemental nodes

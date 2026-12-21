@@ -280,7 +280,7 @@ int add_edge_one_way(struct hecmw_graph *graph, int vert1, int vert2) {
     return HECMW_SUCCESS;
   }
   /* insert vert2 into m_edge_item */
-  /* place to insert: m_edge_inidex[vert1 + 1] */
+  /* place to insert: m_edge_index[vert1 + 1] */
   retval =
       HECMW_varray_idx_insert(graph->m_edge_item, edge_index[vert1 + 1], vert2);
   if (retval != HECMW_SUCCESS) {

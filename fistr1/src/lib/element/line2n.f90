@@ -3,7 +3,7 @@
 ! This software is released under the MIT License, see LICENSE.txt
 !-------------------------------------------------------------------------------
 !> \brief  This module contains functions for interpolation in 2 node
-!!     line element   (Langrange  interpolation)
+!!     line element   (Lagrange  interpolation)
 module shape_line2n
   integer, parameter, private :: kreal = kind(0.0d0)
 

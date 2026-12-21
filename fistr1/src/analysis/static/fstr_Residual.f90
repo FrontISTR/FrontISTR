@@ -248,7 +248,7 @@ contains
   end subroutine fstr_Update_REACTION_SPC
 
 
-  !> \breaf This subroutine calculate residual vector
+  !> \brief This subroutine calculate residual vector
   subroutine fstr_calc_residual_vector(hecMESH, hecMAT, fstrSOLID, ctime, tincr, iter, cstep, dtime, fstrPARAM)
     use m_fstr_Update
     use m_fstr_ass_load
@@ -279,7 +279,7 @@ contains
 
   end subroutine fstr_calc_residual_vector
 
-  !> \breaf This subroutine calculate residual vector
+  !> \brief This subroutine calculate residual vector
   subroutine fstr_calc_residual_vector_with_X(hecMESH, hecMAT, fstrSOLID, ctime, tincr, iter, cstep, dtime, fstrPARAM)
     use m_fstr_Update, only: fstr_UpdateNewton
     use m_fstr_NodalKinematics, only: fstr_apply_solution_increment
@@ -394,7 +394,7 @@ contains
     do i=1,ndof*hecMESH%n_node
       totload(i) = 0.5d0*(fstrSOLID%GL(i)+fstrSOLID%GL0(i))
     end do
-    !    Consiter Spring
+    !    Consider Spring
     call fstr_Update_NDForce_spring( cstep, hecMESH, fstrSOLID, totload )
     !    Consider Uload
     call uResidual( cstep, factor, totload )

@@ -176,7 +176,7 @@ static int judge_inner_voxel_361(double vv[MAX_N_NODE * 3], double point[3]) {
     if (fabs(n_norm) > EPSILON) {
       for (j = 0; j < 3; j++) n_f[j] /= n_norm;
     }
-    /*selce the direction point to inside the element */
+    /*select the direction point to inside the element */
     for (j           = 0; j < 3; j++)
       f_cen_point[j] = (fp[0][j] + fp[1][j] + fp[2][j] + fp[3][j]) / 4.0;
     for (j = 0; j < 3; j++) c_c[j] = cen_point[j] - f_cen_point[j];
@@ -233,7 +233,7 @@ static int judge_inner_voxel_351(double vv[MAX_N_NODE * 3], double point[3]) {
     if (fabs(n_norm) > EPSILON) {
       for (j = 0; j < 3; j++) n_f[j] /= n_norm;
     }
-    /*selce the direction point to inside the element */
+    /*select the direction point to inside the element */
     for (j           = 0; j < 3; j++)
       f_cen_point[j] = (fp[0][j] + fp[1][j] + fp[2][j] + fp[3][j]) / 4.0;
     for (j = 0; j < 3; j++) c_c[j] = cen_point[j] - f_cen_point[j];
@@ -272,7 +272,7 @@ static int judge_inner_voxel_351(double vv[MAX_N_NODE * 3], double point[3]) {
     if (fabs(n_norm) > EPSILON) {
       for (j = 0; j < 3; j++) n_f[j] /= n_norm;
     }
-    /*selce the direction point to inside the element */
+    /*select the direction point to inside the element */
     for (j           = 0; j < 3; j++)
       f_cen_point[j] = (fp[0][j] + fp[1][j] + fp[2][j]) / 3.0;
     for (j = 0; j < 3; j++) c_c[j] = cen_point[j] - f_cen_point[j];
@@ -347,7 +347,7 @@ static int judge_inner_voxel_341(double vv[MAX_N_NODE * 3], double point[3]) {
     if (fabs(n_norm) > EPSILON) {
       for (j = 0; j < 3; j++) n_f[j] /= n_norm;
     }
-    /*selce the direction point to inside the element */
+    /*select the direction point to inside the element */
     for (j           = 0; j < 3; j++)
       f_cen_point[j] = (fp[0][j] + fp[1][j] + fp[2][j]) / 3.0;
     for (j = 0; j < 3; j++) c_c[j] = cen_point[j] - f_cen_point[j];
@@ -510,7 +510,7 @@ void refinement(struct hecmwST_local_mesh *mesh, double *node1, int n_voxel,
                     else
                       inside = 0;
 
-                    /*------------need add judge inner for tetrahedras later
+                    /*------------need add judge inner for tetrahedra later
 !!!!!!!!!!!!!!!!!!!!
 -----------------*/
                     if (inside == 1) {

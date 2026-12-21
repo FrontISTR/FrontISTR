@@ -46,9 +46,9 @@ int hecmw_read_bin_double_arr(double* x, int n, FILE* fp);
 
 /*
  * fmt : type and array size of arguments
- *       Each cherecter in fmt specifies type of argument and
- *       number after the cheracter means array size.
- * meening of character in fmt
+ *       Each character in fmt specifies type of argument and
+ *       number after the character means array size.
+ * meaning of character in fmt
  * 'I' : int
  * 'F' : double
  * 'S' : string (char*)

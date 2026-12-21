@@ -24,7 +24,7 @@ contains
     integer(kind=kint), intent(in) :: etype                     !< element type
     integer(kind=kint), intent(in) :: nn                        !< the number of elemental nodes
     real(kind=kreal),   intent(in) :: ecoord(3, nn)             !< coordinates of elemental nodes
-    type(tGaussStatus), intent(in) :: gausses(:)                !< status of qudrature points
+    type(tGaussStatus), intent(in) :: gausses(:)                !< status of quadrature points
     real(kind=kreal),   intent(out) :: stiff(:,:)               !< stiff matrix
     real(kind=kreal),   intent(in) :: tincr                     !< time increment
     real(kind=kreal),   intent(in), optional :: v(:, :)         !< nodal velocity
@@ -500,9 +500,9 @@ contains
     integer(kind=kint), intent(in) :: etype            !< element type
     integer(kind=kint), intent(in) :: nn               !< the number of elemental nodes
     real(kind=kreal), intent(in) :: ecoord(3, nn)      !< coordinates of elemental nodes
-    real(kind=kreal), intent(in) :: v(4, nn)           !< nodal velcoity
+    real(kind=kreal), intent(in) :: v(4, nn)           !< nodal velocity
     real(kind=kreal), intent(in) :: dv(4, nn)          !< nodal velocity increment
-    type(tGaussStatus), intent(inout) :: gausses(:)    !< status of qudrature points
+    type(tGaussStatus), intent(inout) :: gausses(:)    !< status of quadrature points
 
     !--------------------------------------------------------------------
 
@@ -588,10 +588,10 @@ contains
     integer(kind=kint), intent(in)    :: etype         !< element type
     integer(kind=kint), intent(in)    :: nn            !< the number of elemental nodes
     real(kind=kreal), intent(in)      :: ecoord(3, nn) !< coordinates of elemental nodes
-    real(kind=kreal), intent(in)      :: v(4, nn)      !< nodal dislplacements
+    real(kind=kreal), intent(in)      :: v(4, nn)      !< nodal displacements
     real(kind=kreal), intent(in)      :: dv(4, nn)     !< nodal velocity increment
     real(kind=kreal), intent(out)     :: r(4*nn)       !< elemental residual
-    type(tGaussStatus), intent(inout) :: gausses(:)    !< status of qudrature points
+    type(tGaussStatus), intent(inout) :: gausses(:)    !< status of quadrature points
     real(kind=kreal), intent(in)      :: tincr         !< time increment
 
     !--------------------------------------------------------------------

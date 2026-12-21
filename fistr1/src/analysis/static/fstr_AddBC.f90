@@ -56,7 +56,7 @@ contains
       endif
     endif
 
-    !   ----- Prescibed displacement Boundary Conditions
+    !   ----- Prescribed displacement Boundary Conditions
     do ig0 = 1, fstrSOLID%BOUNDARY_ngrp_tot
       grpid = fstrSOLID%BOUNDARY_ngrp_GRPID(ig0)
       if( iter>1 ) then

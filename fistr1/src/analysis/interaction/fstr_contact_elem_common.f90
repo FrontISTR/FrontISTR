@@ -339,7 +339,7 @@ contains
     integer, intent(in)                 :: nn            !< number of elemental nodes
     real(kind=kreal),intent(in)         :: elemt0(3,nn)  !< nodes coordinates of surface element at t
     real(kind=kreal),intent(in)         :: elemt(3,nn)   !< nodes coordinates of surface element at t+dt
-    type(tContactState), intent(inout)  :: cstate        !< Recorde of contact information
+    type(tContactState), intent(inout)  :: cstate        !< Record of contact information
 
     integer           ::  i
     real(kind=kreal)  ::  tangent0(3,2), tangent(3,2)    ! base vectors in tangent space

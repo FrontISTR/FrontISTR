@@ -6,7 +6,7 @@
 module m_fstr_solve_eigen
 contains
 
-  !> solve eigenvalue probrem
+  !> solve eigenvalue problem
   subroutine fstr_solve_eigen( hecMESH, hecMAT, fstrEIG, fstrSOLID, &
       & fstrRESULT, fstrPARAM)
     use hecmw_util

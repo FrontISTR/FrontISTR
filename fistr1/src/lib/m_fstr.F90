@@ -194,7 +194,7 @@ module m_fstr
     type(tParamConverg), pointer :: cnvparam(:)=>null()    !< convergence criteria
   end type fstr_param
 
-  !> Data for STATIC ANSLYSIS  (fstrSOLID)
+  !> Data for STATIC ANALYSIS  (fstrSOLID)
   type fstr_solid_physic_val
     real(kind=kreal), pointer :: STRESS(:) => null()   !< nodal stress
     real(kind=kreal), pointer :: STRAIN(:) => null()   !< nodal strain
@@ -263,7 +263,7 @@ module m_fstr
     real(kind=kreal), pointer   :: ACCELERATION_ngrp_val    (:)  =>null()
 
     !> CLOAD
-    integer(kind=kint) :: CLOAD_ngrp_tot=0                     !< Following concetrated external load
+    integer(kind=kint) :: CLOAD_ngrp_tot=0                     !< Following concentrated external load
     integer(kind=kint), pointer :: CLOAD_ngrp_GRPID     (:) =>null()
     integer(kind=kint), pointer :: CLOAD_ngrp_ID        (:) =>null()
     integer(kind=kint), pointer :: CLOAD_ngrp_DOF       (:) =>null()
@@ -342,7 +342,7 @@ module m_fstr
 
     real(kind=kreal), pointer :: CONT_NFORCE(:) =>null()  !< contact normal force for output
     real(kind=kreal), pointer :: CONT_FRIC(:) =>null()    !< contact friction force for output
-    real(kind=kreal), pointer :: CONT_RELVEL(:) =>null()  !< contact ralative velocity for output
+    real(kind=kreal), pointer :: CONT_RELVEL(:) =>null()  !< contact relative velocity for output
     real(kind=kreal), pointer :: CONT_STATE(:) =>null()   !< contact state for output
     integer(kind=kint), pointer :: CONT_SGRP_ID(:) =>null() !< contact element surf ids for output
     real(kind=kreal), pointer :: CONT_AREA(:) =>null()    !< contact area
@@ -350,9 +350,9 @@ module m_fstr
     real(kind=kreal), pointer :: CONT_FTRAC(:) =>null()   !< contact friction traction force for output
     real(kind=kreal), pointer :: EMBED_NFORCE(:) =>null()  !< embed force for output
 
-    type(fstr_solid_physic_val), pointer :: SOLID=>null()     !< for solid physical value stracture
-    type(fstr_solid_physic_val), pointer :: SHELL=>null()     !< for shell physical value stracture
-    type(fstr_solid_physic_val), pointer :: BEAM =>null()     !< for beam physical value stracture
+    type(fstr_solid_physic_val), pointer :: SOLID=>null()     !< for solid physical value structure
+    type(fstr_solid_physic_val), pointer :: SHELL=>null()     !< for shell physical value structure
+    type(fstr_solid_physic_val), pointer :: BEAM =>null()     !< for beam physical value structure
 
     !> ANALYSIS CONTROL for NLGEOM
     integer(kind=kint) :: restart_nout=0   !< output interval of restart file
@@ -410,7 +410,7 @@ module m_fstr
     integer                   :: n_embeds=0              !< number of embed conditions
     type( tContact ), pointer :: embeds(:)     =>null()  !< contact information
     integer                   :: n_fix_mpc=0             !< number mpc conditions user defined
-    real(kind=kreal), pointer :: mpc_const(:)  =>null()  !< bakeup of hecmwST_mpc%mpc_const
+    real(kind=kreal), pointer :: mpc_const(:)  =>null()  !< backup of hecmwST_mpc%mpc_const
     type(tSection), pointer   :: sections(:)   =>null()  !< definition of section referred by elements(i)%sectionID
 
     ! for cutback
@@ -431,7 +431,7 @@ module m_fstr
     type( tContact ), pointer :: embeds_bkup(:)  =>null()  !< contact information (backup)
   end type fstr_solid
 
-  !> Data for HEAT ANSLYSIS  (fstrHEAT)
+  !> Data for HEAT ANALYSIS  (fstrHEAT)
   type fstr_heat
     !> Crank-Nicolson parameter
     integer(kind=kint) :: is_steady=0
@@ -507,7 +507,7 @@ module m_fstr
     type(tElemact) :: elemact
   end type fstr_heat
 
-  !> Data for DYNAMIC ANSLYSIS  (fstrDYNAMIC)
+  !> Data for DYNAMIC ANALYSIS  (fstrDYNAMIC)
   type fstr_dynamic
     !> ANALYSIS TYPE CONTROL
     integer(kind=kint) :: idx_eqa=0     ! implicit or explicit

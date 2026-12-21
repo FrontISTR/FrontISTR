@@ -21,7 +21,7 @@ module m_fstr_ass_load
 contains
   !
   !======================================================================!
-  !> This subroutine assmble following external force into fstrSOLID%GL and hecMAT%B afterwards
+  !> This subroutine assemble following external force into fstrSOLID%GL and hecMAT%B afterwards
   !>  -#  concentrated nodal force
   !>  -#  surface pressure
   !>  -#  volume force

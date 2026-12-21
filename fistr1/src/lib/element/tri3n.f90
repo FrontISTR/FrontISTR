@@ -3,7 +3,7 @@
 ! This software is released under the MIT License, see LICENSE.txt
 !-------------------------------------------------------------------------------
 !> \brief  This module contains functions for interpolation in 3 node
-!!  trianglar element (Langrange  interpolation)
+!!  triangular element (Lagrange  interpolation)
 module shape_tri3n
   integer, parameter, private :: kreal = kind(0.0d0)
 

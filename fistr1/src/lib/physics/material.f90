@@ -28,12 +28,12 @@ module mMaterial
   !     5: Viscoplastic
   !     6: Incomp newtonian
   !     7: Connector(Spring, Dashpot, Joint etc.)
-  !     Heat conductiovity
+  !     Heat conductivity
   !     ......
   !   Third digit:
   !     For elastic or elastoplastic deformation, elastic
   !       0: isotropic                      ie. 110000
-  !       1: with transever anisotropity        111000
+  !       1: with transverse anisotropy        111000
   !     For hyperelastic deformation
   !       0: Neo-Hooke                          130000
   !       1: Mooney-Rivlin                      131000
@@ -150,7 +150,7 @@ module mMaterial
   character(len=DICT_KEY_LENGTH) :: MC_ORTHOEXP = 'ORTHOEXP'         ! thermo expansion coefficient
   character(len=DICT_KEY_LENGTH) :: MC_VISCOELASTIC = 'VISCOELASTIC' ! Prony coeff only curr.
   character(len=DICT_KEY_LENGTH) :: MC_NORTON = 'NORTON'             ! NOrton's creep law
-  character(len=DICT_KEY_LENGTH) :: MC_INCOMP_NEWTONIAN = 'INCOMP_FLUID' ! viscocity
+  character(len=DICT_KEY_LENGTH) :: MC_INCOMP_NEWTONIAN = 'INCOMP_FLUID' ! viscosity
   character(len=DICT_KEY_LENGTH) :: MC_SPRING= 'SPRING'              ! spring
   character(len=DICT_KEY_LENGTH) :: MC_DASHPOT= 'DASHPOT'            ! dashpot
   character(len=DICT_KEY_LENGTH) :: MC_CURE_KINETICS = 'CURE_KINETICS'   ! A1, E1/R, A2, E2/R, m, n, -(!ZERO)
@@ -311,9 +311,9 @@ contains
     integer :: itype
     getElasticType = -1
     itype = fetchDigit( 1, mtype )
-    if( itype/=1 ) return  ! not defomration problem
+    if( itype/=1 ) return  ! not deformation problem
     itype = fetchDigit( 2, mtype )
-    if( itype/=1 .and. itype/=2 ) return  ! not defomration problem
+    if( itype/=1 .and. itype/=2 ) return  ! not deformation problem
     getElasticType = fetchDigit( 3, mtype )
   end function
 
@@ -323,9 +323,9 @@ contains
     integer :: itype
     getYieldFunction = -1
     itype = fetchDigit( 1, mtype )
-    if( itype/=1 ) return  ! not defomration problem
+    if( itype/=1 ) return  ! not deformation problem
     itype = fetchDigit( 2, mtype )
-    if( itype/=2 ) return  ! not elstoplastic problem
+    if( itype/=2 ) return  ! not elastoplastic problem
     getYieldFunction = fetchDigit( 4, mtype )
   end function
 
@@ -335,9 +335,9 @@ contains
     integer :: itype
     getHardenType = -1
     itype = fetchDigit( 1, mtype )
-    if( itype/=1 ) return  ! not defomration problem
+    if( itype/=1 ) return  ! not deformation problem
     itype = fetchDigit( 2, mtype )
-    if( itype/=2 ) return  ! not elstoplastic problem
+    if( itype/=2 ) return  ! not elastoplastic problem
     getHardenType = fetchDigit( 5, mtype )
   end function
 
@@ -410,7 +410,7 @@ contains
     integer :: itype
     getConnectorType = -1
     itype = fetchDigit( 1, mtype )
-    if( itype/=1 ) return  ! not defomration problem
+    if( itype/=1 ) return  ! not deformation problem
     itype = fetchDigit( 2, mtype )
     if( itype/=7 ) return  ! not connector
     getConnectorType = fetchDigit( 3, mtype )

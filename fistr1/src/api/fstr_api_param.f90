@@ -34,7 +34,7 @@ contains
     deallocate(fstrPARAM)
   end subroutine
 
-  !> @brief Initialize of the parameter sturacture
+  !> @brief Initialize of the parameter structure
   !! @param[in] param : Parameter handler
   !! @param[in] mesh : Mesh handler
   subroutine fstr_api_param_init(param,mesh) bind(C,name='fstr_api_param_init')

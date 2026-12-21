@@ -3,7 +3,7 @@
 ! This software is released under the MIT License, see LICENSE.txt
 !-------------------------------------------------------------------------------
 !> \brief This module provides functions to solve sparse system of
-!> \linear equitions using intel MKL direct sparse solver
+!> \linear equations using intel MKL direct sparse solver
 
 module m_solve_LINEQ_MKL_contact
   use hecmw_util
@@ -84,7 +84,7 @@ contains
     call hecmw_mat_dump(hecMAT, hecMESH)
 
     if (NEED_ANALYSIS) then
-      !constrtuct new structure
+      !construct new structure
       call sparse_matrix_contact_init_prof(spMAT, hecMAT, hecMESH)
     endif
 

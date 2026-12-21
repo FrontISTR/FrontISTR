@@ -79,7 +79,7 @@ class CNFDB_506 : public CNFDataBlock {
   std::vector<cconst_item> const_curves;
   // for surfaces
   std::vector<cconst_item> const_surfaces;
-  // for number of coefficiency in equation
+  // for number of coefficients in equation
   std::vector<nf_int> num_co;
   // for equations
   std::vector<cconst_eq> const_equations;

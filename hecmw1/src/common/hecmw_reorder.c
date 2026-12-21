@@ -660,7 +660,7 @@ static int set_elem_type_index(struct hecmwST_local_mesh *local_mesh,
 }
 
 /*============================================================================*/
-/*  reoreder element according to finite element type                         */
+/*  reorder element according to finite element type                         */
 /*============================================================================*/
 extern int HECMW_reorder_elem_type(struct hecmwST_local_mesh *local_mesh) {
   int *counter; /* counter of elements */

@@ -39,7 +39,7 @@ contains
   !< stiff matrix of a elemact element
   subroutine STF_DUMMY( ndof, nn, ecoord, stiff, element )
     use mMechGauss
-    integer(kind=kint), intent(in)  :: ndof                   !< degree of freedum
+    integer(kind=kint), intent(in)  :: ndof                   !< degree of freedom
     integer(kind=kint), intent(in)  :: nn                     !< number of elemental nodes
     real(kind=kreal),   intent(in)  :: ecoord(3,nn)           !< coordinates of elemental nodes
     type(tElement), intent(inout)   :: element                !< status of element
@@ -83,11 +83,11 @@ contains
   !< nodal force vector of a elemact element
   subroutine UPDATE_DUMMY( ndof, nn, ecoord, u, du, qf, element )
     use mMechGauss
-    integer(kind=kint), intent(in)  :: ndof                   !< degree of freedum
+    integer(kind=kint), intent(in)  :: ndof                   !< degree of freedom
     integer(kind=kint), intent(in)  :: nn                     !< number of elemental nodes
     real(kind=kreal),   intent(in)  :: ecoord(3,nn)           !< coordinates of elemental nodes
-    real(kind=kreal), intent(in)    :: u(3,nn)                !< nodal displacemwent
-    real(kind=kreal), intent(in)    :: du(3,nn)               !< nodal displacemwent increment
+    real(kind=kreal), intent(in)    :: u(3,nn)                !< nodal displacement
+    real(kind=kreal), intent(in)    :: du(3,nn)               !< nodal displacement increment
     type(tElement), intent(inout)   :: element                !< status of element
     real(kind=kreal),   intent(out) :: qf(:)                  !< Internal Force
 

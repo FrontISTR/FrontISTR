@@ -272,7 +272,7 @@ contains
     integer, intent(in)             :: sectType, n_layer
     real(kind = kreal), intent(out) :: c(:, :, :, :)
     real(kind = kreal), intent(in)  :: e1_hat(3), e2_hat(3), e3_hat(3) !< local Orthonormal frame
-    real(kind = kreal), intent(in)  :: cg1(3), cg2(3), cg3(3)            !< contravaraint frame
+    real(kind = kreal), intent(in)  :: cg1(3), cg2(3), cg3(3)            !< contravariant frame
     real(kind = kreal), intent(out) :: alpha
     real(kind = kreal), intent(in), optional :: cdsys(3, 3)
 

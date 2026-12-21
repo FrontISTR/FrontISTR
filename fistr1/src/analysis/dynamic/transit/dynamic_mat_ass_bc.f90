@@ -9,7 +9,7 @@ module m_dynamic_mat_ass_bc
 contains
 
 
-  !>  This subroutine setup disp bundary condition
+  !>  This subroutine setup disp boundary condition
   subroutine DYNAMIC_MAT_ASS_BC(cstep, hecMESH, hecMAT, fstrSOLID ,fstrDYNAMIC, fstrPARAM, hecEBC, &
       t_curr, iter)
     use m_fstr

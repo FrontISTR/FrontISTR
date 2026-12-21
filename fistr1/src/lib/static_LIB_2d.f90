@@ -316,7 +316,7 @@ contains
     ! I/F VARIABLES
     integer(kind=kint), intent(in) :: ETYPE,NN
     real(kind=kreal),intent(in)    :: XX(NN),YY(NN),TT(NN),T0(NN),PARAM1
-    type(tGaussStatus), intent(in) :: gausses(:)          !< status of qudrature points
+    type(tGaussStatus), intent(in) :: gausses(:)          !< status of quadrature points
     real(kind=kreal),intent(out)   :: VECT(NN*2)
     integer(kind=kint) ISET
     ! LOCAL VARIABLES

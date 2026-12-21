@@ -87,7 +87,7 @@ static struct boundary_info_by_ctrl {
     "",                           /* couple_id				*/
     HECMW_COUPLE_IP_UNDEF,        /* interpolation			*/
     HECMW_COUPLE_DIRECTION_UNDEF, /* direction				*/
-    HECMW_COUPLE_TOLERANCE_DEFAULT, /* tolrance */
+    HECMW_COUPLE_TOLERANCE_DEFAULT, /* tolerance */
     HECMW_COUPLE_BBCOEF_DEFAULT, /* bb_coef */
     HECMW_COUPLE_BGCOEF_DEFAULT, /* bg_coef */
     {0,                        /* unit1_grp.n_grp			*/
