@@ -2021,7 +2021,7 @@ DIRECTmf では、合成行列 `mfMAT` ではなく、その元になる `hecMAT
 ## テスト
 
 `tests/feature/solver/DIRECTmf/` に fistr1 経由の回帰テストがある（basic・plasticity・eigen・
-MPC の消去/ペナルティ・接触の消去あり/なし系・分解に失敗した後の解き直し）。参照解との比較は、どの実行形態でも
+MPC の消去/ペナルティ・接触の消去あり/なし系・分解に失敗した後の解き直し・設定の誤りでの停止）。参照解との比較は、どの実行形態でも
 許容差比較（1e-4）である。スレッド数・プロセス数を振った結果の突き合わせ方（前者は
 ビット一致、後者は許容差）は「決定性」参照。スレッド数を振ったビット一致の確認は、下の
 単体テストを含めて自動化していない。
@@ -2030,8 +2030,8 @@ MPC の消去/ペナルティ・接触の消去あり/なし系・分解に失�
 A341_blr・A341_precond は BLR の圧縮とオプション行の読み込みのログ行を、A341_direct は
 `METHOD=DIRECT` がオプション行の分解モードで DIRECTmf に解かれたことのログ行を、contact_slag_mpc_pena のモデル 3box_hex_fric_mpc は
 接触ラッパが出す反復改良の初回の残差の行と、`solve_LINEQ_contact` が出す最終の残差の行を、
-solver_failure と contact_slag のモデル 2box_hex_fixed は分解に失敗した節点・Lagrange 乗数を知らせる行を
-検査しているので、ログの文言を変えるとテストが落ちる。
+solver_failure と contact_slag のモデル 2box_hex_fixed は分解に失敗した節点・Lagrange 乗数を知らせる行を、
+setting_error は設定の誤りを知らせる行を検査しているので、ログの文言を変えるとテストが落ちる。
 SA-AMG の最粗レベルでの利用（`SA_CoarseSolver=4`）は、`tests/feature/solver/saamg/`
 の回帰テスト A361mf・hexfricmf が、この経路が選ばれたことをログ行で確かめている。SA-AMG の
 単体テスト（`tests/unit/saamg/`）は HEC-MW なしで SA-AMG の本体だけをビルドし、最粗レベルの
