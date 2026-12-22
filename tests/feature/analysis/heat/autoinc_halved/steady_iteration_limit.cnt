@@ -1,0 +1,14 @@
+#  Steady analysis with the lower limit of the automatic time increment, whose iteration reaches
+#  the limit 1 (exN/N241). The lower limit does not apply to a steady analysis, so there is no
+#  time increment to shorten, and the analysis must stop without a result.
+!SOLUTION,TYPE=HEAT
+!HEAT
+ 0.0, 0.0, 0.001, 1.0E+05, 1, 1.0E-12
+!FIXTEMP
+ XMIN,   0.0
+ XMAX, 500.0
+!SOLVER,METHOD=CG,PRECOND=1,ITERLOG=NO,TIMELOG=NO
+ 100, 1
+ 1.0e-8,1.0,0.0
+!WRITE,RESULT
+!END
