@@ -1,0 +1,108 @@
+** Two *EXPANSION of a material, of which the last is used, read from this inp file alone.
+** Four cubes of 1 x 1 x 1 are held on the sides of the minimum x, y and z in their normal directions, and
+** heated from 0 to 100, so that they expand freely by alpha(100)*100, without stresses. The material axes are
+** the global axes. U1, U2 and U3 at the far sides are
+**   A: TYPE=ORTHO, then ISO of 5.0E-5: 5.0E-3, 5.0E-3, 5.0E-3
+**   B: ISO, then TYPE=ORTHO of 1.0E-5, 2.0E-5, 3.0E-5: 1.0E-3, 2.0E-3, 3.0E-3
+**   C: as A by tables of temperatures at 0 and 200, whose ISO is 4.0E-5 at 100: 4.0E-3, 4.0E-3, 4.0E-3
+**   D: as B by tables of temperatures at 0 and 200, whose TYPE=ORTHO is 2.0E-5, 3.0E-5, 4.0E-5 at 100:
+**      2.0E-3, 3.0E-3, 4.0E-3
+*HEADING
+ Two expansion coefficients of a material
+*NODE, NSET=NALL
+11, 0., 0., 0.
+12, 1., 0., 0.
+13, 1., 1., 0.
+14, 0., 1., 0.
+15, 0., 0., 1.
+16, 1., 0., 1.
+17, 1., 1., 1.
+18, 0., 1., 1.
+21, 2., 0., 0.
+22, 3., 0., 0.
+23, 3., 1., 0.
+24, 2., 1., 0.
+25, 2., 0., 1.
+26, 3., 0., 1.
+27, 3., 1., 1.
+28, 2., 1., 1.
+31, 4., 0., 0.
+32, 5., 0., 0.
+33, 5., 1., 0.
+34, 4., 1., 0.
+35, 4., 0., 1.
+36, 5., 0., 1.
+37, 5., 1., 1.
+38, 4., 1., 1.
+41, 6., 0., 0.
+42, 7., 0., 0.
+43, 7., 1., 0.
+44, 6., 1., 0.
+45, 6., 0., 1.
+46, 7., 0., 1.
+47, 7., 1., 1.
+48, 6., 1., 1.
+*ELEMENT, TYPE=C3D8, ELSET=CUBEA
+1, 11, 12, 13, 14, 15, 16, 17, 18
+*ELEMENT, TYPE=C3D8, ELSET=CUBEB
+2, 21, 22, 23, 24, 25, 26, 27, 28
+*ELEMENT, TYPE=C3D8, ELSET=CUBEC
+3, 31, 32, 33, 34, 35, 36, 37, 38
+*ELEMENT, TYPE=C3D8, ELSET=CUBED
+4, 41, 42, 43, 44, 45, 46, 47, 48
+*NSET, NSET=XFIX
+11, 14, 15, 18, 21, 24, 25, 28
+31, 34, 35, 38, 41, 44, 45, 48
+*NSET, NSET=YFIX
+11, 12, 15, 16, 21, 22, 25, 26
+31, 32, 35, 36, 41, 42, 45, 46
+*NSET, NSET=ZFIX
+11, 12, 13, 14, 21, 22, 23, 24
+31, 32, 33, 34, 41, 42, 43, 44
+*MATERIAL, NAME=MA
+*ELASTIC
+100000., 0.3
+*EXPANSION, TYPE=ORTHO
+1.0E-5, 2.0E-5, 3.0E-5
+*EXPANSION
+5.0E-5
+*MATERIAL, NAME=MB
+*ELASTIC
+100000., 0.3
+*EXPANSION
+7.0E-5
+*EXPANSION, TYPE=ORTHO
+1.0E-5, 2.0E-5, 3.0E-5
+*MATERIAL, NAME=MC
+*ELASTIC
+100000., 0.3
+*EXPANSION, TYPE=ORTHO
+1.0E-5, 2.0E-5, 3.0E-5, 0.
+3.0E-5, 4.0E-5, 5.0E-5, 200.
+*EXPANSION
+3.0E-5, 0.
+5.0E-5, 200.
+*MATERIAL, NAME=MD
+*ELASTIC
+100000., 0.3
+*EXPANSION
+5.0E-5, 0.
+9.0E-5, 200.
+*EXPANSION, TYPE=ORTHO
+1.0E-5, 1.0E-5, 2.0E-5, 0.
+3.0E-5, 5.0E-5, 6.0E-5, 200.
+*SOLID SECTION, ELSET=CUBEA, MATERIAL=MA
+*SOLID SECTION, ELSET=CUBEB, MATERIAL=MB
+*SOLID SECTION, ELSET=CUBEC, MATERIAL=MC
+*SOLID SECTION, ELSET=CUBED, MATERIAL=MD
+*INITIAL CONDITIONS, TYPE=TEMPERATURE
+NALL, 0.
+*BOUNDARY
+XFIX, 1
+YFIX, 2
+ZFIX, 3
+*STEP
+*STATIC
+*TEMPERATURE
+NALL, 100.
+*END STEP

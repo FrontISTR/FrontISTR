@@ -214,12 +214,17 @@ contains
   end function fstr_ctrl_get_ELASTICITY
 
   !----------------------------------------------------------------------
-  !> Store !ELASTIC of TYPE=ISOTROPIC (ipt=1) or ORTHOTROPIC (ipt=2) in the material.
+  !> Store !ELASTIC of TYPE=ISOTROPIC (ipt=1) or ORTHOTROPIC (ipt=2) in the material, or an orthotropic material
+  !> given by its stiffness (ipt=4), which a cnt file does not give: D1111, D1122, D2222, D1133, D2233, D3333,
+  !> D1212, D1313 and D2323 of the material axes, the last three for the engineering shear strains.
+  !> An orthotropic material holds one of the two forms, that of the last one stored.
   !> fval(:,i) holds the i-th data line, ending with the temperature if depends=1,
   !> or with the temperature and the degree of cure if depends=2 (ISOTROPIC only).
   !> Returns 1 if ipt, depends or the shape of fval is out of these. Writes the reason and returns 1
-  !> if fval has no line, or if a constant of ORTHOTROPIC is not positive.
+  !> if fval has no line, if E1, E2, E3, G12, G13 or G23 of ORTHOTROPIC is not positive, or if the stiffness of an
+  !> orthotropic material is not positive definite.
   integer function fstr_ctrl_set_ELASTICITY( mattype, matval, dict, ipt, depends, fval )
+    use m_ElasticLinear, only: isPositiveDefinite_orthoElastic, isPositiveDefinite_orthoStiffness
     integer(kind=kint), intent(inout) :: mattype
     real(kind=kreal),intent(inout)    :: matval(:)
     type(DICT_STRUCT), pointer        :: dict
@@ -235,7 +240,7 @@ contains
     if( depends<0 ) return
     if( ipt==1 ) then
       if( depends>2 .or. size(fval,1)/=2+depends ) return
-    else if( ipt==2 ) then
+    else if( ipt==2 .or. ipt==4 ) then
       if( depends>1 .or. size(fval,1)/=9+depends ) return
     else
       return
@@ -256,7 +261,7 @@ contains
       mattype = ELASTIC
 
       ! ORTHOTROPIC
-    else
+    else if( ipt==2 ) then
       do i=1,n
         if( fval(1,i)<=0.d0 .or. fval(2,i)<=0.d0 .or. fval(3,i)<=0.d0  .or.  &
             fval(7,i)<=0.d0 .or. fval(8,i)<=0.d0 .or. fval(9,i)<=0.d0 ) then
@@ -264,9 +269,30 @@ contains
           fstr_ctrl_set_ELASTICITY = 1
           return
         endif
+        if( .not. isPositiveDefinite_orthoElastic( fval(1:9,i) ) ) then
+          call write_store_error( &
+            'ELASTIC : nu12, nu13 and nu23 must give a positive definite orthotropic stiffness.' )
+          fstr_ctrl_set_ELASTICITY = 1
+          return
+        endif
       enddo
       call init_table( mattable, depends, 9+depends,n, fval )
       call dict_add_key( dict, MC_ORTHOELASTIC, mattable )
+      call dict_delete_key( dict, MC_ORTHOSTIFFNESS )
+      mattype = MN_ORTHOELASTIC
+
+      ! orthotropic stiffness
+    else
+      do i=1,n
+        if( .not. isPositiveDefinite_orthoStiffness( fval(1:9,i) ) ) then
+          call write_store_error( 'ELASTIC : the orthotropic stiffness must be positive definite.' )
+          fstr_ctrl_set_ELASTICITY = 1
+          return
+        endif
+      enddo
+      call init_table( mattable, depends, 9+depends,n, fval )
+      call dict_add_key( dict, MC_ORTHOSTIFFNESS, mattable )
+      call dict_delete_key( dict, MC_ORTHOELASTIC )
       mattype = MN_ORTHOELASTIC
     endif
 
@@ -1127,6 +1153,7 @@ contains
 
   !----------------------------------------------------------------------
   !> Store !EXPANSION_COEF of TYPE=ISOTROPIC (ipt=1) or ORTHOTROPIC (ipt=2) in the material.
+  !> The elements take the coefficients of ORTHOTROPIC if the material holds them, so that ISOTROPIC deletes them.
   !> fval(:,i) holds the i-th data line, with the temperature in its last column if depends=1.
   !> Returns 1 if ipt, depends or the shape of fval is out of these. Writes the reason and returns 1
   !> if fval has no line.
@@ -1160,6 +1187,7 @@ contains
       matval(M_EXPANSION) = fval(1,1)
       call init_table( mttable,depends, 1+depends, n, fval )
       call dict_add_key( dict, MC_THEMOEXP, mttable )
+      call dict_delete_key( dict, MC_ORTHOEXP )
     else
       call init_table( mttable, depends, 3+depends,n, fval )
       call dict_add_key( dict, MC_ORTHOEXP, mttable )

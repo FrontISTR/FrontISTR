@@ -25,8 +25,8 @@ foreach(case data_line solver_twice parameters unknown_card static_frequency fre
     elset_undefined_set equation_continued equation_short_keyword equation_short_equation
     equation_short_eof equation_fifth_term dload_label dload_element dload_time_delay dload_amplitude_steps
     dload_overlap dload_grav_overlap dload_centrif_absolute dload_plane_thickness dload_centrif_plane_steps dsload_label
-    surface_face surface_node_name elastic_orthotropic elastic_ortho elastic_descending elastic_initial_only
-    elastic_frequency density_temperature expansion_ortho expansion_dependencies expansion_no_data
+    surface_face surface_node_name elastic_lamina elastic_ortho elastic_descending elastic_initial_only
+    elastic_frequency density_temperature expansion_aniso expansion_dependencies expansion_no_data
     expansion_zero dynamic_warnings dynamic_alpha dynamic_relative dynamic_time static_dynamic
     dynamic_steps dynamic_later damping_twice damping_before_material damping_material_twice damping_structural
     damping_explicit static_dynamic_cards velocity_static boundary_type velocity_op_new op_new_after_velocity
@@ -39,7 +39,7 @@ foreach(case data_line solver_twice parameters unknown_card static_frequency fre
     contact_param contact_node_slave contact_surface contact_plane contact_second_order contact_warnings
     tie_cyclic tie_warnings friction_outside
     beam_offset beam_box_walls beam_pipe_thickness beam_nodal_thickness beam_orientation
-    beam_circ_one_dimension beam_no_elastic beam_plastic
+    beam_circ_one_dimension beam_no_elastic beam_plastic beam_ortho
     hyperelastic_nlgeom_no hyperelastic_d_zero hyperelastic_table hyperelastic_ogden hyperelastic_order
     hyperelastic_elastic elastic_hyperelastic hyperelastic_dynamic hyperelastic_frequency contact_hyperelastic_first
     hyperelastic_nlgeom_later thermal_material thermal_material_one thermal_elemcheck
@@ -47,7 +47,11 @@ foreach(case data_line solver_twice parameters unknown_card static_frequency fre
     plastic_kinematic_points plastic_combined_alone cyclic_hardening_alone cyclic_hardening_yield plastic_dynamic
     plastic_frequency creep_no_nlgeom creep_no_elastic creep_plastic creep_plastic_after creep_law_strain
     creep_law_user creep_law_omitted visco_cload visco_cload_before visco_dload visco_dsload_before visco_cload_new
-    visco_dload_new visco_temperature visco_cetol material_cnt_defined material_cnt_undefined)
+    visco_dload_new visco_temperature visco_cetol material_cnt_defined material_cnt_undefined
+    orientation_after orientation_cylindrical orientation_offset orientation_parameter
+    orientation_axis orientation_line orientation_twice orientation_undefined section_orientation
+    elastic_not_definite elastic_engineering_not_definite elastic_engineering_definite elastic_one_line ortho_up
+    ortho_hyperelastic ortho_plastic)
   add_test(NAME test_serial_unit/input/${case}
     COMMAND ${CMAKE_COMMAND}
       -DPROGRAM=$<TARGET_FILE:fistr1>
@@ -64,6 +68,18 @@ foreach(case shell_plastic shell_cnt_no_elastic)
     COMMAND ${CMAKE_COMMAND}
       -DPROGRAM=$<TARGET_FILE:fistr1>
       -DINPUT=${FrontISTR_SOURCE_DIR}/tests/feature/analysis/inp/shell_static/shell_static.inp
+      -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/${case}
+      -DCASE=${case}
+      -P ${CMAKE_CURRENT_SOURCE_DIR}/check_inp_input.cmake)
+  set_tests_properties(test_serial_unit/input/${case} PROPERTIES
+    LABELS unit/input,serial)
+endforeach()
+
+foreach(case ortho_plane)
+  add_test(NAME test_serial_unit/input/${case}
+    COMMAND ${CMAKE_COMMAND}
+      -DPROGRAM=$<TARGET_FILE:fistr1>
+      -DINPUT=${FrontISTR_SOURCE_DIR}/tests/feature/analysis/inp/plane_stress_strain/plane_stress_strain.inp
       -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/${case}
       -DCASE=${case}
       -P ${CMAKE_CURRENT_SOURCE_DIR}/check_inp_input.cmake)
