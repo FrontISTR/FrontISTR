@@ -726,6 +726,28 @@ contains
     hecMESH%section%sect_R_item(r_index)   = jx
   end subroutine
 
+  !> @brief Set interface section parameters
+  !! @param[in] mesh : Mesh handler
+  !! @param[in] i : Section Number
+  !! @param[in] thickness : Cross-sectional thickness
+  !! @param[in] gapcon : Gap heat transfer coefficient
+  !! @param[in] gaprad1, gaprad2 : Gap radiant heat transfer factors
+  subroutine hecmw_api_mesh_set_interface_section(mesh,i,thickness,gapcon,gaprad1,gaprad2) &
+    bind(C,name='hecmw_api_mesh_set_interface_section')
+    implicit none
+    type(c_ptr), value :: mesh
+    integer(c_int), value, intent(in) :: i
+    real(c_double), value, intent(in) :: thickness,gapcon,gaprad1,gaprad2
+    integer :: r_index
+    type(hecmwST_local_mesh), pointer :: hecMESH
+    call c_f_pointer(cptr=mesh, fptr=hecMESH)
+    r_index = hecMESH%section%sect_R_index(i)
+    hecMESH%section%sect_R_item(r_index-3) = thickness
+    hecMESH%section%sect_R_item(r_index-2) = gapcon
+    hecMESH%section%sect_R_item(r_index-1) = gaprad1
+    hecMESH%section%sect_R_item(r_index)   = gaprad2
+  end subroutine
+
   !> @brief Get solid section parameter
   !! @param[in] mesh : Mesh handler
   !! @param[in] i : Section Number
@@ -783,6 +805,28 @@ contains
     iyy = hecMESH%section%sect_R_item(index-2)
     izz = hecMESH%section%sect_R_item(index-1)
     jx = hecMESH%section%sect_R_item(index)
+  end subroutine
+
+  !> @brief Get interface section parameters
+  !! @param[in] mesh : Mesh handler
+  !! @param[in] i : Section Number
+  !! @param[out] thickness : Cross-sectional thickness
+  !! @param[out] gapcon : Gap heat transfer coefficient
+  !! @param[out] gaprad1, gaprad2 : Gap radiant heat transfer factors
+  subroutine hecmw_api_mesh_get_interface_section(mesh,i,thickness,gapcon,gaprad1,gaprad2) &
+    bind(C,name='hecmw_api_mesh_get_interface_section')
+    implicit none
+    type(c_ptr), value :: mesh
+    integer(c_int), value :: i
+    real(c_double), intent(out) :: thickness,gapcon,gaprad1,gaprad2
+    type(hecmwST_local_mesh), pointer :: hecMESH
+    integer :: index
+    call c_f_pointer(cptr=mesh, fptr=hecMESH)
+    index = hecMESH%section%sect_R_index(i)
+    thickness = hecMESH%section%sect_R_item(index-3)
+    gapcon = hecMESH%section%sect_R_item(index-2)
+    gaprad1 = hecMESH%section%sect_R_item(index-1)
+    gaprad2 = hecMESH%section%sect_R_item(index)
   end subroutine
 
 end module
