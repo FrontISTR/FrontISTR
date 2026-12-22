@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="340" viewBox="0 0 960 340" font-family="'Noto Sans CJK JP', 'Hiragino Sans', 'Yu Gothic', sans-serif" font-size="12">
+  <rect x="0" y="0" width="960" height="340" fill="white"/>
+  <text x="30" y="24" fill="#333">レベル数 4 の階層で mg_cycle が訪れる順。丸は Chebyshev スムーザーの実行、四角は最粗レベルの求解</text>
+
+  <!-- level labels. level y: 1=70, 2=120, 3=170, 4=220 -->
+  <g fill="#777" text-anchor="end">
+    <text x="50" y="74">レベル 1</text><text x="50" y="124">レベル 2</text><text x="50" y="174">レベル 3</text><text x="50" y="224">最粗 4</text>
+  </g>
+  <g stroke="#eee">
+    <line x1="60" y1="70" x2="930" y2="70"/><line x1="60" y1="120" x2="930" y2="120"/>
+    <line x1="60" y1="170" x2="930" y2="170"/><line x1="60" y1="220" x2="930" y2="220"/>
+  </g>
+
+  <!-- V-cycle: sequence 1,2,3,4,3,2,1 at x = 80, 120, 160, 200, 240, 280, 320 -->
+  <text x="200" y="52" text-anchor="middle" fill="#333">V サイクル（γ = 1）</text>
+  <polyline fill="none" stroke="#2171b5" stroke-width="1.5" points="80,70 120,120 160,170 200,220 240,170 280,120 320,70"/>
+  <g fill="#c6dbef" stroke="#2171b5">
+    <circle cx="80" cy="70" r="7"/><circle cx="120" cy="120" r="7"/><circle cx="160" cy="170" r="7"/>
+    <circle cx="240" cy="170" r="7"/><circle cx="280" cy="120" r="7"/><circle cx="320" cy="70" r="7"/>
+  </g>
+  <rect x="193" y="213" width="14" height="14" fill="#fdd0a2" stroke="#d94801"/>
+
+  <!-- W-cycle sequence: 1,2,3,4,3,3,4,3,2,2,3,4,3,3,4,3,2,1 at x = 400 + 30*k -->
+  <text x="650" y="52" text-anchor="middle" fill="#333">W サイクル（γ = 2。最粗の直上のレベル 3 からは γ = 1）</text>
+  <polyline fill="none" stroke="#2171b5" stroke-width="1.5" points="400,70 430,120 460,170 490,220 520,170 550,170 580,220 610,170 640,120 670,120 700,170 730,220 760,170 790,170 820,220 850,170 880,120 910,70"/>
+  <g fill="#c6dbef" stroke="#2171b5">
+    <circle cx="400" cy="70" r="7"/><circle cx="430" cy="120" r="7"/><circle cx="460" cy="170" r="7"/>
+    <circle cx="520" cy="170" r="7"/><circle cx="550" cy="170" r="7"/>
+    <circle cx="610" cy="170" r="7"/><circle cx="640" cy="120" r="7"/><circle cx="670" cy="120" r="7"/>
+    <circle cx="700" cy="170" r="7"/><circle cx="760" cy="170" r="7"/><circle cx="790" cy="170" r="7"/>
+    <circle cx="850" cy="170" r="7"/><circle cx="880" cy="120" r="7"/><circle cx="910" cy="70" r="7"/>
+  </g>
+  <g fill="#fdd0a2" stroke="#d94801">
+    <rect x="483" y="213" width="14" height="14"/><rect x="573" y="213" width="14" height="14"/>
+    <rect x="723" y="213" width="14" height="14"/><rect x="813" y="213" width="14" height="14"/>
+  </g>
+
+  <text x="30" y="268" fill="#333">下りの線が制限（残差を Pᵀ で粗いレベルへ）、上りの線が補間（修正量を P で細かいレベルへ）。</text>
+  <text x="30" y="288" fill="#333">W サイクルの横線は、同じレベルを続けて訪れる箇所（2 回目は 1 回目の解を初期値にする）。右辺は 2 回で同じ。</text>
+  <text x="30" y="308" fill="#333">最粗の直上で γ = 1 にしているので、W サイクルでも最粗の求解は 2 回ずつの枝の分（この階層では 4 回）にとどまる。</text>
+</svg>

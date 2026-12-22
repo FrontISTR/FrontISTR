@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="346" viewBox="0 0 1000 346" font-family="'Noto Sans CJK JP', 'Hiragino Sans', 'Yu Gothic', sans-serif" font-size="12">
+  <rect x="0" y="0" width="1000" height="346" fill="white"/>
+  <text x="30" y="24" fill="#333">8 × 6 節点の格子（節点は周囲 8 節点と結合）のアグリゲーションの例。走査は BFS 順（既定）、min_size = 3、max_size = 5</text>
+  <text x="30" y="42" fill="#555" font-size="11">既定の max_size = 96 ではこの格子の相 1 のアグリゲートは内部で 9 節点（辺で 6、角で 4）で、相 2 までで片づき、相 3 と併合は起こらない。</text>
+  <text x="30" y="58" fill="#555" font-size="11">上限が効く深いレベルの動きを見せるため max_size を小さくした。大きい数字はアグリゲートの番号（compact_ids で詰める前）。</text>
+  <text x="30" y="74" fill="#555" font-size="11">1 枚目の各マスの左上の小さい数字は節点の番号（左下が 1。各段を左から右へ、下の段から順に振る）。</text>
+
+  <defs>
+    <!-- panel-local coordinates: 26 px cells, 8 columns (x 0..208), 6 rows (y 0..156) -->
+    <path id="a1" d="M0 104h52v52h-52z"/>
+    <path id="a2" d="M52 130h78v26h-78z M52 104h52v26h-52z"/>
+    <path id="a3" d="M0 26h26v26h-26z M0 52h52v52h-52z"/>
+    <path id="a4" d="M52 52h52v26h-52z M52 78h78v26h-78z"/>
+    <path id="a5" d="M104 26h52v26h-52z M104 52h78v26h-78z"/>
+    <path id="a6" d="M26 0h52v26h-52z M26 26h78v26h-78z"/>
+    <path id="a7" d="M130 130h78v26h-78z M130 104h52v26h-52z"/>
+    <path id="a8" d="M156 0h52v52h-52z"/>
+    <path id="p2add8" d="M182 52h26v26h-26z"/>
+    <path id="a9" d="M130 78h78v26h-78z M104 104h26v26h-26z M182 104h26v26h-26z"/>
+    <path id="a10" d="M0 0h26v26h-26z"/>
+    <path id="a11" d="M78 0h78v26h-78z"/>
+    <g id="grid" stroke="#999" stroke-width="0.6" fill="none">
+      <rect x="0" y="0" width="208" height="156" stroke-width="1"/>
+      <line x1="26" y1="0" x2="26" y2="156"/><line x1="52" y1="0" x2="52" y2="156"/><line x1="78" y1="0" x2="78" y2="156"/>
+      <line x1="104" y1="0" x2="104" y2="156"/><line x1="130" y1="0" x2="130" y2="156"/><line x1="156" y1="0" x2="156" y2="156"/>
+      <line x1="182" y1="0" x2="182" y2="156"/>
+      <line x1="0" y1="26" x2="208" y2="26"/><line x1="0" y1="52" x2="208" y2="52"/><line x1="0" y1="78" x2="208" y2="78"/>
+      <line x1="0" y1="104" x2="208" y2="104"/><line x1="0" y1="130" x2="208" y2="130"/>
+    </g>
+    <g id="base">
+      <use href="#a1" fill="#c6dbef"/><use href="#a2" fill="#fdd0a2"/><use href="#a3" fill="#c7e9c0"/><use href="#a4" fill="#dadaeb"/>
+      <use href="#a5" fill="#fcbba1"/><use href="#a6" fill="#fff7bc"/><use href="#a7" fill="#d9f0a3"/><use href="#a8" fill="#a1d99b"/>
+    </g>
+    <!-- aggregate ids sit at the centre of one cell of the aggregate (clear of the node numbers) -->
+    <g id="labels" fill="#333" text-anchor="middle">
+      <text x="13" y="123">1</text><text x="91" y="147">2</text><text x="13" y="71">3</text><text x="91" y="97">4</text>
+      <text x="143" y="71">5</text><text x="65" y="45">6</text><text x="169" y="147">7</text><text x="169" y="45">8</text>
+    </g>
+    <!-- node numbers: bottom row is 1..8, numbered left to right, row by row upwards -->
+    <g id="nodenums" fill="#888" font-size="7">
+      <text x="2" y="8">41</text><text x="28" y="8">42</text><text x="54" y="8">43</text><text x="80" y="8">44</text>
+      <text x="106" y="8">45</text><text x="132" y="8">46</text><text x="158" y="8">47</text><text x="184" y="8">48</text>
+      <text x="2" y="34">33</text><text x="28" y="34">34</text><text x="54" y="34">35</text><text x="80" y="34">36</text>
+      <text x="106" y="34">37</text><text x="132" y="34">38</text><text x="158" y="34">39</text><text x="184" y="34">40</text>
+      <text x="2" y="60">25</text><text x="28" y="60">26</text><text x="54" y="60">27</text><text x="80" y="60">28</text>
+      <text x="106" y="60">29</text><text x="132" y="60">30</text><text x="158" y="60">31</text><text x="184" y="60">32</text>
+      <text x="2" y="86">17</text><text x="28" y="86">18</text><text x="54" y="86">19</text><text x="80" y="86">20</text>
+      <text x="106" y="86">21</text><text x="132" y="86">22</text><text x="158" y="86">23</text><text x="184" y="86">24</text>
+      <text x="2" y="112">9</text><text x="28" y="112">10</text><text x="54" y="112">11</text><text x="80" y="112">12</text>
+      <text x="106" y="112">13</text><text x="132" y="112">14</text><text x="158" y="112">15</text><text x="184" y="112">16</text>
+      <text x="2" y="138">1</text><text x="28" y="138">2</text><text x="54" y="138">3</text><text x="80" y="138">4</text>
+      <text x="106" y="138">5</text><text x="132" y="138">6</text><text x="158" y="138">7</text><text x="184" y="138">8</text>
+    </g>
+  </defs>
+
+  <!-- panel 1: phase 1 -->
+  <g transform="translate(30,112)">
+    <text x="0" y="-12" fill="#333">相 1 の後（核を作る）</text>
+    <use href="#base"/><use href="#grid"/><use href="#labels"/><use href="#nodenums"/>
+  </g>
+  <!-- panel 2: phase 2 -->
+  <g transform="translate(270,112)">
+    <text x="0" y="-12" fill="#333">相 2 の後（相 1 のアグリゲートへ足す）</text>
+    <use href="#base"/><use href="#p2add8" fill="#a1d99b"/><use href="#grid"/><use href="#labels"/>
+  </g>
+  <!-- panel 3: phase 3 -->
+  <g transform="translate(510,112)">
+    <text x="0" y="-12" fill="#333">相 3 の後（残りを新しいアグリゲートに）</text>
+    <use href="#base"/><use href="#p2add8" fill="#a1d99b"/>
+    <use href="#a9" fill="#fbb4ae"/><use href="#a10" fill="#e5d8bd"/><use href="#a11" fill="#ccebc5"/>
+    <use href="#grid"/><use href="#labels"/>
+    <text x="169" y="97" text-anchor="middle" fill="#333">9</text><text x="13" y="18" text-anchor="middle" fill="#333">10</text><text x="117" y="18" text-anchor="middle" fill="#333">11</text>
+  </g>
+  <!-- panel 4: merge -->
+  <g transform="translate(750,112)">
+    <text x="0" y="-12" fill="#333">併合の後（アグリゲート 10 を 6 へ）</text>
+    <use href="#base"/><use href="#p2add8" fill="#a1d99b"/>
+    <use href="#a9" fill="#fbb4ae"/><use href="#a10" fill="#fff7bc"/><use href="#a11" fill="#ccebc5"/>
+    <use href="#grid"/><use href="#labels"/>
+    <text x="169" y="97" text-anchor="middle" fill="#333">9</text><text x="117" y="18" text-anchor="middle" fill="#333">11</text>
+  </g>
+
+  <text x="30" y="302" fill="#555" font-size="11">相 2 は相 1 のアグリゲートのうち max_size 未満のものにだけ足す（右端の 1 節点だけが 8 へ付いた）。相 3 は残りを BFS でまとめる（max_size 以下）。</text>
+  <text x="30" y="320" fill="#555" font-size="11">併合は min_size 未満（10 は 1 節点）を、最も辺の多い隣のアグリゲートへ解消する。併合では max_size を見ない（6 は 6 節点になる）。</text>
+</svg>

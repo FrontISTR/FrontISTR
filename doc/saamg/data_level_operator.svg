@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="420" viewBox="0 0 900 420" font-family="'Noto Sans CJK JP', 'Hiragino Sans', 'Yu Gothic', sans-serif" font-size="12">
+  <rect x="0" y="0" width="900" height="420" fill="white"/>
+  <text x="30" y="26" fill="#333">1 つのランクが持つレベル l の作用素 A、補間 P、次のレベルの作用素 A_next（ブロック単位の形）</text>
+
+  <!-- A level l -->
+  <text x="50" y="66" fill="#333">A（レベル l）</text>
+  <text x="50" y="82" fill="#777" font-size="11">ブロック nb × nb</text>
+  <rect x="50" y="96" width="150" height="170" fill="#c6dbef" stroke="#666"/>
+  <rect x="200" y="96" width="60" height="170" fill="#deebf7" stroke="#666" stroke-dasharray="4 2"/>
+  <text x="125" y="186" text-anchor="middle" fill="#333">内部節点の列</text>
+  <text x="230" y="186" text-anchor="middle" fill="#333">袖の列</text>
+  <text x="125" y="284" text-anchor="middle" fill="#777" font-size="11">1 〜 nint</text>
+  <text x="230" y="284" text-anchor="middle" fill="#777" font-size="11">〜 nnode</text>
+  <text x="36" y="186" text-anchor="middle" fill="#777" font-size="11" transform="rotate(-90 36 186)">内部節点の行</text>
+
+  <!-- P level l -->
+  <text x="320" y="66" fill="#333">P（レベル l → l+1）</text>
+  <text x="320" y="82" fill="#777" font-size="11">ブロック nb × m</text>
+  <rect x="320" y="96" width="110" height="170" fill="#fdd0a2" stroke="#666"/>
+  <rect x="430" y="96" width="70" height="170" fill="#feedde" stroke="#666" stroke-dasharray="4 2"/>
+  <text x="375" y="186" text-anchor="middle" fill="#333">自ランクの粗節点</text>
+  <text x="465" y="180" text-anchor="middle" fill="#333">1-ring</text>
+  <text x="465" y="196" text-anchor="middle" fill="#333">の粗節点</text>
+  <text x="375" y="284" text-anchor="middle" fill="#777" font-size="11">1 〜 naggr_local</text>
+  <text x="465" y="284" text-anchor="middle" fill="#777" font-size="11">〜 ncnode</text>
+
+  <!-- A level l+1 -->
+  <text x="570" y="66" fill="#333">A_next（レベル l+1）</text>
+  <text x="570" y="82" fill="#777" font-size="11">ブロック m × m</text>
+  <rect x="570" y="96" width="110" height="110" fill="#c7e9c0" stroke="#666"/>
+  <rect x="680" y="96" width="70" height="110" fill="#e5f5e0" stroke="#666" stroke-dasharray="4 2"/>
+  <rect x="750" y="96" width="90" height="110" fill="#f7fcf5" stroke="#666" stroke-dasharray="1 2"/>
+  <text x="625" y="156" text-anchor="middle" fill="#333">自ランクの粗節点</text>
+  <text x="715" y="150" text-anchor="middle" fill="#333">1-ring</text>
+  <text x="715" y="166" text-anchor="middle" fill="#333">の粗節点</text>
+  <text x="795" y="150" text-anchor="middle" fill="#333">積で増えた</text>
+  <text x="795" y="166" text-anchor="middle" fill="#333">粗節点</text>
+  <text x="625" y="224" text-anchor="middle" fill="#777" font-size="11">1 〜 naggr_local</text>
+  <text x="715" y="224" text-anchor="middle" fill="#777" font-size="11">〜 ncnode</text>
+  <text x="795" y="224" text-anchor="middle" fill="#777" font-size="11">〜 ncnode_op</text>
+  <text x="556" y="150" text-anchor="middle" fill="#777" font-size="11" transform="rotate(-90 556 150)">自ランクの粗節点の行</text>
+
+  <!-- comm tables -->
+  <text x="50" y="326" fill="#333">通信表 cmt（レベル l）</text>
+  <text x="50" y="344" fill="#555" font-size="11">内部 〜nint / 袖 〜nnode の節点対応</text>
+  <text x="570" y="264" fill="#333">通信表 cmt_op（レベル l+1）</text>
+  <text x="570" y="282" fill="#555" font-size="11">内部 〜naggr_local / 袖 〜ncnode_op の節点対応</text>
+  <text x="570" y="316" fill="#333">P の列番号と A_next の列番号は</text>
+  <text x="570" y="334" fill="#333">〜ncnode の範囲で同じ。補間と制限の</text>
+  <text x="570" y="352" fill="#333">通信に cmt_op をそのまま使える。</text>
+
+  <text x="50" y="384" fill="#333">袖の列は「他ランクが所有する節点」の列。行は常に自ランクの内部節点だけを持つので、どの作用素も長方形になる。</text>
+  <text x="50" y="404" fill="#555" font-size="11">レベル 1 の A は hecMAT から nb = NDOF、レベル 2 以降は nb = m（近カーネルの本数）。</text>
+</svg>

@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="390" viewBox="0 0 900 390" font-family="'Noto Sans CJK JP', 'Hiragino Sans', 'Yu Gothic', sans-serif" font-size="12">
+  <rect x="0" y="0" width="900" height="390" fill="white"/>
+  <text x="30" y="24" fill="#333">作用素の通信表 cmt_op の作り方（前図の例。粗節点の局所番号と、ランク間の要求のやり取り）</text>
+
+  <!-- rank 0 column table -->
+  <text x="40" y="60" fill="#333">ランク 0 の粗節点（my_off = 0）</text>
+  <g stroke="#666">
+    <rect x="40" y="72" width="80" height="30" fill="#c6dbef"/><rect x="120" y="72" width="80" height="30" fill="#c6dbef"/>
+    <rect x="200" y="72" width="80" height="30" fill="#feedde"/><rect x="280" y="72" width="80" height="30" fill="#f7fcf5"/>
+  </g>
+  <g fill="#333" text-anchor="middle">
+    <text x="80" y="92">c1</text><text x="160" y="92">c2</text><text x="240" y="92">c3</text><text x="320" y="92">c4</text>
+  </g>
+  <g fill="#777" font-size="11" text-anchor="middle">
+    <text x="80" y="118">局所 1</text><text x="160" y="118">局所 2</text><text x="240" y="118">局所 3</text><text x="320" y="118">局所 4</text>
+  </g>
+  <text x="120" y="136" text-anchor="middle" fill="#555" font-size="11">自分の粗節点</text>
+  <text x="240" y="136" text-anchor="middle" fill="#555" font-size="11">P の列の袖</text>
+  <text x="320" y="136" text-anchor="middle" fill="#555" font-size="11">積で増えた袖</text>
+
+  <!-- rank 1 column table -->
+  <text x="510" y="60" fill="#333">ランク 1 の粗節点（my_off = 2）</text>
+  <g stroke="#666">
+    <rect x="510" y="72" width="80" height="30" fill="#c7e9c0"/><rect x="590" y="72" width="80" height="30" fill="#c7e9c0"/>
+    <rect x="670" y="72" width="80" height="30" fill="#feedde"/><rect x="750" y="72" width="80" height="30" fill="#f7fcf5"/>
+  </g>
+  <g fill="#333" text-anchor="middle">
+    <text x="550" y="92">c3</text><text x="630" y="92">c4</text><text x="710" y="92">c2</text><text x="790" y="92">c1</text>
+  </g>
+  <g fill="#777" font-size="11" text-anchor="middle">
+    <text x="550" y="118">局所 1</text><text x="630" y="118">局所 2</text><text x="710" y="118">局所 3</text><text x="790" y="118">局所 4</text>
+  </g>
+  <text x="590" y="136" text-anchor="middle" fill="#555" font-size="11">自分の粗節点</text>
+  <text x="710" y="136" text-anchor="middle" fill="#555" font-size="11">P の列の袖</text>
+  <text x="790" y="136" text-anchor="middle" fill="#555" font-size="11">積で増えた袖</text>
+
+  <!-- handshake -->
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#555"/>
+    </marker>
+  </defs>
+  <text x="435" y="176" text-anchor="middle" fill="#333">袖の所有者ごとに、欲しい節点の全体番号を送る（alltoall で個数、alltoallv で番号）</text>
+  <path d="M 370 200 L 500 200" fill="none" stroke="#555" stroke-width="1.2" marker-end="url(#arr)"/>
+  <text x="435" y="194" text-anchor="middle" fill="#555" font-size="11">要求: c3, c4</text>
+  <path d="M 500 232 L 370 232" fill="none" stroke="#555" stroke-width="1.2" marker-end="url(#arr)"/>
+  <text x="435" y="226" text-anchor="middle" fill="#555" font-size="11">要求: c2, c1</text>
+
+  <!-- resulting tables -->
+  <text x="40" y="276" fill="#333">ランク 0 の cmt_op: import = 局所 3, 4（相手はランク 1）/ export = 局所 2, 1（c2, c1 の順に要求された）</text>
+  <text x="40" y="296" fill="#333">ランク 1 の cmt_op: import = 局所 3, 4（相手はランク 0）/ export = 局所 1, 2（c3, c4 の順に要求された）</text>
+
+  <text x="40" y="336" fill="#333">import_item の k 番目と、所有者の export_item の k 番目が同じ節点を指す（要求の順がそのまま export の順になる）。</text>
+  <text x="40" y="356" fill="#555" font-size="11">所有者は隣接ランクとは限らないので、レベルごとに隣接ランクの一覧も作り直す。</text>
+</svg>
