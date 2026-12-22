@@ -721,7 +721,7 @@ contains
     integer(kind=kint)  :: slave, id
     integer(kind=kint)  :: nnode_s, i, j
     real(kind=kreal)    :: coord(3), ncoord(2)
-    real(kind=kreal)    :: surf_node_pos(3,4), sfunc(4)
+    real(kind=kreal), allocatable :: surf_node_pos(:,:), sfunc(:)
     logical             :: isin
     !
     integer, pointer :: indexCand(:)
@@ -755,8 +755,9 @@ contains
 
     ! loop element; if any node(nslave_index) in contact, call intp point projection
     do i = 1, size(contact%slave_surf)
-      surf_node_pos(:,:) = 0.d0
       nnode_s = size(contact%slave_surf(i)%nodes)
+      allocate(surf_node_pos(3,nnode_s), sfunc(nnode_s))
+      surf_node_pos(:,:) = 0.d0
       ! Snapshot the previous-step active master set for this slave segment.
       ! Used by is_known_master_in_segment to detect genuinely new masters
       ! (= those that change matrix sparsity).
@@ -861,6 +862,7 @@ contains
         endif
       enddo
 
+      deallocate(surf_node_pos, sfunc)
     enddo
 
   end subroutine scan_contact_state_ss

@@ -261,7 +261,7 @@ contains
     real(kind=kreal), intent(in)         :: ddisp(:)       !< disp till current substep
     real(kind=kreal), intent(in)         :: fcoeff         !< frictional coeff
 
-    integer(kind=kint)  :: i, g, r, a, nnode_s, unique_count
+    integer(kind=kint)  :: i, g, r, a, nnode_s, nnode_m, ndof, unique_count
     integer(kind=kint)  :: maplist(MAX_N_INTP), master_idxs(MAX_N_INTP)
     integer(kind=kint), allocatable :: sorted_idx(:)
     ! per-node-within-group quantities; the per-node lambda_n drives the normal path
@@ -283,7 +283,12 @@ contains
 
       call get_unique_map(contact%slave_surf(i), maplist, master_idxs, unique_count)
       nnode_s = size(contact%slave_surf(i)%nodes)
-      allocate(Snode(unique_count,nnode_s), Nsnode(unique_count,nnode_s,24), gapwnode(unique_count,nnode_s))
+      nnode_m = 0
+      do g = 1, unique_count
+        nnode_m = max(nnode_m, size(contact%master(master_idxs(g))%nodes))
+      enddo
+      ndof = 3*(nnode_s+nnode_m)
+      allocate(Snode(unique_count,nnode_s), Nsnode(unique_count,nnode_s,ndof), gapwnode(unique_count,nnode_s))
       call getIntGap(contact%slave_surf(i), contact%master, coord, disp, ddisp, &
                      unique_count, maplist, master_idxs, &
                      Snode, Nsnode, gapwnode)
@@ -548,7 +553,7 @@ contains
     real(kind=kreal), intent(in)               :: ddisp(:)        !< displacement increment (NR)
     type(hecmwST_matrix), intent(inout)        :: hecMAT          !< type hecmwST_matrix
 
-    integer(kind=kint) :: i, g, a, nnode_m, nnode_s, unique_count, ctsurf
+    integer(kind=kint) :: i, g, a, nnode_m, nnode_s, ndof, unique_count, ctsurf
     integer(kind=kint) :: ndLocal(l_max_surface_node+1)
     integer(kind=kint) :: maplist(MAX_N_INTP), master_idxs(MAX_N_INTP)
     real(kind=kreal),   allocatable :: stiff_n(:,:,:,:), stiff_t(:,:,:,:)
@@ -560,11 +565,16 @@ contains
 
       call get_unique_map( contact%slave_surf(i), maplist, master_idxs, unique_count )
       nnode_s = size(contact%slave_surf(i)%nodes)
-      allocate(stiff_n(24,24,nnode_s,unique_count), active_n(nnode_s,unique_count))
+      nnode_m = 0
+      do g = 1, unique_count
+        nnode_m = max(nnode_m, size(contact%master(master_idxs(g))%nodes))
+      enddo
+      ndof = 3*(nnode_s+nnode_m)
+      allocate(stiff_n(ndof,ndof,nnode_s,unique_count), active_n(nnode_s,unique_count))
 
       ! Element level: one stiffness block per (slave-surf node a, master group g) constraint.
       if( contact%fcoeff /= 0.d0 ) then
-        allocate(stiff_t(24,24,nnode_s,unique_count), active_t(nnode_s,unique_count))
+        allocate(stiff_t(ndof,ndof,nnode_s,unique_count), active_t(nnode_s,unique_count))
         call getContactStiffness_Alag_SurfSurf( contact%slave_surf(i), contact%master, coord, disp, ddisp, &
           contact%nPenalty * contact_penalty_scale(contact), contact%tPenalty * contact_penalty_scale(contact), contact%fcoeff, &
           contact%symmetric, contact%eps_fric_band, unique_count, maplist, master_idxs, &
@@ -813,7 +823,7 @@ contains
     real(kind=kreal), pointer            :: CONT_NFORCE(:)  !< contact normal force
     real(kind=kreal), pointer            :: CONT_FRIC(:)    !< contact friction force
 
-    integer(kind=kint) :: i, g, a, j, nd, nnode_m, nnode_s, unique_count, ctsurf
+    integer(kind=kint) :: i, g, a, j, nd, nnode_m, nnode_s, ndof, unique_count, ctsurf
     integer(kind=kint) :: ndLocal(l_max_surface_node+1)
     integer(kind=kint) :: maplist(MAX_N_INTP), master_idxs(MAX_N_INTP)
     real(kind=kreal),   allocatable :: ctNForce(:,:,:), ctTForce(:,:,:)
@@ -825,12 +835,17 @@ contains
 
       call get_unique_map( contact%slave_surf(i), maplist, master_idxs, unique_count )
       nnode_s = size(contact%slave_surf(i)%nodes)
-      allocate(ctNForce(24,nnode_s,unique_count), active_n(nnode_s,unique_count))
+      nnode_m = 0
+      do g = 1, unique_count
+        nnode_m = max(nnode_m, size(contact%master(master_idxs(g))%nodes))
+      enddo
+      ndof = 3*(nnode_s+nnode_m)
+      allocate(ctNForce(ndof,nnode_s,unique_count), active_n(nnode_s,unique_count))
 
       ! Element level: one force vector per (slave-surf node a, master group g) constraint,
       ! already signed as the residual contribution.
       if( contact%fcoeff /= 0.d0 ) then
-        allocate(ctTForce(24,nnode_s,unique_count), active_t(nnode_s,unique_count))
+        allocate(ctTForce(ndof,nnode_s,unique_count), active_t(nnode_s,unique_count))
         call getContactNodalForce_Alag_SurfSurf( purpose, contact%slave_surf(i), contact%master, coord, disp, ddisp, &
           contact%nPenalty * contact_penalty_scale(contact), contact%tPenalty * contact_penalty_scale(contact), contact%fcoeff, &
           contact%symmetric, contact%eps_fric_band, unique_count, maplist, master_idxs, &

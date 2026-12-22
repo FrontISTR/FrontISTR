@@ -211,7 +211,8 @@ contains
   !> \brief Compute the per-node mortar constraint quantities of one slave segment.
   !!
   !! The caller passes the unique_count/maplist/master_idxs of get_unique_map and sizes the
-  !! outputs with them. For each group g and each slave-surf node a, it returns the
+  !! outputs with them; the last extent of Nsnode, dof, is 3*(slave-surf nodes + the most
+  !! master nodes among the groups). For each group g and each slave-surf node a, it returns the
   !! decomposition that drives the residual/stiffness/augmentation:
   !!   Snode(g,a)      = sum_{IP in g} N_s(a) * weight                       (node tributary area)
   !!   ANnode(g,a,:)   = sum_{IP in g} N_s(a) * [N_s(b)|-N_m(k)] * weight*dir (per-node constraint accumulator)
@@ -227,13 +228,13 @@ contains
     real(kind=kreal), intent(in)                :: coord(:), disp(:), ddisp(:)
     integer(kind=kint), intent(in)              :: unique_count
     integer(kind=kint), intent(in)              :: maplist(:), master_idxs(:)
-    real(kind=kreal), intent(out)               :: Snode(:,:), Nsnode(:,:,:), gapwnode(:,:)  !< (g,a) / (g,a,24) per node in group
+    real(kind=kreal), intent(out)               :: Snode(:,:), Nsnode(:,:,:), gapwnode(:,:)  !< (g,a) / (g,a,dof) per node in group
 
     integer(kind=kint) :: i, j, g, a, nnode_s, nnode_m, etype, slave, n_intp, ctsurf, nd
     integer(kind=kint) :: ndLocal(l_max_surface_node+1)
-    real(kind=kreal)   :: snode_pos(3,4), weight(MAX_N_INTP)
-    real(kind=kreal)   :: ncoord(2), shapefunc_s(4), shapefunc_m(4), direction(3)
-    real(kind=kreal)   :: curr_pos(24)
+    real(kind=kreal)   :: snode_pos(3,size(slave_surf%nodes)), weight(MAX_N_INTP)
+    real(kind=kreal)   :: ncoord(2), shapefunc_s(size(slave_surf%nodes)), shapefunc_m(l_max_surface_node), direction(3)
+    real(kind=kreal)   :: curr_pos(size(Nsnode,3))
 
     nnode_s = size(slave_surf%nodes)
 
@@ -351,8 +352,8 @@ contains
     real(kind=kreal), intent(out)               :: nacc_node(:,:,:)   !< (unique_count,nnode_s,3) per-node weighted slave normal
 
     integer(kind=kint) :: i, j, g, a, nnode_s, nnode_m, etype, slave, n_intp, ctsurf, nd
-    real(kind=kreal)   :: snode_pos(3,4), weight(MAX_N_INTP)
-    real(kind=kreal)   :: ncoord(2), shapefunc_s(4), shapefunc_m(4), direction(3)
+    real(kind=kreal)   :: snode_pos(3,size(slave_surf%nodes)), weight(MAX_N_INTP)
+    real(kind=kreal)   :: ncoord(2), shapefunc_s(size(slave_surf%nodes)), shapefunc_m(l_max_surface_node), direction(3)
     real(kind=kreal)   :: du_rel(3), du_master(3)
 
     nnode_s = size(slave_surf%nodes)
@@ -581,7 +582,8 @@ contains
   !! stays zero. A block is ordered like the element vector [slave-surf nodes | master nodes of
   !! group g], so the caller builds ndLocal from master_idxs(g) and assembles the block as it
   !! stands. Normal and friction are kept apart because the caller assembles them in two passes.
-  !! The caller sizes the blocks with the unique_count of get_unique_map and passes the friction
+  !! The caller sizes the blocks with the unique_count of get_unique_map and with
+  !! dof = 3*(slave-surf nodes + the most master nodes among the groups), and passes the friction
   !! pair only when fcoeff /= 0.
   subroutine getContactStiffness_Alag_SurfSurf( slave_surf, master, coord, disp, ddisp, &
       mu, mut, fcoeff, symm, eps_fric_band, unique_count, maplist, master_idxs, &
@@ -598,15 +600,15 @@ contains
     integer(kind=kint), intent(in)  :: unique_count     !< number of master groups of this segment
     integer(kind=kint), intent(in)  :: maplist(:)       !< integration point -> group
     integer(kind=kint), intent(in)  :: master_idxs(:)   !< group -> master surface index
-    real(kind=kreal),   intent(out) :: stiff_n(:,:,:,:) !< (24,24,node,group) normal stiffness
+    real(kind=kreal),   intent(out) :: stiff_n(:,:,:,:) !< (dof,dof,node,group) normal stiffness
     logical,            intent(out) :: active_n(:,:)    !< (node,group) block to assemble
-    real(kind=kreal),   intent(out), optional :: stiff_t(:,:,:,:) !< (24,24,node,group) friction stiffness
+    real(kind=kreal),   intent(out), optional :: stiff_t(:,:,:,:) !< (dof,dof,node,group) friction stiffness
     logical,            intent(out), optional :: active_t(:,:)    !< (node,group) block to assemble
 
     integer(kind=kint) :: g, a, j, k, nnode_m, nnode_s
     integer(kind=kint), allocatable :: sorted_idx(:)
     real(kind=kreal),   allocatable :: Snode(:,:), Nsnode(:,:,:), gapwnode(:,:), lambda_node(:,:)
-    real(kind=kreal) :: Ns(24)
+    real(kind=kreal) :: Ns(size(stiff_n,1))
     ! --- friction consistent tangent ---
     real(kind=kreal),   allocatable :: lam_t_cur(:,:,:), nacc_node(:,:,:), Sigma_node(:,:,:)
     integer(kind=kint), allocatable :: fric_state_cur(:,:)
@@ -617,7 +619,7 @@ contains
     integer(kind=kint) :: na, nb, fstate
 
     nnode_s = size(slave_surf%nodes)
-    allocate(Snode(unique_count,nnode_s), Nsnode(unique_count,nnode_s,24), gapwnode(unique_count,nnode_s))
+    allocate(Snode(unique_count,nnode_s), Nsnode(unique_count,nnode_s,size(stiff_n,1)), gapwnode(unique_count,nnode_s))
     call getIntGap(slave_surf, master, coord, disp, ddisp, &
                    unique_count, maplist, master_idxs, &
                    Snode, Nsnode, gapwnode)
@@ -776,16 +778,16 @@ contains
     integer(kind=kint), intent(in)  :: unique_count     !< number of master groups of this segment
     integer(kind=kint), intent(in)  :: maplist(:)       !< integration point -> group
     integer(kind=kint), intent(in)  :: master_idxs(:)   !< group -> master surface index
-    real(kind=kreal),   intent(out) :: ctNForce(:,:,:)  !< (24,node,group) normal force vector
+    real(kind=kreal),   intent(out) :: ctNForce(:,:,:)  !< (dof,node,group) normal force vector
     logical,            intent(out) :: active_n(:,:)    !< (node,group) vector to assemble
-    real(kind=kreal),   intent(out), optional :: ctTForce(:,:,:) !< (24,node,group) friction force vector
+    real(kind=kreal),   intent(out), optional :: ctTForce(:,:,:) !< (dof,node,group) friction force vector
     logical,            intent(out), optional :: active_t(:,:)   !< (node,group) vector to assemble
 
     integer(kind=kint) :: g, a, j, nnode_m, nnode_s
     integer(kind=kint), allocatable :: sorted_idx(:)
     real(kind=kreal),   allocatable :: Snode(:,:), Nsnode(:,:,:), gapwnode(:,:), lambda_node(:,:)
     real(kind=kreal) :: nrlforce
-    real(kind=kreal) :: Ns(24)
+    real(kind=kreal) :: Ns(size(ctNForce,1))
     ! --- friction force back-distribution (live return mapping) ---
     real(kind=kreal),   allocatable :: lam_t_cur(:,:,:), nacc_node(:,:,:), Sigma_node(:,:,:)
     integer(kind=kint), allocatable :: fric_state_cur(:,:)
@@ -794,7 +796,7 @@ contains
     integer(kind=kint) :: fstate
 
     nnode_s = size(slave_surf%nodes)
-    allocate(Snode(unique_count,nnode_s), Nsnode(unique_count,nnode_s,24), gapwnode(unique_count,nnode_s))
+    allocate(Snode(unique_count,nnode_s), Nsnode(unique_count,nnode_s,size(ctNForce,1)), gapwnode(unique_count,nnode_s))
     call getIntGap(slave_surf, master, coord, disp, ddisp, &
                    unique_count, maplist, master_idxs, &
                    Snode, Nsnode, gapwnode)
