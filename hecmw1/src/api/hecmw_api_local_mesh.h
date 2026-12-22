@@ -52,10 +52,12 @@ int hecmw_api_mesh_sect_mat_ID(const hecmw_local_mesh_handle mesh,int i);
 void hecmw_api_mesh_set_solid_section(hecmw_local_mesh_handle mesh,int i,double area);
 void hecmw_api_mesh_set_shell_section(hecmw_local_mesh_handle mesh,int i,int num_integ,double thick);
 void hecmw_api_mesh_set_beam_section(hecmw_local_mesh_handle mesh,int i,double vx,double vy,double vz,double area,double iyy,double izz,double jx);
+void hecmw_api_mesh_set_interface_section(hecmw_local_mesh_handle mesh,int i,double thickness,double gapcon,double gaprad1,double gaprad2);
 
 void hecmw_api_mesh_get_solid_section(const hecmw_local_mesh_handle mesh,int i,double* area);
 void hecmw_api_mesh_get_shell_section(const hecmw_local_mesh_handle mesh,int i,int* num_integ,double* thick);
 void hecmw_api_mesh_get_beam_section(const hecmw_local_mesh_handle mesh,int i,double* vx,double* vy,double* vz,double* area,double* iyy,double* izz,double* jx);
+void hecmw_api_mesh_get_interface_section(const hecmw_local_mesh_handle mesh,int i,double* thickness,double* gapcon,double* gaprad1,double* gaprad2);
 
 int hecmw_api_mesh_n_ngrp(const hecmw_local_mesh_handle mesh);
 void hecmw_api_mesh_append_ngrp(hecmw_local_mesh_handle mesh,const char* grp_name,int count,int* list);
