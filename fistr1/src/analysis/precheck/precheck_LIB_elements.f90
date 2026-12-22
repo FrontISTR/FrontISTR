@@ -12,18 +12,49 @@ module m_precheck_LIB_elements
   implicit none
 
   private
+  public :: precheck_is_supported
   public :: precheck_calc_vol_asp
 
 contains
 
+  !> Whether the volume and the aspect ratio of the element type can be calculated
+  logical function precheck_is_supported(ic_type)
+    integer(kind=kint), intent(in) :: ic_type
+
+    select case(ic_type)
+    case(111, 301, 611, 641, 231, 232, 2322, 241, 242, 341, 342, 3422, 351, 352, 361, 362, &
+        731, 741, 743, 761, 781)
+      precheck_is_supported = .true.
+    case default
+      precheck_is_supported = .false.
+    end select
+  end function
+
   !> Calculate volume and edge lengths (for aspect ratio) for any supported element type
+  !! thick is the thickness of plane and shell elements, and the cross-sectional area of truss and beam elements
   subroutine precheck_calc_vol_asp(ic_type, nn, xx, yy, zz, thick, vol, almax, almin)
     integer(kind=kint), intent(in) :: ic_type, nn
     real(kind=kreal), intent(in) :: xx(:), yy(:), zz(:), thick
     real(kind=kreal), intent(out) :: vol, almax, almin
 
-    call calc_volume(ic_type, nn, xx, yy, zz, thick, vol)
-    call calc_edgelength(ic_type, xx, yy, zz, almax, almin)
+    select case(ic_type)
+    case(111, 301, 611, 641)
+      ! the only edge is the axis. The nodes 3 and 4 of 641 hold the rotations
+      almax = sqrt((xx(2)-xx(1))**2 + (yy(2)-yy(1))**2 + (zz(2)-zz(1))**2)
+      almin = almax
+      vol = thick * almax
+    case(761)
+      ! 731 with the nodes 4 to 6 that hold the rotations
+      call calc_volume(731, 3, xx, yy, zz, thick, vol)
+      call calc_edgelength(731, xx, yy, zz, almax, almin)
+    case(781)
+      ! 741 with the nodes 5 to 8 that hold the rotations
+      call calc_volume(741, 4, xx, yy, zz, thick, vol)
+      call calc_edgelength(741, xx, yy, zz, almax, almin)
+    case default
+      call calc_volume(ic_type, nn, xx, yy, zz, thick, vol)
+      call calc_edgelength(ic_type, xx, yy, zz, almax, almin)
+    end select
   end subroutine
 
   !> Calculate element volume using numerical integration via elementInfo API
@@ -134,7 +165,7 @@ contains
       call upd1(5,6); call upd1(6,7); call upd1(7,8); call upd1(5,8)
       call upd1(1,5); call upd1(2,6); call upd1(3,7); call upd1(4,8)
     ! 3D 2nd order
-    case(342)
+    case(342, 3422)
       call upd2(1,5,2);  call upd2(2,6,3);  call upd2(3,7,1)
       call upd2(1,8,4);  call upd2(2,9,4);  call upd2(3,10,4)
     case(352)
@@ -151,7 +182,7 @@ contains
     case(241)
       call upd1(1,2); call upd1(2,3); call upd1(3,4); call upd1(1,4)
     ! 2D 2nd order
-    case(232)
+    case(232, 2322)
       call upd2(1,4,2); call upd2(2,5,3); call upd2(3,6,1)
     case(242)
       call upd2(1,5,2); call upd2(2,6,3); call upd2(3,7,4); call upd2(4,8,1)
@@ -160,6 +191,9 @@ contains
       call upd1(1,2); call upd1(2,3); call upd1(1,3)
     case(741)
       call upd1(1,2); call upd1(2,3); call upd1(3,4); call upd1(1,4)
+    ! Shell 2nd order
+    case(743)
+      call upd2(1,5,2); call upd2(2,6,3); call upd2(3,7,4); call upd2(4,8,1)
     case default
       almax = 0.0d0
       almin = 0.0d0

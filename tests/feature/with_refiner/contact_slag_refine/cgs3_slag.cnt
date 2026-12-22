@@ -1,4 +1,4 @@
-#  cgs3_slag of analysis/interaction/heltz, refined once by fistr1 (refine.txt).
+#  cgs3_slag of analysis/interaction/hertz, refined once by fistr1 (refine.txt).
 #  The NODE-SURF contact must follow the same course as in serial, also when
 #  the partitioner has replicated the slave nodes to the owners of the master
 #  surface only before the refinement.

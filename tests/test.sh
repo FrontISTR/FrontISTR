@@ -12,6 +12,7 @@
 #
 #   <name>.cnt              analysis control (an inp without it holds the analysis itself)
 #   <name>.res.0.<step>     reference results, compared by compare_res.pl
+#   <name>_precheck.res.0.0 reference result of the element check (ELEMCHECK), compared in the same way
 #   <name>.utable           reference of the table of !WRITE,UTABLE, compared by check_utable
 #   expected.txt            values from outside FrontISTR, compared by compare_expected.pl
 #   <name>.chk              regular expressions that fistr1.log must contain, one per line
@@ -31,8 +32,6 @@
 #   rmerge_global_step.txt  a step whose *global block must pass rmerge unchanged
 #   rmerge_count.txt        numbers of the nodes, the elements, the node items and the element
 #                           items in the results merged by rmerge
-#   is_tet_tet2.txt         adds "!TET_TET2, ON" to hecmw_ctrl.dat
-#   istrain.dat             copied into the working directory
 #
 # <name> is the mesh file name without the extension. MPI results are merged by rmerge before comparing.
 # A case passes when every run ends normally, or as <name>.exit says, and every comparison passes.
@@ -94,9 +93,6 @@ cat <<EOL >> hecmw_ctrl.dat
 !RESULT,NAME=fstrTEMP,IO=IN
 ${hres}
 EOL
-  fi
-  if [ -e $ref_dir/is_tet_tet2.txt ]; then
-    echo "!TET_TET2, ON" >> hecmw_ctrl.dat
   fi
 }
 
@@ -365,11 +361,16 @@ check_all_results () {
 
   #
   # rmerge merges whatever is registered as fstrRES in hecmw_ctrl.dat,
-  # so point it at the time history result while merging it
+  # so point it at the other results while merging them
   #
   if [ -e $ref_dir/$cnt_eig ]; then
     write_hecmw_ctrl $cnt $dres
     check_result $dres
+    write_hecmw_ctrl $cnt $res
+  fi
+  if ls $ref_dir/${pres}.* > /dev/null 2>&1; then
+    write_hecmw_ctrl $cnt $pres
+    check_result $pres
     write_hecmw_ctrl $cnt $res
   fi
 }
@@ -466,7 +467,13 @@ mpi_num_process_opt=$mpi_num_process
 test_dir=$FRONTISTR_HOME/run_test/$CTEST_TEST_NAME/$(date +"%Y%m%d%H%M")
 mkdir -p $test_dir
 
-for mesh_path in $(find $target -type f \( -name "*.msh" -o -name "*.inp" \)); do
+mesh_paths=$(find $target -type f \( -name "*.msh" -o -name "*.inp" \))
+if [ -z "$mesh_paths" ]; then
+  echo_err "No *.msh or *.inp file is found in $target."
+  exit 1
+fi
+
+for mesh_path in $mesh_paths; do
 
   SECONDS=0
   ref_dir=$(cd $(dirname $mesh_path);pwd)
@@ -477,6 +484,7 @@ for mesh_path in $(find $target -type f \( -name "*.msh" -o -name "*.inp" \)); d
   cnt_eig=${mesh%.*}_eigen.cnt
   cnt_heat=${mesh%.*}_heat.cnt
   res=${mesh%.*}.res
+  pres=${mesh%.*}_precheck.res
   eres=${mesh%.*}_eigen.res
   dres=${mesh%.*}_dyna.res
   hres=${mesh%.*}_heat.res
@@ -500,9 +508,6 @@ for mesh_path in $(find $target -type f \( -name "*.msh" -o -name "*.inp" \)); d
   #
   cp -r $ref_dir/$mesh $test_dir
   cp -r $ref_dir/$cnt $test_dir
-  if [ -e $ref_dir/istrain.dat ]; then
-    cp -r $ref_dir/istrain.dat $test_dir
-  fi
   [ "${mesh##*.}" = "inp" ] && ENTIRETYPE=INP || ENTIRETYPE=HECMW-ENTIRE
   mpi_num_process=$mpi_num_process_opt
   if [ $mpi_num_process -gt 1 ] && [ -e $ref_dir/np.txt ]; then

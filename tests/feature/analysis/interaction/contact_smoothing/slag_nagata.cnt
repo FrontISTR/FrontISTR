@@ -1,18 +1,32 @@
+##############################################################
+## NAGATA smoothing with SLagrange, FSLID and friction.
+## The references were checked as follows.
+## - A cylinder is pressed on a block (step 1) and rolled by 0.5 rad
+##   (step 2). In large deformation the rotation gives no stress:
+##   the largest stress at the end is 43. Small deformation would
+##   add 2*(lambda+mu)*(1-cos(0.5)) = 235 to the whole cylinder.
+## - The sums of the normal and of the friction forces over all the
+##   nodes vanish, as the slave and the master sides are in balance.
+## - The total normal force at the end agrees with alag_nagata within
+##   1 %. The friction force is smaller than there, since the sticking
+##   nodes slide by the tangential penalty (50), and grows towards it
+##   with a larger penalty (from 25 to 500).
+##############################################################
 ###################################
 #####   SOLVER INFORMATION    #####
 ###################################
 !VERSION
  3
-!SOLUTION, TYPE=STATIC, NONLINER
+!SOLUTION, TYPE=STATIC, NONLINEAR
 !CONTACT_ALGO,TYPE=SLAGRANGE
 !WRITE,RESULT
 !WRITE,LOG
 !OUTPUT_RES
 CONTACT_NFORCE, ON
-CONTACT_TFORCE, ON
+CONTACT_FRICTION, ON
 !OUTPUT_VIS
 CONTACT_NFORCE, ON
-CONTACT_TFORCE, ON
+CONTACT_FRICTION, ON
 !SOLVER,METHOD=CG,PRECOND=1,NSET=0,ITERLOG=NO,TIMELOG=NO
  5000, 1
  1.0e-06, 1.00, 0.0

@@ -1,8 +1,9 @@
 !!
 !! Control File for FSTR solver
 !!
-!! Checks that the SSOR preconditioner still gives the correct solution
-!! when the relaxation parameter OMEGA is set to a value other than 1.0.
+!! Checks that the SSOR preconditioner uses the relaxation parameter OMEGA
+!! and still gives the correct solution. OMEGA.chk looks at the number of
+!! iterations, since the solution is almost the same if OMEGA is ignored.
 !!
 !BOUNDARY
   FIX, 1, 3,   0.0
@@ -13,6 +14,6 @@
 !!
 !SOLVER,METHOD=CG,PRECOND=1,ITERLOG=YES,TIMELOG=YES
  10000, 1
- 1.0e-8, 1.0, 1.2
+ 1.0e-8, 1.0, 1.9
 !WRITE,RESULT
 !END
