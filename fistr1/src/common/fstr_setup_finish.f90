@@ -758,6 +758,29 @@ contains
         call fstr_setup_util_err_stop( trim(msg) )
       enddo
     enddo
+    ! !SPRING and !FLOAD on nodes act along the global axes; stopped, so that giving them the local axes
+    ! later does not change the results of inputs accepted now
+    do ig0 = 1, fstrSOLID%SPRING_ngrp_tot
+      ig = fstrSOLID%SPRING_ngrp_ID(ig0)
+      do ik = hecMESH%node_group%grp_index(ig-1) + 1, hecMESH%node_group%grp_index(ig)
+        in = hecMESH%node_group%grp_item(ik)
+        if( fstrSOLID%node_frame(in) == 0 ) cycle
+        write(msg,'(a,i0,a)') '### Error: !TRANSFORM : !SPRING cannot be given to node ', hecMESH%global_node_ID(in), &
+          ', which has a local coordinate system'
+        call fstr_setup_util_err_stop( trim(msg) )
+      enddo
+    enddo
+    do ig0 = 1, fstrFREQ%FLOAD_ngrp_tot
+      if( fstrFREQ%FLOAD_ngrp_TYPE(ig0) /= kFLOADTYPE_NODE ) cycle
+      ig = fstrFREQ%FLOAD_ngrp_ID(ig0)
+      do ik = hecMESH%node_group%grp_index(ig-1) + 1, hecMESH%node_group%grp_index(ig)
+        in = hecMESH%node_group%grp_item(ik)
+        if( fstrSOLID%node_frame(in) == 0 ) cycle
+        write(msg,'(a,i0,a)') '### Error: !TRANSFORM : !FLOAD cannot be given to node ', hecMESH%global_node_ID(in), &
+          ', which has a local coordinate system'
+        call fstr_setup_util_err_stop( trim(msg) )
+      enddo
+    enddo
 
     if( .not. any(fstrSOLID%frame_on_axis) ) return
 
