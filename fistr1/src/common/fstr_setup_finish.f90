@@ -695,7 +695,8 @@ contains
     ! the Lagrange multipliers of contact pairs and !EMBED with SLAGRANGE act on the global DOFs
     nd = 0
     if( fstrPARAM%contact_algo == kcaSLagrange .and. &
-      & ( fstrPARAM%solution_type == kstSTATIC .or. fstrPARAM%solution_type == kstDYNAMIC ) ) then
+      & ( fstrPARAM%solution_type == kstSTATIC .or. fstrPARAM%solution_type == kstSTATICEIGEN &
+      & .or. fstrPARAM%solution_type == kstDYNAMIC ) ) then
       do i = 1, fstrSOLID%n_contacts
         do j = 1, size(fstrSOLID%contacts(i)%slave)
           if( lbc(fstrSOLID%contacts(i)%slave(j)) ) nd = fstrSOLID%contacts(i)%slave(j)
