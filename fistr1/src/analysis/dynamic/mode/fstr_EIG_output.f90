@@ -42,13 +42,15 @@ contains
   end subroutine fstr_eigen_normalize
 
   !> residual of the eigenproblem as solved, i.e. in the reduced space of the MPC elimination
-  subroutine fstr_eigen_residual(hecMESH, hecMAT, fstrEIG)
+  subroutine fstr_eigen_residual(hecMESH, hecMAT, fstrEIG, hecEBC)
     use m_fstr
     use hecmw_solver_las
+    use hecmw_ebc_defer
     implicit none
     type(hecmwST_local_mesh) :: hecMESH
     type(hecmwST_matrix)     :: hecMAT
     type(fstr_eigen)         :: fstrEIG
+    type(hecmwST_ebc)        :: hecEBC
 
     integer(kind=kint) :: NNDOF, NPNDOF, i, j
     real(kind=kreal)   :: chk, shift
@@ -79,9 +81,13 @@ contains
       enddo
       call hecmw_matvec(hecMESH, hecMAT, u, t)
 
+      do i = 1, NNDOF
+        t(i) = t(i) - (fstrEIG%eigval(j) + shift)*fstrEIG%mass(i)*u(i)
+      enddo
+      call hecmw_ebc_project_local(hecEBC, hecMAT%N, t)
       chk = 0.0d0
       do i = 1, NNDOF
-        chk = chk + (t(i) - (fstrEIG%eigval(j) + shift)*fstrEIG%mass(i)*u(i))**2
+        chk = chk + t(i)**2
       enddo
       call hecmw_allreduce_R1(hecMESH, chk, hecmw_sum)
       fstrEIG%resid(j) = dsqrt(chk)

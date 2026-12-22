@@ -173,6 +173,9 @@ contains
       do i = 1, NPNDOF
         t(i) = hecMAT%X(i) * fstrEIG%filter(i)
       enddo
+      ! p has components along the constrained local axes where the lumped mass of the node differs
+      ! among its directions, as after the MPC elimination
+      call hecmw_ebc_project_local(hecEBC, NP, t)
 
       !> t = t - beta * q_{i-1}
       !> alpha = p * t
@@ -209,9 +212,8 @@ contains
           t(i) = t(i) - t1 * Q(j)%q(i)
         enddo
       enddo
-      ! conditions in local axes: projected here and not with the filter above, since the
-      ! subtractions cancel most of t, and the rounding left out of the projection would
-      ! become large in the new Lanczos vector
+      ! projected again: the subtractions cancel most of t, and the rounding left out of the
+      ! projection would become large in the new Lanczos vector
       call hecmw_ebc_project_local(hecEBC, NP, t)
 
       !> beta = || {t}^t [M] {t} ||_2
