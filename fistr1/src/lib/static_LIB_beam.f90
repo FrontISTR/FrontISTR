@@ -128,15 +128,16 @@ contains
   end function get_rect_torsion
 
   !> Calculate the local stiffness matrix of 611 beam elements
-  subroutine STF_Beam_local(le, section, E, P, formulation, stiff)
+  subroutine STF_Beam_local(le, section, E, P, formulation, stiff, kappa)
     real(kind=kreal), intent(in)  :: le
     real(kind=kreal), intent(in)  :: section(:)
     real(kind=kreal), intent(in)  :: E, P
     integer(kind=kint), intent(in), optional :: formulation
     real(kind=kreal), intent(out) :: stiff(12,12)
+    real(kind=kreal), intent(in), optional :: kappa(2) !< shear correction factors in the local y and z directions
 
     real(kind=kreal) :: G, L2, L3, A, Iy, Iz, Jx, EA
-    real(kind=kreal) :: phi_y, phi_z
+    real(kind=kreal) :: phi_y, phi_z, kappa_y, kappa_z
     real(kind=kreal) :: kyy, kyz, kzz, kryz
     real(kind=kreal) :: kww, kwy, krr, krz
 
@@ -146,13 +147,20 @@ contains
 
     A = section(4); Iy = section(5); Iz = section(6); Jx = section(7)
 
+    kappa_y = 1.d0
+    kappa_z = 1.d0
+    if( present(kappa) ) then
+      kappa_y = kappa(1)
+      kappa_z = kappa(2)
+    endif
+
     phi_y = 0.d0
     phi_z = 0.d0
     if( present(formulation) ) then
       if( formulation == kel611TIMOSHENKO ) then
-        ! The BEAM section has no independent shear areas; use A in both planes.
-        phi_y = 12.d0*E*Iz/(G*A*L2)
-        phi_z = 12.d0*E*Iy/(G*A*L2)
+        ! The BEAM section has no shear areas; the shear areas are kappa*A.
+        phi_y = 12.d0*E*Iz/(G*kappa_y*A*L2)
+        phi_z = 12.d0*E*Iy/(G*kappa_z*A*L2)
       endif
     endif
 
@@ -221,13 +229,14 @@ contains
   end subroutine STF_Beam_local
 
   !> Calculate stiff matrix of BEAM elements
-  subroutine STF_Beam(nn,ecoord,section,E,P,STIFF,formulation)
+  subroutine STF_Beam(nn,ecoord,section,E,P,STIFF,formulation,kappa)
     integer, intent(in)            :: nn           !< number of element's nodes
     real(kind=kreal), intent(in)   :: ecoord(3,nn) !< coordinates of elemental nodes
     real(kind=kreal), intent(in)   :: section(:)   !< section parameters
     real(kind=kreal), intent(in)   :: E,P   !< status of qudrature points
     real(kind=kreal), intent(out)  :: STIFF(nn*6,nn*6)   !< elemental stiff matrix
     integer(kind=kint), intent(in), optional :: formulation
+    real(kind=kreal), intent(in), optional :: kappa(2)
 
     real(kind=kreal) :: le, trans(3,3), refv(3), transt(3,3)
 
@@ -235,7 +244,7 @@ contains
     call framtr(refv, ecoord, le, trans)
     transT= transpose(trans)
 
-    call STF_Beam_local(le, section, E, P, formulation, stiff)
+    call STF_Beam_local(le, section, E, P, formulation, stiff, kappa)
 
     stiff(1:3,:) = matmul( transT, stiff(1:3,:) )
     stiff(4:6,:) = matmul( transT, stiff(4:6,:) )
@@ -250,7 +259,7 @@ contains
   end subroutine STF_Beam
 
   !####################################################################
-  subroutine UpdateST_Beam(nn,ecoord,u,du,section,gausses,QF,formulation)
+  subroutine UpdateST_Beam(nn,ecoord,u,du,section,gausses,QF,formulation,kappa)
     integer, intent(in)            :: nn           !< number of element's nodes
     real(kind=kreal), intent(in)   :: ecoord(3,nn) !< coordinates of elemental nodes
     real(kind=kreal), intent(in)   :: u(6,nn)      !< displacement of elemental nodes
@@ -259,6 +268,7 @@ contains
     type(tGaussStatus), intent(in) :: gausses(:)         !< status of Gaussian qudrature points
     real(kind=kreal), intent(out)  :: QF(nn*6)     !< elemental force matrix
     integer(kind=kint), intent(in), optional :: formulation
+    real(kind=kreal), intent(in), optional :: kappa(2)
 
     real(kind=kreal)   :: stiff(nn*6, nn*6), totaldisp(nn*6)
     integer(kind=kint) :: i, j
@@ -267,7 +277,7 @@ contains
     E = gausses(1)%pMaterial%variables(M_YOUNGS)
     P = gausses(1)%pMaterial%variables(M_POISSON)
 
-    call STF_Beam(nn,ecoord,section,E,P,STIFF,formulation)
+    call STF_Beam(nn,ecoord,section,E,P,STIFF,formulation,kappa)
 
     do i=1,nn
       do j=1,6
@@ -279,7 +289,7 @@ contains
 
   end subroutine UpdateST_Beam
 
-  subroutine STF_Beam_641_from_611(ecoord, gausses, section, stiff, formulation)
+  subroutine STF_Beam_641_from_611(ecoord, gausses, section, stiff, formulation, kappa)
     use mMechGauss
     implicit none
 
@@ -287,6 +297,7 @@ contains
     type(tGaussStatus), intent(in) :: gausses(:)
     real(kind=kreal), intent(out) :: stiff(12, 12)
     integer(kind=kint), intent(in) :: formulation
+    real(kind=kreal), intent(in) :: kappa(2)
 
     integer(kind=kint) :: i, j
     integer(kind=kint), parameter :: mixed_to_natural(12) = &
@@ -295,7 +306,7 @@ contains
 
     ee = gausses(1)%pMaterial%variables(M_YOUNGS)
     pp = gausses(1)%pMaterial%variables(M_POISSON)
-    call STF_Beam(2, ecoord(1:3,1:2), section, ee, pp, natural_stiff, formulation)
+    call STF_Beam(2, ecoord(1:3,1:2), section, ee, pp, natural_stiff, formulation, kappa)
 
     do j = 1, 12
       do i = 1, 12
@@ -304,7 +315,7 @@ contains
     enddo
   end subroutine STF_Beam_641_from_611
 
-  subroutine UpdateST_Beam_641_from_611(ecoord, u, du, gausses, section, qf, formulation)
+  subroutine UpdateST_Beam_641_from_611(ecoord, u, du, gausses, section, qf, formulation, kappa)
     use mMechGauss
     implicit none
 
@@ -312,6 +323,7 @@ contains
     type(tGaussStatus), intent(in) :: gausses(:)
     real(kind=kreal), intent(out) :: qf(12)
     integer(kind=kint), intent(in) :: formulation
+    real(kind=kreal), intent(in) :: kappa(2)
 
     integer(kind=kint) :: i
     integer(kind=kint), parameter :: mixed_to_natural(12) = &
@@ -323,7 +335,7 @@ contains
     beam_du(1:3,1:2) = du(1:3,1:2)
     beam_du(4:6,1:2) = du(1:3,3:4)
     call UpdateST_Beam(2, ecoord(1:3,1:2), beam_u, beam_du, section, &
-      gausses, natural_qf, formulation)
+      gausses, natural_qf, formulation, kappa)
 
     do i = 1, 12
       qf(i) = natural_qf(mixed_to_natural(i))
@@ -331,7 +343,7 @@ contains
   end subroutine UpdateST_Beam_641_from_611
 
   !> Calculate elemental section force (N, Q, M) of 611 beam elements
-  subroutine NQM_Beam(nn, ecoord, gausses, section, ul, rnqm, formulation)
+  subroutine NQM_Beam(nn, ecoord, gausses, section, ul, rnqm, formulation, kappa)
     use mMechGauss
     integer(kind=kint), intent(in)    :: nn              !< number of element's nodes
     real(kind=kreal), intent(in)      :: ecoord(3, nn)   !< coordinates of elemental nodes
@@ -340,6 +352,7 @@ contains
     real(kind=kreal), intent(in)      :: ul(nn*6)        !< nodal displacement in the local frame
     real(kind=kreal), intent(out)     :: rnqm(nn*6)      !< elemental NQM (local frame)
     integer(kind=kint), intent(in), optional :: formulation
+    real(kind=kreal), intent(in), optional :: kappa(2)
 
     real(kind=kreal) :: ee, pp, le, refv(3), trans(3,3), ec(3,2)
     real(kind=kreal) :: stiff(nn*6, nn*6)
@@ -352,14 +365,14 @@ contains
     ec(1:3, 2) = ecoord(1:3, 2)
     call framtr(refv, ec, le, trans)
 
-    call STF_Beam_local(le, section, ee, pp, formulation, stiff)
+    call STF_Beam_local(le, section, ee, pp, formulation, stiff, kappa)
 
     rnqm = matmul(stiff, ul)
 
   end subroutine NQM_Beam
 
   !> Calculate NODAL STRESS and STRAIN of 611 beam elements
-  subroutine NodalStress_Beam(nn, ecoord, gausses, section, edisp, ndstrain, ndstress, formulation)
+  subroutine NodalStress_Beam(nn, ecoord, gausses, section, edisp, ndstrain, ndstress, formulation, kappa)
     use mMechGauss
     integer(kind=kint), intent(in)    :: nn              !< number of element's nodes
     real(kind=kreal), intent(in)      :: ecoord(3, nn)   !< coordinates of elemental nodes
@@ -369,6 +382,7 @@ contains
     real(kind=kreal), intent(out)     :: ndstrain(nn, 6) !< nodal strain
     real(kind=kreal), intent(out)     :: ndstress(nn, 6) !< nodal stress
     integer(kind=kint), intent(in), optional :: formulation
+    real(kind=kreal), intent(in), optional :: kappa(2)
 
     integer(kind=kint) :: k
     real(kind=kreal)   :: ee, pi
@@ -402,7 +416,7 @@ contains
     ul(10:12) = matmul(trans, edisp(4:6, 2))
 
     eps = (ul(7)-ul(1))/le
-    call NQM_Beam(nn, ecoord, gausses, section, ul, rnqm, formulation)
+    call NQM_Beam(nn, ecoord, gausses, section, ul, rnqm, formulation, kappa)
 
     ndstrain = 0.0D0
     ndstress = 0.0D0

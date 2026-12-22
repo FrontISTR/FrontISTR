@@ -412,6 +412,8 @@ contains
 
     integer(kind=kint)            :: i, j, k, sect_id, orien_id
     integer(kind=kint)            :: elemopt241, elemopt242, elemopt341, elemopt361, elemopt362, elemopt611
+    integer(kind=kint)            :: is_kappa, is_nsm
+    real(kind=kreal)              :: kappa(2), nsm
     integer(kind=kint),save       :: cache = 1
     character(len=HECMW_NAME_LEN) :: sect_orien
     character(19) :: form241list = 'FI,RI '
@@ -444,6 +446,28 @@ contains
 
     elemopt611 = 0
     if( fstr_ctrl_get_param_ex( ctrl, 'FORM611 ', form611list, 0, 'P', elemopt611 )/= 0) return
+
+    is_kappa = 0
+    kappa(:) = 1.d0
+    if( fstr_ctrl_get_param_ex( ctrl, 'KAPPA_Y ', '# ', 0, 'E', i )/= 0) return
+    is_kappa = is_kappa + i
+    if( fstr_ctrl_get_param_ex( ctrl, 'KAPPA_Z ', '# ', 0, 'E', i )/= 0) return
+    is_kappa = is_kappa + i
+    if( fstr_ctrl_get_param_ex( ctrl, 'KAPPA_Y ', '# ', 0, 'R', kappa(1) )/= 0) return
+    if( fstr_ctrl_get_param_ex( ctrl, 'KAPPA_Z ', '# ', 0, 'R', kappa(2) )/= 0) return
+    if( is_kappa > 0 .and. elemopt611 /= kel611TIMOSHENKO ) &
+      call fstr_setup_util_err_stop( 'fstr control file error : !SECTION : KAPPA_Y and KAPPA_Z require FORM611=TIMOSHENKO.' )
+    if( minval(kappa) < epsilon(1.d0) ) &
+      call fstr_setup_util_err_stop( 'fstr control file error : !SECTION : KAPPA_Y and KAPPA_Z must be positive.' )
+
+    if( fstr_ctrl_get_param_ex( ctrl, 'NSM ', '# ', 0, 'E', is_nsm )/= 0) return
+    nsm = 0.d0
+    if( fstr_ctrl_get_param_ex( ctrl, 'NSM ', '# ', 0, 'R', nsm )/= 0) return
+    if( is_nsm > 0 .and. hecMESH%section%sect_type(sect_id) /= HECMW_SECT_TYPE_BEAM .and. &
+        hecMESH%section%sect_type(sect_id) /= HECMW_SECT_TYPE_SHELL ) &
+      call fstr_setup_util_err_stop( 'fstr control file error : !SECTION : NSM requires a section of TYPE=BEAM or SHELL.' )
+    if( nsm < 0.d0 ) &
+      call fstr_setup_util_err_stop( 'fstr control file error : !SECTION : NSM must not be negative.' )
 
     ! sectional orientation ID
     orien_id = -1
@@ -478,6 +502,8 @@ contains
       if( elemopt361 > 0 ) sections(i)%elemopt361 = elemopt361
       if( elemopt362 > 0 ) sections(i)%elemopt362 = elemopt362
       if( elemopt611 > 0 ) sections(i)%elemopt611 = elemopt611
+      if( is_kappa > 0 ) sections(i)%kappa(:) = kappa(:)
+      if( is_nsm > 0 ) sections(i)%nsm = nsm
       hecMESH%section%sect_orien_ID(i) = orien_id
     enddo
 

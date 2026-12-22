@@ -1,0 +1,30 @@
+###############################################
+## Dynamic implicit analysis: rotary inertia of 611 beams (lumped mass)
+## Cantilever of ten 611 elements under a step torque 1 about its axis at the free end.
+## Each node has the rotary inertia rho*(Iy+Iz)*L/2 of its elements, with Iy = 0.05 and
+## Iz = 0.11667 to tell them apart. The twist of the free
+## end at steps 10 and 20, 4.4752e-2 and 8.7448e-2 rad, is the same to five digits as the
+## Newmark method (beta = 1/4, gamma = 1/2, zero initial acceleration) applied to each
+## mode of the ten-element torsion model, whose first eigenvalue 3.9897e10 is that of
+## numerical/eigen/cantilever_modes. The static twist T*L/(G*J) is 4.623e-2 rad.
+###############################################
+!SOLUTION, TYPE=DYNAMIC
+!DYNAMIC
+ 1, 1
+ 0.0, 1.6E-05, 20, 8.0E-07
+ 0.5, 0.25
+ 1, 1, 0.0, 0.0
+ 100, CL, 1
+ 1, 1, 1, 1, 1, 1
+!BOUNDARY
+ FIX, 1, 6, 0.0
+!CLOAD
+ CL, 4, 1.0
+!SOLVER,METHOD=CG,PRECOND=1,ITERLOG=NO,TIMELOG=NO
+ 10000, 1
+ 1.0e-10, 1.0, 0.0
+!STEP
+!WRITE,RESULT,FREQUENCY=10
+!OUTPUT_RES
+ DISP,ON
+!END

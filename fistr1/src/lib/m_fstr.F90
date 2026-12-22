@@ -628,6 +628,8 @@ module m_fstr
     real   (kind=kreal), pointer :: mass(:) => null()
     real   (kind=kreal), pointer :: effmass(:) => null()
     real   (kind=kreal), pointer :: partfactor(:) => null()
+    !> Rotational dummy nodes of 641/761/781, whose mass is a rotary inertia
+    logical, allocatable :: is_dummy_node(:)
     logical :: is_free = .false.
   end type fstr_eigen
 
@@ -676,6 +678,10 @@ module m_fstr
     integer              :: elemopt361=0
     integer              :: elemopt362=kel362FI
     integer              :: elemopt611=0
+    !> shear correction factors of 611 TIMOSHENKO beams in the local y and z directions
+    real(kind=kreal)     :: kappa(2)=1.d0
+    !> non-structural mass per unit length of beams and per unit area of shells
+    real(kind=kreal)     :: nsm=0.d0
   end type tSection
 
   !> Integration points of the material state of a plane or solid element:

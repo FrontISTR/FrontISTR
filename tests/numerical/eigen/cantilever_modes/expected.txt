@@ -10,7 +10,18 @@
 # The first mode is compared within 2 %, and in 3D the second mode as well.
 #   Shear and rotary inertia, which the theory neglects, lower lambda_1 by about 1.2 %
 #   (much more for higher modes). The coarse meshes raise it.
+#   The beam elements 611 and 641 have no shear but a lumped mass, which lowers lambda_1
+#   by 0.9 %, and a rotary inertia rho (Iy + Iz) L / 2 about every axis at each node,
+#   which lowers it by 0.8 % more.
+#
+# Torsion of the beam elements (Saint-Venant, J = 0.1406 of the section)
+#   lambda_t = (pi / (2 L))^2 G J / (rho (Iy + Iz)) = 3.9979e10,  G = E / (2 (1 + nu))
+# It is the fifth mode, after the first two bending modes in y and in z, and below the
+# axial mode 1.2322e11. The 10 elements with the lumped rotary inertia lower it by 0.2 %,
+# so it is compared within 1 %.
 #
 # variant  step  item        at      reference  tolerance
 *          1     EIGENVALUE  global  5.1446e8   2%
 3??        2     EIGENVALUE  global  5.1446e8   2%
+6??        2     EIGENVALUE  global  5.1446e8   2%
+6??        5     EIGENVALUE  global  3.9979e10  1%

@@ -1,0 +1,31 @@
+###############################################
+## Dynamic implicit analysis: non-structural mass NSM of beams and shells with solid elements
+## The cantilevers of beam611_nsm and mitc_lumped_nsm and a separate solid clamped at its bottom, with
+## which 611, 731 and 741 are solved as 641, 761 and 781. The total mass is 4.0e-2 (611) + 2.0e-2
+## (731, 741) + 1.0e-3 (361) = 6.1e-2. The deflection of the beam is that of beam611_nsm.
+###############################################
+!SOLUTION, TYPE=DYNAMIC
+!SECTION, SECNUM=1, NSM=5.0E-04
+!SECTION, SECNUM=2, NSM=2.0E-03
+!DYNAMIC
+ 1, 1
+ 0.0, 0.4, 10, 0.04
+ 0.5, 0.25
+ 1, 1, 0.0, 0.0
+ 100, TIPB, 1
+ 1, 1, 1, 1, 0, 0
+!BOUNDARY
+ FIX, 1, 6, 0.0
+ FIXS, 1, 3, 0.0
+!CLOAD
+ TIP4, 3, -5.0E-03
+ TIP3, 3, -5.0E-03
+ TIPB, 3, -1.0E-02
+!SOLVER,METHOD=CG,PRECOND=3,ITERLOG=NO,TIMELOG=NO
+ 10000, 1
+ 1.00e-10, 1.00, 0.0
+!STEP
+!WRITE,RESULT,FREQUENCY=5
+!OUTPUT_RES
+ DISP,ON
+!END
