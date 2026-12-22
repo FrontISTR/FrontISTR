@@ -120,28 +120,19 @@ contains
     use m_fstr
     implicit none
     type(fstr_heat) :: fstrHEAT
+    integer(kind=kint) :: im
     if(associated(fstrHEAT%STEP_DLTIME)) deallocate(fstrHEAT%STEP_DLTIME)
     if(associated(fstrHEAT%STEP_EETIME)) deallocate(fstrHEAT%STEP_EETIME)
     if(associated(fstrHEAT%STEP_DELMIN)) deallocate(fstrHEAT%STEP_DELMIN)
     if(associated(fstrHEAT%STEP_DELMAX)) deallocate(fstrHEAT%STEP_DELMAX)
     if(associated(fstrHEAT%itmax)) deallocate(fstrHEAT%itmax)
     if(associated(fstrHEAT%eps)) deallocate(fstrHEAT%eps)
-    if(associated(fstrHEAT%mat_name)) deallocate(fstrHEAT%mat_name)
-    if(associated(fstrHEAT%RHOtab)) deallocate(fstrHEAT%RHOtab)
-    if(associated(fstrHEAT%CPtab)) deallocate(fstrHEAT%CPtab)
-    if(associated(fstrHEAT%CONDtab)) deallocate(fstrHEAT%CONDtab)
-    if(associated(fstrHEAT%RHO)) deallocate(fstrHEAT%RHO)
-    if(associated(fstrHEAT%RHOtemp)) deallocate(fstrHEAT%RHOtemp)
-    if(associated(fstrHEAT%CP)) deallocate(fstrHEAT%CP)
-    if(associated(fstrHEAT%CPtemp)) deallocate(fstrHEAT%CPtemp)
-    if(associated(fstrHEAT%COND)) deallocate(fstrHEAT%COND)
-    if(associated(fstrHEAT%CONDtemp)) deallocate(fstrHEAT%CONDtemp)
-    if(associated(fstrHEAT%RHOfuncA)) deallocate(fstrHEAT%RHOfuncA)
-    if(associated(fstrHEAT%RHOfuncB)) deallocate(fstrHEAT%RHOfuncB)
-    if(associated(fstrHEAT%CPfuncA)) deallocate(fstrHEAT%CPfuncA)
-    if(associated(fstrHEAT%CPfuncB)) deallocate(fstrHEAT%CPfuncB)
-    if(associated(fstrHEAT%CONDfuncA)) deallocate(fstrHEAT%CONDfuncA)
-    if(associated(fstrHEAT%CONDfuncB)) deallocate(fstrHEAT%CONDfuncB)
+    if(associated(fstrHEAT%materials)) then
+      do im = 1, fstrHEAT%MATERIALtot
+        call finalizeMaterial(fstrHEAT%materials(im))
+      end do
+      deallocate(fstrHEAT%materials)
+    end if
     if(associated(fstrHEAT%TEMP0)) deallocate(fstrHEAT%TEMP0)
     if(associated(fstrHEAT%TEMPC)) deallocate(fstrHEAT%TEMPC)
     if(associated(fstrHEAT%TEMP)) deallocate(fstrHEAT%TEMP)
