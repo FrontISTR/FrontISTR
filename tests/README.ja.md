@@ -37,6 +37,7 @@ feature と numerical のケースは、ビルドで有効にした並列化に�
 | `hybrid` | 2 | 2 |
 
 `openmp` には OpenMP、`mpi` には MPI、`hybrid` にはその両方を有効にしたビルドが必要である。
+フォルダに `np.txt` のあるケースは、`mpi` と `hybrid` では `np.txt` に書いたプロセス数で実行される。
 unit のテストの実行モードは、フォルダごとの `CMakeLists.txt` で決める。
 ctest は実行時にライブラリを検出せず、CMake が生成したテストの一覧を使うので、ビルドの設定を変えたときは CMake を再実行する。
 

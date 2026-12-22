@@ -23,6 +23,7 @@
 #                           <name>.cnt as fstrTEMP for !TEMPERATURE,READRESULT (not compared)
 #   <name>_half.cnt         run again through a restart: _half writes a restart file,
 #   <name>_restart.cnt      _restart reads it, and the results are compared as above
+#   np.txt                  MPI processes used in place of -p when it is more than 1
 #   refine.txt              REFINE level, applied after the partitioning
 #   depth.txt               DEPTH of the partitioning (default 1)
 #   contact_owner.txt       CONTACT_OWNER of the partitioning
@@ -444,6 +445,9 @@ if [ "$is_openmpi" = "true" ]; then
   export OMPI_MCA_btl_sm_backing_directory=${OMPI_MCA_btl_sm_backing_directory:-/tmp}
 fi
 
+# np.txt of a case may replace the value of -p
+mpi_num_process_opt=$mpi_num_process
+
 test_dir=$FRONTISTR_HOME/run_test/$CTEST_TEST_NAME/$(date +"%Y%m%d%H%M")
 mkdir -p $test_dir
 
@@ -485,6 +489,11 @@ for mesh_path in $(find $target -type f \( -name "*.msh" -o -name "*.inp" \)); d
     cp -r $ref_dir/istrain.dat $test_dir
   fi
   [ "${mesh##*.}" = "inp" ] && ENTIRETYPE=INP || ENTIRETYPE=HECMW-ENTIRE
+  mpi_num_process=$mpi_num_process_opt
+  if [ $mpi_num_process -gt 1 ] && [ -e $ref_dir/np.txt ]; then
+    mpi_num_process=`cat $ref_dir/np.txt`
+    echo "  processes: $mpi_num_process"
+  fi
   [ $mpi_num_process -gt 1 ] && MESHTYPE=HECMW-DIST || MESHTYPE=$ENTIRETYPE
   # refined by fistr1, after the partitioning
   refine=""

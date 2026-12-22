@@ -1,0 +1,3 @@
+# all the 81 slave nodes of the refined mesh come into contact in the first scan,
+# as in serial
+Contact change: Free2Cont= +81 .* ActiveNodes= +81$

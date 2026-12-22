@@ -3836,45 +3836,98 @@ static int mask_boundary_node_mod(char *node_flag, int domain) {
   return RTC_NORMAL;
 }
 
-static int mask_contact_replicate_slave_to_master_owner(
-    const struct hecmwST_local_mesh *global_mesh, char *elem_flag,
-    char *node_flag) {
-  int i, j;
+/* Judged on the nodes of the master elements, not on element ownership: when
+ * the distributed mesh is refined, any owner of the nodes of an element may
+ * come to own some of its children, so it needs the slave surface as well.
+ * Unlike the overlap elements, the owners of the nodes do not depend on DEPTH. */
+static int classify_contact_master_ownership(
+    const struct hecmwST_local_mesh *global_mesh, const char *node_flag,
+    int pair_idx, int *has_internal_master, int *has_external_master) {
+  int j, elem, node, master_gid, jstart, jend;
   long long k;
-  int elem, node, selem;
-  int evalsum, evalsum2;
-  int master_gid, slave_gid;
-  int jstart, jend;
   struct hecmwST_contact_pair *cp;
   struct hecmwST_surf_grp *sgrp;
-  struct hecmwST_node_grp *ngrp;
   struct hecmwST_elem_grp *egrp;
 
   cp   = global_mesh->contact_pair;
   sgrp = global_mesh->surf_group;
-  ngrp = global_mesh->node_group;
   egrp = global_mesh->elem_group;
 
+  *has_internal_master = 0;
+  *has_external_master = 0;
+
+  master_gid = cp->master_grp_id[pair_idx];
+
+  switch (cp->type[pair_idx]) {
+    case HECMW_CONTACT_TYPE_NODE_SURF:
+    case HECMW_CONTACT_TYPE_SURF_SURF:
+      jstart = sgrp->grp_index[master_gid - 1];
+      jend   = sgrp->grp_index[master_gid];
+      break;
+
+    case HECMW_CONTACT_TYPE_NODE_ELEM:
+      jstart = egrp->grp_index[master_gid - 1];
+      jend   = egrp->grp_index[master_gid];
+      break;
+
+    default:
+      return RTC_ERROR;
+  }
+
+  for (j = jstart; j < jend; j++) {
+    if (cp->type[pair_idx] == HECMW_CONTACT_TYPE_NODE_ELEM) {
+      elem = egrp->grp_item[j];
+    } else {
+      elem = sgrp->grp_item[j * 2];
+    }
+    for (k = global_mesh->elem_node_index[elem - 1];
+         k < global_mesh->elem_node_index[elem]; k++) {
+      node = global_mesh->elem_node_item[k];
+      if (EVAL_BIT(node_flag[node - 1], INTERNAL)) {
+        *has_internal_master = 1;
+      } else {
+        *has_external_master = 1;
+      }
+    }
+    if (*has_internal_master && *has_external_master) break;
+  }
+
+  return RTC_NORMAL;
+}
+
+static int mask_contact_replicate_slave_to_master_owner(
+    const struct hecmwST_local_mesh *global_mesh, char *elem_flag,
+    char *node_flag) {
+  int i, j, rtc;
+  long long k;
+  int node, selem;
+  int evalsum;
+  int has_internal_master, has_external_master;
+  int slave_gid;
+  int jstart, jend;
+  struct hecmwST_contact_pair *cp;
+  struct hecmwST_surf_grp *sgrp;
+  struct hecmwST_node_grp *ngrp;
+
+  cp   = global_mesh->contact_pair;
+  sgrp = global_mesh->surf_group;
+  ngrp = global_mesh->node_group;
+
   for (i = 0; i < cp->n_pair; i++) {
+    rtc = classify_contact_master_ownership(global_mesh, node_flag, i,
+                                            &has_internal_master,
+                                            &has_external_master);
+    if (rtc != RTC_NORMAL) return RTC_ERROR;
+
+    slave_gid = cp->slave_grp_id[i];
+
     switch (cp->type[i]) {
     case HECMW_CONTACT_TYPE_NODE_SURF:
-      /* if any elem of master surf is internal */
-      evalsum    = 0;
-      master_gid = cp->master_grp_id[i];
-      jstart     = sgrp->grp_index[master_gid - 1];
-      jend       = sgrp->grp_index[master_gid];
-      for (j = jstart; j < jend; j++) {
-        elem = sgrp->grp_item[j * 2];
-        if (EVAL_BIT(elem_flag[elem - 1], INTERNAL)) {
-          evalsum++;
-          break;
-        }
-      }
-      if (evalsum) {
+    case HECMW_CONTACT_TYPE_NODE_ELEM:
+      jstart = ngrp->grp_index[slave_gid - 1];
+      jend   = ngrp->grp_index[slave_gid];
+      if (has_internal_master) {
         /* mask all external slave nodes as BOUNDARY (but not OVERLAP) */
-        slave_gid = cp->slave_grp_id[i];
-        jstart    = ngrp->grp_index[slave_gid - 1];
-        jend      = ngrp->grp_index[slave_gid];
         for (j = jstart; j < jend; j++) {
           node = ngrp->grp_item[j];
           if (!EVAL_BIT(node_flag[node - 1], INTERNAL)) {
@@ -3882,23 +3935,8 @@ static int mask_contact_replicate_slave_to_master_owner(
           }
         }
       }
-      /* if any elem of master surf is external */
-      evalsum    = 0;
-      master_gid = cp->master_grp_id[i];
-      jstart     = sgrp->grp_index[master_gid - 1];
-      jend       = sgrp->grp_index[master_gid];
-      for (j = jstart; j < jend; j++) {
-        elem = sgrp->grp_item[j * 2];
-        if (!EVAL_BIT(elem_flag[elem - 1], INTERNAL)) {
-          evalsum++;
-          break;
-        }
-      }
-      if (evalsum) {
+      if (has_external_master) {
         /* mask all internal slave nodes as BOUNDARY (but not OVERLAP) */
-        slave_gid = cp->slave_grp_id[i];
-        jstart    = ngrp->grp_index[slave_gid - 1];
-        jend      = ngrp->grp_index[slave_gid];
         for (j = jstart; j < jend; j++) {
           node = ngrp->grp_item[j];
           if (EVAL_BIT(node_flag[node - 1], INTERNAL)) {
@@ -3909,24 +3947,10 @@ static int mask_contact_replicate_slave_to_master_owner(
       break;
 
     case HECMW_CONTACT_TYPE_SURF_SURF:
-      /* if any elem of master surf is internal or boundary */
-      evalsum    = 0;
-      master_gid = cp->master_grp_id[i];
-      jstart     = sgrp->grp_index[master_gid - 1];
-      jend       = sgrp->grp_index[master_gid];
-      for (j = jstart; j < jend; j++) {
-        elem = sgrp->grp_item[j * 2];
-        if (EVAL_BIT(elem_flag[elem - 1], INTERNAL)
-            || EVAL_BIT(elem_flag[elem - 1], BOUNDARY)) {
-          evalsum++;
-          break;
-        }
-      }
-      if (evalsum) {
+      jstart = sgrp->grp_index[slave_gid - 1];
+      jend   = sgrp->grp_index[slave_gid];
+      if (has_internal_master) {
         /* mask all external slave elems/nodes as BOUNDARY (but not OVERLAP) */
-        slave_gid = cp->slave_grp_id[i];
-        jstart    = sgrp->grp_index[slave_gid - 1];
-        jend      = sgrp->grp_index[slave_gid];
         for (j = jstart; j < jend; j++) {
           selem = sgrp->grp_item[j * 2];
           if (!EVAL_BIT(elem_flag[selem - 1], INTERNAL)) {
@@ -3939,93 +3963,26 @@ static int mask_contact_replicate_slave_to_master_owner(
           }
         }
       }
-      /* if any elem of master surf is external or boundary */
-      evalsum    = 0;
-      master_gid = cp->master_grp_id[i];
-      jstart     = sgrp->grp_index[master_gid - 1];
-      jend       = sgrp->grp_index[master_gid];
-      for (j = jstart; j < jend; j++) {
-        elem = sgrp->grp_item[j * 2];
-        if (!EVAL_BIT(elem_flag[elem - 1], INTERNAL)
-            || EVAL_BIT(elem_flag[elem - 1], BOUNDARY)) {
-          evalsum++;
-          break;
-        }
-      }
-      if (evalsum) {
+      if (has_external_master) {
         /* mask all internal slave nodes as BOUNDARY (but not OVERLAP) */
-        slave_gid = cp->slave_grp_id[i];
-        jstart    = sgrp->grp_index[slave_gid - 1];
-        jend      = sgrp->grp_index[slave_gid];
         for (j = jstart; j < jend; j++) {
-          evalsum2 = 0;
+          evalsum = 0;
           selem = sgrp->grp_item[j * 2];
           for (k = global_mesh->elem_node_index[selem - 1];
                k < global_mesh->elem_node_index[selem]; k++) {
             node = global_mesh->elem_node_item[k];
             if (EVAL_BIT(node_flag[node - 1], INTERNAL)) {
-              evalsum2++;
+              evalsum++;
               break;
             }
           }
-          if (evalsum2) {
+          if (evalsum) {
             MASK_BIT(elem_flag[selem - 1], BOUNDARY);
             for (k = global_mesh->elem_node_index[selem - 1];
                  k < global_mesh->elem_node_index[selem]; k++) {
               node = global_mesh->elem_node_item[k];
               MASK_BIT(node_flag[node - 1], BOUNDARY);
             }
-          }
-        }
-      }
-      break;
-
-    case HECMW_CONTACT_TYPE_NODE_ELEM:
-      /* if any elem of master surf is internal */
-      evalsum    = 0;
-      master_gid = cp->master_grp_id[i];
-      jstart     = egrp->grp_index[master_gid - 1];
-      jend       = egrp->grp_index[master_gid];
-      for (j = jstart; j < jend; j++) {
-        elem = egrp->grp_item[j];
-        if (EVAL_BIT(elem_flag[elem - 1], INTERNAL)) {
-          evalsum++;
-          break;
-        }
-      }
-      if (evalsum) {
-        /* mask all external slave nodes as BOUNDARY (but not OVERLAP) */
-        slave_gid = cp->slave_grp_id[i];
-        jstart    = ngrp->grp_index[slave_gid - 1];
-        jend      = ngrp->grp_index[slave_gid];
-        for (j = jstart; j < jend; j++) {
-          node = ngrp->grp_item[j];
-          if (!EVAL_BIT(node_flag[node - 1], INTERNAL)) {
-            MASK_BIT(node_flag[node - 1], BOUNDARY);
-          }
-        }
-      }
-      /* if any elem of master surf is external */
-      evalsum    = 0;
-      master_gid = cp->master_grp_id[i];
-      jstart     = egrp->grp_index[master_gid - 1];
-      jend       = egrp->grp_index[master_gid];
-      for (j = jstart; j < jend; j++) {
-        elem = egrp->grp_item[j];
-        if (!EVAL_BIT(elem_flag[elem - 1], INTERNAL)) {
-          evalsum++;
-          break;
-        }
-      }
-      if (evalsum) {
-        /* mask all internal slave nodes as BOUNDARY (but not OVERLAP) */
-        slave_gid = cp->slave_grp_id[i];
-        jstart    = ngrp->grp_index[slave_gid - 1];
-        jend      = ngrp->grp_index[slave_gid];
-        for (j = jstart; j < jend; j++) {
-          node = ngrp->grp_item[j];
-          if (EVAL_BIT(node_flag[node - 1], INTERNAL)) {
-            MASK_BIT(node_flag[node - 1], BOUNDARY);
           }
         }
       }
@@ -4389,93 +4346,50 @@ static int mask_neighbor_domain_nb_mod(
   return RTC_NORMAL;
 }
 
+/* The domains registered here must match those which are given the slave
+ * surface by mask_contact_replicate_slave_to_master_owner. */
 static int mask_neighbor_domain_nb_contact_master_owner(
     const struct hecmwST_local_mesh *global_mesh, const char *node_flag,
-    const char *elem_flag, char *domain_flag) {
-  int i, j;
+    char *domain_flag) {
+  int i, j, rtc;
   long long k;
-  int elem, node, selem;
-  int evalsum;
-  int master_gid, slave_gid;
-  int jstart, jend;
+  int elem, node, master_gid, jstart, jend;
+  int has_internal_slave, has_external_slave;
   struct hecmwST_contact_pair *cp;
   struct hecmwST_surf_grp *sgrp;
-  struct hecmwST_node_grp *ngrp;
   struct hecmwST_elem_grp *egrp;
 
   cp   = global_mesh->contact_pair;
   sgrp = global_mesh->surf_group;
-  ngrp = global_mesh->node_group;
   egrp = global_mesh->elem_group;
 
   for (i = 0; i < cp->n_pair; i++) {
-    /* if any slave node is internal */
-    evalsum = 0;
-    switch (cp->type[i]) {
-    case HECMW_CONTACT_TYPE_NODE_SURF:
-      slave_gid = cp->slave_grp_id[i];
-      jstart    = ngrp->grp_index[slave_gid - 1];
-      jend      = ngrp->grp_index[slave_gid];
-      for (j = jstart; j < jend; j++) {
-        node = ngrp->grp_item[j];
-        if (EVAL_BIT(node_flag[node - 1], INTERNAL)) {
-          evalsum++;
-          break;
-        }
-      }
-      break;
-    case HECMW_CONTACT_TYPE_SURF_SURF:
-      slave_gid = cp->slave_grp_id[i];
-      jstart    = sgrp->grp_index[slave_gid - 1];
-      jend      = sgrp->grp_index[slave_gid];
-      for (j = jstart; j < jend; j++) {
-        selem = sgrp->grp_item[j * 2];
-        for (k = global_mesh->elem_node_index[selem - 1];
-             k < global_mesh->elem_node_index[selem]; k++) {
-          node = global_mesh->elem_node_item[k];
-          if (EVAL_BIT(node_flag[node - 1], INTERNAL)) {
-            evalsum++;
-            break;
-          }
-        }
-        if (evalsum) break;
-      }
-      break;
-    case HECMW_CONTACT_TYPE_NODE_ELEM:
-      slave_gid = cp->slave_grp_id[i];
-      jstart    = ngrp->grp_index[slave_gid - 1];
-      jend      = ngrp->grp_index[slave_gid];
-      for (j = jstart; j < jend; j++) {
-        node = ngrp->grp_item[j];
-        if (EVAL_BIT(node_flag[node - 1], INTERNAL)) {
-          evalsum++;
-          break;
-        }
-      }
-      break;
-    default:
-      return RTC_ERROR;
+    rtc = classify_contact_slave_ownership(global_mesh, node_flag, i,
+                                           &has_internal_slave,
+                                           &has_external_slave);
+    if (rtc != RTC_NORMAL) return RTC_ERROR;
+
+    if (!has_internal_slave) continue;
+
+    master_gid = cp->master_grp_id[i];
+    if (cp->type[i] == HECMW_CONTACT_TYPE_NODE_ELEM) {
+      jstart = egrp->grp_index[master_gid - 1];
+      jend   = egrp->grp_index[master_gid];
+    } else {
+      jstart = sgrp->grp_index[master_gid - 1];
+      jend   = sgrp->grp_index[master_gid];
     }
-    /* the domain to which elems of the master surf belong is neighbor */
-    if (evalsum) {
-      master_gid = cp->master_grp_id[i];
-      if( cp->type[i] == HECMW_CONTACT_TYPE_NODE_ELEM ) {
-        jstart     = egrp->grp_index[master_gid - 1];
-        jend       = egrp->grp_index[master_gid];
-        for (j = jstart; j < jend; j++) {
-          elem = egrp->grp_item[j];
-          if (!EVAL_BIT(elem_flag[elem - 1], INTERNAL)) {
-            MASK_BIT(domain_flag[global_mesh->elem_ID[2 * (elem - 1) + 1]], MASK);
-          }
-        }
+    for (j = jstart; j < jend; j++) {
+      if (cp->type[i] == HECMW_CONTACT_TYPE_NODE_ELEM) {
+        elem = egrp->grp_item[j];
       } else {
-        jstart     = sgrp->grp_index[master_gid - 1];
-        jend       = sgrp->grp_index[master_gid];
-        for (j = jstart; j < jend; j++) {
-          elem = sgrp->grp_item[j * 2];
-          if (!EVAL_BIT(elem_flag[elem - 1], INTERNAL)) {
-            MASK_BIT(domain_flag[global_mesh->elem_ID[2 * (elem - 1) + 1]], MASK);
-          }
+        elem = sgrp->grp_item[j * 2];
+      }
+      for (k = global_mesh->elem_node_index[elem - 1];
+           k < global_mesh->elem_node_index[elem]; k++) {
+        node = global_mesh->elem_node_item[k];
+        if (!EVAL_BIT(node_flag[node - 1], INTERNAL)) {
+          MASK_BIT(domain_flag[global_mesh->node_ID[2 * (node - 1) + 1]], MASK);
         }
       }
     }
@@ -4582,11 +4496,11 @@ static int mask_neighbor_domain_nb_contact_slave_owner(
 
 static int mask_neighbor_domain_nb_contact_by_owner(
     const struct hecmwST_local_mesh *global_mesh, const char *node_flag,
-    const char *elem_flag, char *domain_flag) {
+    char *domain_flag) {
   switch (HECMW_partcontact_get_owner(global_mesh->hecmw_flag_partcontact)) {
     case HECMW_FLAG_PARTCONTACT_OWNER_MASTER:
       return mask_neighbor_domain_nb_contact_master_owner(
-          global_mesh, node_flag, elem_flag, domain_flag);
+          global_mesh, node_flag, domain_flag);
 
     case HECMW_FLAG_PARTCONTACT_OWNER_SLAVE:
       return mask_neighbor_domain_nb_contact_slave_owner(global_mesh, node_flag,
@@ -4679,7 +4593,7 @@ static int create_neighbor_info(const struct hecmwST_local_mesh *global_mesh,
 
       if (global_mesh->contact_pair->n_pair > 0) {
         rtc = mask_neighbor_domain_nb_contact_by_owner(
-            global_mesh, node_flag, elem_flag, domain_flag);
+            global_mesh, node_flag, domain_flag);
         if (rtc != RTC_NORMAL) goto error;
       }
 
@@ -9315,6 +9229,7 @@ extern struct hecmwST_local_mesh *HECMW_partition_inner(
   int rtc;
   int i;
   int error_in_ompsection = 0;
+  int error_in_print      = 0;
   int error_in_any_rank   = 0;
 
   if (global_mesh == NULL) {
@@ -9459,8 +9374,13 @@ extern struct hecmwST_local_mesh *HECMW_partition_inner(
 
   if (cont_data->is_print_part == 1) {
     if (global_mesh->my_rank == 0) {
-      print_part(global_mesh, cont_data->part_file_name);
+      rtc = print_part(global_mesh, cont_data->part_file_name);
+      if (rtc != RTC_NORMAL) error_in_print = 1;
     }
+    /* only rank 0 writes the file, and the others stop with it */
+    rtc = HECMW_Allreduce(&error_in_print, &error_in_any_rank, 1, HECMW_INT,
+                          HECMW_MAX, HECMW_comm_get_comm());
+    if (rtc != 0 || error_in_any_rank) goto error;
   }
 
     rtc = spdup_makelist_main(global_mesh);
@@ -9660,8 +9580,13 @@ extern struct hecmwST_local_mesh *HECMW_partition_inner(
 
   if (cont_data->is_print_ucd == 1) {
     if (global_mesh->my_rank == 0) {
-      print_ucd_entire(global_mesh, cont_data->ucd_file_name);
+      rtc = print_ucd_entire(global_mesh, cont_data->ucd_file_name);
+      if (rtc != RTC_NORMAL) error_in_print = 1;
     }
+    /* only rank 0 writes the file, and the others stop with it */
+    rtc = HECMW_Allreduce(&error_in_print, &error_in_any_rank, 1, HECMW_INT,
+                          HECMW_MAX, HECMW_comm_get_comm());
+    if (rtc != 0 || error_in_any_rank) goto error;
   }
 
   rtc = HECMW_Allreduce(num_elem, sum_elem, global_mesh->n_subdomain, HECMW_INT,

@@ -1,0 +1,34 @@
+#  surf_surf with a NODE-SURF pair on the nodes of the slave surface,
+#  partitioned into the domains of np.txt in parallel runs and refined twice by
+#  fistr1 (refine.txt).  The NODE-SURF contact must follow the same course as in
+#  serial, also in a domain which comes to own children of the master elements
+#  only by the second refinement.
+## Analysis Control
+!VERSION
+ 3
+!SOLUTION, TYPE=NLSTATIC
+## Solver Control
+### Boundary Condition
+!BOUNDARY, GRPID=1
+ BOTTOM, 3, 3, 0.0
+ XSYM,   1, 1, 0.0
+ YSYM,   2, 2, 0.0
+!DLOAD, GRPID=1
+ TOP, S, 1.0
+!CONTACT_ALGO, TYPE=ALAGRANGE
+!CONTACT, GRPID=1, INTERACTION=SSLID
+ CP1, 0.0
+### STEP
+!STEP, SUBSTEPS=1, MAXITER=20, CONVERG=1.0E-8
+ BOUNDARY, 1
+ LOAD, 1
+ CONTACT, 1
+### Material
+!MATERIAL, NAME=MAT1
+!ELASTIC
+ 1.0E+03, 0.0
+### Solver Setting
+!SOLVER,METHOD=CG,PRECOND=1,ITERLOG=NO,TIMELOG=NO
+ 5000, 1
+ 1.0e-10, 1.0, 0.0
+!END
