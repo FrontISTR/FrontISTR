@@ -1,0 +1,25 @@
+#  !ELEMENT_ACTIVATION with the automatic time increment of transient heat conduction.
+#  HALF is active at the times from 7.0 to 9.0 (GAP), and the film on the end of the bar heats
+#  it. The first increment 8.0 changes the temperature of the end by more than the limit of 200,
+#  and the analysis goes on with the halved one 4.0, where HALF is inactive. The nodes 13 to 20,
+#  which belong to HALF only, must keep the temperature 0 of the start at 4.0 and at the end
+#  time 10.0, though the first increment, which is not restored, changed them.
+!VERSION
+ 3
+!SOLUTION, TYPE=HEAT
+!HEAT
+ 8.0, 10.0, 0.01, 200.0, 20, 1.0E-06
+!INITIAL_CONDITION, TYPE=TEMPERATURE
+ NALL, 0.0
+ END1, 100.0
+!FIXTEMP
+ END1, 100.0
+!FILM
+ 4, F2, 1.0, 1000.0
+!ELEMENT_ACTIVATION, MODE=AMPLITUDE, AMP=GAP
+ HALF
+!WRITE, RESULT
+!SOLVER, METHOD=CG, PRECOND=1, ITERLOG=NO, TIMELOG=NO
+ 10000, 1
+ 1.0E-10, 1.0, 0.0
+!END
