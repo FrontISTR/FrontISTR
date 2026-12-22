@@ -17,6 +17,7 @@
 #   <name>.chk              regular expressions that fistr1.log must contain, one per line
 #                             no:<regex>    must not appear
 #                             np1:<regex>   checked only on a single process
+#   <name>.exit             exit status with which <name>.cnt must stop (not for <name>_*.cnt)
 #   <name>_eigen.cnt        eigenvalue analysis run first; <name>.cnt reads its log by
 #                           !EIGENREAD as eigen_0.log, and <name>_dyna.res is compared too
 #   <name>_heat.cnt         heat analysis run first; its result <name>_heat.res is read by
@@ -34,7 +35,7 @@
 #   istrain.dat             copied into the working directory
 #
 # <name> is the mesh file name without the extension. MPI results are merged by rmerge before comparing.
-# A case passes when every run ends normally and every comparison passes.
+# A case passes when every run ends normally, or as <name>.exit says, and every comparison passes.
 # For another way of running, add a file to this list. Do not write a script for one case.
 #
 
@@ -123,10 +124,24 @@ run_fistr1 () {
       $fistr1 -t $omp_num_threads 2>&1 \
       | tee fistr1.log \
       | sed -e "s/^/    fistr1 > /"
+    status=${PIPESTATUS[0]}
   else
     $fistr1 -t $omp_num_threads 2>&1 \
       | tee fistr1.log \
       | sed -e "s/^/    fistr1 > /"
+    status=${PIPESTATUS[0]}
+  fi
+
+  exit_file=$ref_dir/${mesh%.*}.exit
+  if [ -z "$str_restart" ] && [ -e $exit_file ]; then
+    if [ $status -ne $(cat $exit_file) ]; then
+      echo "    $(dirname $mesh_path): exit status $status, expected $(cat $exit_file)" >&2
+      rm -f *.res.*
+      : $((errors++))
+      return 1
+    fi
+    echo_success "    exit status: $status"
+    return 0
   fi
 
   if ! grep 'FrontISTR Completed !!' fistr1.log; then

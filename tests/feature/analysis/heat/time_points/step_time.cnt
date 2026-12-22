@@ -1,0 +1,22 @@
+#  Output times 2.0 and 6.0 counted from the start of each step (TIME=STEP, the default) in two
+#  steps of duration 6.0 with automatic time increments. In the second step they are the total
+#  times 8.0 and 12.0, and an increment must end at 8.0.
+#  The temperature of one end goes from 0 up to 100 at the time 2.0 of each step and back to 0 at 4.0.
+!VERSION
+ 3
+!TIME_POINTS, NAME=TP1
+ 2.0
+ 6.0
+!SOLUTION, TYPE=HEAT
+!HEAT, TIMEPOINTS=TP1
+ 1.0, 6.0, 0.01, 1.0E+05, 20, 1.0E-06
+ 1.0, 6.0, 0.01, 1.0E+05, 20, 1.0E-06
+!INITIAL_CONDITION, TYPE=TEMPERATURE
+ NALL, 0.0
+!FIXTEMP, AMP=PULSE
+ END1, 100.0
+!WRITE, RESULT, FREQUENCY=1000
+!SOLVER, METHOD=CG, PRECOND=1, ITERLOG=NO, TIMELOG=NO
+ 1000, 1
+ 1.0E-10, 1.0, 0.0
+!END

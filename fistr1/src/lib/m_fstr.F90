@@ -437,6 +437,7 @@ module m_fstr
     integer(kind=kint) :: is_steady=0
     real(kind=kreal)   :: beta=0.d0
     logical :: is_iter_max_limit=.false.
+    logical :: is_solver_failed=.false.
 
     !> TIME CONTROL
     integer(kind=kint) :: STEPtot=0

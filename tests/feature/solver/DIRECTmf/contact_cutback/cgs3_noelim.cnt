@@ -1,0 +1,50 @@
+!! Multifrontal direct solver (METHOD=DIRECTmf) without CONTACT_ELIM, which means no elimination of
+!! the contact DOFs on a single process: the model, the other settings and the reference are those of
+!! tests/feature/analysis/interaction/hertz_autinc/cgs3_multistep (CG).
+!! The first increment of STEP2 separates the bodies, and the Newton iteration diverges until
+!! the factorization finds no acceptable pivot. The analysis must cut back the increment and
+!! reach the same result. The iteration in which the pivot is lost depends on the rounding, so
+!! the message is not checked here.
+#  Control File for FISTR
+## Analysis Control
+!VERSION
+ 3
+!SOLUTION, TYPE=NLSTATIC
+!WRITE,RESULT
+## Solver Control
+### Boundary Condition
+!BOUNDARY, GRPID=1
+ ALL, 3, 3, 0.0
+ BOTTOM, 2, 2, 0.0
+ CENTER, 1, 1, 0.0
+ UPPER,  2, 2, -1.0
+!BOUNDARY, GRPID=2
+ ALL, 3, 3, 0.0
+ BOTTOM, 2, 2, 0.0
+ CENTER, 1, 1, 0.0
+ UPPER,  2, 2, 1.5
+!CONTACT_ALGO, TYPE=ALAGRANGE, FRICTION_CONE=FROZEN
+!CONTACT, GRPID=1,NPENALTY=100,TPENALTY=100
+ CP1, 0.3, 1000
+!AUTOINC_PARAM, NAME=AP1
+ 0.5, 20, 100, 10, 2
+ 1.75, 10,  50,  5, 2
+ 0.25,  5
+### STEP
+!STEP, SUBSTEPS=9999, CONVERG=1.0e-5, MAXITER=10, INC_TYPE=AUTO,AUTOINCPARAM=AP1,MAXRES=100
+ 1.0, 1.0, 1E-5, 1.0
+ BOUNDARY, 1
+ CONTACT,  1
+!STEP, SUBSTEPS=9999, CONVERG=1.0e-5, MAXITER=10, INC_TYPE=AUTO,AUTOINCPARAM=AP1,MAXRES=100,MAXCONTITER=3
+ 1.0, 1.0, 1E-5, 1.0
+ BOUNDARY, 2
+ CONTACT,  1
+### Material
+!MATERIAL, NAME=MAT1
+!HYPERELASTIC, TYPE=MOONEY-RIVLIN
+ 0.1486, 0.4849, 0.0789
+### Solver Setting
+!SOLVER,METHOD=DIRECTmf,ITERLOG=NO,TIMELOG=NO
+ 1000, 1
+ 1.0e-10, 1.0, 0.0
+!END

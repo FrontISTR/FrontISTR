@@ -51,7 +51,8 @@ contains
     endif
 
 #else
-    stop "METIS not available"
+    write(*,*) 'ERROR: METIS not available'
+    call hecmw_abort(hecmw_comm_get_comm(), HECMW_EXIT_SOLVER_SETUP)
 #endif
   end subroutine hecmw_ordering_metis_NodeND
 

@@ -44,6 +44,8 @@ contains
       hecMESH%n_dof = 1
       call solve_LINEQ(hecMESHmpc, hecMATmpc)
       hecMESH%n_dof = bup_n_dof
+      fstrHEAT%is_solver_failed = hecmw_solve_failed(hecMATmpc)
+      if(fstrHEAT%is_solver_failed) exit
       call hecmw_mpc_tback_sol(hecMESH, hecMAT, hecMATmpc)
 
       do i = 1, hecMESH%n_node

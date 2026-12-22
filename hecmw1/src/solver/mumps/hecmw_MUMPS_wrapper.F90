@@ -98,6 +98,7 @@ contains
           write(*,*) 'ERROR: MUMPS job=',job,&
             ', INFOG(1)=',istat,', INFOG(2)=',mumps_par%INFOG(2)
         endif
+        if (job==3 .or. job==5 .or. job==6) deallocate(mumps_par%RHS)
         return
       endif
     enddo
@@ -123,7 +124,8 @@ contains
     endif
 
 #else
-    stop "MUMPS not available"
+    write(*,*) 'ERROR: MUMPS not available'
+    call hecmw_abort(hecmw_comm_get_comm(), HECMW_EXIT_SOLVER_SETUP)
 #endif
   end subroutine hecmw_mumps_wrapper
 

@@ -868,6 +868,13 @@ contains
     hecMATmpc%Iarray(97) = 1 !need numerical setup of the solver
     hecMATmpc%X = 0.0D0
     call solve_LINEQ(hecMESHmpc, hecMATmpc)
+    if( hecmw_solve_failed(hecMATmpc) ) then
+      if( myrank == 0 ) then
+        write(*,   *) "Error: the linear solver failed for the quasi-static displacement of !FACCELERATION"
+        write(ilog,*) "Error: the linear solver failed for the quasi-static displacement of !FACCELERATION"
+      end if
+      call fstr_abort( HECMW_EXIT_NOCONV )
+    end if
     call hecmw_mpc_tback_sol(hecMESH, hecMAT, hecMATmpc)
     !values of the external nodes
     call hecmw_update_R(hecMESH, hecMAT%X, hecMAT%NP, ndof)

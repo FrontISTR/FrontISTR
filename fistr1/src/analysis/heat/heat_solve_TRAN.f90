@@ -44,8 +44,9 @@ contains
     end_time = fstrHEAT%STEP_EETIME(ISTEP)
     DELMIN = fstrHEAT%STEP_DELMIN(ISTEP)
     DELMAX = fstrHEAT%STEP_DELMAX(ISTEP)
+    ! a steady step has no time increment to shorten
+    if(fstrHEAT%is_steady == 1) DELMIN = 0.0d0
 
-    is_end = .false.
     hecMAT%NDOF = 1
     hecMAT%Iarray(98) = 1 !Assembly complete
     hecMAT%X = 0.0d0
@@ -74,7 +75,8 @@ contains
         delta_time_base = end_time - current_time
       endif
       if( 0.0d0 < DELMIN .and. fstrHEAT%timepoint_id > 0 ) then
-        remain_time = get_remain_to_next_timepoints(total_time, 0.0d0, fstrPARAM%timepoints(fstrHEAT%timepoint_id))
+        remain_time = get_remain_to_next_timepoints(start_time + current_time, start_time, &
+          & fstrPARAM%timepoints(fstrHEAT%timepoint_id))
         delta_time = dmin1(delta_time_base, remain_time)
       else
         delta_time = delta_time_base
@@ -85,11 +87,11 @@ contains
       if( fstrHEAT%is_steady == 1 ) then
         is_end = .true.
       else
-        if( (end_time - next_time) / end_time < 1.d-12 ) is_end = .true.
+        is_end = (end_time - next_time) / end_time < 1.d-12
       endif
 
       if( 0.0d0 < DELMIN .and. fstrHEAT%timepoint_id > 0 ) then
-        outflag = is_end .or. is_at_timepoints(total_time, 0.0d0, fstrPARAM%timepoints(fstrHEAT%timepoint_id))
+        outflag = is_end .or. is_at_timepoints(total_time, start_time, fstrPARAM%timepoints(fstrHEAT%timepoint_id))
       else
         outflag = is_end
       endif
@@ -111,6 +113,19 @@ contains
 
       call heat_solve_main(hecMESH, hecMAT, hecMESHmpc, hecMATmpc, &
        & fstrSOLID, fstrPARAM, fstrHEAT, ISTEP, iterALL, total_time, delta_time)
+
+      if(fstrHEAT%is_solver_failed)then
+        if(hecMESH%my_rank == 0)then
+          write(*,*)    ' *** LINEAR SOLVER FAILED.'
+          write(IMSG,*) ' *** LINEAR SOLVER FAILED.'
+        endif
+        if(DELMIN <= 0.0d0) call fstr_abort( HECMW_EXIT_NOCONV )
+        do i = 1, hecMESH%n_node
+          fstrHEAT%TEMP(i) = fstrHEAT%TEMP0(i)
+        enddo
+        delta_time_base = 0.5d0*delta_time
+        cycle tr_loop
+      endif
 
       if(0.0d0 < DELMIN)then
         tmpmax = 0.0d0
@@ -138,7 +153,7 @@ contains
               write(*,*) ' : NODE NUMBER  = ', mnod, ' : DELTA TEMP   = ', tmpmax
             endif
           endif
-          delta_time_base = 0.5d0*delta_time_base
+          delta_time_base = 0.5d0*delta_time
           cycle tr_loop
         endif
 

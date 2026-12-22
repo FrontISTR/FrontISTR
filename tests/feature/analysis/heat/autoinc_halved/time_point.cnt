@@ -1,0 +1,23 @@
+#  Automatic time increment with the output times 2.0 and 6.0: an increment that ends at an
+#  output time is rejected and halved, and the next ones must not pass over that time.
+#  The temperature of one end goes from 0 up to 100 at the time 2.0 and back to 0 at 4.0.
+#  The increment from 0.0 to 2.0 changes it by more than the limit of 60. The next one must
+#  end at 1.0, not at 3.0, where the end has the temperature 50 and the peak would be missed.
+#  The analysis that starts with the increment 1.0 is not rejected before 2.0 and gives the same result.
+!VERSION
+ 3
+!TIME_POINTS, NAME=TP1, TIME=TOTAL
+ 2.0
+ 6.0
+!SOLUTION, TYPE=HEAT
+!HEAT, TIMEPOINTS=TP1
+ 6.0, 6.0, 0.01, 60.0, 20, 1.0E-06
+!INITIAL_CONDITION, TYPE=TEMPERATURE
+ NALL, 0.0
+!FIXTEMP, AMP=PULSE
+ END1, 100.0
+!WRITE, RESULT, FREQUENCY=1000
+!SOLVER, METHOD=CG, PRECOND=1, ITERLOG=NO, TIMELOG=NO
+ 1000, 1
+ 1.0E-10, 1.0, 0.0
+!END

@@ -1,0 +1,3 @@
+no acceptable pivot at node [0-9]+ dof [1-3] \(the matrix may be singular\)
+ERROR: the linear solver failed at Lanczos iteration 1;
+no:loosen the residual tolerance

@@ -217,7 +217,6 @@ contains
     integer(kind=kint) :: contact_changed_global
     logical            :: need_prof_refresh
     real(kind=kreal), allocatable :: coord(:)
-    integer(kind=kint)  :: istat
     logical            :: is_first_Stiffmatrixcall
     integer(kind=kint)  :: iterStatus, nresid
     real(kind=kreal), allocatable :: resid_work(:)
@@ -294,11 +293,11 @@ contains
           ! ----  For Parallel Contact with Multi-Partition Domains
           hecMAT%X = 0.0d0
           call fstr_set_current_config_to_mesh(hecMESH,fstrSOLID,coord)
-          call solve_LINEQ_contact(hecMESH, hecMAT, hecEBC, istat, 1.0D0, fstr_is_contact_active())
+          call solve_LINEQ_contact(hecMESH, hecMAT, hecEBC, 1.0D0, fstr_is_contact_active())
           call fstr_recover_initial_config_to_mesh(hecMESH,coord)
           call hecmw_ebc_finalize(hecEBC)
           ! ----- check matrix solver error
-          call fstr_check_linear_solver(hecMESH, hecMAT, fstrSOLID, cstep, sub_step, iterStatus, istat)
+          call fstr_check_linear_solver(hecMESH, hecMAT, fstrSOLID, cstep, sub_step, iterStatus)
           if( iterStatus /= kitrContinue ) then
             fstrSOLID%NRstat_i(knstCITER) = count_step
             return
@@ -450,7 +449,6 @@ contains
     logical            :: is_mat_symmetric
     integer(kind=kint) :: contact_changed_global
     real(kind=kreal), allocatable :: coord(:)
-    integer(kind=kint)  :: istat
     integer(kind=kint)  :: iterStatus, nresid
     real(kind=kreal), allocatable :: resid_work(:)
     type(fstr_convergence_state) :: cnvstat
@@ -509,11 +507,11 @@ contains
         ! ----  For Parallel Contact with Multi-Partition Domains
         hecMAT%X = 0.0d0
         call fstr_set_current_config_to_mesh(hecMESH,fstrSOLID,coord)
-        call solve_LINEQ_contact(hecMESH, hecMAT, hecEBC, istat, 1.0D0, fstr_is_contact_active())
+        call solve_LINEQ_contact(hecMESH, hecMAT, hecEBC, 1.0D0, fstr_is_contact_active())
         call fstr_recover_initial_config_to_mesh(hecMESH,coord)
         call hecmw_ebc_finalize(hecEBC)
         ! ----- check matrix solver error
-        call fstr_check_linear_solver(hecMESH, hecMAT, fstrSOLID, cstep, sub_step, iterStatus, istat)
+        call fstr_check_linear_solver(hecMESH, hecMAT, fstrSOLID, cstep, sub_step, iterStatus)
         if( iterStatus /= kitrContinue ) then
           fstrSOLID%NRstat_i(knstCITER) = count_step
           return

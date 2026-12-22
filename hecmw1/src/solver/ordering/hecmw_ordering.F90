@@ -45,7 +45,8 @@ contains
     integer(kind=kint):: ordering
     ordering = opt
     if (ordering < 0 .or. ordering > ORDERING_NMAX) then
-      stop "ERROR ordering option for direct solver out of range"
+      write(*,*) 'ERROR: ordering option for direct solver out of range'
+      call hecmw_abort(hecmw_comm_get_comm(), HECMW_EXIT_SOLVER_SETUP)
     endif
     if (ordering == ORDERING_DEFAULT) then
 #ifdef HECMW_WITH_METIS

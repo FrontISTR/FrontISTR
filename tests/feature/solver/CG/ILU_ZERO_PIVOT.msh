@@ -1,0 +1,28 @@
+!HEADER
+ four separate bars with the stiffness 1024 along x
+!NODE
+  1, 0.0, 0.0, 0.0
+  2, 1.0, 0.0, 0.0
+  3, 0.0, 1.0, 0.0
+  4, 1.0, 1.0, 0.0
+  5, 0.0, 2.0, 0.0
+  6, 1.0, 2.0, 0.0
+  7, 0.0, 3.0, 0.0
+  8, 1.0, 3.0, 0.0
+!ELEMENT, TYPE=301, EGRP=BARS
+  1, 1, 2
+  2, 3, 4
+  3, 5, 6
+  4, 7, 8
+!SECTION, TYPE=SOLID, EGRP=BARS, MATERIAL=M1
+  1.0
+!MATERIAL, NAME=M1, ITEM=1
+!ITEM=1, SUBITEM=2
+  1024.0, 0.0
+!NGROUP, NGRP=ROOT
+  1
+!NGROUP, NGRP=TIP
+  2
+!NGROUP, NGRP=OTHERS
+  2, 3, 4, 5, 6, 7, 8
+!END

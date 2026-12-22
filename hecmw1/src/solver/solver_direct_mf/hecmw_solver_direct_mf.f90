@@ -24,6 +24,7 @@ module hecmw_solver_direct_mf
 
   private
   public :: hecmw_solve_direct_mf
+  public :: hecmw_mf_print_no_pivot
 
   !> relaxed amalgamation target in columns (DOFs); converted to nodes with the block size
   integer(kind=kint), parameter :: MF_RELAX_COLS = 16
@@ -41,18 +42,24 @@ module hecmw_solver_direct_mf
 
 contains
 
-  subroutine hecmw_solve_direct_mf(hecMESH, hecMAT, imsg)
+  subroutine hecmw_solve_direct_mf(hecMESH, hecMAT, imsg, istat, row)
     implicit none
     type(hecmwST_local_mesh), intent(inout) :: hecMESH
     type(hecmwST_matrix), intent(inout) :: hecMAT
     integer(kind=kint), intent(in) :: imsg
+    integer(kind=kint), intent(out) :: istat !< negative when no acceptable pivot was found, the same on all ranks
+    !> the row of that pivot, for a caller whose rows are not the DOFs of the mesh and which prints the message by
+    !> itself. Not for multi-process runs
+    integer(kind=kint), intent(out), optional :: row
     type(hecmwST_mf_graph) :: graph
     integer(kind=kint), allocatable :: perm(:), invp(:)
     integer(kind=kint) :: loglevel, iterlog, timelog, ordering, n, nerr, relax, tile, ierr, idof, node, nthreads, irmax, it, eta
     real(kind=kreal) :: t1, t2, irtol, bnrm, rnrm, rprev, tcomm
     real(kind=kreal), allocatable :: rr(:), dd(:), xp(:)
     logical :: clustered
+    character(len=64) :: place
 
+    istat = 0
     ! TIMELOG holds the stage times, ITERLOG the refinement residuals, LOGLEVEL the
     ! diagnostics; an unset LOGLEVEL (-1) means no diagnostics here, with no fallback
     ! to the other two flags. The final residual of the solve is printed by the caller
@@ -68,7 +75,7 @@ contains
     endif
 
     if (hecMESH%PETOT > 1) then
-      call hecmw_solve_direct_mf_dist(hecMESH, hecMAT, imsg, loglevel, iterlog, timelog)
+      call hecmw_solve_direct_mf_dist(hecMESH, hecMAT, imsg, loglevel, iterlog, timelog, istat)
       return
     endif
 
@@ -143,18 +150,21 @@ contains
       t1 = hecmw_wtime()
       call hecmw_mf_numeric_factor(hecMAT, SYM, FCT, ierr)
       t2 = hecmw_wtime()
-      if (ierr /= 0) then
-        if (ierr > 0) then
-          idof = FCT%pdof(ierr)
+      if (ierr > 0) then
+        istat = -1
+        idof = FCT%pdof(ierr)
+        if (present(row)) then
+          row = idof
+        else
           ! the node prints as the user's id where the matrix rows are the mesh nodes
-          ! (not the expanded saddle-point systems of the contact wrapper)
           node = (idof-1)/hecMAT%NDOF + 1
           if (hecMAT%NP == hecMESH%n_node) node = hecMESH%global_node_ID(node)
-          write(imsg,'(a,i0,a,i0,a)') 'ERROR: DIRECTmf: no acceptable pivot at node ', node, &
-            ' dof ', mod(idof-1, hecMAT%NDOF) + 1, ' (the matrix may be singular)'
-          write(*,'(a,i0,a,i0,a)') 'ERROR: DIRECTmf: no acceptable pivot at node ', node, &
-            ' dof ', mod(idof-1, hecMAT%NDOF) + 1, ' (the matrix may be singular)'
-        else if (ierr == -1) then
+          write(place,'(a,i0,a,i0)') 'node ', node, ' dof ', mod(idof-1, hecMAT%NDOF) + 1
+          call hecmw_mf_print_no_pivot(imsg, place)
+        endif
+        return
+      else if (ierr /= 0) then
+        if (ierr == -1) then
           write(imsg,*) 'ERROR: DIRECTmf: block size of the matrix does not match the symbolic structure'
           write(*,*) 'ERROR: DIRECTmf: block size of the matrix does not match the symbolic structure'
         else
@@ -256,17 +266,28 @@ contains
     endif
   end subroutine hecmw_solve_direct_mf
 
+  !> Print where the factorization found no acceptable pivot
+  subroutine hecmw_mf_print_no_pivot(imsg, place)
+    implicit none
+    integer(kind=kint), intent(in) :: imsg
+    character(len=*), intent(in) :: place
+
+    write(imsg,'(3a)') 'ERROR: DIRECTmf: no acceptable pivot at ', trim(place), ' (the matrix may be singular)'
+    write(*,'(3a)') 'ERROR: DIRECTmf: no acceptable pivot at ', trim(place), ' (the matrix may be singular)'
+  end subroutine hecmw_mf_print_no_pivot
+
   !> Multi-process solve: hecmw_mf_dist gathers the global structure (the full profile on
   !> rank 0 only), rank 0 runs the symbolic stage on it and broadcasts the structure, each
   !> rank keeps the partial matrix its supernodes read with the values transferred by
   !> destination before every factorization, and the numeric stage is distributed
   !> subtree-to-subcube. Pivot and BLR statistics are reduced over the ranks for the log; the
   !> factor stays distributed, each rank holding the panels of its own supernodes only.
-  subroutine hecmw_solve_direct_mf_dist(hecMESH, hecMAT, imsg, loglevel, iterlog, timelog)
+  subroutine hecmw_solve_direct_mf_dist(hecMESH, hecMAT, imsg, loglevel, iterlog, timelog, istat)
     implicit none
     type(hecmwST_local_mesh), intent(inout) :: hecMESH
     type(hecmwST_matrix), intent(inout) :: hecMAT
     integer(kind=kint), intent(in) :: imsg, loglevel, iterlog, timelog
+    integer(kind=kint), intent(out) :: istat
     type(hecmwST_mf_graph) :: graph
     integer(kind=kint), allocatable :: perm(:), invp(:)
     real(kind=kreal), allocatable :: gb(:), gx(:), rr(:), wpr(:), wmr(:), xp(:)
@@ -274,7 +295,9 @@ contains
     integer(kind=8) :: wrepl
     real(kind=kreal) :: t1, t2, irtol, bnrm, rnrm, rprev, tcomm
     logical :: clustered
+    character(len=64) :: place
 
+    istat = 0
     clustered = .false.
     if (hecMAT%Iarray(98) == 1) then
       t1 = hecmw_wtime()
@@ -361,18 +384,18 @@ contains
       t1 = hecmw_wtime()
       call hecmw_mf_numeric_factor_mpi(GMAT%mat, SYM, MAP, FCT, ierr)
       t2 = hecmw_wtime()
-      if (ierr /= 0) then
+      if (ierr > 0) then
+        istat = -1
         if (hecmw_comm_get_rank() == 0) then
-          if (ierr > 0) then
-            idof = FCT%pdof(ierr)
-            ! the row is in the gathered numbering; gid maps it back to the user's node id
-            write(imsg,'(a,i0,a,i0,a)') 'ERROR: DIRECTmf: no acceptable pivot at node ', &
-              GMAT%gid((idof-1)/hecMAT%NDOF + 1), &
-              ' dof ', mod(idof-1, hecMAT%NDOF) + 1, ' (the matrix may be singular)'
-            write(*,'(a,i0,a,i0,a)') 'ERROR: DIRECTmf: no acceptable pivot at node ', &
-              GMAT%gid((idof-1)/hecMAT%NDOF + 1), &
-              ' dof ', mod(idof-1, hecMAT%NDOF) + 1, ' (the matrix may be singular)'
-          else if (ierr == -1) then
+          idof = FCT%pdof(ierr)
+          ! the row is in the gathered numbering; gid maps it back to the user's node id
+          write(place,'(a,i0,a,i0)') 'node ', GMAT%gid((idof-1)/hecMAT%NDOF + 1), ' dof ', mod(idof-1, hecMAT%NDOF) + 1
+          call hecmw_mf_print_no_pivot(imsg, place)
+        endif
+        return
+      else if (ierr /= 0) then
+        if (hecmw_comm_get_rank() == 0) then
+          if (ierr == -1) then
             write(imsg,*) 'ERROR: DIRECTmf: block size of the matrix does not match the symbolic structure'
             write(*,*) 'ERROR: DIRECTmf: block size of the matrix does not match the symbolic structure'
           else

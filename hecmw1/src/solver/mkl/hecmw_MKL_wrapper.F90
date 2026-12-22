@@ -135,7 +135,8 @@ contains
        write(*,'(A,f10.3)') ' [Pardiso]: Solution time(sec)=',t5-t4
 
 #else
-    stop "MKL Pardiso not available"
+    write(*,*) 'ERROR: MKL Pardiso not available'
+    call hecmw_abort(hecmw_comm_get_comm(), HECMW_EXIT_SOLVER_SETUP)
 #endif
   end subroutine hecmw_mkl_wrapper
 

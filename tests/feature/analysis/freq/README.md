@@ -12,6 +12,7 @@ Every case changes only one condition from the base configuration below, and a n
 | `boundary` | `!BOUNDARY`, `!FACCELERATION` | `FQB01` cantilever, `FQB02` additional sliding support, `FQB03` both ends fixed, `FQB04` acceleration at the free end, `FQB05` acceleration at the fixed end, `FQB06` the imaginary part also given to the DOFs of FQB05 |
 | `modal`    | damping and mode range | `FQM01` mass proportional, `FQM02` mass and stiffness proportional, `FQM03` `!EIGENREAD` from the 2nd mode, `FQM04` modal damping added by `!MODAL_DAMPING` |
 | `output`   | `!OUTPUT_RES`    | `FQO01` nodal strain and principal values, `FQO02` elemental values |
+| `solver`   | `!SOLVER`        | `FQS01` a solver that does not converge for FQB04, with which the analysis must stop |
 
 The base configuration is as follows.
 

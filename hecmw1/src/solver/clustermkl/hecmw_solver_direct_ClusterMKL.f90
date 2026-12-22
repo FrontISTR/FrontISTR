@@ -19,14 +19,16 @@ module hecmw_solver_direct_ClusterMKL
 
 contains
 
-  subroutine hecmw_solve_direct_ClusterMKL(hecMESH,hecMAT)
+  !> On a failure the factorization is discarded, and the next call starts from the analysis
+  subroutine hecmw_solve_direct_ClusterMKL(hecMESH,hecMAT,istat)
     implicit none
     type (hecmwST_local_mesh), intent(in) :: hecMESH
     type (hecmwST_matrix    ), intent(inout) :: hecMAT
+    integer(kind=kint), intent(out) :: istat !< negative when the solve failed, the same on all ranks
     integer(kind=kint) :: spmat_type
     integer(kind=kint) :: spmat_symtype
     integer(kind=kint) :: phase_start
-    integer(kind=kint) :: istat,myrank
+    integer(kind=kint) :: myrank
     real(kind=kreal) :: t1,t2
 
     t1=hecmw_wtime()
@@ -54,6 +56,7 @@ contains
     !* Flag to activate symbolic factorization: 1(yes) 0(no)  hecMESH%Iarray(98)
     !* Flag to activate numeric  factorization: 1(yes) 0(no)  hecMESH%Iarray(97)
 
+    phase_start = 3 ! SOLUTION only
     if (hecMAT%Iarray(98) .eq. 1) then
       ! ANALYSIS and FACTORIZATION
       call sparse_matrix_hec_init_prof(spMAT, hecMAT, hecMESH)
@@ -78,6 +81,11 @@ contains
 
     ! SOLVE
     call hecmw_clustermkl_wrapper(spMAT, phase_start, hecMAT%X, istat)
+    deallocate(spMAT%rhs)
+    if (istat < 0) then
+      call sparse_matrix_finalize(spMAT)
+      INITIALIZED = .false.
+    endif
 
   end subroutine hecmw_solve_direct_ClusterMKL
 

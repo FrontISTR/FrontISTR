@@ -1,0 +1,12 @@
+#  Steady analysis whose linear solver stops at 3 iterations, before the convergence (exN/N241).
+#  There is no time increment to shorten, so the analysis must stop without a result.
+!SOLUTION,TYPE=HEAT
+!HEAT
+!FIXTEMP
+ XMIN,   0.0
+ XMAX, 500.0
+!SOLVER,METHOD=CG,PRECOND=1,ITERLOG=NO,TIMELOG=NO
+ 3, 1
+ 1.0e-8,1.0,0.0
+!WRITE,RESULT
+!END

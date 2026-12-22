@@ -89,7 +89,8 @@ contains
       write(*,*) 'solve time : ',t3-t2
     endif
 #else
-    stop "HeteroSolver not available"
+    write(*,*) 'ERROR: HeteroSolver not available'
+    call hecmw_abort(hecmw_comm_get_comm(), HECMW_EXIT_SOLVER_SETUP)
 #endif
   end subroutine hecmw_solve_direct_HeteroSolver
 end module hecmw_solver_direct_HeteroSolver
