@@ -79,6 +79,8 @@ contains
       ! convert SURF_SURF contact to NODE_SURF contact
       call fstr_convert_contact_type( P%MESH )
     endif
+    ! before the rotational DOFs of the input are moved to the dummy nodes, to check the DOFs as they are given
+    call fstr_setup_TRANSFORM_post( hecMESH, fstrSOLID )
     call fstr_convert_rotation_dof( P )
     call fstr_convert_beam_section( P%MESH )
     fstrSOLID%n_embeds = counts%embed_pairs
@@ -218,8 +220,6 @@ contains
     fstrPARAM => P%PARAM
     fstrSOLID => P%SOLID
     fstrDYNAMIC => P%DYN
-
-    call fstr_setup_TRANSFORM_post( hecMESH, fstrSOLID )
 
     ! ----- material type judgement. in case of infinitive analysis, nlgeom_flag=0
     if( .not. P%PARAM%nlgeom ) then
