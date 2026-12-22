@@ -219,8 +219,8 @@ contains
 
     penalty => hecMAT%Rarray(11)
 
-    if (penalty < 0.0) then
-      write(*,*) 'ERROR: negative penalty'
+    if (penalty <= 0.0) then
+      write(*,*) 'ERROR: penalty must be positive'
       call hecmw_abort(hecmw_comm_get_comm(), HECMW_EXIT_SOLVER_SETUP)
     endif
     if (penalty < 1.0) write(*,*) "WARNING: penalty ", penalty, " smaller than 1"
