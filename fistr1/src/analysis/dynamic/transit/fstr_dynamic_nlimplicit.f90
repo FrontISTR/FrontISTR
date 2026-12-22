@@ -104,7 +104,7 @@ contains
     if( fstrSOLID%elemact%ELEMACT_egrp_tot > 0 .and. restart_step_num == 1 .and. restart_substep_num == 1 ) &
       &  call fstr_update_elemact_solid( hecMESH, fstrSOLID, 1, 0.d0, 0.d0 )
 
-    call setMASS(fstrSOLID,hecMESH,hecMAT,fstrEIG)
+    call setMASS_transient(fstrSOLID,hecMESH,hecMAT,fstrEIG)
     call fstr_report_lumped_mass_fallback( hecMESH, fstrDYNAMIC )
 
     hecMAT%Iarray(98) = 1   !Assembly complete

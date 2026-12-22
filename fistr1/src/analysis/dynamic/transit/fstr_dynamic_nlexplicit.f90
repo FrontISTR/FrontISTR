@@ -72,7 +72,11 @@ contains
 
     fstrSOLID%dunode(:) =0.d0
 
-    ! VEC1 is built once from t_delta, so t_delta is kept in all the increments
+    ! the active elements at time 0 decide the mass
+    if( restrt_step_count == 0 .and. fstrSOLID%elemact%ELEMACT_egrp_tot > 0 ) &
+      &  call fstr_update_elemact_solid( hecMESH, fstrSOLID, 1, 0.d0, 0.d0 )
+
+    ! VEC1 is built from this t_delta, so t_delta is kept in all the increments
     fstrDYN%t_delta = fstrSOLID%step_ctrl(1)%initdt
     call fstr_prepare_dynamic_explicit( hecMESH, hecMAT, hecMATmpc, fstrSOLID, fstrEIG, fstrDYN, &
       & ndof, nnod, restrt_step_count )
@@ -89,8 +93,6 @@ contains
     endif
 
     if( restrt_step_count == 0 ) then
-      if( fstrSOLID%elemact%ELEMACT_egrp_tot > 0 ) &
-        &  call fstr_update_elemact_solid( hecMESH, fstrSOLID, 1, 0.d0, 0.d0 )
       call fstr_dynamic_Output(1, 0, 0.d0, hecMESH, fstrSOLID, fstrDYN, fstrPARAM, .true.)
       call dynamic_output_monit(1, 0, 0.d0, hecMESH, fstrDYN, fstrEIG, fstrSOLID)
     end if
@@ -192,6 +194,36 @@ contains
     integer(kind=kint), intent(in)          :: nnod
     integer(kind=kint), intent(in)          :: restrt_step_count
 
+    integer(kind=kint) :: j
+    real(kind=kreal)   :: a1, a2
+
+    a1 = 1.d0/fstrDYN%t_delta**2
+    a2 = 1.d0/(2.d0*fstrDYN%t_delta)
+
+    call fstr_set_explicit_mass( hecMESH, hecMAT, hecMATmpc, fstrSOLID, fstrEIG, fstrDYN, ndof, nnod )
+
+    !C-- virtual past displacements for central-difference startup
+    if( restrt_step_count == 0 ) then
+      do j = 1 ,ndof*nnod
+        fstrDYN%DISP(j,3) = fstrDYN%DISP(j,1) - fstrDYN%VEL (j,1)/(2.d0*a2)  + fstrDYN%ACC (j,1)/ (2.d0*a1)
+        fstrDYN%DISP(j,2) = fstrDYN%DISP(j,1) - fstrDYN%VEL (j,1)/ a2 + fstrDYN%ACC (j,1)/ (2.d0*a1) * 4.d0
+      end do
+    endif
+
+  end subroutine fstr_prepare_dynamic_explicit
+
+  !> Set the lumped mass and VEC1 of the present active elements
+  subroutine fstr_set_explicit_mass( hecMESH, hecMAT, hecMATmpc, fstrSOLID, fstrEIG, fstrDYN, ndof, nnod )
+    implicit none
+    type(hecmwST_local_mesh), intent(inout) :: hecMESH
+    type(hecmwST_matrix), intent(inout)     :: hecMAT
+    type(hecmwST_matrix), pointer, intent(inout) :: hecMATmpc
+    type(fstr_solid), intent(inout)         :: fstrSOLID
+    type(fstr_eigen), intent(inout)         :: fstrEIG
+    type(fstr_dynamic), intent(inout)       :: fstrDYN
+    integer(kind=kint), intent(in)          :: ndof
+    integer(kind=kint), intent(in)          :: nnod
+
     integer(kind=kint), allocatable :: mark(:)
     real(kind=kreal), allocatable :: free_dof(:), free_in_step(:)
     integer(kind=kint) :: j, istep, ig0, ig, ik, in
@@ -200,14 +232,14 @@ contains
     a1 = 1.d0/fstrDYN%t_delta**2
     a2 = 1.d0/(2.d0*fstrDYN%t_delta)
 
-    call setMASS(fstrSOLID,hecMESH,hecMAT,fstrEIG)
+    call setMASS_transient(fstrSOLID,hecMESH,hecMAT,fstrEIG)
     call hecmw_mpc_trans_mass(hecMESH, hecMAT, hecMATmpc, fstrEIG%mass)
 
     allocate(mark(hecMAT%NP * hecMAT%NDOF))
     call hecmw_mpc_mark_slave(hecMESH, hecMAT, mark)
 
     ! the boundary conditions give the displacement as B = u*VEC1, which needs no mass,
-    ! but VEC1 is built once, so a DOF without mass must be constrained in all the steps
+    ! but VEC1 is not built at each step, so a DOF without mass must be constrained in all the steps
     allocate(free_dof(hecMAT%NP * hecMAT%NDOF), free_in_step(hecMAT%NP * hecMAT%NDOF))
     free_dof(:) = 0.d0
     do istep = 1, fstrSOLID%nstep_tot
@@ -250,15 +282,7 @@ contains
       enddo
     endif
 
-    !C-- virtual past displacements for central-difference startup
-    if( restrt_step_count == 0 ) then
-      do j = 1 ,ndof*nnod
-        fstrDYN%DISP(j,3) = fstrDYN%DISP(j,1) - fstrDYN%VEL (j,1)/(2.d0*a2)  + fstrDYN%ACC (j,1)/ (2.d0*a1)
-        fstrDYN%DISP(j,2) = fstrDYN%DISP(j,1) - fstrDYN%VEL (j,1)/ a2 + fstrDYN%ACC (j,1)/ (2.d0*a1) * 4.d0
-      end do
-    endif
-
-  end subroutine fstr_prepare_dynamic_explicit
+  end subroutine fstr_set_explicit_mass
 
   !> Stop at the DOF j without mass, told as the node and the DOF of the input
   subroutine explicit_massless_dof_err_stop( hecMESH, ndof, j )
@@ -349,6 +373,7 @@ contains
     if( fstrSOLID%elemact%ELEMACT_egrp_tot > 0 ) then
       call fstr_update_elemact_solid( hecMESH, fstrSOLID, cstep, fstrDYN%t_curr-fstrDYN%t_delta, 0.d0, is_changed )
       if( is_changed ) then
+        call fstr_set_explicit_mass( hecMESH, hecMAT, hecMATmpc, fstrSOLID, fstrEIG, fstrDYN, ndof, nnod )
         fstrSOLID%dunode(:) = 0.d0
         call fstr_UpdateInitialQFORCE( hecMESH, hecMAT, fstrSOLID, fstrPARAM, fstrDYN%t_curr, fstrDYN%t_delta )
       endif
