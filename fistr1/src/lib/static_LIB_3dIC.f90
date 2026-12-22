@@ -560,6 +560,7 @@ contains
           +gdispderiv(2, 1)*gdispderiv(2, 3)+gdispderiv(3, 1)*gdispderiv(3, 3) )
 
         gausses(LX)%strain(1:6) = dstrain(1:6)+EPSTH(:)
+        F(1:3,1:3) = F(1:3,1:3) + gdispderiv(1:3,1:3)
 
       else if( flag == UPDATELAG ) then
         !  CALL GEOMAT_C3( gausses(LX)%stress, mat )
