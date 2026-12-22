@@ -450,15 +450,8 @@ module m_fstr
 
     !> MATERIAL
     integer(kind=kint) :: MATERIALtot=0
-    character(len=HECMW_NAME_LEN), pointer :: mat_name(:)=>null() !< material names (same order as hecMESH%material)
-    integer(kind=kint), pointer :: RHOtab(:)=>null(), CPtab(:)=>null(), CONDtab(:)=>null()
-    real(kind=kreal), pointer :: RHO(:,:)=>null(), RHOtemp(:,:)=>null()
-    real(kind=kreal), pointer :: CP(:,:)=>null(),  CPtemp(:,:)=>null()
-    real(kind=kreal), pointer :: COND(:,:)=>null(), CONDtemp(:,:)=>null()
 
-    real(kind=kreal), pointer :: RHOfuncA(:,:)=>null(), RHOfuncB(:,:)=>null()
-    real(kind=kreal), pointer :: CPfuncA(:,:)=>null(), CPfuncB(:,:)=>null()
-    real(kind=kreal), pointer :: CONDfuncA(:,:)=>null(), CONDfuncB(:,:)=>null()
+    type( tMaterial ), pointer :: materials(:)=>null()  !< material properties
 
     !> VALUE
     real(kind=kreal), pointer :: TEMP0(:)=>null()
@@ -993,22 +986,7 @@ contains
     nullify( H%STEP_DELMAX )
     nullify( H%itmax )
     nullify( H%eps )
-    nullify( H%mat_name )
-    nullify( H%RHOtab )
-    nullify( H%CPtab )
-    nullify( H%CONDtab )
-    nullify( H%RHO )
-    nullify( H%RHOtemp  )
-    nullify( H%CP )
-    nullify( H%CPtemp  )
-    nullify( H%COND )
-    nullify( H%CONDtemp  )
-    nullify( H%RHOfuncA )
-    nullify( H%RHOfuncB )
-    nullify( H%CPfuncA  )
-    nullify( H%CPfuncB )
-    nullify( H%CONDfuncA  )
-    nullify( H%CONDfuncB )
+    nullify( H%materials )
     nullify( H%TEMP0 )
     nullify( H%TEMPC )
     nullify( H%TEMP  )

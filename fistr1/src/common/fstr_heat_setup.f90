@@ -58,11 +58,14 @@ contains
     use m_fstr
 
     implicit none
-    integer(kind=kint) :: m1max, m2max, m3max, icou, im, jm, nn, ic, jS, jE, kc, km, k, ihead
-    real(kind=kreal)   :: aa, bb
+    integer(kind=kint) :: im, jm, ic, jS, jE, ihead
     logical :: valid
     type(fstr_heat)    :: fstrHEAT
     type(hecmwST_local_mesh) :: hecMESH
+
+    type(tTable) :: mattable
+    real(kind=kreal), allocatable :: fval(:,:)
+    character(len=DICT_KEY_LENGTH) :: keys(3)
 
     !C
     !C +----------+
@@ -71,15 +74,6 @@ contains
     !C===
     fstrHEAT%MATERIALtot= hecMESH%material%n_mat
 
-    if(associated(fstrHEAT%mat_name)) deallocate(fstrHEAT%mat_name)
-    allocate(fstrHEAT%mat_name(fstrHEAT%MATERIALtot))
-    do im = 1, fstrHEAT%MATERIALtot
-      fstrHEAT%mat_name(im) = hecMESH%material%mat_name(im)
-    enddo
-
-    m1max = 0
-    m2max = 0
-    m3max = 0
     do im = 1, hecMESH%material%n_mat
       ihead = hecMESH%material%mat_ITEM_index(im-1)
       ! the items of a material of an inp file are followed by the empty one of *ELASTIC
@@ -88,137 +82,41 @@ contains
         - hecMESH%material%mat_subITEM_index(ihead:ihead+2) == 1 )
       if( .not. valid ) call fstr_setup_util_err_stop( '### Error: material '//trim(hecMESH%material%mat_name(im))// &
         ' : heat analysis needs the 3 items of density, specific heat and conductivity, each with one value' )
-    enddo
-    do im = 1, hecMESH%material%n_mat
-      do jm = 1, 3
-        icou = hecMESH%material%mat_subITEM_index(hecMESH%material%mat_ITEM_index(im-1)+jm)
-        nn = hecMESH%material%mat_TABLE_index(icou) - hecMESH%material%mat_TABLE_index(icou-1)
-        if( jm.eq.1 ) m1max = max(nn,m1max)
-        if( jm.eq.2 ) m2max = max(nn,m2max)
-        if( jm.eq.3 ) m3max = max(nn,m3max)
+      do ic = hecMESH%material%mat_subITEM_index(ihead)+1, hecMESH%material%mat_subITEM_index(ihead+3)
+        jS = hecMESH%material%mat_TABLE_index(ic-1) + 1
+        jE = hecMESH%material%mat_TABLE_index(ic  )
+        if( any( hecMESH%material%mat_TEMP(jS+1:jE) <= hecMESH%material%mat_TEMP(jS:jE-1) ) ) &
+          call fstr_setup_util_err_stop( '### Error: material '//trim(hecMESH%material%mat_name(im))// &
+          ' : the temperatures of a table must be in ascending order' )
       enddo
     enddo
 
-    if(associated(fstrHEAT%RHOtab)) deallocate(fstrHEAT%RHOtab)
-    if(associated(fstrHEAT%CPtab)) deallocate(fstrHEAT%CPtab)
-    if(associated(fstrHEAT%CONDtab)) deallocate(fstrHEAT%CONDtab)
-    if(associated(fstrHEAT%RHO)) deallocate(fstrHEAT%RHO)
-    if(associated(fstrHEAT%RHOtemp)) deallocate(fstrHEAT%RHOtemp)
-    if(associated(fstrHEAT%CP)) deallocate(fstrHEAT%CP)
-    if(associated(fstrHEAT%CPtemp)) deallocate(fstrHEAT%CPtemp)
-    if(associated(fstrHEAT%COND)) deallocate(fstrHEAT%COND)
-    if(associated(fstrHEAT%CONDtemp)) deallocate(fstrHEAT%CONDtemp)
-    if(associated(fstrHEAT%RHOfuncA)) deallocate(fstrHEAT%RHOfuncA)
-    if(associated(fstrHEAT%RHOfuncB)) deallocate(fstrHEAT%RHOfuncB)
-    if(associated(fstrHEAT%CPfuncA)) deallocate(fstrHEAT%CPfuncA)
-    if(associated(fstrHEAT%CPfuncB)) deallocate(fstrHEAT%CPfuncB)
-    if(associated(fstrHEAT%CONDfuncA)) deallocate(fstrHEAT%CONDfuncA)
-    if(associated(fstrHEAT%CONDfuncB)) deallocate(fstrHEAT%CONDfuncB)
+    if(associated(fstrHEAT%materials)) then
+      do im = 1, size(fstrHEAT%materials)
+        call finalizeMaterial(fstrHEAT%materials(im))
+      end do
+      deallocate(fstrHEAT%materials)
+    end if
+    allocate (fstrHEAT%materials(fstrHEAT%MATERIALtot) )
 
-    allocate (fstrHEAT%RHOtab  (fstrHEAT%MATERIALtot) )
-    allocate (fstrHEAT%CPtab   (fstrHEAT%MATERIALtot) )
-    allocate (fstrHEAT%CONDtab (fstrHEAT%MATERIALtot) )
-    allocate (fstrHEAT%RHO     (fstrHEAT%MATERIALtot,m1max) )
-    allocate (fstrHEAT%RHOtemp (fstrHEAT%MATERIALtot,m1max) )
-    allocate (fstrHEAT%CP      (fstrHEAT%MATERIALtot,m2max) )
-    allocate (fstrHEAT%CPtemp  (fstrHEAT%MATERIALtot,m2max) )
-    allocate (fstrHEAT%COND    (fstrHEAT%MATERIALtot,m3max) )
-    allocate (fstrHEAT%CONDtemp(fstrHEAT%MATERIALtot,m3max) )
-
-    fstrHEAT%RHO  = 0.d0
-    fstrHEAT%CP   = 0.d0
-    fstrHEAT%COND = 0.d0
-
-    fstrHEAT%RHOtemp  = 0.d0
-    fstrHEAT%CPtemp   = 0.d0
-    fstrHEAT%CONDtemp = 0.d0
-    fstrHEAT%RHOtab   = 0
-    fstrHEAT%CPtab    = 0
-    fstrHEAT%CONDtab  = 0
-
+    keys = [ MC_DENSITY, MC_SPECIFIC_HEAT, MC_CONDUCTIVITY ]
     do im = 1, fstrHEAT%MATERIALtot
+      call initMaterial( fstrHEAT%materials(im) )
+      fstrHEAT%materials(im)%name = hecMESH%material%mat_name(im)
+      fstrHEAT%materials(im)%mtype = THERMAL
+
       do jm = 1, 3
         ic = hecMESH%material%mat_subITEM_index(hecMESH%material%mat_ITEM_index(im-1)+jm)
         jS = hecMESH%material%mat_TABLE_index(ic-1) + 1
         jE = hecMESH%material%mat_TABLE_index(ic  )
-        nn = jE - jS + 1
-        if( jm.eq.1 ) fstrHEAT%RHOtab (im) = nn
-        if( jm.eq.2 ) fstrHEAT%CPtab  (im) = nn
-        if( jm.eq.3 ) fstrHEAT%CONDtab(im) = nn
-
-        kc = 0
-        do km = jS, jE
-          kc = kc + 1
-          if( jm.eq.1 ) then
-            fstrHEAT%RHO     (im,kc) = hecMESH%material%mat_VAL (km)
-            fstrHEAT%RHOtemp (im,kc) = hecMESH%material%mat_TEMP(km)
-          endif
-          if( jm.eq.2 ) then
-            fstrHEAT%CP      (im,kc) = hecMESH%material%mat_VAL (km)
-            fstrHEAT%CPtemp  (im,kc) = hecMESH%material%mat_TEMP(km)
-          endif
-          if( jm.eq.3 ) then
-            fstrHEAT%COND    (im,kc) = hecMESH%material%mat_VAL (km)
-            fstrHEAT%CONDtemp(im,kc) = hecMESH%material%mat_TEMP(km)
-          endif
-        enddo
+        allocate( fval(2,jE-jS+1) )
+        fval(1,:) = hecMESH%material%mat_VAL (jS:jE)
+        fval(2,:) = hecMESH%material%mat_TEMP(jS:jE)
+        call init_table( mattable, 1, 2, jE-jS+1, fval )
+        call dict_add_key( fstrHEAT%materials(im)%dict, keys(jm), mattable )
+        call finalize_table( mattable )
+        deallocate( fval )
       enddo
-    enddo
-    !C===
-
-    !C
-    !C +-----------+
-    !C | MAT-TABLE |
-    !C +-----------+
-    !C===
-    allocate (fstrHEAT%RHOfuncA (fstrHEAT%MATERIALtot, m1max+1)              &
-      ,fstrHEAT%RHOfuncB (fstrHEAT%MATERIALtot, m1max+1))
-    allocate (fstrHEAT%CPfuncA  (fstrHEAT%MATERIALtot, m2max+1)              &
-      ,fstrHEAT%CPfuncB  (fstrHEAT%MATERIALtot, m2max+1))
-    allocate (fstrHEAT%CONDfuncA(fstrHEAT%MATERIALtot, m3max+1)              &
-      ,fstrHEAT%CONDfuncB(fstrHEAT%MATERIALtot, m3max+1))
-
-    fstrHEAT%RHOfuncA  = 0.d0
-    fstrHEAT%RHOfuncB  = 0.d0
-    fstrHEAT%CPfuncA   = 0.d0
-    fstrHEAT%CPfuncB   = 0.d0
-    fstrHEAT%CONDfuncA = 0.d0
-    fstrHEAT%CONDfuncB = 0.d0
-    !C
-    !C--RHO
-    do im = 1, fstrHEAT%MATERIALtot
-      fstrHEAT%RHOfuncB(im,1) = fstrHEAT%RHO(im,1)
-      do k = 2, fstrHEAT%RHOtab(im)
-        bb= fstrHEAT%RHO    (im,k) - fstrHEAT%RHO    (im,k-1)
-        aa= fstrHEAT%RHOtemp(im,k) - fstrHEAT%RHOtemp(im,k-1)
-        fstrHEAT%RHOfuncA(im,k) =   bb/aa
-        fstrHEAT%RHOfuncB(im,k) = -(bb/aa)*fstrHEAT%RHOtemp(im,k-1) + fstrHEAT%RHO(im,k-1)
-      enddo
-      fstrHEAT%RHOfuncB(im,fstrHEAT%RHOtab(im)+1) = fstrHEAT%RHO(im,fstrHEAT%RHOtab(im))
-    enddo
-    !C
-    !C-- CP
-    do im = 1, fstrHEAT%MATERIALtot
-      fstrHEAT%CPfuncB(im,1) = fstrHEAT%CP(im,1)
-      do k = 2, fstrHEAT%CPtab(im)
-        bb= fstrHEAT%CP    (im,k) - fstrHEAT%CP    (im,k-1)
-        aa= fstrHEAT%CPtemp(im,k) - fstrHEAT%CPtemp(im,k-1)
-        fstrHEAT%CPfuncA(im,k) =   bb/aa
-        fstrHEAT%CPfuncB(im,k) = -(bb/aa)*fstrHEAT%CPtemp(im,k-1) + fstrHEAT%CP(im,k-1)
-      enddo
-      fstrHEAT%CPfuncB(im,fstrHEAT%CPtab(im)+1) =  fstrHEAT%CP(im,fstrHEAT%CPtab(im))
-    enddo
-    !C
-    !C-- COND.
-    do im = 1, fstrHEAT%MATERIALtot
-      fstrHEAT%CONDfuncB(im,1)= fstrHEAT%COND(im,1)
-      do k = 2, fstrHEAT%CONDtab(im)
-        bb = fstrHEAT%COND    (im,k) - fstrHEAT%COND    (im,k-1)
-        aa = fstrHEAT%CONDtemp(im,k) - fstrHEAT%CONDtemp(im,k-1)
-        fstrHEAT%CONDfuncA(im,k) =   bb/aa
-        fstrHEAT%CONDfuncB(im,k) = -(bb/aa)*fstrHEAT%CONDtemp(im,k-1) + fstrHEAT%COND(im,k-1)
-      enddo
-      fstrHEAT%CONDfuncB(im,fstrHEAT%CONDtab(im)+1) = fstrHEAT%COND(im,fstrHEAT%CONDtab(im))
     enddo
     !C===
   end subroutine heat_init_material
