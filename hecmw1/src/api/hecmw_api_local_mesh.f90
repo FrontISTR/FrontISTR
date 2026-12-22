@@ -553,9 +553,12 @@ contains
   !! @param[in] sectype : Section type
   !! @param[in] secopt : Section option (auxiliary parameter for the element type)
   !! @param[in] matid : Material Id
+  !! @remark Call this after hecmw_api_mesh_set_element, which determines the number of sections.
+  !!         The values set for the sections before are discarded.
   subroutine hecmw_api_mesh_set_section(mesh,sectype,secopt,matid) &
     bind(C,name='hecmw_api_mesh_set_section')
     use hecmw_util
+    use hecmw_dist_free_f, only : free_sect
     implicit none
     type(c_ptr), value                :: mesh
     integer(c_int), intent(in)        :: sectype(*)
@@ -566,6 +569,7 @@ contains
     type(hecmwST_local_mesh), pointer :: hecMESH
 
     call c_f_pointer(cptr=mesh, fptr=hecMESH)
+    call free_sect(hecMESH%section)
     allocate(hecMESH%section%sect_type(hecMESH%section%n_sect))
     allocate(hecMESH%section%sect_opt(hecMESH%section%n_sect))
     allocate(hecMESH%section%sect_orien_ID(hecMESH%section%n_sect))
@@ -582,7 +586,7 @@ contains
       hecMESH%section%sect_mat_ID_index(i) = i
       hecMESH%section%sect_type(i) = sectype(i)
       hecMESH%section%sect_opt(i) = secopt(i)
-      hecMESH%section%sect_orien_ID(i) = 0
+      hecMESH%section%sect_orien_ID(i) = -1
       if (sectype(i)==HECMW_SECT_TYPE_SOLID) then
         r_index = r_index + 1
       else if(sectype(i)==HECMW_SECT_TYPE_SHELL) then
@@ -591,6 +595,7 @@ contains
       else if(sectype(i)==HECMW_SECT_TYPE_BEAM) then
         r_index = r_index + 7
       else if(sectype(i)==HECMW_SECT_TYPE_INTERFACE) then
+        r_index = r_index + 4
       end if
       hecMESH%section%sect_I_index(i) = i_index
       hecMESH%section%sect_R_index(i) = r_index
@@ -602,9 +607,15 @@ contains
 
     nnn = hecMESH%section%sect_I_index(hecMESH%section%n_sect)
     allocate(hecMESH%section%sect_I_item(nnn))
+    hecMESH%section%sect_I_item(:) = 0
 
     nnn = hecMESH%section%sect_R_index(hecMESH%section%n_sect)
     allocate(hecMESH%section%sect_R_item(nnn))
+    hecMESH%section%sect_R_item(:) = 0.0d0
+    ! 1.0 is the default of a solid section in a mesh file
+    do i=1,hecMESH%section%n_sect
+      if (sectype(i)==HECMW_SECT_TYPE_SOLID) hecMESH%section%sect_R_item(hecMESH%section%sect_R_index(i)) = 1.0d0
+    end do
 
   end subroutine
 
@@ -654,7 +665,7 @@ contains
   !> @brief Set solid section parameter
   !! @param[in] mesh : Mesh handler
   !! @param[in] i : Section Number
-  !! @param[in] area : Cross sectional area
+  !! @param[in] area : Thickness of 2D elements, or cross sectional area of 1D elements (1.0 if not set)
   subroutine hecmw_api_mesh_set_solid_section(mesh,i,area) &
     bind(C,name='hecmw_api_mesh_set_solid_section')
     implicit none
@@ -689,7 +700,7 @@ contains
     hecMESH%section%sect_R_item(r_index) = thick
   end subroutine
 
-  !> @brief Set shell beam parameters
+  !> @brief Set beam section parameters
   !! @param[in] mesh : Mesh handler
   !! @param[in] i : Section Number
   !! @param[in] vx, vy, vz : Direction cosine of reference axis
@@ -718,7 +729,7 @@ contains
   !> @brief Get solid section parameter
   !! @param[in] mesh : Mesh handler
   !! @param[in] i : Section Number
-  !! @param[out] area : Cross sectional area
+  !! @param[out] area : Thickness of 2D elements, or cross sectional area of 1D elements
   subroutine hecmw_api_mesh_get_solid_section(mesh,i,area) &
     bind(C,name='hecmw_api_mesh_get_solid_section')
     implicit none
@@ -748,7 +759,7 @@ contains
     thick = hecMESH%section%sect_R_item(hecMESH%section%sect_R_index(i))
   end subroutine
 
-  !> @brief Set shell beam parameters
+  !> @brief Get beam section parameters
   !! @param[in] mesh : Mesh handler
   !! @param[in] i : Section Number
   !! @param[out] vx, vy, vz : Direction cosine of reference axis

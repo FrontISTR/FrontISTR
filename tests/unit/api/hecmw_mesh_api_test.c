@@ -217,7 +217,7 @@ int node_group_test()
 
 int section_test()
 {
-    printf("FrontISTR API Test : node group\n");
+    printf("FrontISTR API Test : section\n");
     hecmw_local_mesh_handle mesh = hecmw_api_mesh_new();   
     double node[] = {
         0.0,0.0,0.0,
@@ -266,11 +266,14 @@ int section_test()
     assert(hecmw_api_mesh_sect_opt(mesh,1)==PLANE_STRESS_REDUCED_INTEGRAL);
     assert(hecmw_api_mesh_sect_mat_ID(mesh,3)==2);
 
+    double area=0.0;
+    hecmw_api_mesh_get_solid_section(mesh,1,&area);
+    assert(area==1.0);
+
     hecmw_api_mesh_set_solid_section(mesh,1,1.234);
     hecmw_api_mesh_set_shell_section(mesh,3,4,0.135);
     hecmw_api_mesh_set_beam_section(mesh,2,0.11,0.22,0.33,0.44,0.55,0.66,0.77);
 
-    double area=0.0;
     hecmw_api_mesh_get_solid_section(mesh,1,&area);
     assert(area==1.234);
     int num_integ=0;

@@ -74,7 +74,7 @@ contains
       !C Get SUBITEM of Material
       alpha_over_mu=1.0D-3
       !<<********************   shell analysis   ********************
-      if (section_type == 2)then
+      if (section_type == HECMW_SECT_TYPE_SHELL)then
         call fstr_get_prop_shell(hecMESH,shell_var,n_subitem,ee,pp,thick, &
           n_totlyr,shell_ortho,mpos)
       else

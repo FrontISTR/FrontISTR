@@ -166,7 +166,7 @@ contains
           fstrSOLID%materials(cid)%variables(M_DENSITY) = rho
           if( fstrPARAM%solution_type == kstSTATIC .or. fstrPARAM%solution_type == kstDYNAMIC .or. &
               fstrPARAM%solution_type == kstEIGEN .or. fstrPARAM%solution_type == kstSTATICEIGEN ) then
-            if( hecMESH%section%sect_type(i) /= 1 ) call fstr_setup_util_err_stop( '### Error: material '// &
+            if( hecMESH%section%sect_type(i) /= HECMW_SECT_TYPE_SOLID ) call fstr_setup_util_err_stop( '### Error: material '// &
               trim(hecMESH%material%mat_name(cid))//' : a shell or a beam needs the elastic constants in the mesh' )
           else
             fstrSOLID%materials(cid)%mtype = ELASTIC
@@ -230,7 +230,7 @@ contains
 
     ! ----- a material of a section without the elastic constants in the mesh, left undefined by fstr_setup_prepare
     do i = 1, hecMESH%section%n_sect
-      if( hecMESH%section%sect_type(i) == 4 ) cycle
+      if( hecMESH%section%sect_type(i) == HECMW_SECT_TYPE_INTERFACE ) cycle
       cid = hecMESH%section%sect_mat_ID_item(i)
       if( fstrSOLID%materials(cid)%mtype == -1 ) call fstr_setup_util_err_stop( '### Error: material '// &
         trim(hecMESH%material%mat_name(cid))//' : no material card defines it' )
