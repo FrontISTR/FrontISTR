@@ -27,7 +27,7 @@ contains
     type(hecmwST_ebc)                    :: hecEBC !< prescribed displacements to be imposed after the MPC processing
     real(kind=kreal), optional           :: RHSvector(:) !< only Right Hand Side vector
 
-    integer(kind=kint) :: ig0, ig, ityp, idofS, idofE, idof, iS0, iE0, ik, in
+    integer(kind=kint) :: ig0, ig, ityp, idofS, idofE, idof, iS0, iE0, ik, in, iframe
     real(kind=kreal)   :: RHS0, RHS, factor, factor0, factor_noamp
     integer(kind=kint) :: ndof, grpid, istot
 
@@ -111,6 +111,21 @@ contains
       do ik = iS0, iE0
         in = hecMESH%node_group%grp_item(ik)
         !
+        if( fstrSOLID%TRANSFORM_ngrp_tot > 0 ) then
+          iframe = fstrSOLID%node_frame(in)
+          if( iframe > 0 ) then
+            do idof = idofS, min(idofE, ndof)
+              if( istot == 0 ) then
+                RHS = RHS0*factor
+              else
+                RHS = (RHS0 - dot_product(fstrSOLID%frame_rot(idof,:,iframe), &
+                  fstrSOLID%unode_bak(ndof*(in-1)+1:ndof*in)))*factor
+              endif
+              call hecmw_ebc_set_local(hecEBC, in, idof, RHS, fstrSOLID%frame_rot(:,:,iframe))
+            enddo
+            cycle
+          endif
+        endif
         do idof = idofS, min(idofE, ndof)
           if( istot == 0 ) then
             RHS = RHS0*factor

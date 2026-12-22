@@ -79,6 +79,8 @@ contains
       ! convert SURF_SURF contact to NODE_SURF contact
       call fstr_convert_contact_type( P%MESH )
     endif
+    ! before the rotational DOFs of the input are moved to the dummy nodes, to check the DOFs as they are given
+    call fstr_setup_TRANSFORM_post( hecMESH, fstrSOLID )
     call fstr_convert_rotation_dof( P )
     call fstr_convert_beam_section( P%MESH )
     fstrSOLID%n_embeds = counts%embed_pairs
@@ -327,6 +329,7 @@ contains
     call fstr_check_explicit_step_inputs(fstrSOLID, fstrDYNAMIC, p%PARAM%solution_type)
     call fstr_check_freq_damping_inputs(fstrSOLID, P%FREQ, fstrDYNAMIC, p%PARAM%solution_type)
     call fstr_check_curing_inputs(hecMESH, fstrSOLID, fstrPARAM)
+    call fstr_check_TRANSFORM( hecMESH, fstrSOLID, fstrPARAM, P%FREQ )
     call fstr_element_init( hecMESH, fstrSOLID, p%PARAM%solution_type )
     call fstr_init_cure_degree( hecMESH, fstrSOLID )
     call fstr_check_shell_j2_inputs(hecMESH, fstrSOLID, fstrPARAM)
@@ -358,6 +361,495 @@ contains
 
     call fstr_setup_post( P )
   end subroutine fstr_setup_finish
+
+  !> Frames of the nodes given by !TRANSFORM, and the checks that need them
+  subroutine fstr_setup_TRANSFORM_post( hecMESH, fstrSOLID )
+    implicit none
+    type(hecmwST_local_mesh) :: hecMESH
+    type(fstr_solid) :: fstrSOLID
+
+    integer(kind=kint) :: it, ig, ig0, ik, in, iframe, nframe, idofS, idofE, i
+    real(kind=kreal) :: frame(3,3), xmin(3), xmax(3), tol
+    logical :: on_axis
+    character(len=HECMW_MSG_LEN) :: msg
+
+    if( fstrSOLID%TRANSFORM_ngrp_tot == 0 ) return
+    if( hecMESH%n_dof /= 3 ) &
+      call fstr_setup_util_err_stop( '### Error: !TRANSFORM : only models with three DOFs per node are supported' )
+
+    ! on the axis of TYPE=C: within 1e-8 times the diagonal of the box around all the nodes
+    tol = 0.d0
+    if( any(fstrSOLID%TRANSFORM_type(1:fstrSOLID%TRANSFORM_ngrp_tot) == 2) ) then
+      do i = 1, 3
+        xmin(i) = minval(hecMESH%node(i:3*hecMESH%n_node:3))
+        xmax(i) = maxval(hecMESH%node(i:3*hecMESH%n_node:3))
+      enddo
+      call hecmw_allreduce_R( hecMESH, xmin, 3, hecmw_min )
+      call hecmw_allreduce_R( hecMESH, xmax, 3, hecmw_max )
+      tol = 1.d-8 * dsqrt(dot_product(xmax - xmin, xmax - xmin))
+    endif
+
+    allocate( fstrSOLID%node_frame(hecMESH%n_node) )
+    fstrSOLID%node_frame(:) = 0
+    nframe = 0
+    do it = 1, fstrSOLID%TRANSFORM_ngrp_tot
+      ig = fstrSOLID%TRANSFORM_ngrp_ID(it)
+      do ik = hecMESH%node_group%grp_index(ig-1) + 1, hecMESH%node_group%grp_index(ig)
+        in = hecMESH%node_group%grp_item(ik)
+        if( fstrSOLID%node_frame(in) /= 0 ) cycle
+        nframe = nframe + 1
+        fstrSOLID%node_frame(in) = nframe
+      enddo
+    enddo
+
+    allocate( fstrSOLID%frame_rot(3,3,nframe) )
+    allocate( fstrSOLID%frame_on_axis(nframe) )
+    allocate( fstrSOLID%frame_src(nframe) )
+    fstrSOLID%frame_on_axis(:) = .false.
+    fstrSOLID%frame_src(:) = 0
+    do it = 1, fstrSOLID%TRANSFORM_ngrp_tot
+      ig = fstrSOLID%TRANSFORM_ngrp_ID(it)
+      do ik = hecMESH%node_group%grp_index(ig-1) + 1, hecMESH%node_group%grp_index(ig)
+        in = hecMESH%node_group%grp_item(ik)
+        call fstr_transform_frame( fstrSOLID%TRANSFORM_type(it), fstrSOLID%TRANSFORM_ab(6*it-5:6*it), &
+          hecMESH%node(3*in-2:3*in), tol, frame, on_axis )
+        iframe = fstrSOLID%node_frame(in)
+        if( fstrSOLID%frame_src(iframe) == 0 ) then
+          fstrSOLID%frame_rot(:,:,iframe) = frame
+          fstrSOLID%frame_on_axis(iframe) = on_axis
+          fstrSOLID%frame_src(iframe) = it
+        else if( maxval(abs(fstrSOLID%frame_rot(:,:,iframe) - frame)) > 1.d-12 ) then
+          write(msg,'(a,i0,4a)') '### Error: !TRANSFORM : node ', hecMESH%global_node_ID(in), &
+            ' is given two different coordinate systems, by NGRP=', &
+            trim(hecMESH%node_group%grp_name(fstrSOLID%TRANSFORM_ngrp_ID(fstrSOLID%frame_src(iframe)))), &
+            ' and NGRP=', trim(hecMESH%node_group%grp_name(ig))
+          call fstr_setup_util_err_stop( trim(msg) )
+        endif
+      enddo
+    enddo
+
+    do ig0 = 1, fstrSOLID%BOUNDARY_ngrp_tot
+      idofS = fstrSOLID%BOUNDARY_ngrp_type(ig0) / 10
+      idofE = fstrSOLID%BOUNDARY_ngrp_type(ig0) - 10*idofS
+      if( idofE <= 3 ) cycle
+      ig = fstrSOLID%BOUNDARY_ngrp_ID(ig0)
+      do ik = hecMESH%node_group%grp_index(ig-1) + 1, hecMESH%node_group%grp_index(ig)
+        in = hecMESH%node_group%grp_item(ik)
+        if( fstrSOLID%node_frame(in) == 0 ) cycle
+        write(msg,'(a,i0,a,i0,a)') '### Error: !TRANSFORM : DOF ', max(idofS, 4), &
+          ' of !BOUNDARY is given to node ', hecMESH%global_node_ID(in), &
+          ', which has a local coordinate system; only DOFs 1-3 can be given'
+        call fstr_setup_util_err_stop( trim(msg) )
+      enddo
+    enddo
+    do ig0 = 1, fstrSOLID%CLOAD_ngrp_tot
+      if( fstrSOLID%CLOAD_ngrp_DOF(ig0) <= 3 ) cycle
+      ig = fstrSOLID%CLOAD_ngrp_ID(ig0)
+      do ik = hecMESH%node_group%grp_index(ig-1) + 1, hecMESH%node_group%grp_index(ig)
+        in = hecMESH%node_group%grp_item(ik)
+        if( fstrSOLID%node_frame(in) == 0 ) cycle
+        write(msg,'(a,i0,a,i0,a)') '### Error: !TRANSFORM : DOF ', fstrSOLID%CLOAD_ngrp_DOF(ig0), &
+          ' of !CLOAD is given to node ', hecMESH%global_node_ID(in), &
+          ', which has a local coordinate system; only DOFs 1-3 can be given'
+        call fstr_setup_util_err_stop( trim(msg) )
+      enddo
+    enddo
+
+    if( fstrSOLID%BOUNDARY_ngrp_tot > 0 ) call fstr_transform_warn_mixed( hecMESH, fstrSOLID, &
+      '!BOUNDARY', fstrSOLID%BOUNDARY_ngrp_ID(1:fstrSOLID%BOUNDARY_ngrp_tot), &
+      fstrSOLID%BOUNDARY_ngrp_type(1:fstrSOLID%BOUNDARY_ngrp_tot)/10, &
+      mod(fstrSOLID%BOUNDARY_ngrp_type(1:fstrSOLID%BOUNDARY_ngrp_tot), 10), &
+      fstrSOLID%BOUNDARY_ngrp_val(1:fstrSOLID%BOUNDARY_ngrp_tot) == 0.d0 )
+    if( fstrSOLID%CLOAD_ngrp_tot > 0 ) call fstr_transform_warn_mixed( hecMESH, fstrSOLID, &
+      '!CLOAD', fstrSOLID%CLOAD_ngrp_ID(1:fstrSOLID%CLOAD_ngrp_tot), &
+      fstrSOLID%CLOAD_ngrp_DOF(1:fstrSOLID%CLOAD_ngrp_tot), &
+      fstrSOLID%CLOAD_ngrp_DOF(1:fstrSOLID%CLOAD_ngrp_tot), &
+      spread( .false., 1, fstrSOLID%CLOAD_ngrp_tot ) )
+  end subroutine fstr_setup_TRANSFORM_post
+
+  !> Warn about each node group of a card (!BOUNDARY or !CLOAD) that has both nodes with a
+  !> local coordinate system and nodes without: the card is then taken in the local axes on
+  !> the former and in the global axes on the latter. The nodes are counted over all ranks.
+  !> A node with a local coordinate system is counted only if a local axis of a DOF given to
+  !> the node group (dofS to dofE of each row) differs from the global axis of that DOF:
+  !> where they are the same the result does not depend on the coordinate system. A local
+  !> axis opposite to the global one counts as the same if every row that gives the DOF to
+  !> the node group holds it at zero (zero(:) of the row): zero is the same in both.
+  subroutine fstr_transform_warn_mixed( hecMESH, fstrSOLID, card, grp_ID, dofS, dofE, zero )
+    implicit none
+    type(hecmwST_local_mesh) :: hecMESH
+    type(fstr_solid) :: fstrSOLID
+    character(len=*), intent(in) :: card
+    integer(kind=kint), intent(in) :: grp_ID(:), dofS(:), dofE(:)
+    logical, intent(in) :: zero(:)
+
+    integer(kind=kint) :: ig0, ig, ik, in, it, ngrp, idof
+    integer(kind=kint), allocatable :: nn(:), src(:)
+    logical, allocatable :: given(:,:), signed(:,:)
+    logical, allocatable :: done(:)
+    character(len=1024) :: msg
+    character(len=32) :: num(2)
+
+    ! nn(2*ig-1), nn(2*ig): nodes of node group ig with and without a local coordinate system
+    ngrp = hecMESH%node_group%n_grp
+    allocate( nn(2*ngrp), done(ngrp), src(fstrSOLID%TRANSFORM_ngrp_tot), given(3,ngrp), signed(3,ngrp) )
+    nn(:) = 0
+    ! given(idof,ig): DOF idof is given to node group ig
+    ! signed(idof,ig): by a row whose result depends on the sign of the axis
+    given(:,:) = .false.
+    signed(:,:) = .false.
+    do ig0 = 1, size(grp_ID)
+      do idof = max(dofS(ig0), 1), min(dofE(ig0), 3)
+        given(idof,grp_ID(ig0)) = .true.
+        if( .not. zero(ig0) ) signed(idof,grp_ID(ig0)) = .true.
+      enddo
+    enddo
+    done(:) = .false.
+    do ig0 = 1, size(grp_ID)
+      ig = grp_ID(ig0)
+      if( done(ig) ) cycle
+      done(ig) = .true.
+      do ik = hecMESH%node_group%grp_index(ig-1) + 1, hecMESH%node_group%grp_index(ig)
+        in = hecMESH%node_group%grp_item(ik)
+        if( in > hecMESH%nn_internal ) cycle
+        if( fstrSOLID%node_frame(in) == 0 ) then
+          nn(2*ig) = nn(2*ig) + 1
+        else if( axes_differ( fstrSOLID%node_frame(in), ig ) ) then
+          nn(2*ig-1) = nn(2*ig-1) + 1
+        endif
+      enddo
+    enddo
+    call hecmw_allreduce_I( hecMESH, nn, 2*ngrp, hecmw_sum )
+
+    done(:) = .false.
+    do ig0 = 1, size(grp_ID)
+      ig = grp_ID(ig0)
+      if( done(ig) ) cycle
+      done(ig) = .true.
+      if( nn(2*ig-1) == 0 .or. nn(2*ig) == 0 ) cycle
+      ! the !TRANSFORM cards that gave the local coordinate systems of this node group
+      src(:) = 0
+      do ik = hecMESH%node_group%grp_index(ig-1) + 1, hecMESH%node_group%grp_index(ig)
+        in = hecMESH%node_group%grp_item(ik)
+        if( in > hecMESH%nn_internal ) cycle
+        if( fstrSOLID%node_frame(in) == 0 ) cycle
+        if( .not. axes_differ( fstrSOLID%node_frame(in), ig ) ) cycle
+        src(fstrSOLID%frame_src(fstrSOLID%node_frame(in))) = 1
+      enddo
+      call hecmw_allreduce_I( hecMESH, src, size(src), hecmw_max )
+      if( myrank /= 0 ) cycle
+      write(num(1),'(i0)') nn(2*ig-1)
+      write(num(2),'(i0)') nn(2*ig)
+      msg = '### Warning: !TRANSFORM : node group '//trim(hecMESH%node_group%grp_name(ig))// &
+        ' of '//card//' has '//trim(num(1))//' node(s) with a local coordinate system (NGRP='
+      do it = 1, size(src)
+        if( src(it) == 0 ) cycle
+        if( msg(len_trim(msg):len_trim(msg)) /= '=' ) msg = trim(msg)//','
+        if( len_trim(msg) > 800 ) then   ! keep room for the rest of the line
+          msg = trim(msg)//'...'
+          exit
+        endif
+        msg = trim(msg)//trim(hecMESH%node_group%grp_name(fstrSOLID%TRANSFORM_ngrp_ID(it)))
+      enddo
+      msg = trim(msg)//') and '//trim(num(2))//' without; each node is taken in its own axes'
+      write(*,'(a)') trim(msg)
+      write(ILOG,'(a)') trim(msg)
+    enddo
+    deallocate( nn, done, src, given, signed )
+
+  contains
+
+    !> a local axis of frame iframe, among the DOFs given to node group ig, is not the
+    !> global axis of the same DOF (off by more than 1e-10, or opposite where the sign counts)
+    logical function axes_differ( iframe, ig )
+      integer(kind=kint), intent(in) :: iframe, ig
+      integer(kind=kint) :: idof, j
+      axes_differ = .false.
+      do idof = 1, 3
+        if( .not. given(idof,ig) ) cycle
+        if( fstrSOLID%frame_rot(idof,idof,iframe) < 0.d0 .and. signed(idof,ig) ) axes_differ = .true.
+        do j = 1, 3
+          if( j /= idof .and. abs(fstrSOLID%frame_rot(idof,j,iframe)) > 1.d-10 ) axes_differ = .true.
+        enddo
+      enddo
+    end function axes_differ
+  end subroutine fstr_transform_warn_mixed
+
+  !> frame(k,:) = local axis k of a !TRANSFORM, in global components, at the node of the
+  !> initial coordinates x0. TYPE=R: point a on local axis 1 and point b in the plane of local
+  !> axes 1 and 2, the origin at the global origin, as !ORIENTATION, DEFINITION=COORDINATES
+  !> without point c. TYPE=C: points a and b on the axis, local axes 1, 2, 3 = r, theta, z,
+  !> z from a to b. On the axis (r <= tol) local axes 1 and 2 are a pair normal to the axis.
+  subroutine fstr_transform_frame( itype, ab, x0, tol, frame, on_axis )
+    implicit none
+    integer(kind=kint), intent(in) :: itype
+    real(kind=kreal), intent(in) :: ab(6), x0(3), tol
+    real(kind=kreal), intent(out) :: frame(3,3)
+    logical, intent(out) :: on_axis
+    real(kind=kreal) :: t(3), r(3)
+
+    on_axis = .false.
+    if( itype == 1 ) then
+      frame(1,:) = ab(1:3) / dsqrt(dot_product(ab(1:3), ab(1:3)))
+      call cross_product( frame(1,:), ab(4:6), t )
+      frame(3,:) = t / dsqrt(dot_product(t, t))
+    else
+      t = ab(4:6) - ab(1:3)
+      frame(3,:) = t / dsqrt(dot_product(t, t))
+      r = x0 - ab(1:3)
+      r = r - dot_product(r, frame(3,:)) * frame(3,:)
+      if( dsqrt(dot_product(r, r)) <= tol ) then
+        on_axis = .true.
+        r = 0.d0
+        r(minloc(abs(frame(3,:)), 1)) = 1.d0
+        r = r - dot_product(r, frame(3,:)) * frame(3,:)
+      endif
+      frame(1,:) = r / dsqrt(dot_product(r, r))
+    endif
+    call cross_product( frame(3,:), frame(1,:), t )
+    frame(2,:) = t
+  end subroutine fstr_transform_frame
+
+  !> Checks of the !TRANSFORM against the other conditions of the model
+  subroutine fstr_check_TRANSFORM( hecMESH, fstrSOLID, fstrPARAM, fstrFREQ )
+    implicit none
+    type(hecmwST_local_mesh) :: hecMESH
+    type(fstr_solid) :: fstrSOLID
+    type(fstr_param) :: fstrPARAM
+    type(fstr_freqanalysis) :: fstrFREQ
+
+    integer(kind=kint), allocatable :: dofset(:,:)
+    logical, allocatable :: nonzero(:), lbc(:)
+    integer(kind=kint) :: ig0, ig, ik, in, iframe, idof, idofS, idofE, istep, grpid, i, j, k, nd, grp(2)
+    integer(kind=kint) :: itype, icel
+    character(len=512) :: msg
+
+    if( fstrSOLID%TRANSFORM_ngrp_tot == 0 ) return
+
+    ! the last nodes of an element 641, 761 or 781 hold the rotations of the first ones
+    do itype = 1, hecMESH%n_elem_type
+      select case( hecMESH%elem_type_item(itype) )
+      case( 641 )
+        k = 2
+      case( 761 )
+        k = 3
+      case( 781 )
+        k = 4
+      case default
+        cycle
+      end select
+      do icel = hecMESH%elem_type_index(itype-1) + 1, hecMESH%elem_type_index(itype)
+        do j = hecMESH%elem_node_index(icel-1) + k + 1, hecMESH%elem_node_index(icel)
+          in = hecMESH%elem_node_item(j)
+          if( fstrSOLID%node_frame(in) == 0 ) cycle
+          write(msg,'(a,i0,a)') '### Error: !TRANSFORM : node ', hecMESH%global_node_ID(in), &
+            ' holds the rotation of an element 641, 761 or 781 and cannot have a local coordinate system'
+          call fstr_setup_util_err_stop( trim(msg) )
+        enddo
+      enddo
+    enddo
+
+    ! ROT_CENTER moves the nodes of the group and its center in global axes
+    do ig0 = 1, fstrSOLID%BOUNDARY_ngrp_tot + fstrSOLID%CLOAD_ngrp_tot
+      if( ig0 <= fstrSOLID%BOUNDARY_ngrp_tot ) then
+        if( fstrSOLID%BOUNDARY_ngrp_rotID(ig0) <= 0 ) cycle
+        grp = (/ fstrSOLID%BOUNDARY_ngrp_ID(ig0), fstrSOLID%BOUNDARY_ngrp_centerID(ig0) /)
+      else
+        i = ig0 - fstrSOLID%BOUNDARY_ngrp_tot
+        if( fstrSOLID%CLOAD_ngrp_rotID(i) <= 0 ) cycle
+        grp = (/ fstrSOLID%CLOAD_ngrp_ID(i), fstrSOLID%CLOAD_ngrp_centerID(i) /)
+      endif
+      do j = 1, 2
+        ig = grp(j)
+        do ik = hecMESH%node_group%grp_index(ig-1) + 1, hecMESH%node_group%grp_index(ig)
+          in = hecMESH%node_group%grp_item(ik)
+          if( fstrSOLID%node_frame(in) == 0 ) cycle
+          write(msg,'(a,i0,a)') '### Error: !TRANSFORM : ROT_CENTER cannot be used for node ', hecMESH%global_node_ID(in), &
+            ', which has a local coordinate system'
+          call fstr_setup_util_err_stop( trim(msg) )
+        enddo
+      enddo
+    enddo
+
+    ! nodes with a boundary condition in local axes
+    allocate( lbc(hecMESH%n_node) )
+    lbc(:) = .false.
+    do ig0 = 1, fstrSOLID%BOUNDARY_ngrp_tot
+      if( fstrSOLID%BOUNDARY_ngrp_rotID(ig0) > 0 ) cycle
+      ig = fstrSOLID%BOUNDARY_ngrp_ID(ig0)
+      do ik = hecMESH%node_group%grp_index(ig-1) + 1, hecMESH%node_group%grp_index(ig)
+        in = hecMESH%node_group%grp_item(ik)
+        if( fstrSOLID%node_frame(in) > 0 ) lbc(in) = .true.
+      enddo
+    enddo
+
+    ! the slave of an !EQUATION is eliminated with its global DOFs
+    do i = 1, hecMESH%mpc%n_mpc
+      in = hecMESH%mpc%mpc_item(hecMESH%mpc%mpc_index(i-1)+1)
+      if( .not. lbc(in) ) cycle
+      write(msg,'(a,i0,a)') '### Error: !TRANSFORM : node ', hecMESH%global_node_ID(in), &
+        ', the slave of an !EQUATION, cannot have a boundary condition in local axes'
+      call fstr_setup_util_err_stop( trim(msg) )
+    enddo
+
+    ! the Lagrange multipliers of contact pairs and !EMBED with SLAGRANGE act on the global DOFs
+    nd = 0
+    if( fstrPARAM%contact_algo == kcaSLagrange .and. &
+      & ( fstrPARAM%solution_type == kstSTATIC .or. fstrPARAM%solution_type == kstSTATICEIGEN &
+      & .or. fstrPARAM%solution_type == kstDYNAMIC ) ) then
+      do i = 1, fstrSOLID%n_contacts
+        do j = 1, size(fstrSOLID%contacts(i)%slave)
+          if( lbc(fstrSOLID%contacts(i)%slave(j)) ) nd = fstrSOLID%contacts(i)%slave(j)
+        enddo
+        do j = 1, size(fstrSOLID%contacts(i)%master)
+          do ik = 1, size(fstrSOLID%contacts(i)%master(j)%nodes)
+            if( lbc(fstrSOLID%contacts(i)%master(j)%nodes(ik)) ) nd = fstrSOLID%contacts(i)%master(j)%nodes(ik)
+          enddo
+        enddo
+      enddo
+      do i = 1, fstrSOLID%n_embeds
+        do j = 1, size(fstrSOLID%embeds(i)%slave)
+          if( lbc(fstrSOLID%embeds(i)%slave(j)) ) nd = fstrSOLID%embeds(i)%slave(j)
+        enddo
+        do j = 1, size(fstrSOLID%embeds(i)%master)
+          do ik = 1, size(fstrSOLID%embeds(i)%master(j)%nodes)
+            if( lbc(fstrSOLID%embeds(i)%master(j)%nodes(ik)) ) nd = fstrSOLID%embeds(i)%master(j)%nodes(ik)
+          enddo
+        enddo
+      enddo
+    endif
+    if( nd > 0 ) then
+      write(msg,'(a,i0,a)') '### Error: !TRANSFORM : node ', hecMESH%global_node_ID(nd), &
+        ' belongs to a contact pair or an !EMBED with !CONTACT_ALGO, TYPE=SLAGRANGE' // &
+        ' and cannot have a boundary condition in local axes'
+      call fstr_setup_util_err_stop( trim(msg) )
+    endif
+    deallocate( lbc )
+
+    ! !VELOCITY and !ACCELERATION constrain the global DOFs; TYPE=INITIAL only gives initial values
+    do ig0 = 1, fstrSOLID%VELOCITY_ngrp_tot
+      if( fstrSOLID%VELOCITY_type == kbcInitial ) cycle
+      ig = fstrSOLID%VELOCITY_ngrp_ID(ig0)
+      do ik = hecMESH%node_group%grp_index(ig-1) + 1, hecMESH%node_group%grp_index(ig)
+        in = hecMESH%node_group%grp_item(ik)
+        if( fstrSOLID%node_frame(in) == 0 ) cycle
+        write(msg,'(a,i0,a)') '### Error: !TRANSFORM : !VELOCITY cannot be given to node ', hecMESH%global_node_ID(in), &
+          ', which has a local coordinate system'
+        call fstr_setup_util_err_stop( trim(msg) )
+      enddo
+    enddo
+    do ig0 = 1, fstrSOLID%ACCELERATION_ngrp_tot
+      if( fstrSOLID%ACCELERATION_type == kbcInitial ) cycle
+      ig = fstrSOLID%ACCELERATION_ngrp_ID(ig0)
+      do ik = hecMESH%node_group%grp_index(ig-1) + 1, hecMESH%node_group%grp_index(ig)
+        in = hecMESH%node_group%grp_item(ik)
+        if( fstrSOLID%node_frame(in) == 0 ) cycle
+        write(msg,'(a,i0,a)') '### Error: !TRANSFORM : !ACCELERATION cannot be given to node ', hecMESH%global_node_ID(in), &
+          ', which has a local coordinate system'
+        call fstr_setup_util_err_stop( trim(msg) )
+      enddo
+    enddo
+    do ig0 = 1, fstrFREQ%FACC_ngrp_tot
+      ig = fstrFREQ%FACC_ngrp_ID(ig0)
+      do ik = hecMESH%node_group%grp_index(ig-1) + 1, hecMESH%node_group%grp_index(ig)
+        in = hecMESH%node_group%grp_item(ik)
+        if( fstrSOLID%node_frame(in) == 0 ) cycle
+        write(msg,'(a,i0,a)') '### Error: !TRANSFORM : !FACCELERATION cannot be given to node ', hecMESH%global_node_ID(in), &
+          ', which has a local coordinate system'
+        call fstr_setup_util_err_stop( trim(msg) )
+      enddo
+    enddo
+    ! !SPRING and !FLOAD on nodes act along the global axes; stopped, so that giving them the local axes
+    ! later does not change the results of inputs accepted now
+    do ig0 = 1, fstrSOLID%SPRING_ngrp_tot
+      ig = fstrSOLID%SPRING_ngrp_ID(ig0)
+      do ik = hecMESH%node_group%grp_index(ig-1) + 1, hecMESH%node_group%grp_index(ig)
+        in = hecMESH%node_group%grp_item(ik)
+        if( fstrSOLID%node_frame(in) == 0 ) cycle
+        write(msg,'(a,i0,a)') '### Error: !TRANSFORM : !SPRING cannot be given to node ', hecMESH%global_node_ID(in), &
+          ', which has a local coordinate system'
+        call fstr_setup_util_err_stop( trim(msg) )
+      enddo
+    enddo
+    do ig0 = 1, fstrFREQ%FLOAD_ngrp_tot
+      if( fstrFREQ%FLOAD_ngrp_TYPE(ig0) /= kFLOADTYPE_NODE ) cycle
+      ig = fstrFREQ%FLOAD_ngrp_ID(ig0)
+      do ik = hecMESH%node_group%grp_index(ig-1) + 1, hecMESH%node_group%grp_index(ig)
+        in = hecMESH%node_group%grp_item(ik)
+        if( fstrSOLID%node_frame(in) == 0 ) cycle
+        write(msg,'(a,i0,a)') '### Error: !TRANSFORM : !FLOAD cannot be given to node ', hecMESH%global_node_ID(in), &
+          ', which has a local coordinate system'
+        call fstr_setup_util_err_stop( trim(msg) )
+      enddo
+    enddo
+
+    if( .not. any(fstrSOLID%frame_on_axis) ) return
+
+    ! On the axis of TYPE=C local axes 1 and 2 are arbitrary. Accepted are the sets of local DOFs
+    ! that a rotation about the axis keeps, {3}, {1,2} and {1,2,3}, with the value 0 on local DOFs
+    ! 1 and 2, in every step and over all the groups (step 0, as in explicit dynamic analysis,
+    ! which does not look at the steps). The bits 0, 1, 2 of dofset stand for local DOFs 1, 2, 3.
+    allocate( dofset(0:fstrSOLID%nstep_tot, size(fstrSOLID%frame_on_axis)) )
+    allocate( nonzero(size(fstrSOLID%frame_on_axis)) )
+    dofset(:,:) = 0
+    nonzero(:) = .false.
+    do ig0 = 1, fstrSOLID%BOUNDARY_ngrp_tot
+      if( fstrSOLID%BOUNDARY_ngrp_rotID(ig0) > 0 ) cycle
+      grpid = fstrSOLID%BOUNDARY_ngrp_GRPID(ig0)
+      idofS = fstrSOLID%BOUNDARY_ngrp_type(ig0) / 10
+      idofE = fstrSOLID%BOUNDARY_ngrp_type(ig0) - 10*idofS
+      ig = fstrSOLID%BOUNDARY_ngrp_ID(ig0)
+      do ik = hecMESH%node_group%grp_index(ig-1) + 1, hecMESH%node_group%grp_index(ig)
+        in = hecMESH%node_group%grp_item(ik)
+        iframe = fstrSOLID%node_frame(in)
+        if( iframe == 0 ) cycle
+        if( .not. fstrSOLID%frame_on_axis(iframe) ) cycle
+        do idof = idofS, idofE
+          if( idof <= 2 .and. fstrSOLID%BOUNDARY_ngrp_istot(ig0) /= 0 ) then
+            write(msg,'(3a,i0,a)') '### Error: !TRANSFORM, NGRP=', &
+              trim(hecMESH%node_group%grp_name(fstrSOLID%TRANSFORM_ngrp_ID(fstrSOLID%frame_src(iframe)))), &
+              ', TYPE=C : node ', hecMESH%global_node_ID(in), ' lies on the axis; TOTAL is not allowed for local DOF 1 or 2 there'
+            call fstr_setup_util_err_stop( trim(msg) )
+          endif
+          if( idof <= 2 .and. fstrSOLID%BOUNDARY_ngrp_val(ig0) /= 0.d0 ) nonzero(iframe) = .true.
+          dofset(0,iframe) = ibset( dofset(0,iframe), idof-1 )
+          do istep = 1, fstrSOLID%nstep_tot
+            if( fstr_isBoundaryActive( fstrSOLID, grpid, istep ) ) &
+              & dofset(istep,iframe) = ibset( dofset(istep,iframe), idof-1 )
+          enddo
+        enddo
+      enddo
+    enddo
+    do in = 1, hecMESH%n_node
+      iframe = fstrSOLID%node_frame(in)
+      if( iframe == 0 ) cycle
+      if( .not. fstrSOLID%frame_on_axis(iframe) ) cycle
+      if( .not. nonzero(iframe) .and. all( dofset(:,iframe) == 0 .or. dofset(:,iframe) == 3 .or. &
+        & dofset(:,iframe) == 4 .or. dofset(:,iframe) == 7 ) ) cycle
+      write(msg,'(3a,i0,2a)') '### Error: !TRANSFORM, NGRP=', &
+        trim(hecMESH%node_group%grp_name(fstrSOLID%TRANSFORM_ngrp_ID(fstrSOLID%frame_src(iframe)))), &
+        ', TYPE=C : node ', hecMESH%global_node_ID(in), ' lies on the axis; there, constrain local DOF 3 only,', &
+        ' or local DOFs 1 and 2 (and 3) with the value 0. Remove the node from the node group of the !TRANSFORM'
+      call fstr_setup_util_err_stop( trim(msg) )
+    enddo
+    do ig0 = 1, fstrSOLID%CLOAD_ngrp_tot
+      if( fstrSOLID%CLOAD_ngrp_rotID(ig0) > 0 ) cycle
+      if( fstrSOLID%CLOAD_ngrp_DOF(ig0) > 2 .or. fstrSOLID%CLOAD_ngrp_val(ig0) == 0.d0 ) cycle
+      ig = fstrSOLID%CLOAD_ngrp_ID(ig0)
+      do ik = hecMESH%node_group%grp_index(ig-1) + 1, hecMESH%node_group%grp_index(ig)
+        in = hecMESH%node_group%grp_item(ik)
+        iframe = fstrSOLID%node_frame(in)
+        if( iframe == 0 ) cycle
+        if( .not. fstrSOLID%frame_on_axis(iframe) ) cycle
+        write(msg,'(3a,i0,a)') '### Error: !TRANSFORM, NGRP=', &
+          trim(hecMESH%node_group%grp_name(fstrSOLID%TRANSFORM_ngrp_ID(fstrSOLID%frame_src(iframe)))), &
+          ', TYPE=C : node ', hecMESH%global_node_ID(in), ' lies on the axis; !CLOAD cannot be given in local DOF 1 or 2 there'
+        call fstr_setup_util_err_stop( trim(msg) )
+      enddo
+    enddo
+    deallocate( dofset )
+    deallocate( nonzero )
+  end subroutine fstr_check_TRANSFORM
 
   subroutine fstr_check_up_inputs(hecMESH, fstrSOLID)
     type(hecmwST_local_mesh), intent(in) :: hecMESH

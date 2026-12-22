@@ -56,6 +56,7 @@ contains
       jn = jn + 1
       fstrEIG%filter(i) = 0.0d0
     enddo
+    jn = jn + hecmw_ebc_count_local(hecEBC, NP)
 
     if(hecmw_mat_get_mpc_method(hecMAT) == 3)then
       allocate(mark(NPNDOF))
@@ -89,6 +90,7 @@ contains
     do i = 1, NNDOF
       if(fstrEIG%filter(i) == 1.0d0) in = in + 1
     enddo
+    in = in - hecmw_ebc_count_local(hecEBC, N)
     call hecmw_allreduce_I1(hecMESH, in, hecmw_sum)
 
     fstrEIG%maxiter = fstrEIG%maxiter + 1
@@ -127,7 +129,7 @@ contains
     Tri%beta  = 0.0d0
     hecMAT%X  = 0.0d0
 
-    call lanczos_set_initial_value(hecMESH, hecMAT, fstrEIG, fstrEIG%eigvec, p, Q(1)%q, Tri%beta(1))
+    call lanczos_set_initial_value(hecMESH, hecMAT, fstrEIG, hecEBC, fstrEIG%eigvec, p, Q(1)%q, Tri%beta(1))
 
     hecMAT%Iarray(98) = 1 !Assembly complete
     hecMAT%Iarray(97) = 1 !Need numerical factorization
@@ -173,6 +175,9 @@ contains
       do i = 1, NPNDOF
         t(i) = hecMAT%X(i) * fstrEIG%filter(i)
       enddo
+      ! p has components along the constrained local axes where the lumped mass of the node differs
+      ! among its directions, as after the MPC elimination
+      call hecmw_ebc_project_local(hecEBC, NP, t)
 
       !> t = t - beta * q_{i-1}
       !> alpha = p * t
@@ -209,6 +214,9 @@ contains
           t(i) = t(i) - t1 * Q(j)%q(i)
         enddo
       enddo
+      ! projected again: the subtractions cancel most of t, and the rounding left out of the
+      ! projection would become large in the new Lanczos vector
+      call hecmw_ebc_project_local(hecEBC, NP, t)
 
       !> beta = || {t}^t [M] {t} ||_2
       do i = 1, NPNDOF

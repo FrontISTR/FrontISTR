@@ -194,7 +194,7 @@ contains
 
     integer(kind=kint), allocatable :: mark(:)
     real(kind=kreal), allocatable :: free_dof(:), free_in_step(:)
-    integer(kind=kint) :: j, istep
+    integer(kind=kint) :: j, istep, ig0, ig, ik, in
     real(kind=kreal)   :: a1, a2
 
     a1 = 1.d0/fstrDYN%t_delta**2
@@ -224,6 +224,31 @@ contains
     end do
 
     deallocate(mark, free_dof, free_in_step)
+
+    ! A boundary condition in local axes is imposed with VEC1 of the node as one number
+    ! (dynamic_explicit_ass_bc), and the contact correction works on the global DOFs.
+    if( fstrSOLID%TRANSFORM_ngrp_tot > 0 ) then
+      do ig0 = 1, fstrSOLID%BOUNDARY_ngrp_tot
+        if( fstrSOLID%BOUNDARY_ngrp_rotID(ig0) > 0 ) cycle
+        ig = fstrSOLID%BOUNDARY_ngrp_ID(ig0)
+        do ik = hecMESH%node_group%grp_index(ig-1) + 1, hecMESH%node_group%grp_index(ig)
+          in = hecMESH%node_group%grp_item(ik)
+          if( fstrSOLID%node_frame(in) == 0 ) cycle
+          if( associated( fstrSOLID%contacts ) ) then
+            write(*,'(a)') '### Error: boundary conditions in local axes (!TRANSFORM) are not supported' // &
+              ' in explicit dynamic analysis with contact'
+            call hecmw_abort( hecmw_comm_get_comm() )
+          endif
+          if( maxval(abs(fstrDYN%VEC1(ndof*in-2:ndof*in) - fstrDYN%VEC1(ndof*in-2))) > &
+            & 1.d-12*abs(fstrDYN%VEC1(ndof*in-2)) ) then
+            write(*,'(a,i0,a)') '### Error: node ', hecMESH%global_node_ID(in), ' has a boundary condition in' // &
+              ' local axes, but its lumped mass differs among the three directions; this is not supported' // &
+              ' in explicit dynamic analysis'
+            call hecmw_abort( hecmw_comm_get_comm() )
+          endif
+        enddo
+      enddo
+    endif
 
     !C-- virtual past displacements for central-difference startup
     if( restrt_step_count == 0 ) then

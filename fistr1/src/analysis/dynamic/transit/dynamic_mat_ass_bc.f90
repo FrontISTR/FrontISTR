@@ -29,7 +29,7 @@ contains
     real(kind=kreal)                     :: t_curr
     integer, optional                    :: iter
 
-    integer(kind=kint) :: ig0, ig, ityp, NDOF, iS0, iE0, ik, in, idofS, idofE, idof
+    integer(kind=kint) :: ig0, ig, ityp, NDOF, iS0, iE0, ik, in, idofS, idofE, idof, iframe
 
     integer(kind=kint) :: flag_u, grpid
     real(kind=kreal)   :: RHS, f_t, f_t1
@@ -95,6 +95,15 @@ contains
 
         do ik = iS0, iE0
           in = hecMESH%node_group%grp_item(ik)
+          if( fstrSOLID%TRANSFORM_ngrp_tot > 0 ) then
+            iframe = fstrSOLID%node_frame(in)
+            if( iframe > 0 ) then
+              do idof = idofS, idofE
+                call hecmw_ebc_set_local(hecEBC, in, idof, RHS, fstrSOLID%frame_rot(:,:,iframe))
+              enddo
+              cycle
+            endif
+          endif
 
           do idof = idofS, min(idofE, ndof)
             call hecmw_ebc_set(hecEBC, in, idof, RHS)
@@ -211,9 +220,9 @@ contains
     type(fstr_dynamic)       :: fstrDYNAMIC
     real(kind=kreal)         :: t_curr
 
-    integer(kind=kint) :: NDOF, ig0, ig, ityp, iS0, iE0, ik, in, idofS, idofE, idof
+    integer(kind=kint) :: NDOF, ig0, ig, ityp, iS0, iE0, ik, in, idofS, idofE, idof, iframe
     integer(kind=kint) :: flag_u, grpid
-    real(kind=kreal)   :: RHS
+    real(kind=kreal)   :: RHS, t(3)
 
     flag_u = 1
     NDOF = hecMAT%NDOF
@@ -236,6 +245,17 @@ contains
 
       do ik = iS0, iE0
         in = hecMESH%node_group%grp_item(ik)
+        if( fstrSOLID%TRANSFORM_ngrp_tot > 0 ) then
+          iframe = fstrSOLID%node_frame(in)
+          if( iframe > 0 ) then
+            do idof = idofS, idofE
+              t(:) = fstrSOLID%frame_rot(idof,:,iframe)
+              fstrDYNAMIC%DISP(NDOF*in-2:NDOF*in,1) = fstrDYNAMIC%DISP(NDOF*in-2:NDOF*in,1) &
+                & + t(:)*( RHS - dot_product(t(:), fstrDYNAMIC%DISP(NDOF*in-2:NDOF*in,1)) )
+            end do
+            cycle
+          endif
+        endif
 
         do idof = idofS, min(idofE, NDOF)
           fstrDYNAMIC%DISP(NDOF*in-(NDOF-idof),1) = RHS
@@ -261,10 +281,10 @@ contains
     type(fstr_dynamic)                   :: fstrDYNAMIC
     real(kind=kreal)                     :: t_curr
 
-    integer(kind=kint) :: ig0, ig, ityp, NDOF, iS0, iE0, ik, in, idofS, idofE, idof
+    integer(kind=kint) :: ig0, ig, ityp, NDOF, iS0, iE0, ik, in, idofS, idofE, idof, iframe
 
     integer(kind=kint) :: flag_u, grpid
-    real(kind=kreal)   :: RHS
+    real(kind=kreal)   :: RHS, t(3)
 
     !for rotation
     integer(kind=kint) :: n_rot, rid
@@ -312,6 +332,18 @@ contains
 
         do ik = iS0, iE0
           in = hecMESH%node_group%grp_item(ik)
+          ! VEC1 of a node with a frame is the same in the three directions (fstr_prepare_dynamic_explicit)
+          if( fstrSOLID%TRANSFORM_ngrp_tot > 0 ) then
+            iframe = fstrSOLID%node_frame(in)
+            if( iframe > 0 ) then
+              do idof = idofS, idofE
+                t(:) = fstrSOLID%frame_rot(idof,:,iframe)
+                hecMAT%B(NDOF*in-2:NDOF*in) = hecMAT%B(NDOF*in-2:NDOF*in) &
+                  & + t(:)*( RHS*fstrDYNAMIC%VEC1(NDOF*in-2) - dot_product(t(:), hecMAT%B(NDOF*in-2:NDOF*in)) )
+              end do
+              cycle
+            endif
+          endif
 
           do idof = idofS, min(idofE, NDOF)
             hecMAT%B(NDOF*in-(NDOF-idof)) = RHS*fstrDYNAMIC%VEC1(NDOF*in-(NDOF-idof))

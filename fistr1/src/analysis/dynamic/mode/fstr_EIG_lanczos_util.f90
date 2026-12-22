@@ -7,13 +7,15 @@ module m_fstr_EIG_lanczos_util
 contains
 
   !> Initialize Lanczos iterations
-  subroutine lanczos_set_initial_value(hecMESH, hecMAT, fstrEIG, eigvec, p, q, beta)
+  subroutine lanczos_set_initial_value(hecMESH, hecMAT, fstrEIG, hecEBC, eigvec, p, q, beta)
     use m_fstr
     use hecmw_util
+    use hecmw_ebc_defer
     implicit none
     type(hecmwST_local_mesh) :: hecMESH
     type(hecmwST_matrix)     :: hecMAT
     type(fstr_eigen)         :: fstrEIG
+    type(hecmwST_ebc)        :: hecEBC
     integer(kind=kint) :: N, NP, NDOF, NDOF2, NNDOF, NPNDOF
     integer(kind=kint) :: i, j
     real(kind=kreal)   :: eigvec(:, :), p(:), beta, chk, sigma
@@ -48,6 +50,7 @@ contains
     do i = 1, NNDOF
       temp(i) = temp(i) * filter(i)
     enddo
+    call hecmw_ebc_project_local(hecEBC, N, temp)
 
     !> M-orthogonalization
     do i = 1, NNDOF

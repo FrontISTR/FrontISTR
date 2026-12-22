@@ -1,0 +1,25 @@
+#########################################################################
+## !TRANSFORM, TYPE=R on a cube rotated by Q, with rollers on three    ##
+## faces in the local axes Q e_k: all 12 eigenvalues of the free DOFs, ##
+## those of the unrotated cube with rollers in global axes.            ##
+#########################################################################
+!VERSION
+ 3
+!SOLUTION, TYPE=EIGEN
+!EIGEN
+ 11, 1.0E-10, 100
+!SOLVER, METHOD=CG, PRECOND=3, ITERLOG=NO, TIMELOG=NO
+ 10000, 1
+ 1.0e-12, 1.0, 0.0
+!WRITE, RESULT
+!TRANSFORM, NGRP=X0, TYPE=R
+ 3.12915190368816987e-01, 5.81213369403042690e-01, -7.51182469752595505e-01, 7.32089274290145253e-01, 3.56269174889549345e-01, 5.80618264863281941e-01
+!TRANSFORM, NGRP=Y0, TYPE=R
+ 3.12915190368816987e-01, 5.81213369403042690e-01, -7.51182469752595505e-01, 7.32089274290145253e-01, 3.56269174889549345e-01, 5.80618264863281941e-01
+!TRANSFORM, NGRP=Z0, TYPE=R
+ 3.12915190368816987e-01, 5.81213369403042690e-01, -7.51182469752595505e-01, 7.32089274290145253e-01, 3.56269174889549345e-01, 5.80618264863281941e-01
+!BOUNDARY
+ X0, 1, 1, 0.0
+ Y0, 2, 2, 0.0
+ Z0, 3, 3, 0.0
+!END
