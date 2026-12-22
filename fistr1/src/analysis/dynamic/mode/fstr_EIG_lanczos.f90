@@ -33,7 +33,7 @@ contains
     real(kind=kreal)   :: alpha, beta, beta0, resid
     real(kind=kreal), allocatable :: s(:), t(:), p(:)
     integer(kind=kint), allocatable :: mark(:)
-    character(len=HECMW_MSG_LEN) :: msg(2), noconv
+    character(len=HECMW_MSG_LEN) :: msg(2), place
     logical :: is_converge, unusable
     ! a linear solution whose relative residual reaches this carries an error of about one percent, and
     ! the eigenvalues computed from it inherit that error; falling short of the tolerance by less than
@@ -150,14 +150,16 @@ contains
       if(hecmw_mat_get_flag_diverged(hecMAT) /= kNO .or. hecmw_mat_get_flag_converged(hecMAT) == kNO)then
         resid = hecmw_rel_resid_L2(hecMESH, hecMAT)
         unusable = (resid >= RESID_UNUSABLE .or. resid /= resid)  ! the second test catches NaN
-        write(noconv,'(a,i0,a,1pe12.5)') ' the linear solver did not converge at Lanczos iteration ', &
-          & iter, '; relative residual =', resid
-        if(unusable)then
-          msg(1) = '### ERROR:'//trim(noconv)
-          msg(2) = '   the eigenvalues cannot be computed from it; loosen the residual tolerance given in !SOLVER'
-        else
-          msg(1) = '### WARNING:'//trim(noconv)
+        write(place,'(a,i0,a,1pe12.5)') ' at Lanczos iteration ', iter, '; relative residual =', resid
+        if(.not. unusable)then
+          msg(1) = '### WARNING: the linear solver did not converge'//trim(place)
           msg(2) = '   the eigenvalues may carry an error of a comparable order'
+        else if(hecmw_mat_get_solver_type(hecMAT) == 1 .and. hecmw_mat_get_flag_diverged(hecMAT) == kNO)then
+          msg(1) = '### ERROR: the linear solver did not converge'//trim(place)
+          msg(2) = '   the eigenvalues cannot be computed from it; loosen the residual tolerance given in !SOLVER'
+        else  ! a looser tolerance helps neither a direct solver nor a breakdown
+          msg(1) = '### ERROR: the linear solver failed'//trim(place)
+          msg(2) = '   the eigenvalues cannot be computed'
         endif
         if(myrank == 0)then
           write(*,'(a/a)')    trim(msg(1)), trim(msg(2))

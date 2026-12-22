@@ -1,0 +1,15 @@
+#  Eigenvalue analysis whose matrix is singular: one end of the bar is fixed only in x, so the bar
+#  can move in y and z and turn about x. The analysis must stop with the status of a solver failure,
+#  without the advice on the residual tolerance, which does not help here.
+!VERSION
+ 3
+!SOLUTION, TYPE=EIGEN
+!EIGEN
+ 3
+!BOUNDARY
+ ROOT, 1, 1, 0.0
+!SOLVER, METHOD=DIRECTmf, ITERLOG=NO, TIMELOG=NO
+ 100, 1
+ 1.0e-8, 1.0, 0.0
+!WRITE, RESULT
+!END
