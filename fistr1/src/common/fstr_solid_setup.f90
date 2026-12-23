@@ -83,6 +83,7 @@ contains
     use m_fstr
     use m_fstr_FiniteRotationKinematics, only: fstr_has_finite_rotation_kinematics, &
       fstr_mark_finite_rotation_nodes
+    implicit none
     type(hecmwST_local_mesh),target :: hecMESH
     type(fstr_solid)                :: fstrSOLID
 
@@ -216,6 +217,34 @@ contains
         call hecmw_abort( hecmw_comm_get_comm())
       end if
     end if
+
+    if( fstrSOLID%TEMP_ngrp_tot > 0 .or. fstrSOLID%TEMP_irres > 0 ) then
+      allocate ( fstrSOLID%temperature( hecMESH%n_node )      ,stat=ierror )
+      if( ierror /= 0 ) then
+        write(idbg,*) 'stop due to allocation error <FSTR_SOLID, TEMPERATURE>'
+        write(idbg,*) '  rank = ', hecMESH%my_rank,'  ierror = ',ierror
+        call flush(idbg)
+        call hecmw_abort( hecmw_comm_get_comm())
+      end if
+      fstrSOLID%temperature = fstrSOLID%ref_temp
+      allocate ( fstrSOLID%last_temp( hecMESH%n_node )      ,stat=ierror )
+      if( ierror /= 0 ) then
+        write(idbg,*) 'stop due to allocation error <FSTR_SOLID, LAST_TEMP>'
+        write(idbg,*) '  rank = ', hecMESH%my_rank,'  ierror = ',ierror
+        call flush(idbg)
+        call hecmw_abort( hecmw_comm_get_comm())
+      end if
+      fstrSOLID%last_temp = 0.d0
+      allocate ( fstrSOLID%temp_bak( hecMESH%n_node )      ,stat=ierror )
+      if( ierror /= 0 ) then
+        write(idbg,*) 'stop due to allocation error <FSTR_SOLID, TEMP_BAK>'
+        write(idbg,*) '  rank = ', hecMESH%my_rank,'  ierror = ',ierror
+        call flush(idbg)
+        call hecmw_abort( hecmw_comm_get_comm())
+      end if
+      fstrSOLID%temp_bak = 0.d0
+    endif
+
     allocate ( fstrSOLID%QFORCE( ntotal )      ,stat=ierror )
     if( ierror /= 0 ) then
       write(idbg,*) 'stop due to allocation error <FSTR_SOLID, QFORCE>'
@@ -237,6 +266,14 @@ contains
       call flush(idbg)
       call hecmw_abort( hecmw_comm_get_comm())
     end if
+    allocate( fstrSOLID%REACTION( ntotal ), stat=ierror )
+    if( ierror /= 0 ) then
+      write(idbg,*) 'stop due to allocation error <FSTR_SOLID, REACTION>'
+      write(idbg,*) '  rank = ', hecMESH%my_rank,'  ierror = ',ierror
+      call flush(idbg)
+      call hecmw_abort( hecmw_comm_get_comm())
+    end if
+    fstrSOLID%REACTION(:) = 0.d0
 
     fstrSOLID%GL(:)=0.d0
     fstrSOLID%GL0(:)=0.d0
@@ -364,7 +401,7 @@ contains
     type(fstr_solid)                :: fstrSOLID
     integer(kind=kint), intent(in)  :: solution_type
 
-    integer :: i, j, ng, isect, ndof, id, nn, n_elem, nthick, ihead
+    integer :: i, j, ng, isect, ndof, id, nn, n_elem, nthick, ihead, n_totlyr, cid
     character(*), parameter :: j2_points_error = &
       'Elastoplastic MITC4 shells require 2 to 15 thickness integration points in !SECTION'
 
@@ -449,6 +486,16 @@ contains
       endif
 
     enddo
+
+    n_totlyr = 1
+    do i=1,hecMESH%section%n_sect
+      cid = hecMESH%section%sect_mat_ID_item(i)
+      nn  = fstrSOLID%materials(cid)%totallyr
+      if (nn > n_totlyr)then
+        n_totlyr = nn
+      endif
+    enddo
+    fstrSOLID%max_lyr = n_totlyr
 
     fstrSOLID%max_ncon_stf = fstrSOLID%max_ncon
     if( fstrSOLID%is_smoothing_active ) call fstr_smoothed_element_calcmaxcon( hecMESH, fstrSOLID )
