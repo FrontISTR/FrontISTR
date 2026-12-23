@@ -1,0 +1,98 @@
+###############################################################################
+## Incompatible elements (FORM361=IC) of a curing material with an eigenstrain
+## varying within the elements. The rate of the cure does not depend on the
+## temperature, so that the shrinkage is uniform, and the temperature rises
+## linearly to 150+20x+10y+40z. The eigenstrain is linear in the coordinates,
+## which the incompatible modes represent exactly: the stress is 0 and the
+## strain equals the eigenstrain. The block is held against the rigid body
+## motion only. The incompatible modes must take their own residual, which
+## the eigenstrain varying in an element leaves, or the nodal stress is not 0.
+## The reference results were checked against this exact solution: the nodal
+## and the elemental stress are below 1e-10 of E times the largest
+## eigenstrain, and the elemental strain equals the eigenstrain at the center
+## of the element within 1e-10 of the largest eigenstrain.
+###############################################################################
+!VERSION
+ 3
+!SOLUTION, TYPE=NLSTATIC
+!WRITE,RESULT,FREQUENCY=1
+!OUTPUT_RES
+DISP,ON
+NSTRESS,ON
+ESTRESS,ON
+ESTRAIN,ON
+ECURE_DEGREE,ON
+!SOLVER,METHOD=CG,PRECOND=1,ITERLOG=NO,TIMELOG=NO
+ 10000, 1
+ 1.0e-12, 1.0, 0.0
+!SECTION, SECNUM=1, FORM361=IC
+!INITIAL_CONDITION, TYPE=TEMPERATURE
+ ALL, 150.0
+!INITIAL_CONDITION, TYPE=CURE
+ ALL, 0.01
+!BOUNDARY, GRPID=1
+ ORIGIN, 1, 3, 0.0
+ CORNERX, 2, 3, 0.0
+ CORNERY, 3, 3, 0.0
+!TEMPERATURE, GRPID=2
+ 1, 150
+ 2, 160
+ 3, 165
+ 4, 155
+ 5, 170
+ 6, 180
+ 7, 185
+ 8, 175
+ 9, 170
+ 10, 175
+ 11, 190
+ 12, 195
+ 13, 180
+ 14, 185
+ 15, 200
+ 16, 205
+ 17, 190
+ 18, 195
+ 19, 210
+ 20, 215
+ 21, 170
+ 22, 160
+ 23, 190
+ 24, 180
+ 25, 180
+ 26, 200
+ 27, 190
+ 28, 210
+ 29, 200
+ 30, 220
+ 31, 190
+ 32, 200
+ 33, 205
+ 34, 195
+ 35, 210
+ 36, 215
+ 37, 220
+ 38, 225
+ 39, 230
+ 40, 235
+ 41, 210
+ 42, 200
+ 43, 220
+ 44, 230
+ 45, 240
+!MATERIAL, NAME=RESIN
+!ELASTIC, INFINITESIMAL
+ 3000.0, 0.35
+!EXPANSION_COEFF
+ 6.0E-5
+!CURE_KINETICS, TYPE=KAMAL
+ 0.5, 0.0, 2.0, 0.0, 1.0, 1.5
+!CURE_GEL_POINT
+ 0.3
+!CURE_SHRINKAGE
+ 0.05
+!STEP, TYPE=VISCO, CONVERG=1.0E-8
+ 0.25, 2.0
+BOUNDARY, 1
+LOAD, 2
+!END

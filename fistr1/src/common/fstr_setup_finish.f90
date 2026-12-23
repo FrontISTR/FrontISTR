@@ -970,9 +970,6 @@ contains
       case( 361 )
         if( fstrSOLID%sections(isect)%elemopt361 == kel361UP ) &
           call curing_input_error( 'curing materials are not supported by FORM361=UP' )
-        ! the condensation of the incompatible modes takes no residual of the eigenstrain
-        if( fstrSOLID%sections(isect)%elemopt361 == kel361IC ) &
-          call curing_input_error( 'curing materials are not supported by FORM361=IC' )
       case default
         call curing_input_error( 'curing materials are supported only by elements 341, 342, 351, 352, 361 and 362' )
       end select
