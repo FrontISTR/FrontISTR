@@ -83,7 +83,7 @@ struct hecmwST_result_data* fstr_all_result(fstr_glt* glt,
                                             fstr_res_info** res);
 
 /**
- * @biref Delete fstr_res_info
+ * @brief Delete fstr_res_info
  */
 void fstr_free_result(fstr_res_info** res, int area_n);
 

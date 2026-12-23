@@ -5,14 +5,14 @@
 !> This module contains Gauss point information
 !!
 !>     gauss1d1: line, 1-point integration
-!>     gauss1d2: line, 2-point integeration
+!>     gauss1d2: line, 2-point integration
 !>     gauss2d1: quad, 1-point integration (1 integration point)
 !>     gauss2d2: quad, 2-point integration (4 integration points)
 !>     gauss2d3: quad, 3-point integration (9 integration points)
 !>     gauss2d16: quad, 16 integration points (4 sub-quads x 4 points)
 !>     gauss2d4: tri, 1 integration point
 !>     gauss2d5: tri, 3 integration points
-!>     gauss2d6: tri, 4 integeration points
+!>     gauss2d6: tri, 4 integration points
 !>     gauss2d27: tri, 27 integration points (3 sub-quads x 9 points)
 !>     gauss3d1: hex, 1-point integration (1 integration point)
 !>     gauss3d2: hex, 2-point integration (8 integration points)

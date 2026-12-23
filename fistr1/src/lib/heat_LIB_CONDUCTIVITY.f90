@@ -46,7 +46,7 @@ contains
     use m_MatMatrix
     use elementInfo
     implicit none
-    !type(tGaussStatus), intent(in) :: gausses(:)             !< status of qudrature points
+    !type(tGaussStatus), intent(in) :: gausses(:)             !< status of quadrature points
     integer(kind=kint), intent(in) :: etype                  !< element type
     integer(kind=kint), intent(in) :: nn                     !< number of elemental nodes
     real(kind=kreal), intent(in)  :: ecoord(2,nn)           !< coordinates of elemental nodes
@@ -92,7 +92,7 @@ contains
     use m_MatMatrix
     use elementInfo
     implicit none
-    !type(tGaussStatus), intent(in) :: gausses(:)             !< status of qudrature points
+    !type(tGaussStatus), intent(in) :: gausses(:)             !< status of quadrature points
     integer(kind=kint), intent(in) :: etype                  !< element type
     integer(kind=kint), intent(in) :: nn                     !< number of elemental nodes
     real(kind=kreal), intent(in)  :: ecoord(3,nn)           !< coordinates of elemental nodes
@@ -142,7 +142,7 @@ contains
     use elementInfo
     use m_dynamic_mass
     implicit none
-    !type(tGaussStatus), intent(in) :: gausses(:)             !< status of qudrature points
+    !type(tGaussStatus), intent(in) :: gausses(:)             !< status of quadrature points
     integer(kind=kint), intent(in) :: nn                     !< number of elemental nodes
     real(kind=kreal), intent(in)  :: ecoord(3,nn)           !< coordinates of elemental nodes
     real(kind=kreal), intent(inout) :: SS(:)              !< stiff matrix
@@ -175,7 +175,7 @@ contains
     COD(2,nn) = COD(2,nn-1)
     COD(3,nn) = COD(3,nn-1)
 
-    !* SET REFFRENSE VECTOR TO DETERMINE LOCAL COORDINATE SYSTEM
+    !* SET REFERENCE VECTOR TO DETERMINE LOCAL COORDINATE SYSTEM
     REF(1) = 0.25*( COD(1,2) + COD(1,3) - COD(1,1) - COD(1,4) )
     REF(2) = 0.25*( COD(2,2) + COD(2,3) - COD(2,1) - COD(2,4) )
     REF(3) = 0.25*( COD(3,2) + COD(3,3) - COD(3,1) - COD(3,4) )
@@ -229,7 +229,7 @@ contains
           HS(3) =  0.25*RP
           HS(4) =  0.25*RM
 
-          !* COVARIANT BASE VECTOR AT A GAUSS INTEGRARION POINT
+          !* COVARIANT BASE VECTOR AT A GAUSS INTEGRATION POINT
           do I = 1, 3
             G1(I) = 0.0
             G2(I) = 0.0
@@ -399,7 +399,7 @@ contains
     use m_MatMatrix
     use elementInfo
     implicit none
-    !type(tGaussStatus), intent(in) :: gausses(:)             !< status of qudrature points
+    !type(tGaussStatus), intent(in) :: gausses(:)             !< status of quadrature points
     integer(kind=kint), intent(in) :: nn                     !< number of elemental nodes
     real(kind=kreal), intent(in)  :: ecoord(3,nn)           !< coordinates of elemental nodes
     real(kind=kreal), intent(inout) :: SS(:)              !< stiff matrix
@@ -430,7 +430,7 @@ contains
       COD(3,I) = ecoord(3,i)
     enddo
 
-    !* SET REFFRENSE VECTOR TO DETERMINE LOCAL COORDINATE SYSTEM
+    !* SET REFERENCE VECTOR TO DETERMINE LOCAL COORDINATE SYSTEM
     REF(1) = 0.25*( COD(1,2) + COD(1,3) - COD(1,1) - COD(1,4) )
     REF(2) = 0.25*( COD(2,2) + COD(2,3) - COD(2,1) - COD(2,4) )
     REF(3) = 0.25*( COD(3,2) + COD(3,3) - COD(3,1) - COD(3,4) )
@@ -508,7 +508,7 @@ contains
           HS(3) =  0.25*RP
           HS(4) =  0.25*RM
 
-          !* COVARIANT BASE VECTOR AT A GAUSS INTEGRARION POINT
+          !* COVARIANT BASE VECTOR AT A GAUSS INTEGRATION POINT
           do I = 1, 3
             G1(I) = 0.0
             G2(I) = 0.0

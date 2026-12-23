@@ -37,7 +37,7 @@ void CNFDB_506::Read(CNFData *nfd) {
 
   if (eq_n == 0) return;
 
-  // for number of coefficiency in equation
+  // for number of coefficients in equation
   read_num_co(nfd, eq_n, num_co);
   // for num_co records
   read_num_co_list(nfd, eq_n, num_co_list);
@@ -121,7 +121,7 @@ void CNFDB_506::WriteData(class CNFData *nfd, FILE *fp) {
 
   if (eq_n == 0) return;
 
-  // for number of coefficiency in equation
+  // for number of coefficients in equation
   write_num_co(nfd, fp, num_co);
   // for num_co records
   write_num_co_list(nfd, fp, num_co_list);

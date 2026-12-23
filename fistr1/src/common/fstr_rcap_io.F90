@@ -74,7 +74,7 @@ contains
     fstrCPL%trac = 0.0d0
     fstrCPL%index = -1
 
-    write(IDBG,*) "fstr_rcap_initialize: calling rcapf_get_mathcing_node_id"
+    write(IDBG,*) "fstr_rcap_initialize: calling rcapf_get_matching_node_id"
 
     t_s = hecmw_Wtime()
     call rcapf_get_matching_node_id( fstrCPL%coupled_node, fstrCPL%coupled_node_n )

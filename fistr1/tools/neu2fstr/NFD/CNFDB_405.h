@@ -11,7 +11,7 @@
 
 #include "CNFDataBlock.h"
 
-// 405 Coordnate Systems
+// 405 Coordinate Systems
 class CNFDB_405 : public CNFDataBlock {
  public:
   CNFDB_405();

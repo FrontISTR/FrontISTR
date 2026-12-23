@@ -316,7 +316,7 @@ contains
     ! I/F VARIABLES
     integer(kind=kint), intent(in) :: ETYPE,NN
     real(kind=kreal),intent(in)    :: XX(NN),YY(NN),TT(NN),T0(NN),PARAM1
-    type(tGaussStatus), intent(in) :: gausses(:)          !< status of qudrature points
+    type(tGaussStatus), intent(in) :: gausses(:)          !< status of quadrature points
     real(kind=kreal),intent(out)   :: VECT(NN*2)
     integer(kind=kint) ISET
     ! LOCAL VARIABLES
@@ -485,11 +485,11 @@ contains
       ttn = dot_product(TN(:), H(:))
       if( dabs(ttc-tt0) > 1.d-14 ) then
         ina(1) = ttc
-        call fetch_TableData( MC_THEMOEXP, gausses(LX)%pMaterial%dict, outa(:), ierr, ina )
+        call fetch_TableData( MC_THERMOEXP, gausses(LX)%pMaterial%dict, outa(:), ierr, ina )
         if( ierr ) outa(1) = gausses(LX)%pMaterial%variables(M_EXPANSION)
         alp = outa(1)
         ina(1) = tt0
-        call fetch_TableData( MC_THEMOEXP, gausses(LX)%pMaterial%dict, outa(:), ierr, ina )
+        call fetch_TableData( MC_THERMOEXP, gausses(LX)%pMaterial%dict, outa(:), ierr, ina )
         if( ierr ) outa(1) = gausses(LX)%pMaterial%variables(M_EXPANSION)
         alp0 = outa(1)
         EPSTH(1:2)=alp*(ttc-reftemp)-alp0*(tt0-reftemp)

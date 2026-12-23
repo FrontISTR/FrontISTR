@@ -34,7 +34,7 @@
 const double DefaultCNFDataVersion = 8.0;
 
 // results of ReadLine method
-const int READLINE_SUCESS    = 1;
+const int READLINE_SUCCESS   = 1;
 const int READLINE_SEPARATOR = -1;
 const int READLINE_EOF       = -2;
 const int READLINE_ERROR     = 0;
@@ -62,19 +62,19 @@ class CNFData {
 // CAUTION) No storage for CNFDB_100
 //-----------------------------------------------------
 
-#define GENRATE_CODE(x)           \
+#define GENERATE_CODE(x)          \
   std::vector<CNFDB_##x*> DB_##x; \
   void Clear_##x();
 
-  GENRATE_CODE(402)
-  GENRATE_CODE(403)
-  GENRATE_CODE(404)
-  GENRATE_CODE(405)
-  GENRATE_CODE(408)
-  GENRATE_CODE(506)
-  GENRATE_CODE(507)
-  GENRATE_CODE(601)
-#undef GENRATE_CODE
+  GENERATE_CODE(402)
+  GENERATE_CODE(403)
+  GENERATE_CODE(404)
+  GENERATE_CODE(405)
+  GENERATE_CODE(408)
+  GENERATE_CODE(506)
+  GENERATE_CODE(507)
+  GENERATE_CODE(601)
+#undef GENERATE_CODE
 
  public:
   //-----------------------------------------------------

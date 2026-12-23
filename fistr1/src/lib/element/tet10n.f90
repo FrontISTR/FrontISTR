@@ -3,7 +3,7 @@
 ! This software is released under the MIT License, see LICENSE.txt
 !-------------------------------------------------------------------------------
 !> \brief  This module contains functions for interpolation in 10 node
-!!    tetrahedron element (Langrange  interpolation)
+!!    tetrahedron element (Lagrange  interpolation)
 module shape_tet10n
   integer, parameter, private :: kreal = kind(0.0d0)
 

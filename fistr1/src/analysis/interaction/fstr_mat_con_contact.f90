@@ -289,7 +289,7 @@ contains
 
   end subroutine fstr_copy_lagrange_contact
 
-  !> \brief this function judges whether sitiffness matrix is symmetric or not
+  !> \brief this function judges whether stiffness matrix is symmetric or not
   logical function fstr_is_matrixStruct_symmetric(fstrSOLID,hecMESH)
 
     type(fstr_solid )        :: fstrSOLID

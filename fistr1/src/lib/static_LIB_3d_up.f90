@@ -25,14 +25,14 @@ contains
     integer(kind=kint), intent(in)  :: etype                   !< element type
     integer(kind=kint), intent(in)  :: nn                      !< number of elemental nodes
     real(kind=kreal),   intent(in)  :: ecoord(3, nn)           !< coordinates of elemental nodes
-    type(tGaussStatus), intent(in)  :: gausses(:)              !< status of qudrature points
+    type(tGaussStatus), intent(in)  :: gausses(:)              !< status of quadrature points
     real(kind=kreal),   intent(out) :: stiff(:, :)             !< stiff matrix
     integer(kind=kint), intent(in)  :: cdsys_ID
     real(kind=kreal), intent(inout) :: coords(3, 3)            !< variables to define material coordinate system
     real(kind=kreal),   intent(in)  :: time                    !< current time
     real(kind=kreal),   intent(in)  :: tincr                   !< time increment
     integer(kind=kint), intent(in)  :: nn_p                    !< number of elemental pressure nodes
-    real(kind=kreal),   intent(in), optional :: u(:, :)        !< nodal displacemwent
+    real(kind=kreal),   intent(in), optional :: u(:, :)        !< nodal displacement
     real(kind=kreal),   intent(in), optional :: temperature(nn) !< temperature
 
     integer(kind=kint) :: flag
@@ -301,13 +301,13 @@ contains
     integer(kind=kint), intent(in)    :: etype          !< \param [in] element type
     integer(kind=kint), intent(in)    :: nn             !< \param [in] number of elemental nodes
     real(kind=kreal),   intent(in)    :: ecoord(3, nn)  !< \param [in] coordinates of elemental nodes
-    real(kind=kreal),   intent(in)    :: u(3, nn)       !< \param [in] nodal dislplacements
+    real(kind=kreal),   intent(in)    :: u(3, nn)       !< \param [in] nodal displacements
     real(kind=kreal),   intent(in)    :: du(3, nn)      !< \param [in] nodal displacement increment of the step
     real(kind=kreal),   intent(in)    :: ddu(3, nn)     !< \param [in] nodal displacement increment of the iteration
     integer(kind=kint), intent(in)    :: cdsys_ID
     real(kind=kreal), intent(inout)   :: coords(3, 3)   !< variables to define material coordinate system
     real(kind=kreal),   intent(out)   :: qf(nn*3)       !< \param [out] Internal Force
-    type(tGaussStatus), intent(inout) :: gausses(:)     !< \param [out] status of qudrature points
+    type(tGaussStatus), intent(inout) :: gausses(:)     !< \param [out] status of quadrature points
     integer, intent(in)               :: iter
     real(kind=kreal),   intent(in)    :: time           !< current time
     real(kind=kreal),   intent(in)    :: tincr          !< time increment
@@ -404,7 +404,7 @@ contains
         call MatlMatrix_up( gausses(lx), D3, d, d2, alpha_inv, g, time, tincr, coordsys, ttc )
         if( ( iter <= 1 ) .or. ( flag == TOTALLAG ) ) then
           ina(1) = ttc
-          call fetch_TableData( MC_THEMOEXP, gausses(lx)%pMaterial%dict, outa, ierr, ina )
+          call fetch_TableData( MC_THERMOEXP, gausses(lx)%pMaterial%dict, outa, ierr, ina )
           if( ierr ) outa(1) = gausses(lx)%pMaterial%variables(M_EXPANSION)
           epsth(1:3) = outa(1)*( ttc-tt0 )
         end if
@@ -574,7 +574,7 @@ contains
         tt0 = dot_product( t0, spfunc )
         if( ( iter <= 1 ) .or. ( flag == TOTALLAG ) ) then
           ina(1) = ttc
-          call fetch_TableData( MC_THEMOEXP, gausses(lx)%pMaterial%dict, outa, ierr, ina )
+          call fetch_TableData( MC_THERMOEXP, gausses(lx)%pMaterial%dict, outa, ierr, ina )
           if( ierr ) outa(1) = gausses(lx)%pMaterial%variables(M_EXPANSION)
           epsth(1:3) = outa(1)*( ttc-tt0 )
         end if

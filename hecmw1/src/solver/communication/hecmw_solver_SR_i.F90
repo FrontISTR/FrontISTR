@@ -44,7 +44,7 @@ contains
 
     integer(kind=kint ), save :: NFLAG
     data NFLAG/0/
-    ! local valiables
+    ! local variables
     integer(kind=kint ) :: neib,istart,inum,k,ii,kk,ierr,nreq1,nreq2
     !C
     !C-- INIT.
@@ -132,7 +132,7 @@ contains
     integer(kind=kint ), dimension(:  ), allocatable :: req1
     integer(kind=kint ), dimension(:  ), allocatable :: req2
 
-    ! local valiables
+    ! local variables
     integer(kind=kint ) :: neib,istart,inum,k,kk,ii,ierr,nreq1,nreq2
     !C
     !C-- INIT.

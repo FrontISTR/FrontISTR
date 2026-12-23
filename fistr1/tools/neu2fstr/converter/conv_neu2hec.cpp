@@ -564,7 +564,7 @@ static void SetMaterial(CNFData &neu, CHECData &hec) {
 
 //-----------------------------------------------------------------------------
 // SECTION
-// CAUTIION) Execute after SetElement
+// CAUTION) Execute after SetElement
 //-----------------------------------------------------------------------------
 
 static bool exist_elem_sec(CHECData &hec, int sec_id) {

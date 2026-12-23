@@ -162,8 +162,8 @@ contains
     real(kind=kreal), intent(out)     :: det
     real(kind=kreal), intent(out)     :: u(:,:)
     real(kind=kreal), intent(out)     :: du(:,:)
-    real(kind=kreal), intent(in)      :: tmpu(:,:)          !< nodal displacemwent
-    real(kind=kreal), intent(in), optional   :: tmpdu(:,:)         !< nodal displacemwent
+    real(kind=kreal), intent(in)      :: tmpu(:,:)          !< nodal displacement
+    real(kind=kreal), intent(in), optional   :: tmpdu(:,:)         !< nodal displacement
     real(kind=kreal), intent(out), optional  :: gderiv1(nn, 3)
 
     integer(kind=kint) :: i, j, LX
@@ -283,14 +283,14 @@ contains
     integer(kind=kint), intent(inout)  :: nn                  !< number of elemental nodes
     integer(kind=kint), intent(inout)  :: nodlocal(:)         !< node id ( used to compress data )
     real(kind=kreal),   intent(in)  :: ecoord(3,nn)           !< coordinates of elemental nodes
-    type(tGaussStatus), intent(in)  :: gausses(:)             !< status of qudrature points
+    type(tGaussStatus), intent(in)  :: gausses(:)             !< status of quadrature points
     real(kind=kreal),   intent(out) :: stiff(:,:)             !< stiff matrix
     integer(kind=kint), intent(in)  :: cdsys_ID
-    real(kind=kreal), intent(inout) :: coords(3,3)            !< variables to define matreial coordinate system
+    real(kind=kreal), intent(inout) :: coords(3,3)            !< variables to define material coordinate system
     real(kind=kreal), intent(in)    :: time                   !< current time
     real(kind=kreal), intent(in)    :: tincr                  !< time increment
     real(kind=kreal), intent(in)    :: temperature(nn) !< temperature
-    real(kind=kreal), intent(in), optional :: tmpu(:,:)       !< nodal displacemwent
+    real(kind=kreal), intent(in), optional :: tmpu(:,:)       !< nodal displacement
 
     !---------------------------------------------------------------------
 
@@ -465,12 +465,12 @@ contains
     integer(kind=kint), intent(inout) :: nn            !< \param [in] number of elemental nodes
     integer(kind=kint), intent(inout) :: nodlocal(:)   !< \param [inout] node id ( used to compress data )
     real(kind=kreal), intent(in)      :: ecoord(3, nn) !< \param [in] coordinates of elemental nodes
-    real(kind=kreal), intent(in)      :: u(3, nn)      !< \param [in] nodal dislplacements
+    real(kind=kreal), intent(in)      :: u(3, nn)      !< \param [in] nodal displacements
     real(kind=kreal), intent(in)      :: ddu(3, nn)    !< \param [in] nodal displacement
     integer(kind=kint), intent(in)    :: cdsys_ID
-    real(kind=kreal), intent(inout)   :: coords(3, 3)  !< variables to define matreial coordinate system
+    real(kind=kreal), intent(inout)   :: coords(3, 3)  !< variables to define material coordinate system
     real(kind=kreal), intent(out)     :: qf(nn*3)      !< \param [out] Internal Force
-    type(tGaussStatus), intent(inout) :: gausses(:)    !< \param [out] status of qudrature points
+    type(tGaussStatus), intent(inout) :: gausses(:)    !< \param [out] status of quadrature points
     real(kind=kreal), intent(in)      :: time          !< current time
     real(kind=kreal), intent(in)      :: tincr         !< time increment
     real(kind=kreal), intent(in)      :: TT(nn)   !< current temperature
@@ -480,7 +480,7 @@ contains
 
     real(kind=kreal), intent(out)     :: strain_energy !< integrated energy of the smoothing region
 
-    ! LCOAL VARIAVLES
+    ! LOCAL VARIABLES
     integer(kind=kint) :: flag
     integer(kind=kint), parameter :: ndof = 3
     real(kind=kreal)   :: B(6,ndof*nn), B1(6,ndof*nn), ina(1)

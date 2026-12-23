@@ -4,7 +4,7 @@
 !WRITE,RESULT
 !WRITE,VISUAL
 ## Solver Control
-### Boundary Conditon
+### Boundary Condition
 !BOUNDARY, GRPID=1
   B1_S1, 3, 3, 0.0
   B1_S3, 2, 2, 0.0

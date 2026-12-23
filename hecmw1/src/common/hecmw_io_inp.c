@@ -1527,7 +1527,7 @@ static int read_elset(void) {
         if (read_elset_param_elset(elset, sizeof(elset), &isAll)) return -1;
         flag_elset = 1;
       } else if (token == HECMW_INPLEX_K_GENERATE) {
-        /* oprtional */
+        /* optional */
         flag_generate = 1;
       } else {
         set_err_token(token, HECMW_IO_INP_E0500, "Unknown parameter");
@@ -2326,7 +2326,7 @@ static int read_initial(void) {
         }
         flag_type = 1;
       } else if (token == HECMW_INPLEX_K_INPUT) {
-        /* oprtional */
+        /* optional */
         if (read_input(HECMW_IO_INP_E1000)) return -1;
         flag_input = 1;
       } else {
@@ -3194,7 +3194,7 @@ static int read_nset(void) {
         if (read_nset_param_nset(nset, sizeof(nset), &isAll)) return -1;
         flag_nset = 1;
       } else if (token == HECMW_INPLEX_K_GENERATE) {
-        /* oprtional */
+        /* optional */
         flag_generate = 1;
       } else if (token == HECMW_INPLEX_K_UNSORTED) {
         /* optional */

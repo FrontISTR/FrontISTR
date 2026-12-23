@@ -78,7 +78,7 @@ contains
   end subroutine get_rotcenter_coord
 
   !C***
-  !> This subrouitne set velocity boundary condition in dynamic analysis
+  !> This subroutine set velocity boundary condition in dynamic analysis
   !C***
 
   subroutine DYNAMIC_MAT_ASS_BC_VL(cstep, hecMESH, hecMAT, fstrSOLID, fstrDYNAMIC, fstrPARAM, hecEBC, &

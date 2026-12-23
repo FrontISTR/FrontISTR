@@ -3,7 +3,7 @@
 ! This software is released under the MIT License, see LICENSE.txt
 !-------------------------------------------------------------------------------
 !> \brief  This module manages surface elements in 3D
-!>  It provides basic definition of surface elements (trianglar and quadrilateral)
+!>  It provides basic definition of surface elements (triangular and quadrilateral)
 !!  and functions for fetching its neighborhood information
 module mSurfElement
   use hecmw_util

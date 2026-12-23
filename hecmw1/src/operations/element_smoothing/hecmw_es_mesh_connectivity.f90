@@ -294,7 +294,7 @@ contains
 
   end subroutine
 
-  subroutine add_elemments_smoothed_by_node( hecMESH, n_elem_ori, is_selem_list )
+  subroutine add_elements_smoothed_by_node( hecMESH, n_elem_ori, is_selem_list )
     type(hecmwST_local_mesh),target  :: hecMESH
     integer(kind=kint), intent(in)   :: n_elem_ori
     logical, allocatable, intent(in) :: is_selem_list(:)
@@ -467,7 +467,7 @@ contains
 
   end subroutine
 
-  subroutine add_elemments_smoothed_by_edge( hecMESH, n_elem_ori, is_selem_list )
+  subroutine add_elements_smoothed_by_edge( hecMESH, n_elem_ori, is_selem_list )
     type(hecmwST_local_mesh),target :: hecMESH
     integer(kind=kint), intent(in)  :: n_elem_ori
     logical, allocatable, intent(in) :: is_selem_list(:)
@@ -505,9 +505,9 @@ contains
 
     n_elem_ori = hecMESH%n_elem
 
-    call add_elemments_smoothed_by_node( hecMESH, n_elem_ori, is_selem_list )
+    call add_elements_smoothed_by_node( hecMESH, n_elem_ori, is_selem_list )
 
-    call add_elemments_smoothed_by_edge( hecMESH, n_elem_ori, is_selem_list )
+    call add_elements_smoothed_by_edge( hecMESH, n_elem_ori, is_selem_list )
 
   end subroutine
 

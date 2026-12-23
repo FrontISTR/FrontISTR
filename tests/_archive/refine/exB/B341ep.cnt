@@ -14,7 +14,7 @@
 !STEP, SUBSTEPS = 2
   BOUNDARY,    1
   LOAD,        1
-!WRITE,RESULT,FREQENCY=2
+!WRITE,RESULT,FREQUENCY=2
 !NODE_OUTPUT
    STRAIN
    STRESS
@@ -26,7 +26,7 @@
   10000,   1, 10, 10
  1.0e-8, 1.0, 0.0
 !WRITE,VISUAL
-!VISUAL,metod=PSR
+!VISUAL,method=PSR
 !surface_num=1
 !surface 1
 !output_type=VTK

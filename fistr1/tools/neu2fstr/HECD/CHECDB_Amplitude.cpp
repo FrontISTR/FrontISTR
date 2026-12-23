@@ -16,7 +16,7 @@ CHECDB_Amplitude::CHECDB_Amplitude()
   name[0] = 0;
   snprintf(definition, sizeof(definition), "TABULAR");
   snprintf(time, sizeof(time), "STEP TIME");
-  snprintf(value, sizeof(value), "RLATIVE");
+  snprintf(value, sizeof(value), "RELATIVE");
 }
 
 CHECDB_Amplitude::~CHECDB_Amplitude() {}

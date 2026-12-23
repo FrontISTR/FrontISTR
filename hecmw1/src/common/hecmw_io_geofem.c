@@ -268,7 +268,7 @@ static int read_elem(void) {
       return -1;
     }
 
-    /* add element to eroup */
+    /* add element to egroup */
     if (HECMW_io_add_egrp("ALL", 1, &id) < 0) { /* always add to 'ALL' */
       return -1;
     }

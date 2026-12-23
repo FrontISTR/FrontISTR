@@ -40,7 +40,7 @@ contains
     type(hecmwST_local_mesh) :: hecMESH    ! local mesh
     integer(kind=kint) :: ngrpid           ! node group id
     integer(kind=kint) :: idof             ! dof to be returned
-    integer(kind=kint) :: ndof             ! dof of noval value
+    integer(kind=kint) :: ndof             ! dof of nodal value
     real(kind=kreal), pointer :: vector(:) ! nodal value vector (size=nodf*hecMESH&n_node)
     real(kind=kreal) :: hecmw_ngrp_get_totalvalue
 

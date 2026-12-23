@@ -167,7 +167,7 @@ module hecmw_util
   end type hecmwST_node_grp
 
   !C      for hecmwST_node_grp%bc_grp_type
-  integer(kind=kint),parameter :: HECMW_BCGRPTYPE_DESPLACEMENT = 1
+  integer(kind=kint),parameter :: HECMW_BCGRPTYPE_DISPLACEMENT = 1
   integer(kind=kint),parameter :: HECMW_BCGRPTYPE_FLUX         = 2
   !C===
 
@@ -189,7 +189,7 @@ module hecmw_util
   end type hecmwST_elem_grp
 
   !C      for hecmwST_elem_grp%bc_grp_type
-  !C        integer(kind=kint),parameter :: HECMW_BCGRPTYPE_DESPLACEMENT = 1
+  !C        integer(kind=kint),parameter :: HECMW_BCGRPTYPE_DISPLACEMENT = 1
   !C        integer(kind=kint),parameter :: HECMW_BCGRPTYPE_FLUX         = 2
   !C===
 
@@ -211,7 +211,7 @@ module hecmw_util
   end type hecmwST_surf_grp
 
   !C      for hecmwST_surf_grp%bc_grp_type
-  !C        integer(kind=kint),parameter :: HECMW_BCGRPTYPE_DESPLACEMENT = 1
+  !C        integer(kind=kint),parameter :: HECMW_BCGRPTYPE_DISPLACEMENT = 1
   !C        integer(kind=kint),parameter :: HECMW_BCGRPTYPE_FLUX         = 2
   !C
 

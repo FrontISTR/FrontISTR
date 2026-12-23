@@ -84,7 +84,7 @@ contains
         D(3,1)=0.d0
         D(3,2)=0.d0
         D(3,3)=COEF2
-      case (AxisSymetric)
+      case (AxisSymmetric)
         COEF1=EE*(1.d0-PP)/((1.d0+PP)*(1.d0-2.d0*PP))
         COEF2=(1.d0-2.d0*PP)/(2.d0*(1.d0-PP))
         D(1,1)=COEF1
@@ -272,7 +272,7 @@ contains
     integer, intent(in)             :: sectType, n_layer
     real(kind = kreal), intent(out) :: c(:, :, :, :)
     real(kind = kreal), intent(in)  :: e1_hat(3), e2_hat(3), e3_hat(3) !< local Orthonormal frame
-    real(kind = kreal), intent(in)  :: cg1(3), cg2(3), cg3(3)            !< contravaraint frame
+    real(kind = kreal), intent(in)  :: cg1(3), cg2(3), cg3(3)            !< contravariant frame
     real(kind = kreal), intent(out) :: alpha
     real(kind = kreal), intent(in), optional :: cdsys(3, 3)
 

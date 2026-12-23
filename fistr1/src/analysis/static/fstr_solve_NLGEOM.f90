@@ -2,7 +2,7 @@
 ! Copyright (c) 2019 FrontISTR Commons
 ! This software is released under the MIT License, see LICENSE.txt
 !-------------------------------------------------------------------------------
-!> \brief This module provides main suboruitne for nonliear calculation.
+!> \brief This module provides main subroutine for nonlinear calculation.
 
 module m_fstr_solve_NLGEOM
   use m_fstr
@@ -25,7 +25,7 @@ contains
 
   !======================================================================!
   !> \brief This module provides main subroutine for nonlinear calculation.
-  !>  \author     K. Sato(Advancesoft), X. YUAN(AdavanceSoft)
+  !>  \author     K. Sato(Advancesoft), X. YUAN(AdvanceSoft)
   !>              Z. Sun(ASTOM)/2010/11
   !>  \date       2009/08/31
   !>  \version    0.00
@@ -156,7 +156,7 @@ contains
 
         time_1 = hecmw_Wtime()
 
-        ! analysis algorithm ( Newton-Rapshon Method )
+        ! analysis algorithm ( Newton-Raphson Method )
         if( .not. is_interaction_active ) then
           if( fstrPARAM%nlsolver_method == knsmNEWTON ) then
             call fstr_Newton( tot_step, hecMESH, hecMAT, fstrSOLID, fstrPARAM,   &

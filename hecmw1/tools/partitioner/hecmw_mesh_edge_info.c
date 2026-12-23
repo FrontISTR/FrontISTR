@@ -1336,10 +1336,10 @@ extern int HECMW_mesh_edge_info(struct hecmwST_local_mesh *local_mesh,
         if (edge_info_hex2(local_mesh, is, ie)) goto error;
         break;
 
-      case HECMW_ETYPE_MST1: /* triangluar master-slave type ( 1st order ) */
+      case HECMW_ETYPE_MST1: /* triangular master-slave type ( 1st order ) */
         if (edge_info_mst1(local_mesh, is, ie)) goto error;
         break;
-      case HECMW_ETYPE_MST2: /* triangluar master-slave type ( 2nd order ) */
+      case HECMW_ETYPE_MST2: /* triangular master-slave type ( 2nd order ) */
         if (edge_info_mst2(local_mesh, is, ie)) goto error;
         break;
       case HECMW_ETYPE_MSQ1: /* quadrilateral master-slave type ( 1st order ) */
@@ -1351,7 +1351,7 @@ extern int HECMW_mesh_edge_info(struct hecmwST_local_mesh *local_mesh,
       case HECMW_ETYPE_JTT1: /* triangular interface ( 1st order ) */
         if (edge_info_jtt1(local_mesh, is, ie)) goto error;
         break;
-      case HECMW_ETYPE_JTT2: /* triangluar interface ( 2nd order ) */
+      case HECMW_ETYPE_JTT2: /* triangular interface ( 2nd order ) */
         if (edge_info_jtt2(local_mesh, is, ie)) goto error;
         break;
       case HECMW_ETYPE_JTQ1: /* quadrilateral interface ( 1st order ) */
@@ -1371,7 +1371,7 @@ extern int HECMW_mesh_edge_info(struct hecmwST_local_mesh *local_mesh,
         if (edge_info_bem3(local_mesh, is, ie)) goto error;
         break;
 
-      case HECMW_ETYPE_SHT1: /* triangluar shell ( 1st order ) */
+      case HECMW_ETYPE_SHT1: /* triangular shell ( 1st order ) */
         if (edge_info_sht1(local_mesh, is, ie)) goto error;
         break;
       case HECMW_ETYPE_SHT2: /* triangular shell ( 2nd order ) */
@@ -1386,7 +1386,7 @@ extern int HECMW_mesh_edge_info(struct hecmwST_local_mesh *local_mesh,
       case HECMW_ETYPE_SHQ3: /* quadrilateral shell ( 9 nodes ) */
         if (edge_info_shq3(local_mesh, is, ie)) goto error;
         break;
-      case HECMW_ETYPE_SHT6: /* triangluar shell ( Mixed solid ) */
+      case HECMW_ETYPE_SHT6: /* triangular shell ( Mixed solid ) */
         if (edge_info_sht6(local_mesh, is, ie)) goto error;
         break;
       case HECMW_ETYPE_SHQ8: /* quadrilateral shell ( Mixed solid ) */

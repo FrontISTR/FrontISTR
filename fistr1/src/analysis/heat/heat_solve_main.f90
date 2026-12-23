@@ -24,7 +24,7 @@ contains
     type(fstr_param)          :: fstrPARAM
     type(hecmwST_local_mesh), pointer :: hecMESHmpc
     type(hecmwST_matrix), pointer :: hecMATmpc
-    logical :: is_congerged
+    logical :: is_converged
 
     if( fstrHEAT%elemact%ELEMACT_egrp_tot>0 ) &
       &  call fstr_update_elemact_heat( hecMESH, fstrHEAT%elemact, next_time, fstrSOLID%elements )
@@ -56,13 +56,13 @@ contains
       if( fstrHEAT%elemact%ELEMACT_egrp_tot>0 ) &
         &  call fstr_updatedof_elemact( 1, hecMESH, fstrSOLID%elements, fstrHEAT%TEMP0, fstrHEAT%TEMP )
 
-      call heat_check_convergence(hecMESH, fstrHEAT, fstrPARAM, ISTEP, iterALL, is_congerged)
+      call heat_check_convergence(hecMESH, fstrHEAT, fstrPARAM, ISTEP, iterALL, is_converged)
 
-      if(is_congerged .or. fstrHEAT%is_iter_max_limit .or. fstrHEAT%beta == 0.0d0) exit
+      if(is_converged .or. fstrHEAT%is_iter_max_limit .or. fstrHEAT%beta == 0.0d0) exit
     enddo
   end subroutine heat_solve_main
 
-  subroutine heat_check_convergence(hecMESH, fstrHEAT, fstrPARAM, ISTEP, iterALL, is_congerged)
+  subroutine heat_check_convergence(hecMESH, fstrHEAT, fstrPARAM, ISTEP, iterALL, is_converged)
     use m_fstr
     implicit none
     integer(kind=kint) :: i, iterALL, iter_max, ISTEP
@@ -70,9 +70,9 @@ contains
     type(hecmwST_local_mesh)  :: hecMESH
     type(fstr_heat)           :: fstrHEAT
     type(fstr_param)          :: fstrPARAM
-    logical :: is_congerged
+    logical :: is_converged
 
-    is_congerged = .false.
+    is_converged = .false.
     fstrHEAT%is_iter_max_limit = .false.
     iter_max = fstrHEAT%itmax(ISTEP)
     iter_eps = fstrHEAT%eps(ISTEP)
@@ -90,7 +90,7 @@ contains
 
     if(val < iter_eps)then
       if(hecMESH%my_rank == 0) write(IMSG,*) ' !!! CONVERGENCE ACHIEVED '
-      is_congerged = .true.
+      is_converged = .true.
     else if(iter_max <= iterALL)then
       if(hecMESH%my_rank == 0) write(*,*) ' !!! ITERATION COUNT OVER : MAX = ', iter_max
       fstrHEAT%is_iter_max_limit = .true.

@@ -35,7 +35,7 @@ module mMechGauss
     integer                     :: etype                 !< element's type
     integer                     :: iset                  !< plane strain, stress etc
     real(kind=kreal), pointer   :: equiForces(:) => null()  !< equivalent forces
-    type(tGaussStatus), pointer :: gausses(:) => null()  !< info of qudrature points
+    type(tGaussStatus), pointer :: gausses(:) => null()  !< info of quadrature points
     type(tGaussStatus), pointer :: shell_layer_gausses(:) => null()  !< shell layer/thickness quadrature histories
     integer(kind=kint)          :: shell_nlayer = 0       !< number of shell material layers with history
     integer(kind=kint)          :: shell_nthick = 0       !< number of thickness quadrature points per layer

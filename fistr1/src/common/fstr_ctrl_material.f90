@@ -1186,7 +1186,7 @@ contains
     if( ipt==1 ) then
       matval(M_EXPANSION) = fval(1,1)
       call init_table( mttable,depends, 1+depends, n, fval )
-      call dict_add_key( dict, MC_THEMOEXP, mttable )
+      call dict_add_key( dict, MC_THERMOEXP, mttable )
       call dict_delete_key( dict, MC_ORTHOEXP )
     else
       call init_table( mttable, depends, 3+depends,n, fval )
@@ -1347,7 +1347,7 @@ contains
         end block
       endif
       if( fstr_ctrl_get_FLUID ==0 ) then
-        matval(M_VISCOCITY) = fval(1,1)
+        matval(M_VISCOSITY) = fval(1,1)
         call init_table( mattable, depends, 1+depends,n, fval )
         call dict_add_key( dict, MC_INCOMP_NEWTONIAN, mattable )
         !         call print_table( mattable, 6 ); pause

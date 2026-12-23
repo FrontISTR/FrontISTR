@@ -101,7 +101,7 @@ contains
     inv2b = inv2*inv33*inv33
     inv3b = dsqrt(inv3)
 
-    !   --- first derivative the reduced c-invarians w.r.t. c(i,j)
+    !   --- first derivative the reduced c-invariants w.r.t. c(i,j)
     do i=1,3
       do j=1,3
         dibdc(i,j,1) = -inv33**4*inv1*didc(i,j,3)/3.d0 + inv33*didc(i,j,1)
@@ -163,7 +163,7 @@ contains
     inv4b = inv33*inv4 ! I4
     inv4d3 = inv4/inv3   ! I4*I_3^{-1}
 
-    !   --- first derivative the reduced 4th c-invarians w.r.t. c(i,j)
+    !   --- first derivative the reduced 4th c-invariants w.r.t. c(i,j)
     do i=1,3
       do j=1,3
         dibdc_ani(i,j) = inv33*( (-1.d0/3.d0)*didc_3(i,j)*inv4d3+direction(i)*direction(j) )
@@ -193,7 +193,7 @@ contains
   !
   !-------------------------------------------------------------------------------
   subroutine calElasticArrudaBoyce( matl, cijkl, strain )
-    type( tMaterial ), intent(in) :: matl             !< material rpoperties
+    type( tMaterial ), intent(in) :: matl             !< material properties
     real(kind=kreal), intent(out) :: cijkl(3,3,3,3)   !< constitutive relation
     real(kind=kreal), intent(in)  :: strain(6)        !< Cauchy-Lagrange strain tensor
 
@@ -236,7 +236,7 @@ contains
   end subroutine calElasticArrudaBoyce
 
   !-------------------------------------------------------------------------------
-  !> This subroutine provides to update stress and strain for Arrude-Royce material
+  !> This subroutine provides to update stress and strain for Arruda-Boyce material
   subroutine calUpdateElasticArrudaBoyce( matl, dstrain, dstress )
     type( tMaterial ), intent(in) :: matl         !> material properties
     real(kind=kreal), intent(out) :: dstress(6)   !> Cauchy-Green strain
@@ -284,7 +284,7 @@ contains
   !> This subroutine provides elastic tangent coefficient for Mooney-Rivlin hyperelastic material
   !-------------------------------------------------------------------------------
   subroutine calElasticMooneyRivlin( matl, cijkl, strain, hdflag )
-    type( tMaterial ), intent(in) :: matl             !< material rpoperties
+    type( tMaterial ), intent(in) :: matl             !< material properties
     real(kind=kreal), intent(out) :: cijkl(3,3,3,3)   !< constitutive relation
     real(kind=kreal), intent(in)  :: strain(6)        !< Cauchy-Lagrange strain tensor
     integer(kind=kint), intent(in), optional :: hdflag  !> return only hyd and dev term if specified
@@ -339,7 +339,7 @@ contains
   subroutine calUpdateElasticMooneyRivlin( matl, strain, stress, strain_energy, hdflag )
     type( tMaterial ), intent(in) :: matl        !< material properties
     real(kind=kreal), intent(out) :: stress(6)   !< 2nd Piola-Kirchhoff stress
-    real(kind=kreal), intent(in)  :: strain(6)   !< Green-Lagrangen strain
+    real(kind=kreal), intent(in)  :: strain(6)   !< Green-Lagrange strain
     real(kind=kreal), intent(out) :: strain_energy   !< strain energy
     integer(kind=kint), intent(in), optional :: hdflag  !> return only hyd and dev term if specified
 
@@ -396,7 +396,7 @@ contains
   !> This subroutine provides elastic tangent coefficient for anisotropic Mooney-Rivlin hyperelastic material
   !-------------------------------------------------------------------------------
   subroutine calElasticMooneyRivlinAniso( matl, cijkl, strain, cdsys, hdflag  )
-    type( tMaterial ), intent(in) :: matl             !< material rpoperties
+    type( tMaterial ), intent(in) :: matl             !< material properties
     real(kind=kreal), intent(out) :: cijkl(3,3,3,3)   !< constitutive relation
     real(kind=kreal), intent(in)  :: strain(6)        !< Cauchy-Lagrange strain tensor
     real(kind=kreal), intent(in)  :: cdsys(3,3) !> material coordinate system
@@ -453,7 +453,7 @@ contains
   subroutine calUpdateElasticMooneyRivlinAniso( matl, strain, stress, strain_energy, cdsys, hdflag  )
     type( tMaterial ), intent(in) :: matl        !< material properties
     real(kind=kreal), intent(out) :: stress(6)   !< 2nd Piola-Kirchhoff stress
-    real(kind=kreal), intent(in)  :: strain(6)   !< Green-Lagrangen strain
+    real(kind=kreal), intent(in)  :: strain(6)   !< Green-Lagrange strain
     real(kind=kreal), intent(out) :: strain_energy   !< strain energy
     real(kind=kreal), intent(in)  :: cdsys(3,3) !> material coordinate system
     integer(kind=kint), intent(in), optional :: hdflag  !> return only hyd and dev term if specified

@@ -233,7 +233,7 @@ contains
     integer, intent(in)            :: nn           !< number of element's nodes
     real(kind=kreal), intent(in)   :: ecoord(3,nn) !< coordinates of elemental nodes
     real(kind=kreal), intent(in)   :: section(:)   !< section parameters
-    real(kind=kreal), intent(in)   :: E,P   !< status of qudrature points
+    real(kind=kreal), intent(in)   :: E,P   !< status of quadrature points
     real(kind=kreal), intent(out)  :: STIFF(nn*6,nn*6)   !< elemental stiff matrix
     integer(kind=kint), intent(in), optional :: formulation
     real(kind=kreal), intent(in), optional :: kappa(2)
@@ -265,14 +265,14 @@ contains
     real(kind=kreal), intent(in)   :: u(6,nn)      !< displacement of elemental nodes
     real(kind=kreal), intent(in)   :: du(6,nn)     !< coordinates of elemental nodes
     real(kind=kreal), intent(in)   :: section(:)   !< section parameters
-    type(tGaussStatus), intent(in) :: gausses(:)         !< status of Gaussian qudrature points
+    type(tGaussStatus), intent(in) :: gausses(:)         !< status of Gaussian quadrature points
     real(kind=kreal), intent(out)  :: QF(nn*6)     !< elemental force matrix
     integer(kind=kint), intent(in), optional :: formulation
     real(kind=kreal), intent(in), optional :: kappa(2)
 
     real(kind=kreal)   :: stiff(nn*6, nn*6), totaldisp(nn*6)
     integer(kind=kint) :: i, j
-    real(kind=kreal)   :: E,P   !< status of qudrature points
+    real(kind=kreal)   :: E,P   !< status of quadrature points
 
     E = gausses(1)%pMaterial%variables(M_YOUNGS)
     P = gausses(1)%pMaterial%variables(M_POISSON)
@@ -654,7 +654,7 @@ contains
 
     ina2(1) = tempc
 
-    call fetch_TableData( MC_THEMOEXP, gausses(1)%pMaterial%dict, outa2(:), ierr, ina2 )
+    call fetch_TableData( MC_THERMOEXP, gausses(1)%pMaterial%dict, outa2(:), ierr, ina2 )
 
     if( ierr ) stop "Fails in fetching expansion coefficient!"
 
@@ -664,7 +664,7 @@ contains
 
     ina2(1) = temp0
 
-    call fetch_TableData( MC_THEMOEXP, gausses(1)%pMaterial%dict, outa2(:), ierr, ina2 )
+    call fetch_TableData( MC_THERMOEXP, gausses(1)%pMaterial%dict, outa2(:), ierr, ina2 )
 
     if( ierr ) stop "Fails in fetching expansion coefficient!"
 

@@ -14,7 +14,7 @@ extern int HECMW_Comm_dup(HECMW_Comm comm, HECMW_Comm *new_comm);
 extern int HECMW_Comm_free(HECMW_Comm *comm);
 
 extern int HECMW_Barrier(HECMW_Comm comm);
-extern int HECMW_Wait(HECMW_Request *request, HECMW_Status *statuse);
+extern int HECMW_Wait(HECMW_Request *request, HECMW_Status *status);
 extern int HECMW_Waitall(int count, HECMW_Request *array_of_requests,
                          HECMW_Status *array_of_statuses);
 extern int HECMW_Bcast(void *buffer, int count, HECMW_Datatype datatype,

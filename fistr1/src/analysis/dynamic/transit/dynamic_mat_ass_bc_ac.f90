@@ -8,7 +8,7 @@ module m_dynamic_mat_ass_bc_ac
 contains
 
   !C***
-  !> This subrouitne set acceleration boundary condition in dynamic analysis
+  !> This subroutine set acceleration boundary condition in dynamic analysis
   !C***
 
   subroutine DYNAMIC_MAT_ASS_BC_AC(cstep, hecMESH, hecMAT, fstrSOLID ,fstrDYNAMIC, fstrPARAM, hecEBC, &

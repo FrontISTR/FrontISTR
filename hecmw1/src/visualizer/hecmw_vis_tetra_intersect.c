@@ -230,7 +230,7 @@ void find_intersection_tetra(Tetra *tetra, double isovalue,
       if (fabs(n_norm) > EPSILON) {
         for (j = 0; j < 3; j++) n_f[j] /= n_norm;
       }
-      /*selce the direction point to inside the element */
+      /*select the direction point to inside the element */
       for (j           = 0; j < 3; j++)
         f_cen_point[j] = (fp[0][j] + fp[1][j] + fp[2][j]) / 3.0;
       for (j = 0; j < 3; j++) c_c[j] = fp[3][j] - f_cen_point[j];
@@ -361,7 +361,7 @@ void find_intersection_tetra(Tetra *tetra, double isovalue,
       if (fabs(n_norm) > EPSILON) {
         for (j = 0; j < 3; j++) n_f[j] /= n_norm;
       }
-      /*selce the direction point to inside the element */
+      /*select the direction point to inside the element */
       for (j           = 0; j < 3; j++)
         f_cen_point[j] = (fp[0][j] + fp[1][j] + fp[2][j]) / 3.0;
       for (j = 0; j < 3; j++) c_c[j] = fp[3][j] - f_cen_point[j];

@@ -156,8 +156,8 @@ void transform2_frame(double coff_matrix[3][3], double view_point[3]) {
   return;
 }
 
-void tranverse_transform(double screen_point[3], double point_s[3],
-                         double inv_matrix[3][3], double point_o[3]) {
+void transverse_transform(double screen_point[3], double point_s[3],
+                          double inv_matrix[3][3], double point_o[3]) {
   int i;
   double xx, yy, zz;
 

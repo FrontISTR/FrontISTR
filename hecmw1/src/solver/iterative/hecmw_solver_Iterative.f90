@@ -267,7 +267,7 @@ contains
     size_vector = kreal*N*NDOF & !> y
                 + kreal*NP*NDOF !> x
     memory_size = size_matrix + size_vector
-    flop_matrix = 2.0d0*NZ*NDOF**2 !> count opetations of add and multiply
+    flop_matrix = 2.0d0*NZ*NDOF**2 !> count operations of add and multiply
 
     call hecmw_allreduce_R1(hecMESH, memory_size, hecmw_sum)
     call hecmw_allreduce_R1(hecMESH, flop_matrix, hecmw_sum)

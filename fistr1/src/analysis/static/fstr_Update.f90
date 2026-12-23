@@ -14,7 +14,7 @@ contains
   !=====================================================================*
   !  UPDATE_C3
   !>  \brief Update displacement, stress, strain and internal forces
-  !>  \author     K. Sato(Advancesoft), X. YUAN(AdavanceSoft)
+  !>  \author     K. Sato(Advancesoft), X. YUAN(AdvanceSoft)
   !>  \version    0.00
   !> \if AS
   !>    \par Subroutine Structure
@@ -22,7 +22,7 @@ contains
   !>    -# Update stress and strain
   !>       \f$ \varepsilon_{n+1}^{(k)} = \varepsilon_{n+1}^{(k-1)} + \delta \varepsilon^{(k)} \f$,
   !>       \f$ \sigma_{n+1}^{(k)} = \sigma_{n+1}^{(k-1)} + \delta \sigma^{(k)} \f$
-  !>    -# Upcate internal (equivalent nodal) force  \f$ Q_{n+1}^{(k-1)} ( u_{n+1}^{(k-1)} ) \f$
+  !>    -# Update internal (equivalent nodal) force  \f$ Q_{n+1}^{(k-1)} ( u_{n+1}^{(k-1)} ) \f$
   !> \endif
   subroutine fstr_UpdateNewton ( hecMESH, hecMAT, fstrSOLID, fstrPARAM, time, tincr,iter, strainEnergy)
     !=====================================================================*
@@ -411,7 +411,7 @@ contains
 
   end subroutine fstr_MapStrainEnergy_C3D4_SESNS
 
-  !> Update elastiplastic status
+  !> Update elastoplastic status
   subroutine fstr_UpdateState( hecMESH, fstrSOLID, tincr)
     use m_fstr
     use m_static_lib

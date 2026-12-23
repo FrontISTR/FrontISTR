@@ -1120,7 +1120,7 @@ contains
     ! --- DISPLACEMENT
     if (fstrSOLID%output_ctrl(4)%outinfo%on(1) ) then
       if(ndof == 4) then
-        ! DIPLACEMENT
+        ! DISPLACEMENT
         ncomp = ncomp + 1
         nn = n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(1), 3 )
         fstrRESULT%nn_dof(ncomp) = nn

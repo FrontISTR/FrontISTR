@@ -1092,7 +1092,7 @@ static void avs_output(struct hecmwST_local_mesh *mesh,
     }
   }
 
-  /* modify element information due to refininer */
+  /* modify element information due to refiner */
   if (mynode == 0) {
     if (modify_element_information(mesh) != 0) {
       printf("###ERROR: modify element information due to refiner \n");

@@ -35,13 +35,13 @@ contains
     integer(kind=kint), intent(in)  :: etype                  !< element type
     integer(kind=kint), intent(in)  :: nn                     !< number of elemental nodes
     real(kind=kreal), intent(in)    :: ecoord(3, nn)          !< coordinates of elemental nodes
-    type(tGaussStatus), intent(in)  :: gausses(:)             !< status of qudrature points
+    type(tGaussStatus), intent(in)  :: gausses(:)             !< status of quadrature points
     real(kind=kreal), intent(out)   :: stiff(:,:)             !< stiff matrix
     integer(kind=kint), intent(in)  :: cdsys_ID
     real(kind=kreal), intent(inout) :: coords(3, 3)           !< variables to define material coordinate system
     real(kind=kreal), intent(in)    :: time                   !< current time
     real(kind=kreal), intent(in)    :: tincr                  !< time increment
-    real(kind=kreal), intent(in), optional :: u(:, :)         !< nodal displacemwent
+    real(kind=kreal), intent(in), optional :: u(:, :)         !< nodal displacement
     real(kind=kreal), intent(in)    :: temperature(nn)        !< temperature
 
     !---------------------------------------------------------------------
@@ -195,7 +195,7 @@ contains
         end do
       end if
 
-    end do ! gauss roop
+    end do ! gauss loop
 
   end subroutine STF_C3D8Bbar
 
@@ -221,12 +221,12 @@ contains
     integer(kind=kint), intent(in)    :: etype         !< \param [in] element type
     integer(kind=kint), intent(in)    :: nn            !< \param [in] number of elemental nodes
     real(kind=kreal), intent(in)      :: ecoord(3, nn) !< \param [in] coordinates of elemental nodes
-    real(kind=kreal), intent(in)      :: u(3, nn)      !< \param [in] nodal dislplacements
+    real(kind=kreal), intent(in)      :: u(3, nn)      !< \param [in] nodal displacements
     real(kind=kreal), intent(in)      :: du(3, nn)     !< \param [in] nodal displacement increment
     integer(kind=kint), intent(in)    :: cdsys_ID
     real(kind=kreal), intent(inout)   :: coords(3, 3)  !< variables to define material coordinate system
     real(kind=kreal), intent(out)     :: qf(nn*3)      !< \param [out] Internal Force
-    type(tGaussStatus), intent(inout) :: gausses(:)    !< \param [out] status of qudrature points
+    type(tGaussStatus), intent(inout) :: gausses(:)    !< \param [out] status of quadrature points
     real(kind=kreal), intent(in)      :: time          !< current time
     real(kind=kreal), intent(in)      :: tincr         !< time increment
     real(kind=kreal), intent(in)      :: TT(nn)        !< current temperature
@@ -458,7 +458,7 @@ contains
 
   end subroutine Update_C3D8Bbar
 
-  !> This subroutien calculate thermal loading
+  !> This subroutine calculate thermal loading
   !----------------------------------------------------------------------*
   subroutine TLOAD_C3D8Bbar                    &
       (etype, nn, XX, YY, ZZ, TT, T0, reftemp,  &
@@ -474,7 +474,7 @@ contains
 
     integer(kind=kint), parameter   :: ndof = 3
     integer(kind=kint), intent(in)  :: etype, nn
-    type(tGaussStatus), intent(in)  :: gausses(:)             !< status of qudrature points
+    type(tGaussStatus), intent(in)  :: gausses(:)             !< status of quadrature points
     real(kind=kreal), intent(in)    :: XX(nn), YY(nn), ZZ(nn)
     real(kind=kreal), intent(in)    :: TT(nn), T0(nn), reftemp
     real(kind=kreal), intent(out)   :: VECT(nn*ndof)
@@ -566,7 +566,7 @@ contains
         call fetch_TableData( MC_ORTHOEXP, gausses(LX)%pMaterial%dict, alpo(:), ierr, ina )
         if( ierr ) stop "Fails in fetching orthotropic expansion coefficient!"
       else
-        call fetch_TableData( MC_THEMOEXP, gausses(LX)%pMaterial%dict, outa(:), ierr, ina )
+        call fetch_TableData( MC_THERMOEXP, gausses(LX)%pMaterial%dict, outa(:), ierr, ina )
         if( ierr ) outa(1) = gausses(LX)%pMaterial%variables(M_EXPANSION)
         alp = outa(1)
       end if
@@ -575,7 +575,7 @@ contains
         call fetch_TableData( MC_ORTHOEXP, gausses(LX)%pMaterial%dict, alpo0(:), ierr, ina )
         if( ierr ) stop "Fails in fetching orthotropic expansion coefficient!"
       else
-        call fetch_TableData( MC_THEMOEXP, gausses(LX)%pMaterial%dict, outa(:), ierr, ina )
+        call fetch_TableData( MC_THERMOEXP, gausses(LX)%pMaterial%dict, outa(:), ierr, ina )
         if( ierr ) outa(1) = gausses(LX)%pMaterial%variables(M_EXPANSION)
         alp0 = outa(1)
       end if

@@ -67,7 +67,7 @@ contains
 
     integer(kind=kint ), save :: NFLAG
     data NFLAG/0/
-    ! local valiables
+    ! local variables
     integer(kind=kint ) :: neib,istart,inum,k,kk,ii,ierr,nreq1,nreq2
 #ifdef _OPENACC
     integer(kind=kint):: ns, nr
@@ -197,7 +197,7 @@ contains
     integer(kind=kint )        , intent(out)  :: ireq
 
 #ifndef HECMW_SERIAL
-    ! local valiables
+    ! local variables
     real   (kind=kreal), pointer :: WS(:)
     real   (kind=kreal), pointer :: WR(:)
     integer(kind=kint ), pointer :: req1(:)
@@ -275,7 +275,7 @@ contains
     integer(kind=kint ), intent(in)   :: m, ireq
 
 #ifndef HECMW_SERIAL
-    ! local valiables
+    ! local variables
     integer(kind=kint ) ::  NEIBPETOT
     integer(kind=kint ), pointer :: STACK_IMPORT(:)
     integer(kind=kint ), pointer :: NOD_IMPORT  (:)
@@ -356,7 +356,7 @@ contains
     integer(kind=kint ), dimension(:  ), allocatable :: req1
     integer(kind=kint ), dimension(:  ), allocatable :: req2
 
-    ! local valiables
+    ! local variables
     integer(kind=kint ) :: neib,istart,inum,k,kk,ii,ierr,nreq1,nreq2
     !C
     !C-- INIT.

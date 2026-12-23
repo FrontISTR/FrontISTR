@@ -172,7 +172,7 @@ contains
     EMmax(1) = fstrSOLID%EMISES(1); EMmin(1) = fstrSOLID%EMISES(1)
     IMmax(1)= j; IMmin(1)= j; IEMmax(1)= j; IEMmin(1)= j
 
-    !C*** Show Displacement / Velosity / Acc
+    !C*** Show Displacement / Velocity / Acc
     do i = 1, hecMESH%nn_internal
       if(fstrSOLID%is_rot(i)==1)cycle
       j = hecMESH%global_node_ID(i)

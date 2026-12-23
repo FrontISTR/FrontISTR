@@ -201,7 +201,7 @@ contains
     real(kind=kreal)    :: ctNForce(l_max_elem_node*3+3)
     real(kind=kreal)    :: ctTForce(l_max_elem_node*3+3)
     real(kind=kreal)    :: max_jump_ratio, jump_ratio_local
-    real(kind=kreal)    :: mut_old, mut_new, threthold
+    real(kind=kreal)    :: mut_old, mut_new, threshold
 
     cnt = 0
     lgnt(:) = 0.d0
@@ -235,10 +235,10 @@ contains
     call hecmw_allREDUCE_R1(hecMESH, max_jump_ratio, hecmw_max)
     
     ! Adjust tPenalty
-    threthold = 100.d0
-    if (max_jump_ratio > threthold) then
+    threshold = 100.d0
+    if (max_jump_ratio > threshold) then
       mut_old = contact%tPenalty * contact_penalty_scale(contact)
-      contact%tPenalty = contact%tPenalty * max(1.d0/dsqrt(threthold), 1.0d0/dsqrt(max_jump_ratio))
+      contact%tPenalty = contact%tPenalty * max(1.d0/dsqrt(threshold), 1.0d0/dsqrt(max_jump_ratio))
       mut_new = contact%tPenalty * contact_penalty_scale(contact)
       if (hecmw_comm_get_rank() == 0) then
         write(*,'(A,A,A,1pE12.3,A,1pE12.3,A)') "  Contact [", trim(contact%pair_name), &

@@ -384,7 +384,7 @@ contains
   end subroutine
 
   !> @brief Number of face groups
-  !! @param[in] mesh : Mesh hander
+  !! @param[in] mesh : Mesh handle
   !! @return Number of groups
   function hecmw_api_mesh_n_sgrp(mesh) bind(C,name='hecmw_api_mesh_n_sgrp')
     implicit none

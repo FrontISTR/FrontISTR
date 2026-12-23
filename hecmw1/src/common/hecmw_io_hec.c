@@ -592,7 +592,7 @@ static int read_contact_pair(void) {
         /* optional */
         if (read_contact_pair_param_type(&type, is_embed)) return -1;
       } else if (token == HECMW_HECLEX_K_INPUT) {
-        /* oprtional */
+        /* optional */
         if (read_input(HECMW_IO_HEC_E2100)) return -1;
         flag_input = 1;
       } else {
@@ -896,10 +896,10 @@ static int read_egroup(void) {
         if (read_egrp_param_egrp(egrp, sizeof(egrp))) return -1;
         flag_egrp = 1;
       } else if (token == HECMW_HECLEX_K_GENERATE) {
-        /* oprtional */
+        /* optional */
         flag_generate = 1;
       } else if (token == HECMW_HECLEX_K_INPUT) {
-        /* oprtional */
+        /* optional */
         if (read_input(HECMW_IO_HEC_E0500)) return -1;
         flag_input = 1;
       } else {
@@ -1296,7 +1296,7 @@ static int read_element(void) {
         return -1;
       }
 
-      /* add element to eroup */
+      /* add element to egroup */
       if (HECMW_io_add_egrp("ALL", 1, &id) < 0) return -1;
 
       if (flag_egrp) {
@@ -1898,7 +1898,7 @@ static int read_initial(void) {
         if (read_initial_param_type(&type)) return -1;
         flag_type = 1;
       } else if (token == HECMW_HECLEX_K_INPUT) {
-        /* oprtional */
+        /* optional */
         if (read_input(HECMW_IO_HEC_E1000)) return -1;
         flag_input = 1;
       } else {
@@ -2343,10 +2343,10 @@ static int read_material(void) {
         if (read_material_param_name(name, sizeof(name))) return -1;
         flag_name = 1;
       } else if (token == HECMW_HECLEX_K_ITEM) {
-        /* optioanal */
+        /* optional */
         if (read_material_param_item(&item)) return -1;
       } else if (token == HECMW_HECLEX_K_INPUT) {
-        /* oprtional */
+        /* optional */
         if (read_input(HECMW_IO_HEC_E1100)) return -1;
         flag_input = 1;
       } else {
@@ -2642,10 +2642,10 @@ static int read_ngroup(void) {
         if (read_ngrp_param_ngrp(ngrp, sizeof(ngrp))) return -1;
         flag_ngrp = 1;
       } else if (token == HECMW_HECLEX_K_GENERATE) {
-        /* oprtional */
+        /* optional */
         flag_generate = 1;
       } else if (token == HECMW_HECLEX_K_INPUT) {
-        /* oprtional */
+        /* optional */
         if (read_input(HECMW_IO_HEC_E1500)) return -1;
         flag_input = 1;
       } else {
@@ -3798,7 +3798,7 @@ static int read_sgroup(void) {
         if (read_sgrp_param_sgrp(sgrp, sizeof(sgrp))) return -1;
         flag_sgrp = 1;
       } else if (token == HECMW_HECLEX_K_INPUT) {
-        /* oprtional */
+        /* optional */
         if (read_input(HECMW_IO_HEC_E1800)) return -1;
         flag_input = 1;
       } else {
