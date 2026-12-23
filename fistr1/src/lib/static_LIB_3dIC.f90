@@ -221,7 +221,7 @@ contains
   !---------------------------------------------------------------------*
   subroutine UPDATE_C3D8IC                                   &
       (etype,nn,ecoord, u, du, ddu, cdsys_ID, coords, &
-      qf, gausses, iter, time, tincr, aux, ddaux, TT, T0, TN, reftemp )
+      qf, gausses, iter, time, tincr, aux, ddaux, TT, T0, TN, reftemp, first )
     !---------------------------------------------------------------------*
 
     use m_fstr
@@ -251,6 +251,7 @@ contains
     real(kind=kreal), intent(in)      :: T0(nn)        !< reference temperature
     real(kind=kreal), intent(in)      :: TN(nn)        !< reference temperature
     real(kind=kreal), intent(in)      :: reftemp       !< reference temperature
+    logical, intent(in)               :: first         !< the stress is still that of the last temperature
 
     ! LOCAL VARIABLES
     integer(kind=kint) :: flag
@@ -291,6 +292,11 @@ contains
     qf_a(:) = 0.0D0
     B1(1:6, 1:(nn+3)*ndof) = 0.0D0
     BN(1:9, 1:(nn+3)*ndof) = 0.0D0
+
+    matlaniso = .FALSE.
+    ina = TT(1)
+    call fetch_TableData( MC_ORTHOEXP, gausses(1)%pMaterial%dict, alpo(:), ierr, ina )
+    if( .not. ierr ) matlaniso = .true.
 
     do LX = 1, NumOfQuadPoints(etype)
 
@@ -428,6 +434,13 @@ contains
       ! residual of the incompatible dof at the last state, which a non-uniform eigenstrain leaves
       if( flag /= UPDATELAG ) qf_a(1:3*ndof) = qf_a(1:3*ndof)                                      &
         +matmul( gausses(LX)%stress(1:6), B(1:6, nn*ndof+1:(nn+3)*ndof) )*wg
+      ! at the first update of an increment, that stress does not have the change of the thermal strain yet
+      if( first .and. flag /= UPDATELAG ) then
+        ttn = dot_product( TN, spfunc )
+        call Cal_Thermal_expansion_C3( ttn, ttc, reftemp, gausses(LX)%pMaterial, coordsys, matlaniso, EPSTH )
+        qf_a(1:3*ndof) = qf_a(1:3*ndof)                                                             &
+          -matmul( matmul( D, EPSTH ), B(1:6, nn*ndof+1:(nn+3)*ndof) )*wg
+      end if
 
     end do
 
@@ -469,11 +482,6 @@ contains
       if( iter == 1 ) aux(:,:) = 0.0D0   !--- is this correct???
       totaldisp(:,nn+1:nn+3) = aux(:,:)
     end if
-
-    matlaniso = .FALSE.
-    ina = TT(1)
-    call fetch_TableData( MC_ORTHOEXP, gausses(1)%pMaterial%dict, alpo(:), ierr, ina )
-    if( .not. ierr ) matlaniso = .true.
 
     ! --- Inverse of Jacobian at elemental center
     naturalcoord(:) = 0.0D0

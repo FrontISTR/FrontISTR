@@ -60,6 +60,7 @@ contains
     fstrSOLID%NRstat_i(:) = 0 ! logging newton iteration(init)
 
     call fstr_ass_load(cstep, ctime+dtime, hecMESH, hecMAT, fstrSOLID, fstrPARAM)
+    fstrSOLID%first_update = .true.
 
     if( fstrSOLID%elemact%ELEMACT_egrp_tot > 0 ) then
       call fstr_UpdateInitialQFORCE(hecMESH, hecMAT, fstrSOLID, fstrPARAM, ctime, tincr)

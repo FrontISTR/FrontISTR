@@ -388,6 +388,7 @@ module m_fstr
     real(kind=kreal)   :: NRstat_r(10)=0.d0  !< statistics of newton iteration (real)
     integer(kind=kint) :: AutoINC_stat=0     !< status of auto-increment control
     integer(kind=kint) :: CutBack_stat=0     !< status of cutback control
+    logical            :: first_update=.false. !< no update of the stress yet in the current increment
 
     real(kind=kreal), pointer :: GL          (:) => null()          !< external force
     real(kind=kreal), pointer :: GL0         (:) => null()           !< external force
