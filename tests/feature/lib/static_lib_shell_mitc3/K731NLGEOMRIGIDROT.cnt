@@ -1,3 +1,7 @@
+!! Rigid rotation of a free plate, MITC3, total Lagrangian
+!!   The case of static_lib_shell_mitc4/K741NLGEOMRIGIDROT.cnt with each quadrilateral split into
+!!   two triangles. The reference was checked against the rigid motion u = R x - x in the same
+!!   way: every node is within 1e-11 of the side length.
 !VERSION
   3
 !SOLUTION, TYPE = NLSTATIC
@@ -13,4 +17,7 @@
   10000, 1
   1.0E-8, 1.0, 0.0
 !WRITE, RESULT, FREQUENCY = 10
+!OUTPUT_RES
+  NSTRESS, OFF
+  NMISES, OFF
 !END
