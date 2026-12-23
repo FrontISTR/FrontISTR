@@ -203,7 +203,7 @@ contains
     call fstr_solid_init_output( fstrSOLID )
   end subroutine fstr_setup_prepare
 
-  !> Processing after all the cards are read: the temperature arrays, the default step,
+  !> Processing after all the cards are read: the default step,
   !> the element initialization and the checks, and the result arrays (fstr_setup_post).
   subroutine fstr_setup_finish( P, counts )
     implicit none
@@ -214,7 +214,7 @@ contains
     type(fstr_param), pointer :: fstrPARAM
     type(fstr_solid), pointer :: fstrSOLID
     type(fstr_dynamic), pointer :: fstrDYNAMIC
-    integer(kind=kint) :: n, i, cid, ierror, n_totlyr
+    integer(kind=kint) :: n, i
 
     hecMESH => P%MESH
     fstrPARAM => P%PARAM
@@ -226,41 +226,6 @@ contains
       do i=1, counts%materials
         fstrSOLID%materials(i)%nlgeom_flag = 0
       enddo
-    endif
-
-    ! ----- a material of a section without the elastic constants in the mesh, left undefined by fstr_setup_prepare
-    do i = 1, hecMESH%section%n_sect
-      if( hecMESH%section%sect_type(i) == 4 ) cycle
-      cid = hecMESH%section%sect_mat_ID_item(i)
-      if( fstrSOLID%materials(cid)%mtype == -1 ) call fstr_setup_util_err_stop( '### Error: material '// &
-        trim(hecMESH%material%mat_name(cid))//' : no material card defines it' )
-    enddo
-
-    if( fstrSOLID%TEMP_ngrp_tot > 0 .or. fstrSOLID%TEMP_irres > 0 ) then
-      allocate ( fstrSOLID%temperature( hecMESH%n_node )      ,stat=ierror )
-      if( ierror /= 0 ) then
-        write(idbg,*) 'stop due to allocation error <FSTR_SOLID, TEMPERATURE>'
-        write(idbg,*) '  rank = ', myrank,'  ierror = ',ierror
-        call flush(idbg)
-        call hecmw_abort( hecmw_comm_get_comm())
-      end if
-      fstrSOLID%temperature = fstrSOLID%ref_temp
-      allocate ( fstrSOLID%last_temp( hecMESH%n_node )      ,stat=ierror )
-      if( ierror /= 0 ) then
-        write(idbg,*) 'stop due to allocation error <FSTR_SOLID, LAST_TEMP>'
-        write(idbg,*) '  rank = ', myrank,'  ierror = ',ierror
-        call flush(idbg)
-        call hecmw_abort( hecmw_comm_get_comm())
-      end if
-      fstrSOLID%last_temp = 0.d0
-      allocate ( fstrSOLID%temp_bak( hecMESH%n_node )      ,stat=ierror )
-      if( ierror /= 0 ) then
-        write(idbg,*) 'stop due to allocation error <FSTR_SOLID, TEMP_BAK>'
-        write(idbg,*) '  rank = ', myrank,'  ierror = ',ierror
-        call flush(idbg)
-        call hecmw_abort( hecmw_comm_get_comm())
-      end if
-      fstrSOLID%temp_bak = 0.d0
     endif
 
     if( associated(fstrSOLID%step_ctrl) )  then
@@ -326,6 +291,7 @@ contains
       enddo
     endif
 
+    call fstr_check_material_inputs(hecMESH, fstrSOLID)
     call fstr_check_explicit_step_inputs(fstrSOLID, fstrDYNAMIC, p%PARAM%solution_type)
     call fstr_check_freq_damping_inputs(fstrSOLID, P%FREQ, fstrDYNAMIC, p%PARAM%solution_type)
     call fstr_check_curing_inputs(hecMESH, fstrSOLID, fstrPARAM)
@@ -348,16 +314,6 @@ contains
       p%PARAM%fg_iwres = fstrSOLID%output_ctrl(4)%frequency
       p%HEAT%elemact = p%SOLID%elemact
     endif
-
-    n_totlyr = 1
-    do i=1,hecMESH%section%n_sect
-      cid = hecMESH%section%sect_mat_ID_item(i)
-      n  = fstrSOLID%materials(cid)%totallyr
-      if (n > n_totlyr)then
-        n_totlyr = n
-      endif
-    enddo
-    P%SOLID%max_lyr = n_totlyr
 
     call fstr_setup_post( P )
   end subroutine fstr_setup_finish
@@ -936,6 +892,20 @@ contains
     enddo
   end subroutine fstr_check_explicit_step_inputs
 
+  subroutine fstr_check_material_inputs(hecMESH, fstrSOLID)
+    implicit none
+    type(hecmwST_local_mesh), intent(in) :: hecMESH
+    type(fstr_solid), intent(in) :: fstrSOLID
+    integer(kind=kint) :: i, cid
+    ! ----- a material of a section without the elastic constants in the mesh, left undefined by fstr_setup_prepare
+    do i = 1, hecMESH%section%n_sect
+      if( hecMESH%section%sect_type(i) == 4 ) cycle
+      cid = hecMESH%section%sect_mat_ID_item(i)
+      if( fstrSOLID%materials(cid)%mtype == -1 ) call fstr_setup_util_err_stop( '### Error: material '// &
+        trim(hecMESH%material%mat_name(cid))//' : no material card defines it' )
+    enddo
+  end subroutine fstr_check_material_inputs
+
   !> Curing materials are supported by 3D solid elements in the nonlinear static analysis whose steps are
   !> all TYPE=VISCO, since the cure advances with the time increment, which is 0 in TYPE=STATIC
   subroutine fstr_check_curing_inputs(hecMESH, fstrSOLID, fstrPARAM)
@@ -1287,9 +1257,6 @@ contains
       P%SOLID%EMISES  => phys%EMISES
       P%SOLID%EPLSTRAIN  => phys%EPLSTRAIN
       P%SOLID%ENQM    => phys%ENQM
-      allocate( P%SOLID%REACTION( P%MESH%n_dof*P%MESH%n_node ), stat=i )
-      if( i /= 0 ) stop "Allocation error: REACTION"
-      P%SOLID%REACTION = 0.d0
     end if
 
     call hecmw_barrier( P%MESH ) ! JP-7
