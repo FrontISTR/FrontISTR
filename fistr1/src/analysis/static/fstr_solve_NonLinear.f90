@@ -158,6 +158,16 @@ contains
 
       call fstr_calc_residual_vector(hecMESH, hecMAT, fstrSOLID, ctime, tincr, iter, cstep, dtime, fstrPARAM)
 
+      ! the degree of cure at the end of the increment is known from the first update
+      if( stepcnt == 1 ) then
+        call fstr_check_cure_increment( hecMESH, fstrSOLID, cstep, ctime+dtime, iterStatus )
+        if( iterStatus /= kitrContinue ) then
+          call hecmw_ebc_finalize(hecEBC)
+          call hecmw_mpc_mat_finalize(hecMESH, hecMAT, hecMESHmpc, hecMATmpc)
+          return
+        endif
+      endif
+
       if( isLinear ) exit
 
       ! ----- check convergence
@@ -313,6 +323,15 @@ contains
 
           ! ----- update the strain, stress, and internal force
           call fstr_UpdateNewton(hecMESH, hecMAT, fstrSOLID, fstrPARAM, ctime, tincr, iter)
+
+          ! the degree of cure at the end of the increment is known from the first update
+          if( stepcnt == 1 ) then
+            call fstr_check_cure_increment( hecMESH, fstrSOLID, cstep, ctime+dtime, iterStatus )
+            if( iterStatus /= kitrContinue ) then
+              fstrSOLID%NRstat_i(knstCITER) = count_step
+              return
+            endif
+          endif
 
           if( fstrSOLID%elemact%ELEMACT_egrp_tot > 0 ) then
             call fstr_update_elemact_solid_by_value( hecMESH, fstrSOLID, cstep, ctime+dtime )
@@ -530,6 +549,15 @@ contains
 
         ! ----- update the strain, stress, and internal force (only QFORCE)
         call fstr_UpdateNewton(hecMESH, hecMAT, fstrSOLID, fstrPARAM, ctime, tincr, iter)
+
+        ! the degree of cure at the end of the increment is known from the first update
+        if( stepcnt == 1 ) then
+          call fstr_check_cure_increment( hecMESH, fstrSOLID, cstep, ctime+dtime, iterStatus )
+          if( iterStatus /= kitrContinue ) then
+            fstrSOLID%NRstat_i(knstCITER) = count_step
+            return
+          endif
+        endif
 
         if( fstrSOLID%elemact%ELEMACT_egrp_tot > 0 ) then
           call fstr_update_elemact_solid_by_value( hecMESH, fstrSOLID, cstep, ctime+dtime )

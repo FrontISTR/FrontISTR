@@ -1,0 +1,64 @@
+###############################################################################
+## Automatic increments limited by the change of the degree of cure.
+## A bar of B-bar elements held at both ends in x is of a resin for x>=1.5,
+## heated from 140 to 160, and of an elastic material without cure for
+## x<=1.5, kept at 60 for x<=1.25. With DALPHA_MAX=0.05, an increment changing
+## max(alpha, alpha_gel) of the resin by more than 0.05 anywhere is cut back
+## after its first iteration. The stiffness of the resin rises with the cure
+## (DEPENDENCIES=2). The mpi test divides the bar near the middle, so that one
+## process alone holds the resin: it alone holds the changes beyond
+## DALPHA_MAX, and the other must not warn that DALPHA_MAX is ignored without
+## curing materials.
+## The log must show the cutbacks by DALPHA_MAX and no such warning (*.chk).
+## The reference results were checked as follows: between consecutive
+## results, the degree of cure of every element changes by at most 0.05 after
+## the gel point 0.3 (0.049 at most), and the average of sxx over a cross
+## section is the same along the bar within 1e-10 of it, as the equilibrium
+## requires.
+###############################################################################
+!VERSION
+ 3
+!SOLUTION, TYPE=NLSTATIC
+!WRITE,RESULT,FREQUENCY=1
+!OUTPUT_RES
+DISP,ON
+NSTRESS,ON
+ESTRESS,ON
+ESTRAIN,ON
+ECURE_DEGREE,ON
+!SOLVER,METHOD=CG,PRECOND=1,ITERLOG=NO,TIMELOG=NO
+ 10000, 1
+ 1.0e-12, 1.0, 0.0
+!SECTION, SECNUM=1, FORM361=BBAR
+!SECTION, SECNUM=2, FORM361=BBAR
+!INITIAL_CONDITION, TYPE=TEMPERATURE
+ ALL, 60.0
+ HOT, 140.0
+!INITIAL_CONDITION, TYPE=CURE
+ ALL, 0.01
+!BOUNDARY, GRPID=1
+ X0, 1, 1, 0.0
+ X1, 1, 1, 0.0
+ Y0, 2, 2, 0.0
+ Z0, 3, 3, 0.0
+!TEMPERATURE, GRPID=2
+ ALL, 60.0
+ HOT, 160.0
+!MATERIAL, NAME=MAT_L
+!ELASTIC, INFINITESIMAL
+ 3000.0, 0.35
+!MATERIAL, NAME=MAT_R
+!ELASTIC, INFINITESIMAL, DEPENDENCIES=2
+  300.0, 0.35, 150.0, 0.3
+ 3000.0, 0.35, 150.0, 1.0
+!CURE_KINETICS, TYPE=KAMAL
+ 600.0, 3000.0, 2000.0, 3000.0, 1.0, 1.5
+!CURE_GEL_POINT
+ 0.3
+!CURE_SHRINKAGE
+ 0.05
+!STEP, TYPE=VISCO, CONVERG=1.0E-8, INC_TYPE=AUTO, SUBSTEPS=1000, DALPHA_MAX=0.05
+ 0.5, 2.0, 1.0E-4, 0.5
+BOUNDARY, 1
+LOAD, 2
+!END

@@ -42,6 +42,7 @@ module m_step
     real(kind=kreal)    :: converg_lag        !< value of convergent judgement (Lagrange)
     real(kind=kreal)    :: converg_ddisp      !< value of convergent judgement (disp increment)
     real(kind=kreal)    :: maxres             !< upper bound of NR residual
+    real(kind=kreal)    :: dalpha_max         !< bound of the change of the degree of cure in an increment; none unless positive
     logical             :: cnv_check(2,3,2)   !< criterion is checked (CHECK) or not (SKIP); (quantity, DOF group, norm)
     real(kind=kreal)    :: cnv_tol(2,3,2)     !< threshold of the criterion
 
@@ -108,6 +109,7 @@ contains
     stepinfo%converg_lag = 1.d-2
     stepinfo%converg_ddisp = 1.d-8
     stepinfo%maxres = 1.d+10
+    stepinfo%dalpha_max = 0.d0
     stepinfo%timepoint_id = 0
     stepinfo%AincParam_id = 0
     call setup_stepInfo_converg( stepinfo )

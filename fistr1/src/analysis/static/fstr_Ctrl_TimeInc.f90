@@ -93,6 +93,7 @@ contains
       if( fstrSOLID%NRstat_i(knstDRESN) == 4 ) write(message,'(A)') 'Failed to converge due to MatSolveError.'
       if( fstrSOLID%NRstat_i(knstDRESN) == 5 ) write(message,'(A)') 'Failed to converge due to MatNotConv.'
       if( fstrSOLID%NRstat_i(knstDRESN) == 6 ) write(message,'(A)') 'Failed to converge due to MatDiverged.'
+      if( fstrSOLID%NRstat_i(knstDRESN) == 7 ) write(message,'(A)') 'Change of degree of cure exceeded max.'
       if( fstrSOLID%CutBack_stat == pAinc%CBbound ) write(message,'(A)') '# of successive cutback reached max.'
     else
       write(etime,'(1pE12.4)') current_time+time_inc

@@ -917,7 +917,7 @@ contains
     type(fstr_param), intent(in) :: fstrPARAM
     integer(kind=kint) :: i, j, ig, icel, isect, imat
     real(kind=kreal) :: kinetics(7)
-    logical :: ierr, used
+    logical :: ierr, used, used_any
     logical :: no_start_at_0(size(fstrSOLID%materials))
     type(tTable), pointer :: table
 
@@ -974,6 +974,16 @@ contains
         call curing_input_error( 'curing materials are supported only by elements 341, 342, 351, 352, 361 and 362' )
       end select
     enddo
+    if( associated(fstrSOLID%step_ctrl) ) then
+      ! a rank without an element of the curing materials takes the same value as the others
+      used_any = used
+      call hecmw_allreduce_L1( hecMESH, used_any, HECMW_LOR )
+      if( .not.used_any .and. any(fstrSOLID%step_ctrl(:)%dalpha_max >= epsilon(1.d0)) ) then
+        if( hecMESH%my_rank == 0 ) &
+          write(*,*) '### WARNING: DALPHA_MAX of !STEP is ignored without curing materials'
+        write(ILOG,*) '### WARNING: DALPHA_MAX of !STEP is ignored without curing materials'
+      endif
+    endif
     if( .not.used ) return
 
     do i = 1, fstrSOLID%elemact%ELEMACT_egrp_tot

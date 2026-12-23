@@ -1,0 +1,3 @@
+# an increment beyond DALPHA_MAX is reported and not cut back
+WARNING: change of the degree of cure .* > DALPHA_MAX=
+no:Change of the degree of cure exceeded DALPHA_MAX

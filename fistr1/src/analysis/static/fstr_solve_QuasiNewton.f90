@@ -88,6 +88,15 @@ contains
     !! update residual vector
     call fstr_calc_residual_vector(hecMESH, hecMAT, fstrSOLID, ctime, tincr, iter, cstep, dtime, fstrPARAM)
 
+    ! the degree of cure at the end of the increment is known from this update
+    call fstr_check_cure_increment( hecMESH, fstrSOLID, cstep, ctime+dtime, iterStatus )
+    if( iterStatus /= kitrContinue ) then
+      call hecmw_ebc_finalize(hecEBC)
+      call hecmw_mpc_mat_finalize(hecMESH, hecMAT, hecMESHmpc, hecMATmpc)
+      fstrSOLID%step_ctrl(cstep)%max_iter = max_iter_bak
+      return
+    endif
+
     len_vector = hecMESH%n_node*ndof
     allocate(z_k(len_vector))
     allocate(s_k(len_vector, n_mem_max))

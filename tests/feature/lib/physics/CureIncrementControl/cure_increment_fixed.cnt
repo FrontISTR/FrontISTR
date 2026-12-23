@@ -1,0 +1,50 @@
+###############################################################################
+## DALPHA_MAX with fixed increments, on the bar of cure_increment_control
+## made of the resin alone, which does not reach the gel point for x<=1.25.
+## The increments of 0.5 change max(alpha, alpha_gel) by more than
+## DALPHA_MAX=0.05. Fixed increments cannot be cut back, so the analysis goes
+## on with a warning for each of these increments (*.chk).
+## The reference results were checked to equal the results without DALPHA_MAX.
+###############################################################################
+!VERSION
+ 3
+!SOLUTION, TYPE=NLSTATIC
+!WRITE,RESULT,FREQUENCY=1
+!OUTPUT_RES
+DISP,ON
+NSTRESS,ON
+ESTRESS,ON
+ESTRAIN,ON
+ECURE_DEGREE,ON
+!SOLVER,METHOD=CG,PRECOND=1,ITERLOG=NO,TIMELOG=NO
+ 10000, 1
+ 1.0e-12, 1.0, 0.0
+!SECTION, SECNUM=1, FORM361=BBAR
+!INITIAL_CONDITION, TYPE=TEMPERATURE
+ ALL, 60.0
+ HOT, 140.0
+!INITIAL_CONDITION, TYPE=CURE
+ ALL, 0.01
+!BOUNDARY, GRPID=1
+ X0, 1, 1, 0.0
+ X1, 1, 1, 0.0
+ Y0, 2, 2, 0.0
+ Z0, 3, 3, 0.0
+!TEMPERATURE, GRPID=2
+ ALL, 60.0
+ HOT, 160.0
+!MATERIAL, NAME=RESIN
+!ELASTIC, INFINITESIMAL, DEPENDENCIES=2
+  300.0, 0.35, 150.0, 0.3
+ 3000.0, 0.35, 150.0, 1.0
+!CURE_KINETICS, TYPE=KAMAL
+ 600.0, 3000.0, 2000.0, 3000.0, 1.0, 1.5
+!CURE_GEL_POINT
+ 0.3
+!CURE_SHRINKAGE
+ 0.05
+!STEP, TYPE=VISCO, CONVERG=1.0E-8, DALPHA_MAX=0.05
+ 0.5, 2.0
+BOUNDARY, 1
+LOAD, 2
+!END
