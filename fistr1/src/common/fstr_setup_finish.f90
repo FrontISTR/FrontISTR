@@ -412,7 +412,7 @@ contains
       if( fstrSOLID%materials(cid)%mtype == -1 ) call fstr_setup_util_err_stop( '### Error: material '// &
         trim(hecMESH%material%mat_name(cid))//' : no material card defines it' )
     enddo
-  end subroutine
+  end subroutine fstr_check_material_inputs
 
   !> Curing materials are supported by 3D solid elements in the nonlinear static analysis whose steps are
   !> all TYPE=VISCO, since the cure advances with the time increment, which is 0 in TYPE=STATIC
