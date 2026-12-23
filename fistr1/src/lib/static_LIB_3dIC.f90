@@ -288,6 +288,7 @@ contains
     !    [   Kad   Kaa ]
     stiff_ad(:, :) = 0.0D0
     stiff_aa(:, :) = 0.0D0
+    qf_a(:) = 0.0D0
     B1(1:6, 1:(nn+3)*ndof) = 0.0D0
     BN(1:9, 1:(nn+3)*ndof) = 0.0D0
 
@@ -424,6 +425,10 @@ contains
         enddo
       end if
 
+      ! residual of the incompatible dof at the last state, which a non-uniform eigenstrain leaves
+      if( flag /= UPDATELAG ) qf_a(1:3*ndof) = qf_a(1:3*ndof)                                      &
+        +matmul( gausses(LX)%stress(1:6), B(1:6, nn*ndof+1:(nn+3)*ndof) )*wg
+
     end do
 
     ! -----recover incompatible dof of nodal displacement
@@ -434,8 +439,8 @@ contains
       tmp_d((i-1)*ndof+1:i*ndof) = ddu(1:ndof, i)
     enddo
     tmpforce(1:3*ndof) = matmul( stiff_ad(1:3*ndof, 1:nn*ndof), tmp_d(1:nn*ndof) )
-    ! ---  ddaux = -[Kaa]-1 * ([Kad] * ddu)
-    tmp_a(1:3*ndof) = -matmul( xj(1:3*ndof, 1:3*ndof), tmpforce(1:3*ndof) )
+    ! ---  ddaux = -[Kaa]-1 * ([Kad] * ddu + qf_a)
+    tmp_a(1:3*ndof) = -matmul( xj(1:3*ndof, 1:3*ndof), tmpforce(1:3*ndof)+qf_a(1:3*ndof) )
     do i=1,3
       ddaux(1:ndof, i) = tmp_a((i-1)*ndof+1:i*ndof)
     enddo
