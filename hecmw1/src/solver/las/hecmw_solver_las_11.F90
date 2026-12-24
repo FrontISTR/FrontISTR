@@ -50,7 +50,7 @@ contains
     integer, save, allocatable :: startPos(:), endPos(:)
     integer(kind=kint), save :: sectorCacheSize0, sectorCacheSize1
     integer(kind=kint), save :: tableN, tableNumOfElement
-    integer(kind=kint) :: threadNum, blockNum, numOfBlock, maxThread
+    integer(kind=kint) :: blockNum, numOfBlock, maxThread
     integer(kind=kint) :: numOfElement, elementCount, blockIndex
     real(kind=kreal) :: numOfElementPerBlock
     ! <<< added for tuning
@@ -158,12 +158,10 @@ contains
       !OCL CACHE_SUBSECTOR_ASSIGN(X)
 
       !$OMP PARALLEL DEFAULT(NONE) &
-        !$OMP&PRIVATE(i,YV,jS,jE,j,in,threadNum,blockNum,blockIndex) &
+        !$OMP&PRIVATE(i,YV,jS,jE,j,in,blockIndex) &
         !$OMP&SHARED(D,AL,AU,indexL,itemL,indexU,itemU,X,Y,startPos,endPos,numOfThread,N)
-      threadNum = 0
-      !$ threadNum = omp_get_thread_num()
-      do blockNum = 0 , numOfBlockPerThread - 1
-        blockIndex = blockNum * numOfThread  + threadNum
+      !$OMP DO SCHEDULE(STATIC,1)
+      do blockIndex = 0 , numOfThread * numOfBlockPerThread - 1
         do i = startPos(blockIndex), endPos(blockIndex)
           YV= D(i) * X(i)
 

@@ -3,8 +3,9 @@
 ! This software is released under the MIT License, see LICENSE.txt
 !-------------------------------------------------------------------------------
 ! Checks hecmw_matvec when the matrix or the number of threads differs from that of the
-! previous product. The rows are shared among the threads by a table that hecmw_matvec
-! keeps between the calls, and a table made for another matrix can miss rows.
+! previous product, and when fewer threads run than omp_get_max_threads tells. The rows are
+! shared among the threads by a table that hecmw_matvec keeps between the calls, and a table
+! made for another matrix can miss rows.
 ! Each number of dof per node with its own routine (1, 2, 3, 4, 6) and one without (5) goes
 ! through the same sequence of products.
 ! The matrix and the vector hold small integers, so the products are exact in any order of
@@ -27,6 +28,7 @@ program test_matvec
   ntest = 0
   nthread = 1
   !$ nthread = omp_get_max_threads()
+  !$ call omp_set_max_active_levels( 1 )
 
   do ndof = 1, 6
     call check( ndof, 1000, 10, nthread, 'first product' )
@@ -43,6 +45,12 @@ program test_matvec
     ! the same number of nonzero blocks, diagonal ones included
     call check( ndof, 334,  1,  nthread, 'tridiagonal' )
     call check( ndof, 1000, 0,  nthread, 'diagonal, as many blocks' )
+    ! hecmw_matvec called in a parallel region runs on one thread
+    !$omp parallel
+    !$omp single
+    call check( ndof, 1000, 10, nthread, 'fewer threads than expected' )
+    !$omp end single
+    !$omp end parallel
   enddo
 
   write(*,'(a,i0,a,i0)') 'test_matvec: failed ', nfail, ' of ', ntest
