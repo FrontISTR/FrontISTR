@@ -1,13 +1,15 @@
 ##############################################################
 ## Implicit dynamic analysis restarted during the approach of a
 ## damped contact pair (issue #1034). Full run without restart.
-## The top box approaches; every slave node stays CONTACTNEAR
-## (gap 0.012 -> 0.006, DAMP_GACT=0.02) and the damping is the
-## only contact force.
+## The top box approaches; in increments 1 to 3 every slave node
+## stays CONTACTNEAR (gap 0.012 -> 0.0075, DAMP_GACT=0.02) and the
+## damping is the only contact force.
 ## damp_near_restart_dynamic_half.cnt and _restart.cnt resume
 ## after increment 2 and are compared at increment 3, the first
 ## one after the restart. The restart file does not hold the gap
 ## that weights the damping.
+## The last step (increment 4) has no CONTACT, for the reason
+## given in damp_near_restart_dynamic_restart.cnt.
 ## Ground of the reference: the gap at the start of increment 3 is
 ## 0.009, so the weight is 1-3t^2+2t^3 = 0.575 with t=0.45, and
 ## the 9 slave nodes approaching by 0.0015 give a force of
@@ -67,8 +69,11 @@ CP1,0.0,5.0E+2
  0.25, 0.5
 BOUNDARY,1
 CONTACT,1
-!STEP, SUBSTEPS=2, CONVERG=1.0e-6
- 0.25, 0.5
+!STEP, SUBSTEPS=1, CONVERG=1.0e-6
+ 0.25, 0.25
 BOUNDARY,1
 CONTACT,1
+!STEP, SUBSTEPS=1, CONVERG=1.0e-6
+ 0.25, 0.25
+BOUNDARY,1
 !END

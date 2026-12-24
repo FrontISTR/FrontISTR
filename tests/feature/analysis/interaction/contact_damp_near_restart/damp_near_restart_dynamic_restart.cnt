@@ -1,8 +1,12 @@
 ##############################################################
 ## Restart run 2/2 (issue #1034): resumes after increment 2,
-## where every slave node is CONTACTNEAR, and runs step 2
-## (increments 3 and 4). Increment 3 must match
+## where every slave node is CONTACTNEAR, and runs steps 2 and 3
+## of the full run (increments 3 and 4). Increment 3 must match
 ## damp_near_restart_dynamic.res (full run).
+## Only the first step of this input has CONTACT, to check that
+## the setup before the step loop uses the contact setting of the
+## first step. With the setting of the second step the damping
+## would be lost, or the matrix would have no place for it.
 ##############################################################
 !VERSION
  3
@@ -51,8 +55,11 @@ CP1,0.0,5.0E+2
 ###################################
 #####       STEP CONTROL      #####
 ###################################
-!STEP, SUBSTEPS=2, CONVERG=1.0e-6
- 0.25, 0.5
+!STEP, SUBSTEPS=1, CONVERG=1.0e-6
+ 0.25, 0.25
 BOUNDARY,1
 CONTACT,1
+!STEP, SUBSTEPS=1, CONVERG=1.0e-6
+ 0.25, 0.25
+BOUNDARY,1
 !END
