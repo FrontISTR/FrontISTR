@@ -39,7 +39,8 @@ foreach(case data_line solver_twice parameters unknown_card static_frequency fre
     contact_explicit_linear contact_interaction contact_interaction_later contact_behavior
     contact_param contact_node_slave contact_surface contact_plane contact_second_order contact_second_order_slave
     contact_second_order_node_to_surface contact_second_order_nodes contact_second_order_some_nodes
-    contact_second_order_tie contact_second_order_tied contact_warnings
+    contact_second_order_tie contact_second_order_tied contact_second_order_mortar contact_second_order_mortar_master
+    contact_warnings
     tie_cyclic tie_warnings friction_outside
     beam_offset beam_box_walls beam_pipe_thickness beam_nodal_thickness beam_orientation
     beam_circ_one_dimension beam_no_elastic beam_plastic beam_ortho beam_parallel_axis beam_box_hollow

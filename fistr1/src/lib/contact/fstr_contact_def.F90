@@ -449,12 +449,12 @@ contains
     call find_surface_neighbor( contact%master, contact%master_bktDB )
 
     if(contact%method == CONTACTS2S) then
-      ! The mortar integral is implemented for first-order pairs only: the integration points of a
-      ! slave segment and the multiplier weights (the slave shape functions) are those of quad4/tri3.
-      ! A second-order master face is rejected here, and initialize_csurf rejects the slave side.
+      ! The mortar integral is implemented for the faces of quad4/tri3 and of quad8/tri6: the integration
+      ! points of a slave segment and the weights of its multipliers are given for these types only.
+      ! Another master face is rejected here, and initialize_csurf rejects the slave side.
       do i=1, size( contact%master )
-        if( contact%master(i)%etype /= fe_quad4n .and. contact%master(i)%etype /= fe_tri3n ) then
-          write(*,*) '### Error: MORTAR=YES supports first-order surfaces only (quad4/tri3) : etype=', &
+        if( .not. any( contact%master(i)%etype == (/ fe_quad4n, fe_tri3n, fe_quad8n, fe_tri6n /) ) ) then
+          write(*,*) '### Error: MORTAR=YES supports the surfaces of quad4/tri3/quad8/tri6 only : etype=', &
             contact%master(i)%etype
           stop HECMW_EXIT_MODEL
         endif
@@ -762,14 +762,14 @@ contains
     call getSubFace( etype, nsurf, outtype, nodes )
     surf%etype = outtype
     n=getNumberOfNodes( outtype )
-    if(surf%etype == fe_quad4n )then
+    if(surf%etype == fe_quad4n .or. surf%etype == fe_quad8n )then
       surf%n_intp = 16
       surf%n_lam_node = 4
-    else if(surf%etype == fe_tri3n )then
+    else if(surf%etype == fe_tri3n .or. surf%etype == fe_tri6n )then
       surf%n_intp = 27
       surf%n_lam_node = 3
     else
-      write(*,*) '### Error: MORTAR=YES supports first-order surfaces only (quad4/tri3) : etype=', surf%etype
+      write(*,*) '### Error: MORTAR=YES supports the surfaces of quad4/tri3/quad8/tri6 only : etype=', surf%etype
       stop HECMW_EXIT_MODEL
     end if
     allocate( surf%nodes(n) )

@@ -3282,10 +3282,11 @@ contains
     subroutine err_stop( what, e )
       character(len=*), intent(in)   :: what
       integer(kind=kint), intent(in) :: e
-      character(len=HECMW_MSG_LEN) :: msg
+      character(len=2*HECMW_MSG_LEN) :: msg
       write( msg, '(a,i0,a,i0,a)' ) '### Error: the slave surface of the contact pair '//trim(contact%pair_name)// &
         ' has '//what//' of element ', hecMESH%global_elem_ID(e), ' (type ', hecMESH%elem_type(e), &
-        '), but a second-order face is supported only by the tied contact'
+        '), but a second-order face is supported only by the tied contact and by the surface-to-surface contact'// &
+        ' (MORTAR=YES of !CONTACT, TYPE=MORTAR of *CONTACT PAIR)'
       call fstr_setup_util_err_stop( trim(msg) )
     end subroutine err_stop
   end subroutine fstr_solid_check_slave_faces
