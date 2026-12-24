@@ -18,6 +18,10 @@ module m_fstr_contact_search
   implicit none
 
   integer(kind=kint), parameter :: CONTACT_LOG_LEVEL = 0  !< Set >= 1 to enable per-node contact log output (for debugging)
+  !> Two master surfaces of a SURF-SURF pair whose distances from an integration point differ by less than
+  !> this fraction of the reference length are at the same distance. The distances from two coplanar
+  !> surfaces differ by round-off only, and the multipliers depend on which of them the point is bound to.
+  real(kind=kreal), parameter :: DISTTOL_SAME_SS = 1.0d-8
 
 contains
 
@@ -883,8 +887,12 @@ contains
               penclr=contact%cparam%PENCLR_FREE, localclr=contact%cparam%CLEARANCE )
             if( .not. isin ) cycle
             if( id_best /= 0 ) then
-              if( dabs(state_try%distance) > dabs(state_best%distance) ) cycle
-              if( dabs(state_try%distance) == dabs(state_best%distance) .and. id > id_best ) cycle
+              if( dabs( dabs(state_try%distance) - dabs(state_best%distance) ) < &
+                  DISTTOL_SAME_SS*contact%master(id)%reflen ) then
+                if( id > id_best ) cycle
+              else if( dabs(state_try%distance) > dabs(state_best%distance) ) then
+                cycle
+              endif
             endif
             id_best = id
             state_best = state_try
@@ -958,8 +966,12 @@ contains
           localclr=contact%cparam%CLEARANCE )
         if( .not. isin ) cycle
         if( id_best /= 0 ) then
-          if( dabs(state_try%distance) > dabs(state_best%distance) ) cycle
-          if( dabs(state_try%distance) == dabs(state_best%distance) .and. sid > id_best ) cycle
+          if( dabs( dabs(state_try%distance) - dabs(state_best%distance) ) < &
+              DISTTOL_SAME_SS*contact%master(sid)%reflen ) then
+            if( sid > id_best ) cycle
+          else if( dabs(state_try%distance) > dabs(state_best%distance) ) then
+            cycle
+          endif
         endif
         id_best = sid
         state_best = state_try
@@ -994,8 +1006,12 @@ contains
             localclr=contact%cparam%CLEARANCE )
           if( .not. isin ) cycle
           if( id_best /= 0 ) then
-            if( dabs(state_try%distance) > dabs(state_best%distance) ) cycle
-            if( dabs(state_try%distance) == dabs(state_best%distance) .and. sid > id_best ) cycle
+            if( dabs( dabs(state_try%distance) - dabs(state_best%distance) ) < &
+                DISTTOL_SAME_SS*contact%master(sid)%reflen ) then
+              if( sid > id_best ) cycle
+            else if( dabs(state_try%distance) > dabs(state_best%distance) ) then
+              cycle
+            endif
           endif
           id_best = sid
           state_best = state_try
