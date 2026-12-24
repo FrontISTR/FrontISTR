@@ -57,9 +57,7 @@ contains
     integer(kind=kint) :: i
     real(kind=kreal) :: START_TIME, END_TIME
 
-    !$acc serial
     sum = 0.0d0
-    !$acc end serial
 
     !$acc kernels
     !$acc loop reduction(+:sum)
@@ -122,9 +120,7 @@ contains
 
     integer(kind=kint) :: i
 
-    !$acc serial
     sum = 0.0d0
-    !$acc end serial
 
     !$acc kernels
     !$acc loop reduction(+:sum)
