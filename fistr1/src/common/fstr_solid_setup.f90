@@ -1767,6 +1767,7 @@ contains
     if( rho>0.d0 ) cgn = rho
     if( alpha>0.d0 ) cgt = alpha
     call fstr_solid_init_contacts( P%MESH, fstrSOLID, fstrPARAM, c_contact, n, mName, k, ipName )
+    call fstr_setup_check_contact_algo( P, '!CONTACT' )
     ! the pairs have the values of the property now; see fstr_setup_current_intprop
     if( P%STATE%ipid > 0 .and. ipName /= '' ) then
       if( hecmw_streqr( fstrPARAM%intprop(P%STATE%ipid)%name, ipName ) ) P%STATE%ipid_referred = .true.
@@ -1798,7 +1799,21 @@ contains
       call fstr_ctrl_err_stop
     endif
     call fstr_solid_init_embeds( P%MESH, fstrSOLID, fstrPARAM, c_embed, n, mName, k )
+    call fstr_setup_check_contact_algo( P, '!EMBED' )
   end subroutine fstr_setup_EMBED
+
+  !> Stops at the augmented Lagrangian in the implicit time integration, which updates neither its multipliers nor
+  !> its reference stiffness. The explicit integration solves the contact by itself, without the algorithm.
+  subroutine fstr_setup_check_contact_algo( P, header )
+    implicit none
+    type(fstr_param_pack), intent(in) :: P
+    character(len=*), intent(in) :: header
+
+    if( P%PARAM%solution_type /= kstDYNAMIC .or. P%PARAM%contact_algo /= kcaALagrange ) return
+    if( P%DYN%idx_resp /= 1 .or. P%DYN%idx_eqa == 11 ) return
+    call fstr_setup_util_err_stop( '### Error: '//header//' : an implicit dynamic analysis needs '// &
+      '!CONTACT_ALGO, TYPE=SLAGRANGE (the default is ALAGRANGE)' )
+  end subroutine fstr_setup_check_contact_algo
 
   !-----------------------------------------------------------------------------!
   !> Read in !ISTEP                                                             !
