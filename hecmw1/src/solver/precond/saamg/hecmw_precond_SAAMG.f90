@@ -74,7 +74,7 @@ contains
       if (hecmw_comm_get_rank() == 0) write(*,'(a)') &
         '#### SA-AMG (PRECOND=22) requires a LAPACK-enabled build. Rebuild with '// &
         '--with-lapack (setup.sh) or -DWITH_LAPACK=ON (cmake), or select another preconditioner.'
-      call hecmw_abort(hecmw_comm_get_comm())
+      call hecmw_abort(hecmw_comm_get_comm(), HECMW_EXIT_SOLVER_SETUP)
     end if
 
     ! Recycle-flag branches below are guarded by the structure signature (g_sig):
@@ -128,7 +128,7 @@ contains
     case (3, 6); m = 6
     case default
       write(*,'(a)') '#### SA-AMG (PRECOND=22): only NDOF=1 (heat) / 2 (plane) / 3 (solid) / 6 (shell) supported'
-      call hecmw_abort(hecmw_comm_get_comm())
+      call hecmw_abort(hecmw_comm_get_comm(), HECMW_EXIT_SOLVER_SETUP)
     end select
     nint = hecMAT%N
 

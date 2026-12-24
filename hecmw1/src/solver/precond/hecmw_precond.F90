@@ -14,6 +14,7 @@ module hecmw_precond
   use hecmw_precond_SAAMG
   use hecmw_matrix_misc
   use hecmw_solver_las
+  use m_hecmw_solve_error
   implicit none
 
   private
@@ -51,9 +52,7 @@ contains
       case(22)
         call hecmw_precond_SAAMG_setup(hecMAT, hecMESH, sym)
       case default
-        write (*,'(/a )')'#### HEC-MW-SOLVER-E-1001'
-        write (*,'( a/)')'    inconsistent solver/preconditioning'
-        call hecmw_abort( hecmw_comm_get_comm())
+        call hecmw_solve_error(hecMESH, HECMW_SOLVER_ERROR_INCONS_PC)
     end select
   end subroutine hecmw_precond_setup
 

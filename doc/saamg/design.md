@@ -618,9 +618,13 @@ core 群には `hecmwST_local_mesh` を使うコードがなく、メッシュ�
 | マクロ | 効果 |
 |:--|:--|
 | `HECMW_SERIAL` | `comm` が MPI を使わない。袖の更新と allreduce は何もせず、allgather や alltoall 系は自分の分を複写する（MPI なしの通常ビルドでも定義される） |
-| `HECMW_SAAMG_STANDALONE` | `coarse_mf` が DIRECTmf と `hecmw_util` を使わないスタブになる（setup・refresh・solve を呼ぶと中止し、free は何もしない）。単体テストのビルドだけが定義する |
+| `HECMW_SAAMG_STANDALONE` | `coarse_mf` が DIRECTmf と `hecmw_util` を使わないスタブになる（setup・refresh・solve を呼ぶと中止し、free は何もしない）。`hecmw_saamg_abort` は `hecmw_abort` を使わず `stop 1` で終わる。単体テストのビルドだけが定義する |
 | `HECMW_WITH_LAPACK` | LAPACK を使うコードを有効にする。ないビルドでは `hecmw_precond_SAAMG_setup` の冒頭で中止する |
 | `HECMW_WITH_MUMPS` | `coarse_mumps` を有効にする |
+
+中止するときの終了コードは、設定の誤り（LAPACK のないビルドでの SA-AMG の指定、対応しない NDOF、MUMPS のないビルドでの
+MUMPS の指定、`SA_MinAggSize` が小さすぎるとき）が 4、それ以外（メモリ不足、プログラムの内部の矛盾）が 20 である。
+`hecmw_saamg_abort` では、引数 `wrong_setting` で分ける。
 
 ### 前処理の枠組みとの接続
 
@@ -808,7 +812,7 @@ l>1 は、レベル 1 では必ず粗化を試みるための条件である。�
 | 3 | ソリッド | 6 | 並進 3、回転 3 |
 | 6 | シェル、梁（611、612） | 6 | 並進 3、回転 3（回転自由度に単位成分を足す） |
 
-それ以外の NDOF は中止する（`hecmw_abort`）。節点ごとの自由度が異なる行列には対応しない。
+それ以外の NDOF は設定の誤りとして中止する（`hecmw_abort`、終了コード 4）。節点ごとの自由度が異なる行列には対応しない。
 
 #### 混在 33struct
 
@@ -936,7 +940,7 @@ lmax_size = min(max_size, max(min_size, 全体節点数 / taper_k))
 
 **tentative の前提**: 「tentative prolongator」の QR は、アグリゲートの自由度数が m 以上であることを要する（`rows < m` で中止する）。
 粗いレベルでは nb = m なので常に満たす。最細レベルで nb < m（NDOF=2 で m=3、NDOF=3 で m=6）のときは、
-`min_size` を 1 にして 1 節点のアグリゲートが残ると中止する。既定の `min_size`（3）では、小さいアグリゲートは
+`min_size` を 1 にして 1 節点のアグリゲートが残ると、設定の誤りとして中止する。既定の `min_size`（3）では、小さいアグリゲートは
 併合で解消されるので、通常は起こらない。
 
 ### 粗節点の番号と 1-ring の通信表

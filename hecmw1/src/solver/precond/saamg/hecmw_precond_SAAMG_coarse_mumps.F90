@@ -268,7 +268,7 @@ contains
   end subroutine mumps_run
 #else
   subroutine cmumps_unavailable()
-    call hecmw_saamg_abort('MUMPS coarsest requested but not compiled (HECMW_WITH_MUMPS)')
+    call hecmw_saamg_abort('MUMPS coarsest requested but not compiled (HECMW_WITH_MUMPS)', wrong_setting=.true.)
   end subroutine cmumps_unavailable
 #endif
 
