@@ -1,0 +1,43 @@
+###################################################################################
+##### MORTAR=YES between first-order and second-order faces that do not match: a unit
+##### block of 361 (slave, 3x2 4-node quadrilaterals) on a unit block of 342 (master,
+##### 2x2 cells of 6-node triangles). The loads and the boundary conditions are those
+##### of tet10_hex8.cnt, so u3 is -1.0E-3 on the interface and -2.0E-3 on the top
+##### when the pressure is transmitted uniformly.
+##### The integration points of a slave segment do not follow the edges of the
+##### master faces, so u3 is not exactly uniform: its largest and smallest values
+##### differ by 1.7E-6 on the top and by 2.6E-6 on the slave side of the interface.
+##### The same corner nodes with 341 in place of 342 give 6.6E-7 and 1.1E-6.
+##### In the reference result, u3 of the top is within 8.7E-7 of -2.0E-3.
+###################################################################################
+!VERSION
+ 3
+!SOLUTION, TYPE=STATIC
+!CONTACT_ALGO, TYPE=ALAGRANGE, AUGITER=3
+!WRITE,RESULT
+!WRITE,LOG
+!OUTPUT_RES
+DISP,ON
+REACTION,ON
+CONTACT_NFORCE,ON
+CONTACT_FRICTION,ON
+CONTACT_STATE,ON
+!SOLVER,METHOD=CG,PRECOND=1,NSET=0,ITERLOG=NO,TIMELOG=NO
+ 5000, 1
+ 1.0e-10, 1.00, 0.0
+!BOUNDARY, GRPID=1
+ BOTTOM, 3, 3, 0.0
+ XSYM,   1, 1, 0.0
+ YSYM,   2, 2, 0.0
+!DLOAD, GRPID=1
+ TOP, S, 1.0
+!CONTACT, GRPID=1, INTERACTION=FSLID, MORTAR=YES
+ CP1, 0.0
+!MATERIAL, NAME=MAT1
+!ELASTIC
+ 1.0E+03, 0.0
+!STEP, SUBSTEPS=1, MAXITER=20, CONVERG=1.0E-8
+ BOUNDARY, 1
+ LOAD, 1
+ CONTACT, 1
+!END
