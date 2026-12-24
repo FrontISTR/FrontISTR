@@ -150,7 +150,7 @@ contains
       ! hecmw_solve_iterative frees them); products requested elsewhere are computed on the host
       if (associated(indexA)) then
       !$acc kernels
-      !$acc loop independent
+      !$acc loop independent private(XV,YV)
       do i = 1, N
         do k=1,NDOF
           XV(k) = X(NDOF*(i-1)+k)
