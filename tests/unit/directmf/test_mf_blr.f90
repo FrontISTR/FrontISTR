@@ -51,7 +51,7 @@ program test_mf_blr
   call run_case('smoothsad_grid2d_d3_relax_t8', 'smoothsad', 2, 12, 10, 1, 3, 'metis', 5, 8, 2, 1.0d-2, 50.0d0, .true., .false.)
   call run_case('smoothlu_grid3d_d3_metis_t16', 'smoothlu', 3, 7, 6, 5, 3, 'metis', 0, 16, 0, 1.0d-2, 50.0d0, .true., .true.)
   call run_case('smoothlu_grid2d_d3_relax_t8', 'smoothlu', 2, 12, 10, 1, 3, 'metis', 5, 8, 0, 1.0d-2, 50.0d0, .true., .false.)
-  call run_case('smoothnsd_grid2d_d1_metis_t8', 'smoothnsd', 2, 12, 10, 1, 1, 'metis', 0, 8, 3, 1.0d-2, 50.0d0, .true., .false.)
+  call run_case('smoothnsd_grid2d_d1_metis_t8', 'smoothnsd', 2, 24, 20, 1, 1, 'metis', 0, 8, 3, 1.0d-2, 50.0d0, .true., .false.)
   call run_case('randspd_grid3d_d3_metis_t16', 'randspd', 3, 7, 6, 5, 3, 'metis', 0, 16, 0, 1.0d-2, 100.0d0, .false., .false.)
   call run_case('randoff_grid2d_d3_metis_t16', 'randoff', 2, 12, 10, 1, 3, 'metis', 0, 16, 0, 1.0d-6, 5.0d3, .false., .false.)
   call run_case('smoothspd_grid3d_d3_large_t64', 'smoothspd', 3, 12, 12, 12, 3, 'metis', 5, 64, 0, 1.0d-2, 50.0d0, .true., .true., &
