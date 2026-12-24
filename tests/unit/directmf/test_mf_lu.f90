@@ -14,7 +14,9 @@
 !>   symlu     unchanged (symmetric), solved in LDLt mode and, with the symmetric flag off,
 !>             in LU mode; both solutions must agree
 !> The mode chosen by the factorization must match the kind, the relative residual must be
-!> below 1e-10 (1e-9 for zerodiag, as in test_mf_pivot) and is compared with dgetrs.
+!> below 1e-10 (1e-9 for zerodiag, as in test_mf_pivot) and is printed with that of dgetrs.
+!> A case marked large must have a front of at least MF_PAR_ROWS rows, which more than one
+!> thread factors with parallel loops; the dense matrix for dgetrs is too large for it.
 program test_mf_lu
   use hecmw_util
   use hecmw_ordering
@@ -48,15 +50,17 @@ program test_mf_lu
   call run_case('zerodiag_grid3d_d3_relax_t4096','zerodiag',3, 6,  5, 5, 3, 'metis',    5, 4096, 0)
   call run_case('symlu_grid3d_d3_metis_t16',   'symlu',    3,  7,  6, 5, 3, 'metis',    0, 16, 0)
   call run_case('symlu_grid2d_d3_relax_t4096', 'symlu',    2, 20, 17, 1, 3, 'metis',    5, 4096, 0)
+  call run_case('nsaddle_grid3d_d3_large_t64', 'nsaddle',  3, 12, 12, 12, 3, 'metis',   5, 64, 8, large=.true.)
 
   write(*,'(a,i0,a,i0)') 'test_mf_lu: failed ', nfail, ' of ', ntest
   if (nfail > 0) stop 1
 
 contains
 
-  subroutine run_case(name, kind, dim, nx, ny, nz, ndof, ordering, relax, tile, mstride)
+  subroutine run_case(name, kind, dim, nx, ny, nz, ndof, ordering, relax, tile, mstride, large)
     character(len=*), intent(in) :: name, kind, ordering
     integer(kind=kint), intent(in) :: dim, nx, ny, nz, ndof, relax, tile, mstride
+    logical, intent(in), optional :: large
     type(hecmwST_mf_graph) :: graph
     type(hecmwST_mf_symbolic) :: sym
     type(hecmwST_mf_factor) :: fct
@@ -66,9 +70,12 @@ contains
     real(kind=kreal), allocatable :: r(:), xsym(:)
     integer(kind=kint) :: n, i, ierr
     real(kind=kreal) :: resid, resid_ref, diff
-    logical :: ok, want_lu
+    character(len=10) :: ref
+    logical :: ok, want_lu, want_large
 
     ntest = ntest + 1
+    want_large = .false.
+    if (present(large)) want_large = large
     call make_graph(dim, nx, ny, nz, mstride, n, xadj, adjncy, ismult)
     allocate(nd(n), perm(n), invp(n))
     nd(1:n) = ndof
@@ -91,8 +98,16 @@ contains
     ! the asymmetry scan is log output only; enable it so the check below can verify that
     ! the generated unsymmetric matrices are numerically unsymmetric
     fct%scan = .true.
-    call residual_ref(hecMAT, resid_ref)
+    ref = 'not run'
+    if (.not. want_large) then
+      call residual_ref(hecMAT, resid_ref)
+      write(ref,'(1pe10.2)') resid_ref
+    endif
     ok = .true.
+    if (want_large .and. sym%max_front < MF_PAR_ROWS) then
+      write(*,'(a,a,a,i0)') '  ', name, ': no front is large enough for the parallel loops, max_front = ', sym%max_front
+      ok = .false.
+    endif
     resid = 0.0d0
     diff = 0.0d0
     want_lu = (kind /= 'symlu')
@@ -148,12 +163,12 @@ contains
     endif
 
     if (ok) then
-      write(*,'(a,a,a,i0,a,i0,a,1pe9.2,a,i0,a,i0,a,i0,a,1pe10.2,a,1pe10.2,a)') 'PASS ', name, ': ndof_tot=', n*ndof, &
+      write(*,'(a,a,a,i0,a,i0,a,1pe9.2,a,i0,a,i0,a,i0,a,1pe10.2,a,a,a)') 'PASS ', name, ': ndof_tot=', n*ndof, &
         ' nsuper=', sym%nsuper, ' asym=', fct%asym, ' swaps=', fct%n_swap, ' delayed=', fct%n_delay, &
-        ' growth=', fct%max_growth, ' resid=', resid, ' (dgetrs ', resid_ref, ')'
+        ' growth=', fct%max_growth, ' resid=', resid, ' (dgetrs ', trim(ref), ')'
     else
-      write(*,'(a,a,a,i0,a,i0,a,i0,a,i0,a,1pe10.2,a)') 'FAIL ', name, ': nsuper=', sym%nsuper, ' swaps=', fct%n_swap, &
-        ' delayed=', fct%n_delay, ' growth=', fct%max_growth, ' (dgetrs resid ', resid_ref, ')'
+      write(*,'(a,a,a,i0,a,i0,a,i0,a,i0,a,a,a)') 'FAIL ', name, ': nsuper=', sym%nsuper, ' swaps=', fct%n_swap, &
+        ' delayed=', fct%n_delay, ' growth=', fct%max_growth, ' (dgetrs resid ', trim(ref), ')'
       nfail = nfail + 1
     endif
 

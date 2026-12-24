@@ -14,7 +14,8 @@
 !>   smoothnsd  smoothlu with zero diagonal multiplier nodes            (LU, delays)
 !>   randspd    random symmetric positive definite                      (LDLt)
 !>   randoff    random unsymmetric, small diagonal                      (LU, row swaps)
-!> For each case:
+!> A case marked large must have a front of at least MF_PAR_ROWS rows, which more than one
+!> thread factors with parallel loops. For each case:
 !>   (a) BLR with eps = 1e-30 keeps the full rank solution: bitwise when only zero tiles compress
 !>       (rank 0 drops them exactly), else with the residual within 10 times the full rank one
 !>       (whether the QR of a rank deficient tile leaves trailing columns below eps times the
@@ -53,6 +54,10 @@ program test_mf_blr
   call run_case('smoothnsd_grid2d_d1_metis_t8', 'smoothnsd', 2, 12, 10, 1, 1, 'metis', 0, 8, 3, 1.0d-2, 50.0d0, .true., .false.)
   call run_case('randspd_grid3d_d3_metis_t16', 'randspd', 3, 7, 6, 5, 3, 'metis', 0, 16, 0, 1.0d-2, 100.0d0, .false., .false.)
   call run_case('randoff_grid2d_d3_metis_t16', 'randoff', 2, 12, 10, 1, 3, 'metis', 0, 16, 0, 1.0d-6, 5.0d3, .false., .false.)
+  call run_case('smoothspd_grid3d_d3_large_t64', 'smoothspd', 3, 12, 12, 12, 3, 'metis', 5, 64, 0, 1.0d-2, 50.0d0, .true., .true., &
+    large=.true.)
+  call run_case('smoothlu_grid3d_d3_large_t64', 'smoothlu', 3, 12, 12, 12, 3, 'metis', 5, 64, 0, 1.0d-2, 50.0d0, .true., .true., &
+    large=.true.)
   call run_compress_eps('compress_eps')
 
   write(*,'(a,i0,a,i0)') 'test_mf_blr: failed ', nfail, ' of ', ntest
@@ -60,11 +65,13 @@ program test_mf_blr
 
 contains
 
-  subroutine run_case(name, kind, dim, nx, ny, nz, ndof, ordering, relax, tile, mstride, eps1, cres, want_lr, clus)
+  subroutine run_case(name, kind, dim, nx, ny, nz, ndof, ordering, relax, tile, mstride, eps1, cres, want_lr, clus, &
+      large)
     character(len=*), intent(in) :: name, kind, ordering
     integer(kind=kint), intent(in) :: dim, nx, ny, nz, ndof, relax, tile, mstride
     real(kind=kreal), intent(in) :: eps1, cres
     logical, intent(in) :: want_lr, clus
+    logical, intent(in), optional :: large
     real(kind=kreal) :: epss(3)
     type(hecmwST_mf_graph) :: graph
     type(hecmwST_mf_symbolic) :: sym
@@ -76,9 +83,11 @@ contains
     integer(kind=kint) :: n, i, ie, it, ierr
     integer(kind=8) :: nlr
     real(kind=kreal) :: resid0, resid, rir, bnrm
-    logical :: ok
+    logical :: ok, want_large
 
     ntest = ntest + 1
+    want_large = .false.
+    if (present(large)) want_large = large
     ok = .true.
     epss = (/ eps1, min(eps1, 1.0d-6), 1.0d-10 /)
     call make_graph(dim, nx, ny, nz, mstride, n, xadj, adjncy, ismult)
@@ -98,6 +107,10 @@ contains
       call hecmw_mf_symbolic_cluster(graph, sym, perm)
       call hecmw_mf_symbolic_finalize(sym)
       call hecmw_mf_symbolic_build(graph, perm, relax, sym)
+    endif
+    if (want_large .and. sym%max_front < MF_PAR_ROWS) then
+      write(*,'(a,a,a,i0)') '  ', name, ': no front is large enough for the parallel loops, max_front = ', sym%max_front
+      ok = .false.
     endif
     call hecmw_mf_numeric_init(graph, sym, tile, .true., MF_BLR_ETA, fct)
     allocate(x0(n*ndof), x1(n*ndof), dd(n*ndof), r(n*ndof))
