@@ -624,7 +624,8 @@ core 群には `hecmwST_local_mesh` を使うコードがなく、メッシュ�
 
 中止するときの終了コードは、設定の誤り（LAPACK のないビルドでの SA-AMG の指定、対応しない NDOF、MUMPS のないビルドでの
 MUMPS の指定、`SA_MinAggSize` が小さすぎるとき）が 4、それ以外（メモリ不足、プログラムの内部の矛盾）が 20 である。
-`hecmw_saamg_abort` では、引数 `wrong_setting` で分ける。
+`hecmw_saamg_abort` では、引数 `wrong_setting` で分ける。行列の値が原因でセットアップができないときは、中止せずに反復法へ
+失敗を伝える（「セットアップの失敗」）。
 
 ### 前処理の枠組みとの接続
 
@@ -633,8 +634,8 @@ HEC-MW の前処理は `hecmw_precond.F90` の `select case` で切り替わり�
 | 段階 | 呼び出し | 内容 |
 |:--|:--|:--|
 | setup | `hecmw_precond_SAAMG_setup(hecMAT, hecMESH, sym)` | 階層を作る、または再利用する（「セットアップの再利用」） |
-| apply | `hecmw_precond_SAAMG_apply(ZP)` | ZP に残差を入れて呼ぶと、1 サイクル適用した結果で ZP を上書きする |
-| clear | `hecmw_precond_SAAMG_clear()` | 階層を解放する。今の反復法は求解の後に呼ばないので、階層は次の求解に残る。解放されるのは、全部作り直すときに setup の中から呼ばれたときだけである |
+| apply | `hecmw_precond_SAAMG_apply(ZP)` | ZP に残差を入れて呼ぶと、1 サイクル適用した結果で ZP を上書きする。setup が失敗したときは NaN で上書きする（「セットアップの失敗」） |
+| clear | `hecmw_precond_SAAMG_clear()` | 階層を解放する。今の反復法は求解の後に呼ばないので、階層は次の求解に残る。解放されるのは、全部作り直すときと失敗したときに、setup の中から呼ばれたときだけである |
 
 階層はモジュール変数 `g_dh` に保持する。`sym` は反復法が与える: CG・CR・PipeCG・GroppCG が 1、それ以外の
 BiCGSTAB・GMRES・GPBiCG などが 0 である。ここから対称と非対称の扱いが分かれる（「問題の種類ごとの扱い」）。
@@ -830,7 +831,8 @@ tentative の QR が許容する。
 `block_inverse` で逆行列を計算して保持する（`dblk` に元の値、`inv` に逆行列）。nb が 1・2・3 のときは解析的な
 公式、それ以外は部分ピボット付きの Gauss-Jordan 法を使う。LAPACK を呼ばないのは、OpenMP の並列領域の中で
 LAPACK のスレッド並列と重ならないようにするためと、GPU への移植を見据えているからである（`block_inverse`
-のコメント）。ブロックが特異なら、節点番号を出して中止する（`hecmw_saamg_abort`）。
+のコメント）。特異なブロックの個数を引数 `nsing` で返し、どこかのランクで 1 個でもあれば、`level_smoother` がセットアップの
+失敗にする（「セットアップの失敗」）。`nsing` を渡さない呼び出し（`SA_Verify` の検査と単体テスト）では中止する。
 
 **最大固有値の推定**: `hecmw_saamg_lambda_max` は D⁻¹A の最大固有値を Lanczos 法で推定する。
 
@@ -844,9 +846,9 @@ LAPACK のスレッド並列と重ならないようにするためと、GPU へ
   オフセットで決まるので、分割に依存する）。分割によって推定値が変わると、ある分割で過小評価になって前処理が
   不定になりうる
 - 開始ベクトルの D 内積が 0 以下のとき（D が正定値でないとき）は 0 を返す。セットアップと数値だけの更新で
-  推定を呼ぶ `level_smoother` は、推定値が正でなければ（NaN を含む）、その値を出力して中止する
-  （`hecmw_saamg_abort`）。どちらも対称正定値の行列では通らない経路である。`SA_Verify` の検査が呼ぶ
-  `hecmw_saamg_prolongator`（P̂ と P をまとめて作る、検査用の手続き）はこの確認をしないが、その後の階層の構築で中止する
+  推定を呼ぶ `level_smoother` は、推定値が正でなければ（NaN を含む）、その値を出力してセットアップの失敗にする
+  （「セットアップの失敗」）。どちらも対称正定値の行列では通らない経路である。`SA_Verify` の検査が呼ぶ
+  `hecmw_saamg_prolongator`（P̂ と P をまとめて作る、検査用の手続き）はこの確認をしないが、その後の階層の構築で失敗になる
 - 内積は `hecmw_saamg_comm_allreduce_sum_r` で全ランクの合計を取るので、全ランクが同じ固有値を得る
 - 三重対角の固有値は LAPACK の `dsterf` で求める。`dsterf` が収束しないときは、メッセージを出さずに三重対角の
   対角の最大値を返す（Rayleigh 商なので下界であり、過小評価の側に外れる）
@@ -1238,7 +1240,8 @@ LDLᵀ のままである。
 
 初回（`INITIALIZED` が偽）は `Iarray` によらず全部作り直す。`Iarray(98)` が 0 でも、行列の大きさが変わって
 いれば全部作り直す（「構造の変化の通知と安全網」）。作り直しの後は `Iarray(98)` と `Iarray(97)` を 0 にし、
-数値だけの更新の後は `Iarray(97)` を 0 にする。そのままの再利用では変更しない。
+数値だけの更新の後は `Iarray(97)` を 0 にする。そのままの再利用では変更しない。作り直しか更新に失敗したときは
+`Iarray(98)` を 1 にする（「セットアップの失敗」）。
 
 分岐の判定は**全ランクで同じ結果**にしなければならない。再利用・数値だけの更新・作り直しで集団通信の並びが
 異なるので、ランクごとに判定が割れると通信が食い違う。そのため大きさの照合の結果は allreduce で
@@ -1283,6 +1286,29 @@ LDLᵀ のままである。
 DIRECTmf の更新は、DIRECTmf の setup のやり直し（階層はそのまま）に切り替わることがある。全ランクに集める `gather_level_operator` は値が 0 の要素を
 落とすので、更新後の作用素が保存済みのパターンにないブロックを持つことがある。そのときは `cmf_fill_values`
 が `ok = .false.` を返し、`hecmw_saamg_cmf_setup` で作り直す（ごくまれにしか起こらない）。
+
+### セットアップの失敗
+
+行列の値によっては、階層を作れないことがある。作り直しでも数値だけの更新でも、次のときに失敗とする。
+
+| 失敗 | 見つける場所 | 起こる行列の例 |
+|:--|:--|:--|
+| 対角ブロックが特異 | `level_smoother` | 剛性が 0 の要素だけにつながる節点がある |
+| λmax の推定値が正でない（NaN を含む） | `level_smoother` | 剛性が全体として負、または NaN がある |
+| 最粗の作用素を分解できない | `make_coarsest`、`hecmw_saamg_refresh` | 拘束が足りず、剛体として動ける |
+
+解析を止めるか、時間増分を縮めてやり直すかは解析の側が決めるので、SA-AMG は中止せずに失敗を伝える。
+
+1. 見つけたランクがあれば、`share_failure` が allreduce で全ランクにそろえ、ランク 0 が理由を `#### SA-AMG setup failed:` の
+   行に出す。この後の処理には集団通信があるので、全ランクが同じ所でセットアップを抜けなければならない
+2. `discard_hierarchy` が途中までの階層を解放し、引数 `ierr` で呼び出し側に返す（`ierr` を渡さない `SA_Verify` の検査と
+   単体テストでは中止する）
+3. `saamg_setup_failed` が階層を空にし、`Iarray(98)` を 1 にする。次の求解は全部作り直しになり、再利用の回数も、打ち切りの
+   基準にする反復数も、そこから数え直す
+4. 階層がない間、apply は NaN を返す。反復法は NaN を発散（W-3004）として扱い、求解の失敗を解析の側へ返す。ILU（`PRECOND=10`
+   〜 `12`）の分解の失敗と同じ伝え方で、反復法の側に失敗のための分岐を足さずに済む
+
+MUMPS の求解（JOB=3）のエラーは、セットアップが済んだ後なので、解を NaN にするだけである。階層は残る。
 
 ### 構造の変化の通知と安全網
 
@@ -1387,7 +1413,7 @@ MUMPS のあるビルドの 0）と DIRECTmf を使う場合（4）は 50000 自
 
 **密行列（冗長）**: `gather_level_operator` が三重項を `hecmw_saamg_comm_allgatherv_triplets` で全ランクに集めて
 全体の作用素を作り、`hecmw_saamg_coarse_setup` で分解する。対称は `dsytrf`（下三角、1×1 と 2×2 ピボットで、負の
-固有値を持つ不定の行列にも対応）、非対称は `dgetrf`。求解は右辺を `allgatherv` で集めて全ランクが解き、自分の内部の分だけ取り出す
+固有値を持つ不定の行列にも対応）、非対称は `dgetrf`。ピボットが 0 だったら失敗を返す（「セットアップの失敗」）。求解は右辺を `allgatherv` で集めて全ランクが解き、自分の内部の分だけ取り出す
 （`gnode` で全体番号に対応付ける）。
 
 **MUMPS**: 冗長に集めない経路である。`hecmw_saamg_cmumps_setup` が自ランクの行を全体番号の COO（行・列・値の組の並び）で MUMPS に分散
@@ -1396,8 +1422,8 @@ MUMPS のあるビルドの 0）と DIRECTmf を使う場合（4）は 50000 自
 するためである。求解は右辺をランク 0 に集めて JOB=3 で解き、自分の範囲を配り直す（右辺と解はランク 0 に集約する
 ので、1 回の求解は隠れた直列の部分を持つ）。作業領域が足りないエラー（`INFOG(1)=-9`）は `ICNTL(14)` を 200 まで
 増やしてやり直し、上限に達した場合と、それ以外のエラー（`INFOG(1)` が負）は、ランク 0 が `INFOG(1)`・`INFOG(2)` を
-出力して中止する（`hecmw_saamg_abort`）。解析と分解（JOB=4）、数値だけの更新の分解（JOB=2）、求解（JOB=3）のどれも
-`mumps_run` を通るので、扱いは同じである。
+出力して失敗を返す（「セットアップの失敗」）。解析と分解（JOB=4）、数値だけの更新の分解（JOB=2）、求解（JOB=3）のどれも
+`mumps_run` を通る。`INFOG` は全ランクで同じ値なので、失敗の判定も全ランクでそろう。
 
 **DIRECTmf（冗長）**: `gather_level_operator` で全ランクに集めるところまでは密行列と同じで、分解だけ DIRECTmf
 にする（`hecmw_saamg_cmf_setup`）。
@@ -1409,7 +1435,7 @@ MUMPS のあるビルドの 0）と DIRECTmf を使う場合（4）は 50000 自
 - `cmf_analyze`: グラフ、オーダリング（既定: METIS のビルドでは METIS、なければ最小次数法の一種の QMD）、symbolic を作る。この経路には
   オプション行がないので、DIRECTmf の既定値に対応する定数 `CMF_RELAX_COLS`（16 DOF）・`CMF_TILE`（256 DOF）を
   このモジュールが持つ
-- `cmf_factor`: 数値分解。対称は LDLᵀ（閾値ピボット）、非対称は LU。ピボットが 0 だったら中止する
+- `cmf_factor`: 数値分解。対称は LDLᵀ（閾値ピボット）、非対称は LU。ピボットが 0 だったら失敗を返す（「セットアップの失敗」）
 
 求解は密行列と同じ流れで、全ランクが DIRECTmf で解く。
 
@@ -1447,6 +1473,7 @@ OpenMP は節点や行のループを並列化し、GPU（OpenACC）は主にサ
 | 行の振り分け | `hecmw_saamg_galerkin` | allgather、alltoall（個数）、alltoallv（整数 2 回、実数 1 回） |
 | 粗いレベルの通信表 | `build_operator_commtable` | alltoall、alltoallv（相手はレベル l の隣接ランクに限らない） |
 | 停止の判定 | `hecmw_saamg_setup` | allreduce |
+| 失敗の判定 | `share_failure` | allreduce（`level_smoother` で 2 回、最粗ソルバの分解の後に 1 回。数値だけの更新でも行う） |
 | 最粗ソルバ | `make_coarsest` | 密・DIRECTmf: allreduce、allgather、三重項の allgatherv / MUMPS: allreduce、allgather、MUMPS 内部 / スムーザー代用: allgather のみ |
 | 数値だけの更新 | `hecmw_saamg_tentative_ext`、`hecmw_saamg_galerkin_refresh` | 各レベルで、袖の更新（P̂ のブロック）、P の行の交換、alltoall（個数）、alltoallv（値のみ）。このほかに、近カーネルの生成と各レベルの λmax の通信（上の行と同じ）と、最粗ソルバの値を更新する通信がある |
 | スムーザー | `hecmw_saamg_cheb_apply` | 行列ベクトル積ごとに袖の更新 |
@@ -1640,8 +1667,10 @@ S341_verify が `.chk` で確かめる（「ログの確認（.chk）」）ほ�
 
 | 場所 | 内容 |
 |:--|:--|
-| `tests/unit/saamg`（`test_step1`〜`11`） | fistr1 を介さない core 群の単体テスト。libhecmw なしでビルドし（`HECMW_SERIAL`、`HECMW_SAAMG_STANDALONE`、`HECMW_WITH_LAPACK`）、serial と OpenMP で実行する（core を MPI なしでビルドするので、mpi と hybrid では確かめる内容が増えないため登録していない） |
+| `tests/unit/saamg`（`test_step1`〜`12`） | fistr1 を介さない core 群の単体テスト。libhecmw なしでビルドし（`HECMW_SERIAL`、`HECMW_SAAMG_STANDALONE`、`HECMW_WITH_LAPACK`）、serial と OpenMP で実行する（core を MPI なしでビルドするので、mpi と hybrid では確かめる内容が増えないため登録していない） |
 | `tests/feature/solver/saamg` | fistr1 経由の回帰テスト。参照解との比較（`.res`）に加えて、`.chk` のあるモデルはログの行を確かめる（「ログの確認（.chk）」） |
+| `tests/feature/solver/saamg_failure`（setup_retry、refresh_retry、coarsest_singular） | セットアップの失敗の回帰テスト |
+| `tests/feature/solver/setting_error`（saamg_fluid、saamg_small_aggregate） | 対応しない NDOF と、小さすぎる `SA_MinAggSize` を指定すると、終了コード 4 で止まること |
 | `tests/feature/with_mumps/saamg_mumps`（A361、S341_empty、S341_stall2） | MUMPS の経路の回帰テスト |
 
 ### 単体テストの各ステップ
@@ -1659,6 +1688,7 @@ S341_verify が `.chk` で確かめる（「ログの確認（.chk）」）ほ�
 | 9 | 数値だけの更新と、同じ行列での作り直しの一致。別の近カーネルで数値だけを更新した結果と、その近カーネルでの作り直しの一致 |
 | 10 | 融合三重積と 2 段階の積の一致、行を絞る転置（全行を指定）と全転置の一致、ブロック演算の次元 |
 | 11 | 袖の節点としか結合しない節点が、袖の節点を介してアグリゲートに入り、その行で P̂ B_c = B が成り立つこと。どの節点とも結合しない節点が除外されること |
+| 12 | 対角ブロックが特異な行列、負定値の行列、NaN のある行列で、作り直しと数値だけの更新が失敗を返して階層を空にし、次に正しい行列から作った前処理が、失敗のないときと同じになること。特異な行列の密行列の分解が失敗を返すこと |
 
 ### 回帰テストのモデル
 
@@ -1687,6 +1717,9 @@ MPI と hybrid の構成は 2 プロセスで流れる。
 | shell741_default | `RECYCLEPRE` を指定しない（最粗は密行列を指定） | 使い回しの上限が既定で 0 になる行が出て、使い回した前処理の解き直しの行が出ないこと。最大反復数での不収束・前処理の不定・NaN の警告がないこと |
 | shell741_recycle | `RECYCLEPRE=3`（最粗は密行列を指定） | そのまま再利用した階層を更新して解き直す行が出ること。最大反復数での不収束・前処理の不定・NaN の警告が残らないこと |
 | solid361_static_eigen | `STATICEIGEN`、反復の上限 35 回（最粗は密行列を指定） | 最大反復数での不収束・前処理の不定・NaN の警告がないこと（固有値解析の近カーネルを変形前の座標で作ると、反復が上限に達する） |
+| setup_retry（saamg_failure） | 温度が 86〜94 のとき先端の要素の剛性が 0 になる材料、自動増分（最粗は密行列を指定） | 最初の作り直しの失敗の行と W-3004 が出て、最初の増分をカットバックすること。最後の結果が DIRECTmf の参照解と一致すること |
+| refresh_retry（saamg_failure） | setup_retry と同じモデルで、最初の増分を 0.44 にしたもの | 2 番目の増分で、数値だけの更新の失敗の行が出てカットバックすること。最後の結果が DIRECTmf の参照解と一致すること |
+| coarsest_singular（saamg_failure） | 拘束が足りないモデル、固定増分、`SA_CoarseSolver=4` | 最粗の作用素の分解の失敗の行が出て、終了コード 10 で止まること |
 | S341_empty（with_mumps） | `SA_CoarseSize=1`、`SA_MaxAggSize=4`、`SA_Theta=0.3`、`SA_TaperK=1000000`、`SA_MinAggSize=1`、MUMPS | 深いレベルでアグリゲートができなくなっても、空のレベル（`global dof=0`）を作らないこと。MUMPS のエラーがないこと |
 | S341_stall2（with_mumps） | `SA_CoarseSize=1`、`SA_MaxAggSize=4`、`SA_Theta=0.2`、`SA_TaperK=1000000`、`SA_MinAggSize=1`、MUMPS | レベル 2 が停滞して、レベル数が 2 であること。MUMPS のエラーがないこと（停滞したレベルの `my_off` が誤っていると、2 プロセスで MUMPS の分解が失敗する） |
 
@@ -1694,6 +1727,8 @@ MPI と hybrid の構成は 2 プロセスで流れる。
 
 - 分岐の判定（再利用、全部の作り直し、粗化の停滞など）を全ランクでそろえる。集団通信の並びが判定によって違う
   からである（「3 つの場合の分岐」）
+- 行列の値が原因の失敗では中止しない。失敗を全ランクでそろえ、階層を空にして呼び出し側へ返す（「セットアップの失敗」）。
+  中止するのは、設定の誤り、メモリ不足、プログラムの内部の矛盾だけである
 - 通信相手の有無のように、ランクごとに違う条件で早く戻るときは、戻る前に、その後にある集団通信に加わる（送るもの
   0 件で呼ぶ）。隣接ランクとの 1 対 1 の通信だけなら飛ばしてよい（「作用素の通信表」）
 - `ac_global_triplets` は 0 の要素も含めて全 m×m を出す。三重項の並びは非零パターンだけで決める。MUMPS の COO も
@@ -1886,6 +1921,8 @@ MPI と hybrid の構成は 2 プロセスで流れる。
 | issue #1078 | シェル要素のUL の大変形を CG と SA-AMG で解くと、変形が進んだ後の求解で反復が発散して止まることがある（<https://gitlab.com/FrontISTR-Commons/FrontISTR/-/issues/1078>） | 少し非対称な行列を CG で解くときの最粗レベルの分解（「既知の制限と拡張余地」） |
 | issue #1121 | SA-AMG で、同じランクのほかの内部節点から離れて孤立した節点が、集約から外れたままになる（<https://gitlab.com/FrontISTR-Commons/FrontISTR/-/issues/1121>） | 除外節点として残る孤立した節点（「既知の制限と拡張余地」） |
 | issue #1131 | SA_Verify の検査が、複数プロセスの接触解析で配列の範囲外を読み、大変形では正しい計算を異常と示す（<https://gitlab.com/FrontISTR-Commons/FrontISTR/-/issues/1131>） | `SA_Verify` の近カーネルが、袖の節点の座標を直接読む不具合（「SA_Verify の検査」） |
+| issue #1153 | SA-AMG 前処理と接触の自由度の消去は、行列の値が原因で失敗すると、カットバックせずに解析を止める（<https://gitlab.com/FrontISTR-Commons/FrontISTR/-/issues/1153>） | 行列の値が原因の失敗の伝え方（「セットアップの失敗」） |
+| issue #1154 | 前処理の設定の誤りで止まるときの終了コードが、マニュアルの 4 でなく 20 になる（<https://gitlab.com/FrontISTR-Commons/FrontISTR/-/issues/1154>） | 中止するときの終了コード（「core と backend の分け方」） |
 | MR !573 | Implement smoothed aggregation AMG preconditioner（<https://gitlab.com/FrontISTR-Commons/FrontISTR/-/merge_requests/573>） | 機能の絞り方、オプションの並びの議論（「設計方針と理由」） |
 | MR !574 | SA-AMG の単体テストを tests/unit/saamg に置き ctest に登録する（<https://gitlab.com/FrontISTR-Commons/FrontISTR/-/merge_requests/574>） | `tests/unit/saamg`（「テスト」） |
 | MR !674 | Add METHOD=DIRECTmf running the multifrontal symbolic stage（題名は先頭コミットの名前で、`SA_CoarseSolver=4` の追加を含む。<https://gitlab.com/FrontISTR-Commons/FrontISTR/-/merge_requests/674>） | 最粗ソルバの DIRECTmf 経路（「最粗ソルバを複数持つ理由」「最粗ソルバ」） |
@@ -1896,4 +1933,5 @@ MPI と hybrid の構成は 2 プロセスで流れる。
 | MR !814 | INFINITESIMAL の材料と STATICEIGEN で、ML・SA-AMG の反復が変位とともに増える不具合を直す（<https://gitlab.com/FrontISTR-Commons/FrontISTR/-/merge_requests/814>） | #1077 の修正。近カーネルの座標を、剛性を作った配置に合わせる。固有値解析への適用、回帰テスト shell741_infinitesimal・solid361_static_eigen（「近カーネルの生成」「テスト」） |
 | MR !822 | 64 ビット整数版の METIS で正しく動かなかった DIRECTmf のオーダリング・分割メッシュ・SA-AMG を直す（<https://gitlab.com/FrontISTR-Commons/FrontISTR/-/merge_requests/822>） | 袖の節点としか結合しない節点をアグリゲートに加える処理、単体テスト 11（「アグリゲーション」「テスト」） |
 | MR !832 | 反復法が残差 0 で止まる不具合と、行列の対称性の判定の誤りを直す（<https://gitlab.com/FrontISTR-Commons/FrontISTR/-/merge_requests/832>） | 非対称な行列を CG などで解くときの警告 W-1002（「既知の制限と拡張余地」） |
+| MR !853 | SA-AMG 前処理と接触の自由度の消去が失敗しても、カットバックして解析を続けられるようにする（<https://gitlab.com/FrontISTR-Commons/FrontISTR/-/merge_requests/853>） | #1153 と #1154 の修正（「セットアップの失敗」「core と backend の分け方」） |
 | MR frontistr_documents!125 | SA_MaxLevels に 1 を指定したときの扱いを書く（<https://gitlab.com/FrontISTR-Commons/frontistr_documents/-/merge_requests/125>） | マニュアルの `SA_MaxLevels` の説明（「停止の条件」） |

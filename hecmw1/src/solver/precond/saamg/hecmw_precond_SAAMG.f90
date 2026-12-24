@@ -10,6 +10,7 @@
 !! setup flags (hecMAT%Iarray(98)/(97)) request it.  apply works in place on the
 !! single working vector ZP (ZP <- M^{-1} ZP), one multigrid (V/W) cycle per call.
 module hecmw_precond_SAAMG
+  use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
   use hecmw_util
   use hecmw_matrix_misc, only: hecmw_mat_get_solver_opt, hecmw_mat_get_solver_ropt, &
        hecmw_mat_get_loglevel, hecmw_mat_get_timelog
@@ -63,7 +64,7 @@ contains
     type(hecmwST_saamg_bcsr)    :: A
     type(hecmwST_saamg_params) :: prm
     real(kind=kreal), allocatable :: B(:,:)
-    integer(kind=kint) :: ndof, nint, iopt(10), m, astat, myrank, sig_bad
+    integer(kind=kint) :: ndof, nint, iopt(10), m, astat, myrank, sig_bad, ierr
     real(kind=kreal)   :: ropt(10)
     logical            :: will_use_mumps
 
@@ -106,9 +107,13 @@ contains
         allocate(B(hecMAT%N*hecMAT%NDOF, g_dh%m), stat=astat)
         call hecmw_saamg_check_alloc(astat, 'near-kernel B (rigid-body modes)')
         call hecmw_precond_rbm_from_mesh(hecMESH, hecMAT%NDOF, B)
-        call hecmw_saamg_refresh(g_dh, A, B)
+        call hecmw_saamg_refresh(g_dh, A, B, ierr)
         call hecmw_saamg_bcsr_free(A)
         deallocate(B)
+        if (ierr /= 0) then
+          call saamg_setup_failed(hecMAT)
+          return
+        end if
         hecMAT%Iarray(97) = 0
         return
       end if
@@ -273,7 +278,13 @@ contains
     call hecmw_precond_rbm_from_mesh(hecMESH, ndof, B)
     ! move A into the hierarchy (no redundant copy) unless verify still needs it
     call hecmw_saamg_setup(A, g_cmt, B, m, prm, g_dh, saamg_fine_matvec, &
-         move_in=(.not. prm%verify))
+         move_in=(.not. prm%verify), ierr=ierr)
+    if (ierr /= 0) then
+      call hecmw_saamg_bcsr_free(A)
+      deallocate(B)
+      call saamg_setup_failed(hecMAT)
+      return
+    end if
     ! verify: a numeric refresh reproduces (a) the full build for the SAME A and
     ! (b) a fresh full build for a value-perturbed A' (same pattern)
     if (prm%verify) call hecmw_saamg_verify_refresh(g_dh, A, g_cmt, B, m, prm, nint*ndof)
@@ -287,6 +298,16 @@ contains
     hecMAT%Iarray(98) = 0
     hecMAT%Iarray(97) = 0
   end subroutine hecmw_precond_SAAMG_setup
+
+  !> Leave no hierarchy after a failed setup or refresh.  The apply then returns NaN,
+  !! which the iterative solver reports as a failure of the solve, and the next solve
+  !! sets up from the beginning.
+  subroutine saamg_setup_failed(hecMAT)
+    implicit none
+    type(hecmwST_matrix), intent(inout) :: hecMAT
+    call hecmw_precond_SAAMG_clear()
+    hecMAT%Iarray(98) = 1
+  end subroutine saamg_setup_failed
 
   !> O(1) part of the structure signature: matrix/halo sizes.
   logical function sig_sizes_match(hecMAT) result(ok)
@@ -322,6 +343,10 @@ contains
     implicit none
     real(kind=kreal),   intent(inout) :: ZP(:)
     real(kind=kreal), allocatable :: r(:), z(:)
+    if (.not. INITIALIZED) then   ! the setup failed
+      ZP(:) = ieee_value(1.0d0, ieee_quiet_nan)
+      return
+    end if
     allocate(r(g_n), z(g_n))
     r(1:g_n) = ZP(1:g_n)
     z(1:g_n) = 0.0d0
@@ -332,13 +357,11 @@ contains
 
   subroutine hecmw_precond_SAAMG_clear()
     implicit none
-    if (INITIALIZED) then
-      call hecmw_saamg_free(g_dh)
-      call hecmw_saamg_comm_free(g_cmt)
-      INITIALIZED = .false.
-      g_n = 0
-      g_sig = 0
-    end if
+    call hecmw_saamg_free(g_dh)
+    call hecmw_saamg_comm_free(g_cmt)
+    INITIALIZED = .false.
+    g_n = 0
+    g_sig = 0
     if (g_id > 0) then; call hecmw_mat_id_clear(g_id); g_id = 0; end if
   end subroutine hecmw_precond_SAAMG_clear
 

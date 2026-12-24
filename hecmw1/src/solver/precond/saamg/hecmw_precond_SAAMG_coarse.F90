@@ -36,17 +36,19 @@ contains
   !> Densify Ac and factor it: symmetric -> LDL^T (dsytrf), else -> LU (dgetrf, for a
   !! non-symmetric coarse operator).  bcsr_to_dense yields the full matrix, so LU is
   !! correct for non-symmetric A (dsytrf would use only the lower triangle).
-  subroutine hecmw_saamg_coarse_setup(Ac, symmetric, cs)
+  subroutine hecmw_saamg_coarse_setup(Ac, symmetric, cs, ierr)
     implicit none
     type(hecmwST_saamg_bcsr), intent(in)  :: Ac
     logical,                  intent(in)  :: symmetric
     type(hecmwST_saamg_coarse), intent(out) :: cs
+    integer(kind=kint),         intent(out) :: ierr   !< /= 0: Ac is singular
     real(kind=kreal), allocatable :: work(:)
     real(kind=kreal) :: wq(1)
     integer(kind=kint) :: n, lwork, info, astat
 #ifdef HECMW_WITH_LAPACK
     external :: dsytrf, dgetrf
 
+    ierr = 0
     n = Ac%n
     call hecmw_saamg_coarse_free(cs)
     cs%n = n; cs%symmetric = symmetric
@@ -59,20 +61,27 @@ contains
       allocate(work(lwork))
       call dsytrf('L', n, cs%ldl, n, cs%ipiv, work, lwork, info)
       deallocate(work)
-      if (info /= 0) then
+      if (info < 0) then
         write(*,'(a,i0)') 'hecmw_saamg_coarse_setup: dsytrf info=', info
         call hecmw_saamg_abort('coarse_setup: dense LDL^T factorization failed (dsytrf)')
+      end if
+      if (info > 0) then
+        ierr = 1; return
       end if
       cs%n_neg = ldlt_n_negative(cs)
     else
       call dgetrf(n, n, cs%ldl, n, cs%ipiv, info)
-      if (info /= 0) then
+      if (info < 0) then
         write(*,'(a,i0)') 'hecmw_saamg_coarse_setup: dgetrf info=', info
         call hecmw_saamg_abort('coarse_setup: dense LU factorization failed (dgetrf)')
+      end if
+      if (info > 0) then
+        ierr = 1; return
       end if
       cs%n_neg = 0
     end if
 #else
+    ierr = 1
     call hecmw_saamg_require_lapack('dense coarsest factorization (dsytrf/dgetrf)')
 #endif
   end subroutine hecmw_saamg_coarse_setup

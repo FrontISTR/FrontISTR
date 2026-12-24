@@ -1,0 +1,43 @@
+#  The setup of SA-AMG (PRECOND=22) fails in the first increment, and the analysis goes on with
+#  a shorter one.
+#  The Young's modulus of the elements at the tip is 0 at the temperatures from 86 to 94. The
+#  temperature rises from 0 to 100, so the matrix is singular at the first increment 0.9, but not
+#  at the increment cut back to 0.27 and at the following times 0.54, 0.81 and 1.0. In a parallel
+#  run only one of the two processes has the nodes without stiffness, and all of them must follow it.
+#  The reference is the result of DIRECTmf.
+!VERSION
+ 5
+!SOLUTION, TYPE=NLSTATIC
+!WRITE, RESULT, FREQUENCY=9999
+!SOLVER, METHOD=CG, PRECOND=22, ITERLOG=NO, TIMELOG=NO
+ 20000, 1
+ 1.0e-8, 1.0, 0.0
+ 2
+!AUTOINC_PARAM, NAME=AP1
+ 0.5, 50, 50, 5, 1
+ 1.0, 1, 1, 1, 2
+ 0.3, 6
+!BOUNDARY, GRPID=1
+ _PickedSet4, 1, 3, 0.0
+!INITIAL_CONDITION, TYPE=TEMPERATURE
+ ALL, 0.0
+!TEMPERATURE, GRPID=1
+ ALL, 100.0
+!CLOAD, GRPID=1
+ _PickedSet5, 2, -0.01
+!MATERIAL, NAME=MATERIAL-1
+!ELASTIC, DEPENDENCIES=1
+ 1000.0, 0.3,   0.0
+ 1000.0, 0.3,  85.0
+    0.0, 0.3,  86.0
+    0.0, 0.3,  94.0
+ 1000.0, 0.3,  95.0
+ 1000.0, 0.3, 200.0
+!MATERIAL, NAME=MATERIAL-2
+!ELASTIC
+ 1000.0, 0.3
+!STEP, SUBSTEPS=1000, MAXITER=20, CONVERG=1.0E-06, INC_TYPE=AUTO, AUTOINCPARAM=AP1
+ 0.9, 1.0, 0.001, 1.0
+ BOUNDARY, 1
+ LOAD, 1
+!END

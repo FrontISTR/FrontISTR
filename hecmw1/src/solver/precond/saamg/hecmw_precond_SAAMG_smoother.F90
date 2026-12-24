@@ -67,11 +67,12 @@ contains
   !! here without LAPACK, so the whole block-diagonal setup is BLAS-free: no nested
   !! BLAS threading under OpenMP, and offloadable to OpenACC (no host-LAPACK call).
   !! Blocks are tiny (nb = 1/3/6) and well-conditioned (nodal stiffness diagonal).
-  subroutine hecmw_saamg_blockdiag_setup(A, D)
+  subroutine hecmw_saamg_blockdiag_setup(A, D, nsing)
     implicit none
     type(hecmwST_saamg_bcsr),      intent(in)  :: A
     type(hecmwST_saamg_blockdiag), intent(out) :: D
-    integer(kind=kint) :: nb, nnode, inode, off, t, info, astat
+    integer(kind=kint), optional,  intent(out) :: nsing  !< number of singular blocks; if absent, a singular block stops the run
+    integer(kind=kint) :: nb, nnode, inode, off, t, info, astat, ns
     logical :: square_blocked
 
     nb = A%nb
@@ -91,7 +92,8 @@ contains
 
     ! each node's block is inverted independently with the BLAS-free block_inverse
     ! (no per-thread workspace, no LAPACK -> no nested BLAS threading, OpenACC-ready)
-    !$omp parallel do default(none) shared(A, D, nb, nnode) private(inode, off, t, info)
+    ns = 0
+    !$omp parallel do default(none) shared(A, D, nb, nnode) private(inode, off, t, info) reduction(+:ns)
     do inode = 1, nnode
       off = (inode-1)*nb*nb
       do t = A%browptr(inode), A%browptr(inode+1)-1
@@ -101,14 +103,14 @@ contains
         end if
       end do
       call block_inverse(nb, D%dblk(off+1:off+nb*nb), D%inv(off+1:off+nb*nb), info)
-      if (info /= 0) then
-        !$omp critical
-        write(*,'(a,i0)') 'hecmw_saamg_blockdiag_setup: singular diagonal block at node ', inode
-        !$omp end critical
-        call hecmw_saamg_abort('blockdiag_setup: singular diagonal block')
-      end if
+      if (info /= 0) ns = ns + 1
     end do
     !$omp end parallel do
+    if (present(nsing)) then
+      nsing = ns
+    else if (ns > 0) then
+      call hecmw_saamg_abort('blockdiag_setup: singular diagonal block')
+    end if
   end subroutine hecmw_saamg_blockdiag_setup
 
   !> Explicit inverse of a small nb x nb block (col-major) WITHOUT LAPACK, so the
