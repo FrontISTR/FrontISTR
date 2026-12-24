@@ -1368,15 +1368,13 @@ contains
     integer(kind=kint) :: ctrl
     character(len=HECMW_NAME_LEN) :: amp
     real(kind=kreal) :: eps
-    character(len=HECMW_NAME_LEN),target :: grp_id_name(:)
+    character(len=HECMW_NAME_LEN) :: grp_id_name(:)
     integer(kind=kint) :: mode     ! 1=FIXED, 2=AMPLITUDE, 3=DAMAGE
     integer(kind=kint) :: measure  ! 1=NONE, 2=STRESS, 3=STRAIN
     integer(kind=kint) :: state    ! 0=ACTIVE, 1=INACTIVE
-    real(kind=kreal), target :: thlow(:), thup(:)
+    real(kind=kreal) :: thlow(:), thup(:)
     integer(kind=kint) :: fstr_ctrl_get_ELEMENT_ACTIVATION
 
-    character(len=HECMW_NAME_LEN),pointer :: element_id_p
-    real(kind=kreal),pointer :: thlow_p(:), thup_p(:)
     integer(kind=kint) :: rcode, n
     character(len=HECMW_NAME_LEN) :: data_fmt, s1
 
@@ -1411,16 +1409,13 @@ contains
 
     write(s1,*) HECMW_NAME_LEN
     n = fstr_ctrl_get_data_line_n(ctrl)
-    element_id_p => grp_id_name(1)
-    thlow_p => thlow
-    thup_p => thup
 
     if( mode == 3 ) then
       write( data_fmt, '(a,a,a)') 'S', trim(adjustl(s1)), 'RR'
-      rcode = fstr_ctrl_get_data_array_ex( ctrl, data_fmt, element_id_p, thlow_p, thup_p )
+      rcode = fstr_ctrl_get_data_array_ex( ctrl, data_fmt, grp_id_name, thlow, thup )
     else
       write( data_fmt, '(a,a)') 'S', trim(adjustl(s1))
-      rcode = fstr_ctrl_get_data_array_ex( ctrl, data_fmt, element_id_p )
+      rcode = fstr_ctrl_get_data_array_ex( ctrl, data_fmt, grp_id_name )
     endif
     if( rcode /= 0 ) return
 
