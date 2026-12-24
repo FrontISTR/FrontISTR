@@ -621,20 +621,21 @@ contains
     end select
   end function
 
-  subroutine getIntPoint4ss( fetype, np, pos, n_intp, shapefunc )
+  subroutine getIntPoint4ss( fetype, np, pos, n_intp, shapefunc, weightfunc )
     use Quadrature
     integer, intent(in)           :: fetype    !< element type
     integer, intent(in)           :: np, n_intp        !< number of curr quadrature point
     real(kind=kreal), intent(out) :: pos(:)    !< natural coord of curr quadrature point
     real(kind=kreal), intent(out), optional :: shapefunc(:)
+    real(kind=kreal), intent(out), optional :: weightfunc(:)  !< weights of the multipliers of the corner nodes
 
     select case (fetype)
-      case ( fe_tri3n )
+      case ( fe_tri3n, fe_tri6n )
         select case(n_intp)
         case(27)
           pos(1:2)=gauss2d27(:,np)
         end select
-      case ( fe_quad4n )
+      case ( fe_quad4n, fe_quad8n )
         select case(n_intp)
         case(4)
           pos(1:2)=gauss2d2(:,np)
@@ -650,6 +651,22 @@ contains
 
     if(present(shapefunc)) call getShapeFunc( fetype, pos, shapefunc )
 
+    ! A second-order face weights the multipliers by the first-order functions of its corner nodes,
+    ! since the integral of the second-order shape function of a corner node is zero (tri6) or negative (quad8).
+    if(present(weightfunc)) then
+      select case (fetype)
+        case ( fe_tri6n )
+          ! the corner nodes of fe_tri6n are ordered (1-xi-eta, xi, eta), unlike those of fe_tri3n
+          weightfunc(1) = 1.d0-pos(1)-pos(2)
+          weightfunc(2) = pos(1)
+          weightfunc(3) = pos(2)
+        case ( fe_quad8n )
+          call getShapeFunc( fe_quad4n, pos, weightfunc )
+        case default
+          call getShapeFunc( fetype, pos, weightfunc )
+      end select
+    endif
+
   end subroutine
 
   real(kind=kreal) function getWeight_ss( fetype, np, n_intp )
@@ -658,14 +675,14 @@ contains
     integer, intent(in)           :: np, n_intp           !< number of curr quadrature point
 
     select case (fetype)
-      case (fe_tri3n)
+      case (fe_tri3n, fe_tri6n)
         select case(n_intp)
         case(27)
           getWeight_ss = weight2d27(np)
         case default
           stop "number of quadrature points not defined-qp"
         end select
-      case ( fe_quad4n, fe_mitc4_shell )
+      case ( fe_quad4n, fe_quad8n, fe_mitc4_shell )
         select case(n_intp)
         case(4)
           getWeight_ss = weight2d2(np)
