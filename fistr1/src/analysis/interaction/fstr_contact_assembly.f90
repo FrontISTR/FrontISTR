@@ -250,7 +250,7 @@ contains
 
   !> This subroutine updates the lagrangian multiplier of a mortar (MORTAR=YES) contact
   !> pair. The augmented per-node multiplier is clamped at zero, so the normal constraint of
-  !> a slave node against a master group is dropped by the same complementarity condition the
+  !> a multiplier node against a master group is dropped by the same complementarity condition the
   !> assembly applies, and the tangent multiplier of every node is return-mapped onto the cone
   !> of its own normal multiplier. Both are written into the working buffer of the segment,
   !> which fstr_commit_lambda_txn promotes to the warm start of the next substep.
@@ -261,7 +261,7 @@ contains
     real(kind=kreal), intent(in)         :: ddisp(:)       !< disp till current substep
     real(kind=kreal), intent(in)         :: fcoeff         !< frictional coeff
 
-    integer(kind=kint)  :: i, g, r, a, nnode_s, nnode_m, ndof, unique_count
+    integer(kind=kint)  :: i, g, r, a, nnode_s, nnode_m, n_lam, ndof, unique_count
     integer(kind=kint)  :: maplist(MAX_N_INTP), master_idxs(MAX_N_INTP)
     integer(kind=kint), allocatable :: sorted_idx(:)
     ! per-node-within-group quantities; the per-node lambda_n drives the normal path
@@ -283,31 +283,32 @@ contains
 
       call get_unique_map(contact%slave_surf(i), maplist, master_idxs, unique_count)
       nnode_s = size(contact%slave_surf(i)%nodes)
+      n_lam = contact%slave_surf(i)%n_lam_node
       nnode_m = 0
       do g = 1, unique_count
         nnode_m = max(nnode_m, size(contact%master(master_idxs(g))%nodes))
       enddo
       ndof = 3*(nnode_s+nnode_m)
-      allocate(Snode(unique_count,nnode_s), Nsnode(unique_count,nnode_s,ndof), gapwnode(unique_count,nnode_s))
+      allocate(Snode(unique_count,n_lam), Nsnode(unique_count,n_lam,ndof), gapwnode(unique_count,n_lam))
       call getIntGap(contact%slave_surf(i), contact%master, coord, disp, ddisp, &
                      unique_count, maplist, master_idxs, &
                      Snode, Nsnode, gapwnode)
 
-      allocate(sorted_idx(unique_count), lambda_node(nnode_s,unique_count))
+      allocate(sorted_idx(unique_count), lambda_node(n_lam,unique_count))
       if( fcoeff /= 0.d0 ) then
         ! Resolve the tangent warm-start (working -> begin -> 0/STICK) before the working
         ! buffer is rebuilt below. lambda_n resolution is identical to the fcoeff=0 path.
-        allocate(lam_t_cur(2,nnode_s,unique_count), fric_state_cur(nnode_s,unique_count))
-        call resolve_lambda_cur(contact%slave_surf(i), master_idxs, unique_count, nnode_s, sorted_idx, &
+        allocate(lam_t_cur(2,n_lam,unique_count), fric_state_cur(n_lam,unique_count))
+        call resolve_lambda_cur(contact%slave_surf(i), master_idxs, unique_count, n_lam, sorted_idx, &
                                 lambda_node, lam_t_cur, fric_state_cur)
       else
-        call resolve_lambda_cur(contact%slave_surf(i), master_idxs, unique_count, nnode_s, sorted_idx, &
+        call resolve_lambda_cur(contact%slave_surf(i), master_idxs, unique_count, n_lam, sorted_idx, &
                                 lambda_node)
       endif
 
       ! Per-node augmented update: lambda_node(a,g) += mu*gapwnode(g,a), clamped at 0.
       do g = 1, unique_count
-        do a = 1, nnode_s
+        do a = 1, n_lam
           lambda_new = lambda_node(a,g) + (mu * gapwnode(g,a))
           if( lambda_new < 0.d0 ) lambda_new = 0.d0
           lambda_node(a,g) = lambda_new
@@ -318,18 +319,18 @@ contains
       contact%slave_surf(i)%lam_work_n = unique_count
       do r = 1, unique_count
         contact%slave_surf(i)%lam_work_id(r)  = master_idxs(sorted_idx(r))
-        contact%slave_surf(i)%lam_work_val(1:nnode_s,r) = lambda_node(1:nnode_s,sorted_idx(r))
+        contact%slave_surf(i)%lam_work_val(1:n_lam,r) = lambda_node(1:n_lam,sorted_idx(r))
       enddo
 
-      ! --- friction tangent update: per slave node, project the mortar slip onto the
+      ! --- friction tangent update: per multiplier node, project the mortar slip onto the
       !     per-node tangent frame, return-map with cone radius fcoeff*lambda_node(a,g),
       !     and write lambda_t / fric_state into the working buffer. ---
       if( fcoeff /= 0.d0 ) then
-        allocate(Sigma_node(unique_count,nnode_s,3), nacc_node(unique_count,nnode_s,3))
+        allocate(Sigma_node(unique_count,n_lam,3), nacc_node(unique_count,n_lam,3))
         call getTangentSlip(contact%slave_surf(i), contact%master, coord, disp, ddisp, &
                             maplist, Sigma_node, nacc_node)
         do g = 1, unique_count
-          do a = 1, nnode_s
+          do a = 1, n_lam
             nrm = sqrt( nacc_node(g,a,1)**2 + nacc_node(g,a,2)**2 + nacc_node(g,a,3)**2 )
             ! Project the per-node slip onto the per-node orthonormal frame, then Coulomb
             ! return-map. rho_t*Dxi matches the per-node mu*gapwnode area weighting (both
@@ -353,8 +354,8 @@ contains
         enddo
         ! Write the tangent working buffer parallel to the rebuilt lambda_n (ascending master order).
         do r = 1, unique_count
-          contact%slave_surf(i)%lam_work_t(1:2,1:nnode_s,r)  = lam_t_cur(1:2,1:nnode_s,sorted_idx(r))
-          contact%slave_surf(i)%lam_work_fstate(1:nnode_s,r) = fric_state_cur(1:nnode_s,sorted_idx(r))
+          contact%slave_surf(i)%lam_work_t(1:2,1:n_lam,r)  = lam_t_cur(1:2,1:n_lam,sorted_idx(r))
+          contact%slave_surf(i)%lam_work_fstate(1:n_lam,r) = fric_state_cur(1:n_lam,sorted_idx(r))
         enddo
         deallocate(Sigma_node, nacc_node, lam_t_cur, fric_state_cur)
       endif
@@ -553,7 +554,7 @@ contains
     real(kind=kreal), intent(in)               :: ddisp(:)        !< displacement increment (NR)
     type(hecmwST_matrix), intent(inout)        :: hecMAT          !< type hecmwST_matrix
 
-    integer(kind=kint) :: i, g, a, nnode_m, nnode_s, ndof, unique_count, ctsurf
+    integer(kind=kint) :: i, g, a, nnode_m, nnode_s, n_lam, ndof, unique_count, ctsurf
     integer(kind=kint) :: ndLocal(l_max_surface_node+1)
     integer(kind=kint) :: maplist(MAX_N_INTP), master_idxs(MAX_N_INTP)
     real(kind=kreal),   allocatable :: stiff_n(:,:,:,:), stiff_t(:,:,:,:)
@@ -565,16 +566,17 @@ contains
 
       call get_unique_map( contact%slave_surf(i), maplist, master_idxs, unique_count )
       nnode_s = size(contact%slave_surf(i)%nodes)
+      n_lam = contact%slave_surf(i)%n_lam_node
       nnode_m = 0
       do g = 1, unique_count
         nnode_m = max(nnode_m, size(contact%master(master_idxs(g))%nodes))
       enddo
       ndof = 3*(nnode_s+nnode_m)
-      allocate(stiff_n(ndof,ndof,nnode_s,unique_count), active_n(nnode_s,unique_count))
+      allocate(stiff_n(ndof,ndof,n_lam,unique_count), active_n(n_lam,unique_count))
 
-      ! Element level: one stiffness block per (slave-surf node a, master group g) constraint.
+      ! Element level: one stiffness block per (multiplier node a, master group g) constraint.
       if( contact%fcoeff /= 0.d0 ) then
-        allocate(stiff_t(ndof,ndof,nnode_s,unique_count), active_t(nnode_s,unique_count))
+        allocate(stiff_t(ndof,ndof,n_lam,unique_count), active_t(n_lam,unique_count))
         call getContactStiffness_Alag_SurfSurf( contact%slave_surf(i), contact%master, coord, disp, ddisp, &
           contact%nPenalty * contact_penalty_scale(contact), contact%tPenalty * contact_penalty_scale(contact), contact%fcoeff, &
           contact%symmetric, contact%eps_fric_band, unique_count, maplist, master_idxs, &
@@ -592,7 +594,7 @@ contains
         nnode_m = size(contact%master(ctsurf)%nodes)
         ndLocal(1:nnode_s) = contact%slave_surf(i)%nodes(1:nnode_s)
         ndLocal(nnode_s+1:nnode_s+nnode_m) = contact%master(ctsurf)%nodes(1:nnode_m)
-        do a = 1, nnode_s
+        do a = 1, n_lam
           if( .not. active_n(a,g) ) cycle
           call hecmw_mat_ass_elem(hecMAT, nnode_s+nnode_m, ndLocal, stiff_n(:,:,a,g))
         enddo
@@ -605,7 +607,7 @@ contains
           nnode_m = size(contact%master(ctsurf)%nodes)
           ndLocal(1:nnode_s) = contact%slave_surf(i)%nodes(1:nnode_s)
           ndLocal(nnode_s+1:nnode_s+nnode_m) = contact%master(ctsurf)%nodes(1:nnode_m)
-          do a = 1, nnode_s
+          do a = 1, n_lam
             if( .not. active_t(a,g) ) cycle
             call hecmw_mat_ass_elem(hecMAT, nnode_s+nnode_m, ndLocal, stiff_t(:,:,a,g))
           enddo
@@ -823,7 +825,7 @@ contains
     real(kind=kreal), pointer            :: CONT_NFORCE(:)  !< contact normal force
     real(kind=kreal), pointer            :: CONT_FRIC(:)    !< contact friction force
 
-    integer(kind=kint) :: i, g, a, j, nd, nnode_m, nnode_s, ndof, unique_count, ctsurf
+    integer(kind=kint) :: i, g, a, j, nd, nnode_m, nnode_s, n_lam, ndof, unique_count, ctsurf
     integer(kind=kint) :: ndLocal(l_max_surface_node+1)
     integer(kind=kint) :: maplist(MAX_N_INTP), master_idxs(MAX_N_INTP)
     real(kind=kreal),   allocatable :: ctNForce(:,:,:), ctTForce(:,:,:)
@@ -835,17 +837,18 @@ contains
 
       call get_unique_map( contact%slave_surf(i), maplist, master_idxs, unique_count )
       nnode_s = size(contact%slave_surf(i)%nodes)
+      n_lam = contact%slave_surf(i)%n_lam_node
       nnode_m = 0
       do g = 1, unique_count
         nnode_m = max(nnode_m, size(contact%master(master_idxs(g))%nodes))
       enddo
       ndof = 3*(nnode_s+nnode_m)
-      allocate(ctNForce(ndof,nnode_s,unique_count), active_n(nnode_s,unique_count))
+      allocate(ctNForce(ndof,n_lam,unique_count), active_n(n_lam,unique_count))
 
-      ! Element level: one force vector per (slave-surf node a, master group g) constraint,
+      ! Element level: one force vector per (multiplier node a, master group g) constraint,
       ! already signed as the residual contribution.
       if( contact%fcoeff /= 0.d0 ) then
-        allocate(ctTForce(ndof,nnode_s,unique_count), active_t(nnode_s,unique_count))
+        allocate(ctTForce(ndof,n_lam,unique_count), active_t(n_lam,unique_count))
         call getContactNodalForce_Alag_SurfSurf( purpose, contact%slave_surf(i), contact%master, coord, disp, ddisp, &
           contact%nPenalty * contact_penalty_scale(contact), contact%tPenalty * contact_penalty_scale(contact), contact%fcoeff, &
           contact%symmetric, contact%eps_fric_band, unique_count, maplist, master_idxs, &
@@ -863,7 +866,7 @@ contains
         nnode_m = size(contact%master(ctsurf)%nodes)
         ndLocal(1:nnode_s) = contact%slave_surf(i)%nodes(1:nnode_s)
         ndLocal(nnode_s+1:nnode_s+nnode_m) = contact%master(ctsurf)%nodes(1:nnode_m)
-        do a = 1, nnode_s
+        do a = 1, n_lam
           if( .not. active_n(a,g) ) cycle
           do j = 1, nnode_s + nnode_m
             nd = ndLocal(j)
@@ -883,7 +886,7 @@ contains
           nnode_m = size(contact%master(ctsurf)%nodes)
           ndLocal(1:nnode_s) = contact%slave_surf(i)%nodes(1:nnode_s)
           ndLocal(nnode_s+1:nnode_s+nnode_m) = contact%master(ctsurf)%nodes(1:nnode_m)
-          do a = 1, nnode_s
+          do a = 1, n_lam
             if( .not. active_t(a,g) ) cycle
             do j = 1, nnode_s + nnode_m
               nd = ndLocal(j)

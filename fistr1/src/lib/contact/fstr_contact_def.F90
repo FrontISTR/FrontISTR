@@ -103,6 +103,7 @@ module mContactDef
     integer(kind=kint)              :: state = CONTACTFREE       !< segment contact state (CONTACTFREE until first scan)
     integer(kind=kint)              :: state_prev = CONTACTFREE  !< previous scan's segment state (for seg on/off detection)
     integer(kind=kint)              :: n_intp               !< num of surface integral point
+    integer(kind=kint)              :: n_lam_node           !< num of nodes with a multiplier: the corner nodes, nodes(1:n_lam_node)
     type(tContactState), pointer    :: states(:)=>null()    !< contact states of slave surf
     integer(kind=kint), pointer     :: nslave_index(:)=>null() !< mapping from surface node to slave node index (surf-surf)
     ! --- lambda transaction buffers ---
@@ -116,8 +117,8 @@ module mContactDef
     integer(kind=kint)              :: lam_work_n = 0           !< working valid count
     ! --- tangential friction parallel arrays ---
     ! per-node covariant tangent multiplier (2 components, node a, rank r) and per-node
-    ! stick/slip state. Rank r is keyed by lam_*_id (master), node a is the slave-surf node;
-    ! both mirror lam_*_val.
+    ! stick/slip state. Rank r is keyed by lam_*_id (master), node a is one of the n_lam_node
+    ! multiplier nodes of the slave surf; both mirror lam_*_val.
     real(kind=kreal),   pointer     :: lam_begin_t(:,:,:)=>null()   !< begin lambda_t (2, node a, rank r) keyed by lam_begin_id
     real(kind=kreal),   pointer     :: lam_work_t(:,:,:)=>null()    !< working lambda_t (2, node a, rank r) keyed by lam_work_id
     integer(kind=kint), pointer     :: lam_begin_fstate(:,:)=>null()!< begin per-node friction state, (node a, rank r)
@@ -763,8 +764,10 @@ contains
     n=getNumberOfNodes( outtype )
     if(surf%etype == fe_quad4n )then
       surf%n_intp = 16
+      surf%n_lam_node = 4
     else if(surf%etype == fe_tri3n )then
       surf%n_intp = 27
+      surf%n_lam_node = 3
     else
       write(*,*) '### Error: MORTAR=YES supports first-order surfaces only (quad4/tri3) : etype=', surf%etype
       stop HECMW_EXIT_MODEL
@@ -773,7 +776,8 @@ contains
     allocate( surf%nslave_index(n) )
     surf%nodes(1:n)=nodes(1:n)
     surf%nslave_index(:)= 0
-    ! lam_*_val: dim1 = slave-surf node a (size n), dim2 = rank r (master, size n_intp)
+    ! lam_*_val: dim1 = multiplier node a (size n_lam_node), dim2 = rank r (master, size n_intp)
+    n = surf%n_lam_node
     allocate( surf%lam_begin_id(surf%n_intp), surf%lam_begin_val(n,surf%n_intp) )
     allocate( surf%lam_work_id (surf%n_intp), surf%lam_work_val (n,surf%n_intp) )
     surf%lam_begin_id(:) = 0; surf%lam_begin_val(:,:) = 0.0d0; surf%lam_begin_n = 0

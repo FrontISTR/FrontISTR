@@ -2084,8 +2084,9 @@ contains
     ! state cannot distinguish stick from slip. For every mortar slave node that carries a
     ! nonzero output force, take the state from that node's converged friction state
     ! (slip if any master rank slipped, else stick); nodes with round-off-zero force keep the
-    ! scanned state (FREE right after separation). Limited to mortar slave nodes: CONT_NFORCE
-    ! is also written on master nodes and by the NODE-SURF path. Runs before the parallel
+    ! scanned state (FREE right after separation). Limited to the mortar slave nodes that hold a
+    ! multiplier (the corner nodes): the midside nodes of a second-order face have no friction
+    ! state, and CONT_NFORCE is also written on master nodes and by the NODE-SURF path. Runs before the parallel
     ! contact-value assembly so that rank-local force and state are compared in the same index
     ! space; the existing max-assembly of CONT_STATE then heals boundary nodes.
     if( associated(fstrSOLID%CONT_STATE) .and. associated(fstrSOLID%CONT_NFORCE) ) then
@@ -2093,7 +2094,7 @@ contains
         if( fstrSOLID%contacts(ic)%method /= CONTACTS2S ) cycle
         if( .not. associated(fstrSOLID%contacts(ic)%slave_surf) ) cycle
         do is = 1, size(fstrSOLID%contacts(ic)%slave_surf)
-          do jn = 1, size(fstrSOLID%contacts(ic)%slave_surf(is)%nodes)
+          do jn = 1, fstrSOLID%contacts(ic)%slave_surf(is)%n_lam_node
             slave = fstrSOLID%contacts(ic)%slave_surf(is)%nodes(jn)
             if( dot_product( fstrSOLID%CONT_NFORCE(3*slave-2:3*slave), &
               &              fstrSOLID%CONT_NFORCE(3*slave-2:3*slave) ) > cont_force_eps2 ) then
