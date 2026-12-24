@@ -190,8 +190,6 @@ contains
   !! the distributed operator and confirm the exact QR identity P-hat_ext * B_c =
   !! B_fine holds on ALL rows (internal AND halo).  The halo rows exercise the
   !! P-hat block exchange and the coarse near-kernel exchange (coarse comm table).
-  !! The near-kernel is built with zero centroid so it is globally consistent
-  !! across ranks (owner and neighbor agree on a shared node's B_fine).
   subroutine hecmw_saamg_verify_prolong(hecMAT, hecMESH, cmt, ndof, m, prm)
     implicit none
     type(hecmwST_matrix),     intent(in) :: hecMAT
@@ -211,7 +209,7 @@ contains
          prm%theta, m, aggr, naggr_local, agg_loc, ncnode, cmt_c, agg_order=prm%agg_order)
 
     np = hecMESH%n_node; ni = hecMESH%nn_internal; nrow = np*ndof
-    call verify_near_kernel(hecMESH, ndof, m, Bext)
+    call verify_near_kernel(hecMESH, cmt, ndof, m, Bext)
 
     call hecmw_saamg_tentative_ext(cmt, ndof, m, Bext(1:ni*ndof, :), aggr, &
          naggr_local, agg_loc, ncnode, phat_ext, bcoarse)
@@ -266,7 +264,7 @@ contains
          agg_order=prm%agg_order)
 
     ni = hecMESH%nn_internal; nir = ni*ndof
-    call verify_near_kernel(hecMESH, ndof, m, Bext)
+    call verify_near_kernel(hecMESH, cmt, ndof, m, Bext)
 
     call hecmw_saamg_prolongator(Afull, cmt, m, prm%safety, prm%lanczos_iter, &
          Bext(1:nir, :), aggr, naggr_local, agg_loc, ncnode, P, bcoarse, omega)
@@ -321,18 +319,21 @@ contains
 
   !> Near-kernel B_fine (np*ndof x m) over ALL nodes (internal and halo): the rigid-body
   !! modes of hecmw_precond_rbm_from_mesh for each ndof, but without the centroid shift
-  !! (every rank sharing a node must build the same rows) and without the special rows
-  !! of 33struct rotation nodes (the checks hold for any B of full column rank).
-  subroutine verify_near_kernel(hecMESH, ndof, m, Bext)
+  !! and the special rows of 33struct rotation nodes (the checks hold for any B of full
+  !! column rank).  The halo rows come from their owners: hecMESH%node has no coordinates
+  !! of the halo nodes added by the elimination of the contact or MPC dofs, and only the
+  !! internal nodes follow the deformation.
+  subroutine verify_near_kernel(hecMESH, cmt, ndof, m, Bext)
     implicit none
     type(hecmwST_local_mesh),      intent(in)  :: hecMESH
+    type(hecmwST_saamg_comm),      intent(in)  :: cmt
     integer(kind=kint),            intent(in)  :: ndof, m
     real(kind=kreal), allocatable, intent(out) :: Bext(:,:)
     integer(kind=kint) :: i, base
     real(kind=kreal) :: xx, yy, zz
 
-    allocate(Bext(hecMESH%n_node*ndof, m)); Bext = 0.0d0
-    do i = 1, hecMESH%n_node
+    allocate(Bext(cmt%nnode*ndof, m)); Bext = 0.0d0
+    do i = 1, cmt%nint
       xx = hecMESH%node(3*i-2); yy = hecMESH%node(3*i-1); zz = hecMESH%node(3*i)
       base = ndof*(i-1)
       select case (ndof)
@@ -349,6 +350,9 @@ contains
           Bext(base+4,4)=1.0d0; Bext(base+5,5)=1.0d0; Bext(base+6,6)=1.0d0
         end if
       end select
+    end do
+    do i = 1, m
+      call hecmw_saamg_comm_update(cmt, ndof, Bext(:,i))
     end do
   end subroutine verify_near_kernel
 
