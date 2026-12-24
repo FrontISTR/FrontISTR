@@ -18,8 +18,9 @@ module m_fstr
   use m_step
   use m_out
   use m_timepoint
-  use m_elemact
+  ! mMechGauss must precede m_elemact, which also uses it: otherwise nvfortran 26.5 hides tTable from the users of m_fstr
   use mMechGauss
+  use m_elemact
   use mContactDef
 
   implicit none
