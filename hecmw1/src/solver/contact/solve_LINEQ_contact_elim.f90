@@ -69,17 +69,19 @@ contains
     INITIALIZED = .true.
   end subroutine solve_LINEQ_contact_elim_init
 
-  subroutine solve_LINEQ_contact_elim(hecMESH, hecMAT, hecEBC, is_contact_active)
+  subroutine solve_LINEQ_contact_elim(hecMESH, hecMAT, hecEBC, is_contact_active, istat)
     type(hecmwST_local_mesh),      intent(inout) :: hecMESH           !< mesh
     type(hecmwST_matrix),          intent(inout) :: hecMAT            !< matrix
     type(hecmwST_ebc),             intent(inout) :: hecEBC            !< prescribed displacements imposed after the MPC processing
     logical,                       intent(in)    :: is_contact_active !< if contact is active or not
+    integer(kind=kint),            intent(out)   :: istat             !< negative if the Lag. could not be eliminated (on all ranks)
     !
     integer(kind=kint) :: solver_type, method_org
     integer(kind=kint) :: is_contact
     integer(kind=kint) :: myrank
 
     myrank = hecmw_comm_get_rank()
+    istat = 0
 
     hecMAT%Iarray(97) = 1
 
@@ -112,7 +114,7 @@ contains
       ! first converted system after the switch reports a structure change
       if (PREV_BRANCH /= 2) then; PREV_SIG = -1; PREV_HASH = 0; end if
       PREV_BRANCH = 2
-      call solve_eliminate(hecMESH, hecMAT, hecEBC)
+      call solve_eliminate(hecMESH, hecMAT, hecEBC, istat)
     endif
   end subroutine solve_LINEQ_contact_elim
 
@@ -184,10 +186,11 @@ contains
 
   !> \brief Solve with elimination of Lagrange-multipliers
   !>
-  subroutine solve_eliminate(hecMESH,hecMAT,hecEBC)
+  subroutine solve_eliminate(hecMESH,hecMAT,hecEBC,istat)
     type(hecmwST_local_mesh),      intent(inout) :: hecMESH   !< original mesh
     type(hecmwST_matrix),          intent(inout) :: hecMAT    !< original matrix
     type(hecmwST_ebc),             intent(inout) :: hecEBC    !< prescribed displacements imposed after the MPC processing
+    integer(kind=kint),            intent(out)   :: istat     !< negative if the Lag. could not be eliminated (on all ranks)
     !
     type(hecmwST_local_mesh)        :: hecMESHtmp     !< temporary copy of mesh for migrating nodes
     integer(kind=kint), allocatable :: slaves4lag(:)  !< list of slave dofs chosen for EACH Lag. in THIS SUBDOMAIN
@@ -219,7 +222,13 @@ contains
 
     t1 = hecmw_wtime()
     call make_transformation_matrices(hecMESH, hecMESHtmp, hecMAT, &
-        slaves4lag, BLs_inv, BUs_inv, slaves, Tmat, Ttmat)
+        slaves4lag, BLs_inv, BUs_inv, slaves, Tmat, Ttmat, istat)
+    if (istat < 0) then
+      if (myrank == 0) write(*,"(a)") 'ERROR: contact: no DOF to eliminate for a Lagrange multiplier'//&
+          ' (its coefficients may be zero or NaN)'
+      call hecmw_mpc_mesh_free(hecMESHtmp)
+      return
+    endif
     t2 = hecmw_wtime()
     if ((CONTACT_DEBUG >= 1 .and. myrank==0) .or. CONTACT_DEBUG >= 2) write(0,*) 'DEBUG: made trans matrices', t2-t1
 
@@ -292,7 +301,7 @@ contains
   !> \brief Make transformation matrices T and T^t
   !>
   subroutine make_transformation_matrices(hecMESH, hecMESHtmp, hecMAT, &
-      slaves4lag, BLs_inv, BUs_inv, slaves, Tmat, Ttmat)
+      slaves4lag, BLs_inv, BUs_inv, slaves, Tmat, Ttmat, istat)
     type(hecmwST_local_mesh),        intent(in)    :: hecMESH       !< original mesh
     type(hecmwST_local_mesh),        intent(inout) :: hecMESHtmp    !< temporary copy of mesh for migrating nodes
     type(hecmwST_matrix),            intent(inout) :: hecMAT        !< original matrix
@@ -302,6 +311,7 @@ contains
     integer(kind=kint), allocatable, intent(out)   :: slaves(:)     !< list of INTERNAL dofs that are in contact in WHOLE MODEL
     type(hecmwST_local_matrix),      intent(out)   :: Tmat          !< blocked T matrix
     type(hecmwST_local_matrix),      intent(out)   :: Ttmat         !< blocked T^t matrix
+    integer(kind=kint),              intent(out)   :: istat         !< negative if no slave dof could be chosen (on all ranks)
     !
     integer(kind=kint) :: myrank, n
 
@@ -309,7 +319,9 @@ contains
     n = hecMAT%NP
 
     ! choose slave DOFs to be eliminated with Lag. DOFs
-    call choose_slaves(hecMAT, n, slaves4lag)
+    call choose_slaves(hecMAT, n, slaves4lag, istat)
+    call hecmw_allreduce_I1(hecMESH, istat, hecmw_min)
+    if (istat < 0) return
     if (CONTACT_DEBUG >= 2) write(0,*) '  DEBUG2[',myrank,']: slave DOFs chosen'
 
     call make_BLs_inv(hecMAT, hecMAT%NDOF, slaves4lag, BLs_inv)
@@ -353,10 +365,11 @@ contains
 
   !> \brief Choose slave dofs and compute BL_s^(-1) and BU_s^(-1)
   !>
-  subroutine choose_slaves(hecMAT, n, slaves4lag)
+  subroutine choose_slaves(hecMAT, n, slaves4lag, istat)
     type(hecmwST_matrix),          intent(in)  :: hecMAT        !< original matrix
     integer(kind=kint),            intent(in)  :: n             !< num of nodes in this subdomain
     integer(kind=kint),            intent(out) :: slaves4lag(:) !< list of slave dofs chosen for EACH Lag. in THIS SUBDOMAIN
+    integer(kind=kint),            intent(out) :: istat         !< negative if a Lag. in THIS SUBDOMAIN has no dof to choose
     !
     integer(kind=kint) :: ndof, i, j, idof, jdof, l, ls, le, idx, imax, iwmin
     real(kind=kreal)   :: val, vmax
@@ -370,6 +383,7 @@ contains
 
     allocate(mark_slave4lag(n*ndof), source=0)
     slaves4lag=0
+    istat=0
 
     if (hecMAT%lagmat%num_lagrange == 0) return
 
@@ -434,7 +448,10 @@ contains
           endif
         enddo
       enddo
-      if (imax == -1) stop "ERROR: iterative solver for contact failed"
+      if (imax == -1) then
+        istat = -1
+        return
+      endif
       mark_slave4lag(imax)=i
       slaves4lag(i)=imax
     enddo
@@ -578,7 +595,8 @@ contains
       enddo
       if (l /= Tmat11%index(i)+1) then
         write(0,*) l, Tmat11%index(i)+1
-        stop 'ERROR: Tmat11%index wrong'
+        write(*,*) 'ERROR: Tmat11%index wrong'
+        call hecmw_abort(hecmw_comm_get_comm(), HECMW_EXIT_INTERNAL)
       endif
     enddo
     !call hecmw_localmat_write(Tmat11, 0)
@@ -648,7 +666,8 @@ contains
         endif
         if (l /= Ttmat11%index(idx)+1) then
           write(0,*) l, Ttmat11%index(idx)+1
-          stop 'ERROR: Ttmat11%index wrong'
+          write(*,*) 'ERROR: Ttmat11%index wrong'
+          call hecmw_abort(hecmw_comm_get_comm(), HECMW_EXIT_INTERNAL)
         endif
       enddo
     enddo
@@ -1023,8 +1042,10 @@ contains
       do j = js, je
         jcol = TtKTmat%item(j)
         if (irow /= jcol) cycle
-        if (abs(TtKTmat%A(ndof2*(j-1)+ndof*(idof-1)+idof)) > tiny(0.0d0)) &
-            stop 'ERROR: nonzero diag on slave dof of TtKTmat'
+        if (abs(TtKTmat%A(ndof2*(j-1)+ndof*(idof-1)+idof)) > tiny(0.0d0)) then
+          write(*,*) 'ERROR: nonzero diag on slave dof of TtKTmat'
+          call hecmw_abort(hecmw_comm_get_comm(), HECMW_EXIT_INTERNAL)
+        endif
         TtKTmat%A(ndof2*(j-1)+ndof*(idof-1)+idof) = 1.0d0
       enddo
     enddo
