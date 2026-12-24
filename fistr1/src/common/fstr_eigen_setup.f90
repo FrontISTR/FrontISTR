@@ -14,7 +14,7 @@ module m_fstr_eigen_setup
 
 contains
 
-  !> Initial setting of eigen ca;culation
+  !> Initial setting of eigen calculation
   subroutine fstr_eigen_init( fstrEIG )
     implicit none
     type(fstr_eigen) :: fstrEIG

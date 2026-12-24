@@ -107,7 +107,7 @@ contains
 
     !C-- initialize variables
     if( restart_step_num == 1 .and. fstrDYNAMIC%VarInitialize .and. abs(fstrDYNAMIC%ray_m) > 1.0d-15 ) then
-      ! dynamic_init_varibles solves for the initial values with the lumped mass only
+      ! dynamic_init_variables solves for the initial values with the lumped mass only
       if( fstrDYNAMIC%idx_mas == kMassConsistent ) then
         if( hecMESH%my_rank == 0 ) then
           write(*,*) 'stop: initial velocity or acceleration with mass-proportional damping'// &
@@ -117,7 +117,7 @@ contains
         endif
         call fstr_abort( HECMW_EXIT_MODEL )
       endif
-      call dynamic_init_varibles( hecMESH, hecMAT, fstrSOLID, fstrEIG, fstrDYNAMIC, fstrPARAM )
+      call dynamic_init_variables( hecMESH, hecMAT, fstrSOLID, fstrEIG, fstrDYNAMIC, fstrPARAM )
     endif
 
     !C-- HHT: the force at t_0 is taken to balance the initial acceleration

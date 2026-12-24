@@ -28,36 +28,36 @@ CNFData::CNFData(const char *fname)
 CNFData::~CNFData() { Clear(); }
 
 void CNFData::Clear() {
-#define GENRATE_CODE(x) Clear_##x();
-  GENRATE_CODE(402)
-  GENRATE_CODE(403)
-  GENRATE_CODE(404)
-  GENRATE_CODE(405)
-  GENRATE_CODE(408)
-  GENRATE_CODE(506)
-  GENRATE_CODE(507)
-  GENRATE_CODE(601)
-#undef GENRATE_CODE
+#define GENERATE_CODE(x) Clear_##x();
+  GENERATE_CODE(402)
+  GENERATE_CODE(403)
+  GENERATE_CODE(404)
+  GENERATE_CODE(405)
+  GENERATE_CODE(408)
+  GENERATE_CODE(506)
+  GENERATE_CODE(507)
+  GENERATE_CODE(601)
+#undef GENERATE_CODE
   non_supported_block_list.clear();
 }
 
-#define GENRATE_CODE(x)                                                     \
+#define GENERATE_CODE(x)                                                    \
   void CNFData::Clear_##x() {                                               \
     vector<CNFDB_##x *>::iterator iter;                                     \
     for (iter = DB_##x.begin(); iter != DB_##x.end(); iter++) delete *iter; \
     DB_##x.clear();                                                         \
   }
 
-GENRATE_CODE(402)
-GENRATE_CODE(403)
-GENRATE_CODE(404)
-GENRATE_CODE(405)
-GENRATE_CODE(408)
-GENRATE_CODE(506)
-GENRATE_CODE(507)
-GENRATE_CODE(601)
+GENERATE_CODE(402)
+GENERATE_CODE(403)
+GENERATE_CODE(404)
+GENERATE_CODE(405)
+GENERATE_CODE(408)
+GENERATE_CODE(506)
+GENERATE_CODE(507)
+GENERATE_CODE(601)
 
-#undef GENRATE_CODE
+#undef GENERATE_CODE
 
 //*****************************************************************************
 // Load
@@ -105,7 +105,7 @@ void CNFData::Load(const char *fname) {
           fprintf(log_fp, "line:%d reading block %d\n", (int)line,
                   (int)BlockID);
 
-          if (ReadLine(buff) == READLINE_SUCESS) {
+          if (ReadLine(buff) == READLINE_SUCCESS) {
             PushBackLine(buff);
             block->Read(this);
             StoreDataBlock(block);
@@ -159,21 +159,21 @@ void CNFData::Save(const char *fname) {
     throw CNFError(NFE_OPEN_ERROR, s);
   }
 
-#define GENRATE_CODE(x)                  \
+#define GENERATE_CODE(x)                 \
   if (!CNFData::WriteDataBlock(fp, x)) { \
     fclose(fp);                          \
     throw CNFError(NFE_WRITEDATA_ERROR); \
   }
-  GENRATE_CODE(100)
-  GENRATE_CODE(402)
-  GENRATE_CODE(403)
-  GENRATE_CODE(404)
-  GENRATE_CODE(405)
-  GENRATE_CODE(408)
-  GENRATE_CODE(506)
-  GENRATE_CODE(507)
-  GENRATE_CODE(601)
-#undef GENRATE_CODE
+  GENERATE_CODE(100)
+  GENERATE_CODE(402)
+  GENERATE_CODE(403)
+  GENERATE_CODE(404)
+  GENERATE_CODE(405)
+  GENERATE_CODE(408)
+  GENERATE_CODE(506)
+  GENERATE_CODE(507)
+  GENERATE_CODE(601)
+#undef GENERATE_CODE
   fclose(fp);
 }
 
@@ -182,30 +182,30 @@ void CNFData::Save(const char *fname) {
 //*****************************************************************************
 
 CNFDataBlock *CNFData::CreateDataBlock(int BlockID) {
-#define GENRATE_CODE(x) \
-  case x:               \
+#define GENERATE_CODE(x) \
+  case x:                \
     return new CNFDB_##x;
 
   switch (BlockID) {
-    GENRATE_CODE(100)
-    GENRATE_CODE(402)
-    GENRATE_CODE(403)
-    GENRATE_CODE(404)
-    GENRATE_CODE(405)
-    GENRATE_CODE(408)
-    GENRATE_CODE(506)
-    GENRATE_CODE(507)
-    GENRATE_CODE(601)
+    GENERATE_CODE(100)
+    GENERATE_CODE(402)
+    GENERATE_CODE(403)
+    GENERATE_CODE(404)
+    GENERATE_CODE(405)
+    GENERATE_CODE(408)
+    GENERATE_CODE(506)
+    GENERATE_CODE(507)
+    GENERATE_CODE(601)
 
     default:
       return NULL;
   }
 
-#undef GENRATE_CODE
+#undef GENERATE_CODE
 }
 
 void CNFData::StoreDataBlock(CNFDataBlock *block) {
-#define GENRATE_CODE(x)                   \
+#define GENERATE_CODE(x)                  \
   case x:                                 \
     DB_##x.push_back((CNFDB_##x *)block); \
     break;
@@ -216,20 +216,20 @@ void CNFData::StoreDataBlock(CNFDataBlock *block) {
       snprintf(title, sizeof(title), "%s", ((CNFDB_100 *)block)->title);
       delete block;
       break;
-      GENRATE_CODE(402)
-      GENRATE_CODE(403)
-      GENRATE_CODE(404)
-      GENRATE_CODE(405)
-      GENRATE_CODE(408)
-      GENRATE_CODE(506)
-      GENRATE_CODE(507)
-      GENRATE_CODE(601)
+      GENERATE_CODE(402)
+      GENERATE_CODE(403)
+      GENERATE_CODE(404)
+      GENERATE_CODE(405)
+      GENERATE_CODE(408)
+      GENERATE_CODE(506)
+      GENERATE_CODE(507)
+      GENERATE_CODE(601)
 
     default:
       assert(0);
   }
 
-#undef GENRATE_CODE
+#undef GENERATE_CODE
 }
 
 void CNFData::SkipDataBlock() {
@@ -338,7 +338,7 @@ int CNFData::ReadLine(char *buff, int size) {
     /* line_buff holds a line read by ReadLine with the same size */
     snprintf(buff, size, "%.*s", size - 1, line_buff);
     fg_line_buff_empty = TRUE;
-    return READLINE_SUCESS;
+    return READLINE_SUCCESS;
   }
 
   do {
@@ -362,11 +362,11 @@ int CNFData::ReadLine(char *buff, int size) {
     return READLINE_SEPARATOR;
   }
 
-  return READLINE_SUCESS;
+  return READLINE_SUCCESS;
 }
 
 void CNFData::ReadLineEx(char *buff, int size) {
-  if (ReadLine(buff, size) != READLINE_SUCESS) {
+  if (ReadLine(buff, size) != READLINE_SUCCESS) {
     throw CNFError(NFE_LINE_REQUIRED, line);
   }
 }
@@ -534,7 +534,7 @@ void CNFData::WriteData(FILE *fp, const char *fmt, ...) {
 void CNFData::WriteBlockSeparator(FILE *fp) { fprintf(fp, "   -1\n"); }
 
 bool CNFData::WriteDataBlock(FILE *fp, int id) {
-#define GENRATE_CODE(x)                                         \
+#define GENERATE_CODE(x)                                        \
   case (x): {                                                   \
     if (DB_##x.size() > 0) {                                    \
       WriteBlockSeparator(fp);                                  \
@@ -558,20 +558,20 @@ bool CNFData::WriteDataBlock(FILE *fp, int id) {
       DB100.WriteData(this, fp);
       WriteBlockSeparator(fp);
     } break;
-      GENRATE_CODE(402)
-      GENRATE_CODE(403)
-      GENRATE_CODE(404)
-      GENRATE_CODE(405)
-      GENRATE_CODE(408)
-      GENRATE_CODE(506)
-      GENRATE_CODE(507)
-      GENRATE_CODE(601)
+      GENERATE_CODE(402)
+      GENERATE_CODE(403)
+      GENERATE_CODE(404)
+      GENERATE_CODE(405)
+      GENERATE_CODE(408)
+      GENERATE_CODE(506)
+      GENERATE_CODE(507)
+      GENERATE_CODE(601)
 
     default:
       return false;
   }
 
-#undef GENRATE_CODE
+#undef GENERATE_CODE
   return true;
 }
 
@@ -584,17 +584,17 @@ void CNFData::WriteSummary(FILE *fp) {
 
   fprintf(fp, "%8s  %8s\n", "BlockID", "num");
   fprintf(fp, "====================\n");
-#define GENRATE_CODE(x) \
+#define GENERATE_CODE(x) \
   if ((DB_##x).size() > 0) fprintf(fp, "%8d  %8lu\n", (x), (DB_##x).size());
-  GENRATE_CODE(402)
-  GENRATE_CODE(403)
-  GENRATE_CODE(404)
-  GENRATE_CODE(405)
-  GENRATE_CODE(408)
-  GENRATE_CODE(506)
-  GENRATE_CODE(507)
-  GENRATE_CODE(601)
-#undef GENRATE_CODE
+  GENERATE_CODE(402)
+  GENERATE_CODE(403)
+  GENERATE_CODE(404)
+  GENERATE_CODE(405)
+  GENERATE_CODE(408)
+  GENERATE_CODE(506)
+  GENERATE_CODE(507)
+  GENERATE_CODE(601)
+#undef GENERATE_CODE
   fprintf(fp, "====================\n\n");
   fprintf(fp, "non supporting block (skipped)\n");
   int i = 0;

@@ -98,7 +98,7 @@ contains
 
   end subroutine
 
-  !> Compute eigenvalue and eigenvetor for symmetric 3*3 tensor using
+  !> Compute eigenvalue and eigenvector for symmetric 3*3 tensor using
   !> Jacobi iteration adapted from numerical recipes
   subroutine eigen3 (tensor, eigval, princ)
     real(kind=kreal), intent(in)  :: tensor(6)     !< tensor

@@ -3,7 +3,7 @@
 ! This software is released under the MIT License, see LICENSE.txt
 !-------------------------------------------------------------------------------
 !> \brief  This module contains functions for interpolation in 8 node
-!!      hexahedral element  (Langrange  interpolation)
+!!      hexahedral element  (Lagrange  interpolation)
 module shape_hex8n
   integer, parameter, private :: kreal = kind(0.0d0)
 

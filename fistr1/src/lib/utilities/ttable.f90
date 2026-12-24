@@ -131,7 +131,7 @@ end module m_table
 !
 !> \brief  This module provides data structure of dictionaried table list
 !!
-!>  \author     Xi YUAN (AdavanceSoft)
+!>  \author     Xi YUAN (AdvanceSoft)
 !>  \date       2010/08/28
 !>  \version    0.00
 !

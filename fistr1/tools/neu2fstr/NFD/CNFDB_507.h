@@ -169,7 +169,7 @@ class CNFDB_507 : public CNFDataBlock {
   nf_float nl_conv[3];
   // #15
   nf_float nl_fstress;
-  nf_float nl_lseach_tol;
+  nf_float nl_lsearch_tol;
   nf_float nl_mxadj_init;
   nf_float nl_max_rot;
   nf_float nl_stab_tol;

@@ -201,7 +201,7 @@ int c_fstr_ctrl_get_current_header_pos(fstr_ctrl_data* ctrl);
 /**
  * Obtaining value of parameter in current header line
  * @param ctrl Specify fstr_ctrl_data* pointer obtained from fstr_ctrl_open
- * @param paran_name Specify parameter name
+ * @param param_name Specify parameter name
  * @param value_list Specify value list by csv string
  * @param type Specify type of parameter's value as character
  *        'I':integer(int), 'C' or 'S':string(char*), 'R':real(double),
@@ -224,7 +224,7 @@ int c_fstr_ctrl_get_param(fstr_ctrl_data* ctrl, const char* param_name,
  * This function uses "fstr_ctrl_get_param" and prints message in error
  * occurrence.
  * @param ctrl Specify fstr_ctrl_data* pointer obtained from fstr_ctrl_open
- * @param paran_name Specify parameter name
+ * @param param_name Specify parameter name
  * @param necessity Necessity of parameter (1 or 0)
  * @param type Specify type of parameter's value as character
  *        'I':integer(int), 'C' or 'S':string(char*), 'R':real(double),

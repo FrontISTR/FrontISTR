@@ -20,9 +20,9 @@ contains
     integer(kind=kint), intent(in)  :: nn                  !< number of elemental nodes
     real(kind=kreal),   intent(in)  :: ecoord(3,nn)        !< coordinates of elemental nodes
     real(kind=kreal),   intent(in)  :: area                !< section area
-    type(tGaussStatus), intent(in)  :: gausses(:)          !< status of qudrature points
+    type(tGaussStatus), intent(in)  :: gausses(:)          !< status of quadrature points
     real(kind=kreal),   intent(out) :: stiff(:,:)          !< stiff matrix
-    real(kind=kreal),   intent(in), optional :: u(:,:)     !< nodal displacemwent
+    real(kind=kreal),   intent(in), optional :: u(:,:)     !< nodal displacement
     real(kind=kreal),   intent(in), optional :: temperature(nn)     !< temperature
 
     real(kind=kreal) llen, llen0, elem(3,nn)
@@ -77,10 +77,10 @@ contains
     integer(kind=kint), intent(in)     :: nn              !< \param [in] number of elemental nodes
     real(kind=kreal),   intent(in)     :: ecoord(3,nn)    !< \param [in] coordinates of elemental nodes
     real(kind=kreal),   intent(in)     :: area            !< section area
-    real(kind=kreal),   intent(in)     :: u(3,nn)         !< \param [in] nodal dislplacements
+    real(kind=kreal),   intent(in)     :: u(3,nn)         !< \param [in] nodal displacements
     real(kind=kreal),   intent(in)     :: du(3,nn)       !< \param [in] nodal displacement ( solutions of solver )
     real(kind=kreal),   intent(out)    :: qf(nn*3)        !< \param [out] Internal Force
-    type(tGaussStatus), intent(inout)  :: gausses(:)      !< \param [out] status of qudrature points
+    type(tGaussStatus), intent(inout)  :: gausses(:)      !< \param [out] status of quadrature points
     real(kind=kreal),   intent(in)     :: reftemp         !< reference temperature
     real(kind=kreal),   intent(in), optional :: TT(nn)    !< current temperature
     real(kind=kreal),   intent(in), optional :: T0(nn)    !< reference temperature
@@ -113,12 +113,12 @@ contains
       if( ierr ) outa(1) = gausses(1)%pMaterial%variables(M_YOUNGS)
       young = outa(1)
 
-      call fetch_TableData( MC_THEMOEXP, gausses(1)%pMaterial%dict, outa(:), ierr, ina )
+      call fetch_TableData( MC_THERMOEXP, gausses(1)%pMaterial%dict, outa(:), ierr, ina )
       if( ierr ) outa(1) = gausses(1)%pMaterial%variables(M_EXPANSION)
       alp = outa(1)
 
       ina(1) = tt0
-      call fetch_TableData( MC_THEMOEXP, gausses(1)%pMaterial%dict, outa(:), ierr, ina )
+      call fetch_TableData( MC_THERMOEXP, gausses(1)%pMaterial%dict, outa(:), ierr, ina )
       if( ierr ) outa(1) = gausses(1)%pMaterial%variables(M_EXPANSION)
       alp0 = outa(1)
 
@@ -278,9 +278,9 @@ contains
   subroutine STF_CONNECTOR( nn, ecoord, gausses, stiff, u )
     integer(kind=kint), intent(in)  :: nn                  !< number of elemental nodes
     real(kind=kreal),   intent(in)  :: ecoord(3,nn)        !< coordinates of elemental nodes
-    type(tGaussStatus), intent(in)  :: gausses(:)          !< status of qudrature points
+    type(tGaussStatus), intent(in)  :: gausses(:)          !< status of quadrature points
     real(kind=kreal),   intent(out) :: stiff(:,:)          !< stiff matrix
-    real(kind=kreal),   intent(in)  :: u(:,:)              !< nodal displacemwent
+    real(kind=kreal),   intent(in)  :: u(:,:)              !< nodal displacement
 
     stiff(:,:) = 0.d0
 
@@ -300,18 +300,18 @@ contains
   subroutine DMP_CONNECTOR( nn, ecoord, gausses, damping, u )
     integer(kind=kint), intent(in)  :: nn                  !< number of elemental nodes
     real(kind=kreal),   intent(in)  :: ecoord(3,nn)        !< coordinates of elemental nodes
-    type(tGaussStatus), intent(in)  :: gausses(:)          !< status of qudrature points
+    type(tGaussStatus), intent(in)  :: gausses(:)          !< status of quadrature points
     real(kind=kreal),   intent(out) :: damping(:,:)        !< damping matrix
-    real(kind=kreal),   intent(in)  :: u(:,:)              !< nodal displacemwent
+    real(kind=kreal),   intent(in)  :: u(:,:)              !< nodal displacement
 
     damping(:,:) = 0.d0
 
-    ! if dashpot_d is assigned, calcurate the damping matrix
+    ! if dashpot_d is assigned, calculate the damping matrix
     if( getNumOfDashpot_dParam( gausses(1)%pMaterial ) > 0 ) then
       call STF_DASHPOT_D( gausses, damping )
     endif
 
-    ! if dashpot_a is assigned, calcurate the damping matrix
+    ! if dashpot_a is assigned, calculate the damping matrix
     if( getNumOfDashpot_aParam( gausses(1)%pMaterial ) > 0 ) then 
       call STF_DASHPOT_A( gausses, ecoord, u, damping )
     endif
@@ -326,10 +326,10 @@ contains
     ! I/F VARIABLES
     integer(kind=kint), intent(in)     :: nn              !< \param [in] number of elemental nodes
     real(kind=kreal),   intent(in)     :: ecoord(3,nn)    !< \param [in] coordinates of elemental nodes
-    real(kind=kreal),   intent(in)     :: u(3,nn)         !< \param [in] nodal dislplacements
+    real(kind=kreal),   intent(in)     :: u(3,nn)         !< \param [in] nodal displacements
     real(kind=kreal),   intent(in)     :: du(3,nn)        !< \param [in] nodal displacement ( solutions of solver )
     real(kind=kreal),   intent(out)    :: qf(nn*3)        !< \param [out] Internal Force
-    type(tGaussStatus), intent(inout)  :: gausses(:)      !< \param [out] status of qudrature points
+    type(tGaussStatus), intent(inout)  :: gausses(:)      !< \param [out] status of quadrature points
 
     qf = 0.d0
     !clear stress and strain
@@ -353,7 +353,7 @@ contains
   end subroutine
 
   subroutine STF_SPRING_D( gausses, stiff )
-    type(tGaussStatus), intent(in)  :: gausses(:)          !< status of qudrature points
+    type(tGaussStatus), intent(in)  :: gausses(:)          !< status of quadrature points
     real(kind=kreal),   intent(inout) :: stiff(:,:)          !< stiff matrix
 
     real(kind=kreal) :: params(1)
@@ -374,8 +374,8 @@ contains
   end subroutine
 
   subroutine UPDATE_SPRING_D( gausses, u, du, qf )
-    type(tGaussStatus), intent(inout)  :: gausses(:)      !< \param [out] status of qudrature points
-    real(kind=kreal),   intent(in)     :: u(:,:)         !< \param [in] nodal dislplacements
+    type(tGaussStatus), intent(inout)  :: gausses(:)      !< \param [out] status of quadrature points
+    real(kind=kreal),   intent(in)     :: u(:,:)         !< \param [in] nodal displacements
     real(kind=kreal),   intent(in)     :: du(:,:)        !< \param [in] nodal displacement ( solutions of solver )
     real(kind=kreal),   intent(inout)  :: qf(:)        !< \param [out] Internal Force
 
@@ -499,7 +499,7 @@ contains
   end subroutine  
 
   subroutine STF_DASHPOT_D( gausses, stiff )
-    type(tGaussStatus), intent(in)  :: gausses(:)      !< status of qudrature points
+    type(tGaussStatus), intent(in)  :: gausses(:)      !< status of quadrature points
     real(kind=kreal),   intent(inout) :: stiff(:,:)      !< stiff matrix
 
     real(kind=kreal)   :: params(1)

@@ -33,13 +33,13 @@ contains
     integer(kind=kint), intent(in)  :: etype                !< element type, not used here
     integer(kind=kint), intent(in)  :: nn                   !< number of elements nodes
     real(kind=kreal), intent(in)    :: ecoord(3, nn)        !< nodal coord of curr element
-    type(tGaussStatus), intent(in)  :: gausses(:)           !< Info of qudrature points
+    type(tGaussStatus), intent(in)  :: gausses(:)           !< Info of quadrature points
     real(kind=kreal), intent(out)   :: stiff(:, :)          !< stiffness matrix
     integer(kind=kint), intent(in)  :: cdsys_ID
     real(kind=kreal), intent(inout) :: coords(3, 3)         !< variables to define material coordinate system
     real(kind=kreal), intent(in)    :: time                 !< current time
     real(kind=kreal), intent(in)    :: tincr                !< time increment
-    real(kind=kreal), intent(in), optional :: u(3, nn)      !< nodal displacemwent
+    real(kind=kreal), intent(in), optional :: u(3, nn)      !< nodal displacement
     real(kind=kreal), intent(in), optional :: aux(3, 3)     !< enhanced disp of bending mode
     real(kind=kreal), intent(in)    :: temperature(nn)      !< temperature
 
@@ -241,7 +241,7 @@ contains
     integer(kind=kint), intent(in)    :: cdsys_ID
     real(kind=kreal), intent(inout)   :: coords(3, 3)  !< variables to define material coordinate system
     real(kind=kreal), intent(out)     :: qf(nn*3)      !< \param [out] Internal Force
-    type(tGaussStatus), intent(inout) :: gausses(:)    !< \param [out] status of qudrature points
+    type(tGaussStatus), intent(inout) :: gausses(:)    !< \param [out] status of quadrature points
     integer, intent(in)               :: iter
     real(kind=kreal), intent(in)      :: time          !< current time
     real(kind=kreal), intent(in)      :: tincr         !< time increment
@@ -670,7 +670,7 @@ contains
       gausses(LX)%strain_energy = gausses(LX)%strain_energy*WG
     end do
 
-    ! condence ( qf - [Kda] * [Kaa]-1 * qf_a )
+    ! condense ( qf - [Kda] * [Kaa]-1 * qf_a )
     xj(1:9, 1:9)= stiff_aa(1:3*ndof, 1:3*ndof)
     call calInverse(9, xj)
     tmpdisp(:) = matmul( xj(:,:), qf_a(:) )
@@ -699,7 +699,7 @@ contains
     integer(kind=kint), intent(in)    :: nn                      !< number of element nodes
     real(kind=kreal), intent(in)      :: xx(nn), yy(nn), zz(nn)  !< nodes coordinate of element
     real(kind=kreal), intent(in)      :: tt(nn), t0(nn), reftemp !< current and ref temperature
-    type(tGaussStatus), intent(inout) :: gausses(:)              !< info about qudrature points
+    type(tGaussStatus), intent(inout) :: gausses(:)              !< info about quadrature points
     real(kind=kreal), intent(out)     :: VECT(nn*ndof)           !< load vector
     integer(kind=kint), intent(in)    :: cdsys_ID
     real(kind=kreal), intent(inout)   :: coords(3, 3)            !< variables to define material coordinate system
@@ -802,7 +802,7 @@ contains
         call fetch_TableData( MC_ORTHOEXP, gausses(IC)%pMaterial%dict, alpo(:), ierr, ina )
         if( ierr ) stop "Fails in fetching orthotropic expansion coefficient!"
       else
-        call fetch_TableData( MC_THEMOEXP, gausses(IC)%pMaterial%dict, outa(:), ierr, ina )
+        call fetch_TableData( MC_THERMOEXP, gausses(IC)%pMaterial%dict, outa(:), ierr, ina )
         if( ierr ) outa(1) = gausses(IC)%pMaterial%variables(M_EXPANSION)
         alp = outa(1)
       end if
@@ -811,7 +811,7 @@ contains
         call fetch_TableData( MC_ORTHOEXP, gausses(IC)%pMaterial%dict, alpo0(:), ierr, ina )
         if( ierr ) stop "Fails in fetching orthotropic expansion coefficient!"
       else
-        call fetch_TableData( MC_THEMOEXP, gausses(IC)%pMaterial%dict, outa(:), ierr, ina )
+        call fetch_TableData( MC_THERMOEXP, gausses(IC)%pMaterial%dict, outa(:), ierr, ina )
         if( ierr ) outa(1) = gausses(IC)%pMaterial%variables(M_EXPANSION)
         alp0 = outa(1)
       end if

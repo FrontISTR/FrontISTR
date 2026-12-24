@@ -202,7 +202,7 @@ static void SetFilm(CNFData &neu, CHECData &hec) {
       if (hec_e_type == 0) continue;
 
       double value = siter->value[0];  // coeff of heat transfer
-      double sink  = siter->value[2];  // emvironmental temperature
+      double sink  = siter->value[2];  // environmental temperature
       int fg_front;
       int load_type =
           CFSTRDB_Film::TYPE_F0 + hec_face_no(hec_e_type, surf_no, fg_front);
@@ -248,7 +248,7 @@ static void SetRadiate(CNFData &neu, CHECData &hec) {
       if (hec_e_type == 0) continue;
 
       double value = siter->value[0];
-      double sink  = siter->value[2];  // emvironmental temperature
+      double sink  = siter->value[2];  // environmental temperature
       int fg_front;
       int load_type =
           CFSTRDB_Radiate::TYPE_R0 + hec_face_no(hec_e_type, surf_no, fg_front);

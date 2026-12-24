@@ -3,7 +3,7 @@
 ! This software is released under the MIT License, see LICENSE.txt
 !-------------------------------------------------------------------------------
 !> \brief  This module contains functions for interpolation in 6 node
-!!    prism element  (Langrange  interpolation)
+!!    prism element  (Lagrange  interpolation)
 module shape_prism6n
   integer, parameter, private :: kreal = kind(0.0d0)
 

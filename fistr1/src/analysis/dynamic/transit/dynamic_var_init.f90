@@ -13,7 +13,7 @@ module m_dynamic_init_variables
 
 contains
 
-  subroutine dynamic_init_varibles( hecMESH, hecMAT, fstrSOLID, fstrEIG, fstrDYNAMIC, fstrPARAM )
+  subroutine dynamic_init_variables( hecMESH, hecMAT, fstrSOLID, fstrEIG, fstrDYNAMIC, fstrPARAM )
 
     implicit none
 
@@ -40,6 +40,6 @@ contains
       enddo
     endif
 
-  end subroutine dynamic_init_varibles
+  end subroutine dynamic_init_variables
 
 end module m_dynamic_init_variables

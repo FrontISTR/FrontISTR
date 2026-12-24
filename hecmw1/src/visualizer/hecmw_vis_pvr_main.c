@@ -662,8 +662,8 @@ num_refine*=2;
                             point_s[0] = x;
                             point_s[1] = y;
                             point_s[2] = 0.0;
-                            tranverse_transform(vr->screen_point, point_s,
-                                                inv_matrix, point_o);
+                            transverse_transform(vr->screen_point, point_s,
+                                                 inv_matrix, point_o);
                             /*find the first intersected voxel*/
                             for (m = 0; m < 3; m++)
                               ray_direction[m] =

@@ -17,8 +17,8 @@ module m_out
   type output_info
     integer                   :: num_items          !< number of output items
     character(len=MAXNAMELEN) :: keyWord(MAXOUT)    !< name of output variables
-    integer                   :: vtype(MAXOUT)      !< 0:not defined; -1:scaler; -2:vector; -3:symmetric tensor; -4:tensor
-    !< >0: user given number of viariable components
+    integer                   :: vtype(MAXOUT)      !< 0:not defined; -1:scalar; -2:vector; -3:symmetric tensor; -4:tensor
+    !< >0: user given number of variable components
     logical                   :: on(MAXOUT)         !< if output needed
     character(HECMW_NAME_LEN) :: grp_id_name        !< output nodal or elemental group name
     integer                   :: grp_id
@@ -30,7 +30,7 @@ module m_out
   type t_output_ctrl
     character(len=HECMW_NAME_LEN) :: filename       !< output file name
     integer                       :: filenum        !< file number
-    integer                       :: frequency       !< output frenqency
+    integer                       :: frequency       !< output frequency
     type( output_info )           :: outinfo        !< info of output
   end type t_output_ctrl
 

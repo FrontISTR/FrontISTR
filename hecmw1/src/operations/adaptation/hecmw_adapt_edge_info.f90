@@ -28,7 +28,7 @@ subroutine hecmw_adapt_EDGE_INFO (hecMESH, nod1, nod2, iedge, NFLAG)
   endif
 
   !C
-  !C    NFALG= 0 : CREATE NEW EDGEs
+  !C    NFLAG= 0 : CREATE NEW EDGEs
   !C    NFLAG= 1 : REFER  the EDGE INFORMATION
   !C    NFLAG= 2 : DEALLOCATE ieaddrs
   !C

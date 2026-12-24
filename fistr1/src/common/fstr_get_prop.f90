@@ -48,7 +48,7 @@ contains
 
     !C** Head position
     ihead=hecMESH%material%mat_ITEM_index(mid-1)
-    !C Get ITEM of Material (Young's Modulus & Possion's Ratio
+    !C Get ITEM of Material (Young's Modulus & Poisson's Ratio
     pp=0.0
     alpha_over_mu = 0.0
     beam_radius = 0.0

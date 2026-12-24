@@ -632,7 +632,7 @@ contains
     htype = getHardenType( matl%mtype )
 
     select case (htype)
-      case (0, 5)  ! Linear hardening, Linear+Parger hardening
+      case (0, 5)  ! Linear hardening, Linear+Prager hardening
         calCurrYield = matl%variables(M_PLCONST1)+matl%variables(M_PLCONST2)*pstrain
       case (1)  ! Multilinear approximation
         ina(1) = temp;  ina(2)=pstrain
@@ -653,7 +653,7 @@ contains
         else
           calCurrYield = s1*( pstrain/s0 )**(1.d0/s2)
         endif
-      case (4)  ! Parger hardening
+      case (4)  ! Prager hardening
         calCurrYield = matl%variables(M_PLCONST1)
     end select
   end function
@@ -1109,7 +1109,7 @@ contains
     fstat(1) = pstrain
   end subroutine BackwardEuler_DP
 
-  !> Clear elatoplastic state
+  !> Clear elastoplastic state
   subroutine updateEPState( gauss )
     use mMechGauss
     type(tGaussStatus), intent(inout) :: gauss  ! status of curr gauss point

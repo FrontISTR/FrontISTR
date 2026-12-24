@@ -1779,7 +1779,7 @@ static int setup_node(struct hecmwST_local_mesh *mesh) {
 
   HECMW_assert(mesh);
 
-  /* initiallize */
+  /* initialize */
   mesh->n_node             = 0;
   mesh->nn_internal        = 0;
   mesh->node_internal_list = NULL;

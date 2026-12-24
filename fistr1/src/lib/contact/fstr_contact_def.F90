@@ -5,7 +5,7 @@
 !>  \brief  This module manages the data structure for contact calculation
 !!
 !!  Contact calculation takes into act after calling the following three
-!!  subrotuines provided in this module
+!!  subroutines provided in this module
 !!-#      Reading contact definition with subroutine: fstr_ctrl_get_CONTACT
 !!-#      Check its consistency with mesh definition: fstr_contact_check
 !!-#      Initializing the contact calculation      : fstr_contact_init
@@ -136,7 +136,7 @@ module mContactDef
     type(tSurfElement), pointer   :: master(:)=>null()       !< master surface (element )
     integer                       :: n_master_owned = 0      !< owned-only master face count (SURF-SURF visibility guard)
     integer, pointer              :: slave(:)=>null()        !< slave surface (node)
-    real(kind=kreal)              :: fcoeff                  !< coeeficient of friction
+    real(kind=kreal)              :: fcoeff                  !< coefficient of friction
     real(kind=kreal)              :: nPenalty                !< normal penalty coefficient
     real(kind=kreal)              :: tPenalty                !< tangential penalty coefficient
     real(kind=kreal)              :: refStiff                !< reference stiffness for penalty calculation

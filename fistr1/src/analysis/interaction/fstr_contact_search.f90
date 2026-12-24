@@ -620,7 +620,7 @@ contains
         contact_surf(embed%slave(i)) = elemID(embed%master(id)%eid)
         if (CONTACT_LOG_LEVEL >= 1) then
           !$omp critical
-          write(*,'(A,i10,A,i10,A,3f7.3,A,i6)') "Node",nodeID(slave)," embeded to element", &
+          write(*,'(A,i10,A,i10,A,3f7.3,A,i6)') "Node",nodeID(slave)," embedded to element", &
             elemID(embed%master(id)%eid), " at ",embed%states(i)%lpos(:)," rank=",hecmw_comm_get_rank()
           !$omp end critical
         endif

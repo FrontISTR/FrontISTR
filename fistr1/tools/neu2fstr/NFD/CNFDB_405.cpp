@@ -6,7 +6,7 @@
   CNFDB_405 Ver.1.0
 */
 
-// 405 Coordnate Systems
+// 405 Coordinate Systems
 
 #include "CNFData.h"
 #include "CNFDB_405.h"

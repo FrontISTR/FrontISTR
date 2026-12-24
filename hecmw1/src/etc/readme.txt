@@ -2,7 +2,7 @@
 CAUTION)
 
 	"mpi_wrapper.c" has wrapper functions of MPI Fortran interface.
-	If your Fortarn compiler can not link MPI functions having double
+	If your Fortran compiler can not link MPI functions having double
 	under score name like "mpi_init__", the compiler supports
 	single under score name functions line "mpi_init_",
 	and your MPI supports only double under score functions,

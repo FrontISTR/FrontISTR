@@ -2,7 +2,7 @@
 ! Copyright (c) 2019 FrontISTR Commons
 ! This software is released under the MIT License, see LICENSE.txt
 !-------------------------------------------------------------------------------
-!> This module provides interface of iteratie linear equation solver for
+!> This module provides interface of iterative linear equation solver for
 !! contact problems using Lagrange multiplier.
 module m_solve_LINEQ_contact_elim
   use hecmw_util
@@ -189,8 +189,8 @@ contains
     type(hecmwST_matrix),          intent(inout) :: hecMAT    !< original matrix
     type(hecmwST_ebc),             intent(inout) :: hecEBC    !< prescribed displacements imposed after the MPC processing
     !
-    type(hecmwST_local_mesh)        :: hecMESHtmp     !< temoprary copy of mesh for migrating nodes
-    integer(kind=kint), allocatable :: slaves4lag(:)  !< list of slave dofs chosed for EACH Lag. in THIS SUBDOMAIN
+    type(hecmwST_local_mesh)        :: hecMESHtmp     !< temporary copy of mesh for migrating nodes
+    integer(kind=kint), allocatable :: slaves4lag(:)  !< list of slave dofs chosen for EACH Lag. in THIS SUBDOMAIN
     real(kind=kreal),   allocatable :: BLs_inv(:)     !< inverse of diagonal BLs matrix
     real(kind=kreal),   allocatable :: BUs_inv(:)     !< inverse of diagonal BUs matrix
     type(hecmwST_local_matrix)      :: Tmat           !< blocked T matrix
@@ -294,9 +294,9 @@ contains
   subroutine make_transformation_matrices(hecMESH, hecMESHtmp, hecMAT, &
       slaves4lag, BLs_inv, BUs_inv, slaves, Tmat, Ttmat)
     type(hecmwST_local_mesh),        intent(in)    :: hecMESH       !< original mesh
-    type(hecmwST_local_mesh),        intent(inout) :: hecMESHtmp    !< temoprary copy of mesh for migrating nodes
+    type(hecmwST_local_mesh),        intent(inout) :: hecMESHtmp    !< temporary copy of mesh for migrating nodes
     type(hecmwST_matrix),            intent(inout) :: hecMAT        !< original matrix
-    integer(kind=kint),              intent(out)   :: slaves4lag(:) !< list of slave dofs chosed for EACH Lag. in THIS SUBDOMAIN
+    integer(kind=kint),              intent(out)   :: slaves4lag(:) !< list of slave dofs chosen for EACH Lag. in THIS SUBDOMAIN
     real(kind=kreal),                intent(out)   :: BLs_inv(:)    !< inverse of diagonal BLs matrix
     real(kind=kreal),                intent(out)   :: BUs_inv(:)    !< inverse of diagonal BUs matrix
     integer(kind=kint), allocatable, intent(out)   :: slaves(:)     !< list of INTERNAL dofs that are in contact in WHOLE MODEL
@@ -356,7 +356,7 @@ contains
   subroutine choose_slaves(hecMAT, n, slaves4lag)
     type(hecmwST_matrix),          intent(in)  :: hecMAT        !< original matrix
     integer(kind=kint),            intent(in)  :: n             !< num of nodes in this subdomain
-    integer(kind=kint),            intent(out) :: slaves4lag(:) !< list of slave dofs chosed for EACH Lag. in THIS SUBDOMAIN
+    integer(kind=kint),            intent(out) :: slaves4lag(:) !< list of slave dofs chosen for EACH Lag. in THIS SUBDOMAIN
     !
     integer(kind=kint) :: ndof, i, j, idof, jdof, l, ls, le, idx, imax, iwmin
     real(kind=kreal)   :: val, vmax
@@ -467,7 +467,7 @@ contains
   subroutine make_BLs_inv(hecMAT, ndof, slaves4lag, BLs_inv)
     type(hecmwST_matrix),          intent(in)  :: hecMAT        !< original matrix
     integer(kind=kint),            intent(in)  :: ndof          !< num of DOF per node
-    integer(kind=kint),            intent(in)  :: slaves4lag(:) !< list of slave dofs chosed for EACH Lag. in THIS SUBDOMAIN
+    integer(kind=kint),            intent(in)  :: slaves4lag(:) !< list of slave dofs chosen for EACH Lag. in THIS SUBDOMAIN
     real(kind=kreal),              intent(out) :: BLs_inv(:)    !< inverse of diagonal BLs matrix
     !
     integer(kind=kint) :: ilag, ls, le, l, j, jdof, idx
@@ -497,7 +497,7 @@ contains
   subroutine make_BUs_inv(hecMAT, ndof, slaves4lag, BUs_inv)
     type(hecmwST_matrix),          intent(in)  :: hecMAT        !< original matrix
     integer(kind=kint),            intent(in)  :: ndof          !< num of DOF per node
-    integer(kind=kint),            intent(in)  :: slaves4lag(:) !< list of slave dofs chosed for EACH Lag. in THIS SUBDOMAIN
+    integer(kind=kint),            intent(in)  :: slaves4lag(:) !< list of slave dofs chosen for EACH Lag. in THIS SUBDOMAIN
     real(kind=kreal),              intent(out) :: BUs_inv(:)    !< inverse of diagonal BUs matrix
     !
     integer(kind=kint) :: ilag, i, idof, js, je, j, k
@@ -526,7 +526,7 @@ contains
   subroutine add_C_to_Tmat(hecMAT, n, slaves4lag, BLs_inv, Tmat)
     type(hecmwST_matrix),          intent(inout) :: hecMAT        !< original matrix
     integer(kind=kint),            intent(in)    :: n             !< num of nodes in this subdomain
-    integer(kind=kint),            intent(in)    :: slaves4lag(:) !< list of slave dofs chosed for EACH Lag. in THIS SUBDOMAIN
+    integer(kind=kint),            intent(in)    :: slaves4lag(:) !< list of slave dofs chosen for EACH Lag. in THIS SUBDOMAIN
     real(kind=kreal),              intent(in)    :: BLs_inv(:)    !< inverse of diagonal BLs matrix
     type(hecmwST_local_matrix),    intent(out)   :: Tmat          !< blocked T matrix
     !
@@ -592,7 +592,7 @@ contains
   subroutine add_Ct_to_Ttmat(hecMAT, n, slaves4lag, BUs_inv, Ttmat)
     type(hecmwST_matrix),          intent(inout) :: hecMAT        !< original matrix
     integer(kind=kint),            intent(in)    :: n             !< num of nodes in this subdomain
-    integer(kind=kint),            intent(in)    :: slaves4lag(:) !< list of slave dofs chosed for EACH Lag. in THIS SUBDOMAIN
+    integer(kind=kint),            intent(in)    :: slaves4lag(:) !< list of slave dofs chosen for EACH Lag. in THIS SUBDOMAIN
     real(kind=kreal),              intent(in)    :: BUs_inv(:)    !< inverse of diagonal BUs matrix
     type(hecmwST_local_matrix),    intent(out)   :: Ttmat         !< blocked T^t matrix
     !
@@ -857,7 +857,7 @@ contains
   subroutine assemble_equation(hecMESH, hecMESHtmp, hecMAT, num_lagrange, &
       slaves, Kmat, Btot)
     type(hecmwST_local_mesh),   intent(in)    :: hecMESH      !< original mesh
-    type(hecmwST_local_mesh),   intent(inout) :: hecMESHtmp   !< temoprary copy of mesh for migrating nodes
+    type(hecmwST_local_mesh),   intent(inout) :: hecMESHtmp   !< temporary copy of mesh for migrating nodes
     type(hecmwST_matrix),       intent(in)    :: hecMAT       !< original matrix
     integer(kind=kint),         intent(in)    :: num_lagrange !< num of lagrange multipliers in this subdomain
     integer(kind=kint),         intent(in)    :: slaves(:)    !< list of INTERNAL dofs that are in contact in WHOLE MODEL
@@ -881,7 +881,7 @@ contains
   !>
   subroutine assemble_matrix(hecMESH, hecMESHtmp, hecMAT, Kmat)
     type(hecmwST_local_mesh),   intent(in)    :: hecMESH      !< original mesh
-    type(hecmwST_local_mesh),   intent(inout) :: hecMESHtmp   !< temoprary copy of mesh for migrating nodes
+    type(hecmwST_local_mesh),   intent(inout) :: hecMESHtmp   !< temporary copy of mesh for migrating nodes
     type(hecmwST_matrix),       intent(in)    :: hecMAT       !< original matrix
     type(hecmwST_local_matrix), intent(out)   :: Kmat         !< total K matrix assembled from hecMAT
     !
@@ -943,14 +943,14 @@ contains
   !>
   subroutine convert_equation(hecMESHtmp, hecMAT, Kmat, Tmat, Ttmat, Btot, slaves, &
       slaves4lag, BLs_inv, conCOMM, hecTKT)
-    type(hecmwST_local_mesh),   intent(inout) :: hecMESHtmp    !< temoprary copy of mesh for migrating nodes
+    type(hecmwST_local_mesh),   intent(inout) :: hecMESHtmp    !< temporary copy of mesh for migrating nodes
     type(hecmwST_matrix),       intent(in)    :: hecMAT        !< original matrix
     type(hecmwST_local_matrix), intent(inout) :: Kmat          !< total K matrix assembled from hecMAT
     type(hecmwST_local_matrix), intent(inout) :: Tmat          !< blocked T matrix
     type(hecmwST_local_matrix), intent(in)    :: Ttmat         !< blocked T^t matrix
     real(kind=kreal),           intent(in)    :: Btot(:)       !< total RHS vector assembled from hecMAT%B
     integer(kind=kint),         intent(in)    :: slaves(:)     !< list of INTERNAL dofs that are in contact in WHOLE MODEL
-    integer(kind=kint),         intent(in)    :: slaves4lag(:) !< list of slave dofs chosed for EACH Lag. in THIS SUBDOMAIN
+    integer(kind=kint),         intent(in)    :: slaves4lag(:) !< list of slave dofs chosen for EACH Lag. in THIS SUBDOMAIN
     real(kind=kreal),           intent(in)    :: BLs_inv(:)    !< inverse of diagonal BLs matrix
     type(hecmwST_contact_comm), intent(in)    :: conCOMM       !< contact comm table for optimized communication
     type(hecmwST_matrix),       intent(out)   :: hecTKT        !< converted system's matrix and RHS
@@ -970,7 +970,7 @@ contains
   !> \brief Make converted matrix
   !>
   subroutine convert_matrix(hecMESHtmp, hecMAT, Ttmat, Kmat, Tmat, slaves, hecTKT)
-    type(hecmwST_local_mesh),   intent(inout) :: hecMESHtmp !< temoprary copy of mesh for migrating nodes
+    type(hecmwST_local_mesh),   intent(inout) :: hecMESHtmp !< temporary copy of mesh for migrating nodes
     type(hecmwST_matrix),       intent(in)    :: hecMAT     !< original matrix
     type(hecmwST_local_matrix), intent(in)    :: Ttmat      !< blocked T^t matrix
     type(hecmwST_local_matrix), intent(inout) :: Kmat       !< total K matrix assembled from hecMAT
@@ -1034,12 +1034,12 @@ contains
   !>
   subroutine convert_rhs(hecMESHtmp, hecMAT, hecTKT, Ttmat, Kmat, &
        slaves4lag, BLs_inv, Btot, conCOMM)
-    type(hecmwST_local_mesh),   intent(in)    :: hecMESHtmp    !< temoprary copy of mesh for migrating nodes
+    type(hecmwST_local_mesh),   intent(in)    :: hecMESHtmp    !< temporary copy of mesh for migrating nodes
     type(hecmwST_matrix),       intent(in)    :: hecMAT        !< original matrix
     type(hecmwST_matrix),       intent(inout) :: hecTKT        !< converted system's matrix and RHS
     type(hecmwST_local_matrix), intent(in)    :: Ttmat         !< blocked T^t matrix
     type(hecmwST_local_matrix), intent(in)    :: Kmat          !< total K matrix assembled from hecMAT
-    integer(kind=kint),         intent(in)    :: slaves4lag(:) !< list of slave dofs chosed for EACH Lag. in THIS SUBDOMAIN
+    integer(kind=kint),         intent(in)    :: slaves4lag(:) !< list of slave dofs chosen for EACH Lag. in THIS SUBDOMAIN
     real(kind=kreal),           intent(in)    :: BLs_inv(:)    !< inverse of diagonal BLs matrix
     real(kind=kreal), target,   intent(in)    :: Btot(:)       !< total RHS vector assembled from hecMAT%B
     type(hecmwST_contact_comm), intent(in)    :: conCOMM       !< contact comm table for optimized communication
@@ -1089,13 +1089,13 @@ contains
   subroutine recover_solution(hecMESHtmp, hecMAT, hecTKT, Tmat, Kmat, Btot, &
       slaves4lag, BLs_inv, BUs_inv, conCOMM, slaves)
     ! type(hecmwST_local_mesh),   intent(in)    :: hecMESH  !< original mesh
-    type(hecmwST_local_mesh),   intent(in)    :: hecMESHtmp    !< temoprary copy of mesh for migrating nodes
+    type(hecmwST_local_mesh),   intent(in)    :: hecMESHtmp    !< temporary copy of mesh for migrating nodes
     type(hecmwST_matrix),       intent(inout) :: hecMAT        !< original matrix
     type(hecmwST_matrix),       intent(inout) :: hecTKT        !< converted system's matrix and RHS
     type(hecmwST_local_matrix), intent(in)    :: Tmat          !< blocked T matrix
     type(hecmwST_local_matrix), intent(in)    :: Kmat          !< total K matrix assembled from hecMAT
     real(kind=kreal),           intent(in)    :: Btot(:)       !< total RHS vector assembled from hecMAT%B
-    integer(kind=kint),         intent(in)    :: slaves4lag(:) !< list of slave dofs chosed for EACH Lag. in THIS SUBDOMAIN
+    integer(kind=kint),         intent(in)    :: slaves4lag(:) !< list of slave dofs chosen for EACH Lag. in THIS SUBDOMAIN
     real(kind=kreal),           intent(in)    :: BLs_inv(:)    !< inverse of diagonal BLs matrix
     real(kind=kreal),           intent(in)    :: BUs_inv(:)    !< inverse of diagonal BUs matrix
     type(hecmwST_contact_comm), intent(in)    :: conCOMM       !< contact comm table for optimized communication
@@ -1127,12 +1127,12 @@ contains
   subroutine comp_x_slave(hecMESHtmp, hecMAT, hecTKT, Tmat, Btot, &
        slaves4lag, BLs_inv, conCOMM, slaves)
     ! type(hecmwST_local_mesh),   intent(in)    :: hecMESH  !< original mesh
-    type(hecmwST_local_mesh),   intent(in)    :: hecMESHtmp    !< temoprary copy of mesh for migrating nodes
+    type(hecmwST_local_mesh),   intent(in)    :: hecMESHtmp    !< temporary copy of mesh for migrating nodes
     type(hecmwST_matrix),       intent(inout) :: hecMAT        !< original matrix
     type(hecmwST_matrix),       intent(in)    :: hecTKT        !< converted system's matrix and RHS
     type(hecmwST_local_matrix), intent(in)    :: Tmat          !< blocked T matrix
     real(kind=kreal), target,   intent(in)    :: Btot(:)       !< total RHS vector assembled from hecMAT%B
-    integer(kind=kint),         intent(in)    :: slaves4lag(:) !< list of slave dofs chosed for EACH Lag. in THIS SUBDOMAIN
+    integer(kind=kint),         intent(in)    :: slaves4lag(:) !< list of slave dofs chosen for EACH Lag. in THIS SUBDOMAIN
     real(kind=kreal),           intent(in)    :: BLs_inv(:)    !< inverse of diagonal BLs matrix
     type(hecmwST_contact_comm), intent(in)    :: conCOMM       !< contact comm table for optimized communication
     integer(kind=kint),         intent(in)    :: slaves(:)     !< list of INTERNAL dofs that are in contact in WHOLE MODEL
@@ -1172,12 +1172,12 @@ contains
   subroutine comp_lag(hecMESHtmp, hecMAT, hecTKT, Kmat, Btot, &
        slaves4lag, BUs_inv, conCOMM, slaves)
     ! type(hecmwST_local_mesh),   intent(in)    :: hecMESH  !< original mesh
-    type(hecmwST_local_mesh),   intent(in)    :: hecMESHtmp    !< temoprary copy of mesh for migrating nodes
+    type(hecmwST_local_mesh),   intent(in)    :: hecMESHtmp    !< temporary copy of mesh for migrating nodes
     type(hecmwST_matrix),       intent(inout) :: hecMAT        !< original matrix
     type(hecmwST_matrix),       intent(inout) :: hecTKT        !< converted system's matrix and RHS
     type(hecmwST_local_matrix), intent(in)    :: Kmat          !< total K matrix assembled from hecMAT
     real(kind=kreal),           intent(in)    :: Btot(:)       !< total RHS vector assembled from hecMAT%B
-    integer(kind=kint),         intent(in)    :: slaves4lag(:) !< list of slave dofs chosed for EACH Lag. in THIS SUBDOMAIN
+    integer(kind=kint),         intent(in)    :: slaves4lag(:) !< list of slave dofs chosen for EACH Lag. in THIS SUBDOMAIN
     real(kind=kreal),           intent(in)    :: BUs_inv(:)    !< inverse of diagonal BUs matrix
     type(hecmwST_contact_comm), intent(in)    :: conCOMM       !< contact comm table for optimized communication
     integer(kind=kint),         intent(in)    :: slaves(:)     !< list of INTERNAL dofs that are in contact in WHOLE MODEL
@@ -1219,7 +1219,7 @@ contains
   subroutine check_solution(hecMESH, hecMESHtmp, hecMAT, hecTKT, Kmat, Btot, &
        conCOMM, slaves)
     type(hecmwST_local_mesh),       intent(in)    :: hecMESH    !< original mesh
-    type(hecmwST_local_mesh),       intent(in)    :: hecMESHtmp !< temoprary copy of mesh for migrating nodes
+    type(hecmwST_local_mesh),       intent(in)    :: hecMESHtmp !< temporary copy of mesh for migrating nodes
     type(hecmwST_matrix),           intent(inout) :: hecMAT     !< original matrix
     type(hecmwST_matrix),           intent(inout) :: hecTKT     !< converted system's matrix and RHS
     type(hecmwST_local_matrix),     intent(in)    :: Kmat       !< total K matrix assembled from hecMAT

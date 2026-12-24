@@ -26,7 +26,7 @@ module mContactParam
   type tContactParam
     character(HECMW_NAME_LEN) :: name    !< name of contact parameter set
     real(kind=kreal) :: CLEARANCE        !< ordinary clearance
-    real(kind=kreal) :: CLR_SAME_ELEM    !< clearance for already-in-contct elems (loosen to avoid moving too easily)
+    real(kind=kreal) :: CLR_SAME_ELEM    !< clearance for already-in-contact elems (loosen to avoid moving too easily)
     real(kind=kreal) :: CLR_DIFFLPOS     !< clearance to be recognized as different position (loosen to avoid oscillation)
     real(kind=kreal) :: CLR_CAL_NORM     !< clearance used when calculating surface normal
     real(kind=kreal) :: DISTCLR_INIT     !< dist clearance for initial scan

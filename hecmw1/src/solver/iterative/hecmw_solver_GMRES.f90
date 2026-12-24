@@ -249,7 +249,7 @@ contains
 
         !C
         !C +-----------------+
-        !C | GIVENS ROTARION |
+        !C | GIVENS ROTATION |
         !C +-----------------+
         !C===
 

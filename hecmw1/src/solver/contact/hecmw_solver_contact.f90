@@ -3,7 +3,7 @@
 ! This software is released under the MIT License, see LICENSE.txt
 !-------------------------------------------------------------------------------
 !> \brief This module provides functions to solve sparse system of
-!> \linear equitions in the case of contact analysis using standard
+!> \linear equations in the case of contact analysis using standard
 !> \Lagrange multiplier algorithm
 
 module m_solve_LINEQ_contact

@@ -2,7 +2,7 @@
 ! Copyright (c) 2019 FrontISTR Commons
 ! This software is released under the MIT License, see LICENSE.txt
 !-------------------------------------------------------------------------------
-!> \brief This module provides a subroutine for setting concerntrated heat
+!> \brief This module provides a subroutine for setting concentrated heat
 !! flux boundary conditions
 module m_heat_mat_ass_bc_CFLUX
 contains

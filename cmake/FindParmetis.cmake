@@ -9,7 +9,7 @@
 # PARMETIS_INCLUDE_PATH  Include path of parmetis
 # PARMETIS_LIBRARIES     parmetis libraries
 #
-# env PARMETIS_ROOT      Set PARMETIS_ROOT envioenment variable,
+# env PARMETIS_ROOT      Set PARMETIS_ROOT environment variable,
 #                        where parmetis are.
 #    ex. export PARMETIS_ROOT=/home/someone/somewhere/parmetis-4.0.3
 #

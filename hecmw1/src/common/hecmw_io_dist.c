@@ -1684,7 +1684,7 @@ extern struct hecmwST_local_mesh *HECMW_get_dist_mesh(char *fname) {
   FILE *fp;
   struct hecmwST_local_mesh *mesh;
 
-  HECMW_log(HECMW_LOG_DEBUG, "Start to read HECW-DIST file");
+  HECMW_log(HECMW_LOG_DEBUG, "Start to read HECMW-DIST file");
 
   /* allocation */
   if ((mesh = HECMW_dist_alloc()) == NULL) {

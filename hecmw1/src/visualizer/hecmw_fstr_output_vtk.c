@@ -60,7 +60,7 @@ void vtk_output (struct hecmwST_local_mesh *mesh, struct hecmwST_result_data *da
 	}
 
 	if (myrank == 0) {
-		/* outpu pvtu file */
+		/* output pvtu file */
 		snprintf(file_pvtu, sizeof(file_pvtu), "%s.pvtu", outfile1);
 		outfp = fopen (file_pvtu, "w");
 		if (!outfp)
@@ -274,7 +274,7 @@ void bin_vtk_output (struct hecmwST_local_mesh *mesh, struct hecmwST_result_data
 	}
 
 	if (myrank == 0) {
-		/* outpu pvtu file */
+		/* output pvtu file */
 		snprintf(file_pvtu, sizeof(file_pvtu), "%s.pvtu", outfile1);
 		outfp = fopen (file_pvtu, "wb");
 		if (!outfp)
@@ -337,7 +337,7 @@ void bin_vtk_output (struct hecmwST_local_mesh *mesh, struct hecmwST_result_data
 		fclose (outfp);
 	}
 
-	/* outpu vtu file */
+	/* output vtu file */
 	ioffset = 5 + data->nn_component + data->ne_component;
 	offset = HECMW_malloc(sizeof(int)*ioffset);
 

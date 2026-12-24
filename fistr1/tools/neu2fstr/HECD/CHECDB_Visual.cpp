@@ -164,7 +164,7 @@ void CVis_ViewParams::Write(class CHECData *hecd) {
   if (interval_mapping_num > 0) {
     if (!interval_mapping) assert(0);
 
-    WriteVisPArry(hecd, "nterval_mapping", 'F', interval_mapping_num * 2,
+    WriteVisPArry(hecd, "interval_mapping", 'F', interval_mapping_num * 2,
                   interval_mapping);
   }
 

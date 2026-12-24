@@ -46,7 +46,7 @@ contains
     enddo
   end subroutine
 
-  !> @brief Retrive material handler from the solid analysis derived type
+  !> @brief Retrieve material handler from the solid analysis derived type
   !! @param[in] solid : A solid analysis handler
   !! @param[in] cid : Index of material property
   !! @return Material property handler of type(c_ptr)
@@ -61,7 +61,7 @@ contains
     fstr_api_solid_material = c_loc(fstrSOLID%materials(cid))
   end function
 
-  !> @brief Retrive material type
+  !> @brief Retrieve material type
   !! @param[in] material : A material property handler
   !! @return Material type
   integer(c_int) function fstr_api_material_type(material) &
@@ -73,7 +73,7 @@ contains
     fstr_api_material_type = mat%mtype
   end function
 
-  !> @brief Retrive material name
+  !> @brief Retrieve material name
   !! @param[in] material : A material property handler
   !! @param[inout] name : A material name (size = 64)
   subroutine fstr_api_material_get_name(material,name) &
@@ -165,7 +165,7 @@ contains
     fstr_api_material_isCreep = isCreep(mat%mtype)
   end function
 
-  !> @brief Retirive the type of geometric nonlinearity
+  !> @brief Retrieve the type of geometric nonlinearity
   !! @param[in] material : A material property handler
   !! @return the type of geometric nonlinearity
   integer(c_int) function fstr_api_material_nlgeom(material) &
@@ -190,7 +190,7 @@ contains
     mat%nlgeom_flag = nlgeom
   end subroutine
 
-  !> @brief Retirive elastic parameters
+  !> @brief Retrieve elastic parameters
   !! @param[in] material : A material property handler
   !! @param[out] youngs : Young's modulus
   !! @param[out] poisson : Poisson's ratio
@@ -248,7 +248,7 @@ contains
     deallocate(fval)
   end subroutine
 
-  !> @brief Retirive density
+  !> @brief Retrieve density
   !! @param[in] material : A material property handler
   !! @return Density
   real(c_double) function fstr_api_material_density(material) &
@@ -273,7 +273,7 @@ contains
     mat%variables(M_DENSITY) = density
   end subroutine
 
-  !> @brief Retirive coefficient of linear expansion
+  !> @brief Retrieve coefficient of linear expansion
   !! @param[in] material : A material property handler
   !! @return Coefficient of linear expansion
   real(c_double) function fstr_api_material_expansion(material) &
@@ -298,7 +298,7 @@ contains
     mat%variables(M_EXPANSION) = expansion
   end subroutine
 
-  !> @brief Retirive yield criterion, hardening rule and size of plastic parameters
+  !> @brief Retrieve yield criterion, hardening rule and size of plastic parameters
   !! @param[in] material : A material property handler
   !! @param[out] yield : Yield criterion
   !! @param[out] harden : Hardening rule
@@ -399,7 +399,7 @@ contains
     end if
   end subroutine
 
-  !> @brief Retirive parameters of plastic material
+  !> @brief Retrieve parameters of plastic material
   !! @param[in] material : A material property handler
   !! @param[out] variables : Parameters (nvar + rows*cols)
   subroutine fstr_api_material_get_plastic_vars(material,variables) &
@@ -621,7 +621,7 @@ contains
 
   end subroutine
 
-  !> @brief Retirive type and parameters of hyperelastic material
+  !> @brief Retrieve type and parameters of hyperelastic material
   !! @param[in] material : A material property handler
   !! @param[out] type : Hyperelastic type
   !! @param[out] variables : Parameters
@@ -720,7 +720,7 @@ contains
     endif
   end subroutine
 
-  !> @brief Retirive size of viscoelastic parameter table
+  !> @brief Retrieve size of viscoelastic parameter table
   !! @param[in] material : A material property handler
   !! @param[out] rows : Number of rows in the table
   !! @param[out] cols : Number of cols in the table
@@ -740,7 +740,7 @@ contains
     cols = dicval%tbcol
   end subroutine
 
-  !> @brief Retrive viscoelastic parameters
+  !> @brief Retrieve viscoelastic parameters
   !! @param[in] material : A material property handler
   !! @param[out] variables : Parameters (rows*cols)
   subroutine fstr_api_material_get_viscoelastic_vars(material,variables) &
@@ -794,7 +794,7 @@ contains
 
   end subroutine
 
-  !> @brief Retirive type and size of creep parameter table
+  !> @brief Retrieve type and size of creep parameter table
   !! @param[in] material : A material property handler
   !! @param[out] type : Creep type
   !! @param[out] rows : Number of rows in the table
@@ -823,7 +823,7 @@ contains
     endif
   end subroutine
 
-  !> @brief Retrive creep parameters
+  !> @brief Retrieve creep parameters
   !! @param[in] material : A material property handler
   !! @param[out] variables : Parameters (rows*cols)
   subroutine fstr_api_material_get_creep_vars(material,variables) &

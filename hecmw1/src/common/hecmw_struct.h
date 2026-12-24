@@ -93,7 +93,7 @@ struct hecmwST_node_grp {
   int *bc_grp_ID;
 
   int *bc_grp_type;
-#define HECMW_BCGRPTYPE_DISPALCEMENT 1 /* 1:displacement */
+#define HECMW_BCGRPTYPE_DISPLACEMENT 1 /* 1:displacement */
 #define HECMW_BCGRPTYPE_FLUX 2         /* 2:flux */
   int *bc_grp_index;
   int *bc_grp_dof;

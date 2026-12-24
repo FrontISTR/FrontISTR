@@ -14,7 +14,7 @@ contains
 
   subroutine set_shrink_factor(ctime, cstate, etime, if_type)
     real(kind=kreal),intent(in)         :: ctime, etime
-    type(tContactState), intent(inout)  :: cstate        !< Recorde of contact information
+    type(tContactState), intent(inout)  :: cstate        !< Record of contact information
     integer, intent(in)                 :: if_type
 
     if (if_type == C_IF_SLAVE .and. cstate%init_pos == 0.d0) then

@@ -425,7 +425,7 @@ contains
   end subroutine fstr_Newton_contactALag
 
   !> \brief This subroutine solve nonlinear solid mechanics problems by Newton-Raphson method.
-  !> Standard Lagrange multiplier algorithm for contact analysis is incoluded in this subroutine.
+  !> Standard Lagrange multiplier algorithm for contact analysis is included in this subroutine.
   subroutine fstr_Newton_contactSLag( cstep, hecMESH, hecMAT, fstrSOLID, fstrPARAM,                   &
       restart_step_num, restart_substep_num, sub_step, ctime, dtime, infoCTChange )
 

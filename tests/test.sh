@@ -635,7 +635,7 @@ for mesh_path in $mesh_paths; do
   check_all_results
 
   #
-  # Clenaup
+  # Cleanup
   #
   echo "  time: ${SECONDS}s"
   popd > /dev/null

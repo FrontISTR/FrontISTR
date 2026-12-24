@@ -65,7 +65,7 @@ void CNFDB_402::Read(CNFData *nfd) {
   nfd->ReadStr(buff, title, sizeof(title));
   // #3
   nfd->ReadLineEx(buff);
-  nfd->ReadRecord(buff, "IIII", &floag[0], &floag[1], &floag[2], &floag[3]);
+  nfd->ReadRecord(buff, "IIII", &flag[0], &flag[1], &flag[2], &flag[3]);
   // #4
   nfd->ReadLineEx(buff);
   nfd->ReadRecord(buff, "I", &num_lam);
@@ -123,7 +123,7 @@ void CNFDB_402::WriteData(class CNFData *nfd, FILE *fp) {
   // #2
   nfd->WriteStr(fp, title);
   // #3
-  nfd->WriteData(fp, "IIIIn", floag[0], floag[1], floag[2], floag[3]);
+  nfd->WriteData(fp, "IIIIn", flag[0], flag[1], flag[2], flag[3]);
   // #4
   nfd->WriteData(fp, "In", num_lam);
 

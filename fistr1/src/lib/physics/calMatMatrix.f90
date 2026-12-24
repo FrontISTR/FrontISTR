@@ -22,13 +22,13 @@ contains
 
   !> Fetch the nlgeom flag of the material
   integer function getNlgeomFlag( gauss )
-    type( tGaussStatus ), intent(in) :: gauss      !> status of qudrature point
+    type( tGaussStatus ), intent(in) :: gauss      !> status of quadrature point
     getNlgeomFlag = gauss%pMaterial%nlgeom_flag
   end function
 
-  !> Calculate constituive matrix
+  !> Calculate constitutive matrix
   subroutine MatlMatrix( gauss, sectType, matrix, time, dtime, cdsys, temperature, isEp, hdflag )
-    type( tGaussStatus ), intent(in) :: gauss          !> status of qudrature point
+    type( tGaussStatus ), intent(in) :: gauss          !> status of quadrature point
     integer, intent(in)              :: sectType       !> plane strain/stress or 3D
     real(kind=kreal), intent(out)    :: matrix(:,:)    !> constitutive matrix
     real(kind=kreal), intent(in)     :: time           !> current time
@@ -105,7 +105,7 @@ contains
   !
   !> Update strain and stress for elastic and hyperelastic materials
   subroutine StressUpdate( gauss, sectType, strain, stress, cdsys, time, dtime, temp, tempn, hdflag  )
-    type( tGaussStatus ), intent(inout) :: gauss      !> status of qudrature point
+    type( tGaussStatus ), intent(inout) :: gauss      !> status of quadrature point
     integer, intent(in)                 :: sectType   !> plane strain/stress or 3D
     real(kind=kreal), intent(in)        :: strain(6)  !> strain
     real(kind=kreal), intent(inout)     :: stress(6)  !> stress
@@ -144,7 +144,7 @@ contains
 
   !> Commit the material history of a converged increment
   subroutine MatlStateUpdate( gauss, tincr )
-    type( tGaussStatus ), intent(inout) :: gauss  !> status of qudrature point
+    type( tGaussStatus ), intent(inout) :: gauss  !> status of quadrature point
     real(kind=kreal), intent(in)        :: tincr  !> time increment
 
     if( isElastoplastic( gauss%pMaterial%mtype ) ) then
@@ -158,7 +158,7 @@ contains
 
   end subroutine MatlStateUpdate
 
-  !> Transfer rank 4 constituive matrix to rank 2 form
+  !> Transfer rank 4 constitutive matrix to rank 2 form
   subroutine mat_c2d( cijkl, dij, itype )
     real(kind=kreal),   intent(in)  :: cijkl(3,3,3,3)
     real(kind=kreal),   intent(out) :: dij(6,6)
@@ -214,7 +214,7 @@ contains
         dij(3,1) = cijkl(1,2,1,1)   ! ---
         dij(3,2) = cijkl(1,2,2,2)
         dij(3,3) = cijkl(1,2,1,2)
-      case( AxisSymetric )
+      case( AxisSymmetric )
         dij(1,1) = cijkl(1,1,1,1)
         dij(1,2) = cijkl(1,1,2,2)
         dij(1,3) = cijkl(1,1,1,2)
@@ -362,11 +362,11 @@ contains
   ! > (Gaku Hashimoto, The University of Tokyo, 2012/11/15)
 
   subroutine GetConnectorProperty( gauss, ctype, dofid, rparams, iparams, stretch )
-    type( tGaussStatus ), intent(in)         :: gauss          !> status of qudrature point
+    type( tGaussStatus ), intent(in)         :: gauss          !> status of quadrature point
     integer(kind=kint), intent(in)           :: ctype          !> connector type
     integer(kind=kint), intent(in)           :: dofid          !> dofid ( used only in ***_D type connector )
-    real(kind=kreal), intent(out)            :: rparams(:)      !> real paramters
-    integer(kind=kint), intent(out)          :: iparams(:)      !> integer paramters
+    real(kind=kreal), intent(out)            :: rparams(:)      !> real parameters
+    integer(kind=kint), intent(out)          :: iparams(:)      !> integer parameters
     real(kind=kreal), intent(in), optional   :: stretch        !> current stretch
 
     real(kind=kreal) ina(1), outa(4)

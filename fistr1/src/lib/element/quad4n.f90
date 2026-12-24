@@ -3,7 +3,7 @@
 ! This software is released under the MIT License, see LICENSE.txt
 !-------------------------------------------------------------------------------
 !> \brief  This module contains functions for interpolation in 4 node
-!!   qudrilateral element (Langrange  interpolation)
+!!   quadrilateral element (Lagrange  interpolation)
 module shape_quad4n
   integer, parameter, private :: kreal = kind(0.0d0)
 

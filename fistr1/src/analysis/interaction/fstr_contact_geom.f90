@@ -22,7 +22,7 @@ contains
     integer, intent(in)               :: nn            !< number of elemental nodes
     real(kind=kreal),intent(in)       :: elemt(:,:)   !< nodes coordinates of surface element
     real(kind=kreal),intent(in)       :: reflen        !< reference length of surface element
-    type(tContactState),intent(inout) :: cstate        !< Recorde of contact information
+    type(tContactState),intent(inout) :: cstate        !< Record of contact information
     logical, intent(out)              :: isin          !< in contact or not
     real(kind=kreal), intent(in)      :: distclr       !< clearance of contact distance
     real(kind=kreal), intent(in)      :: penclr        !< clearance of penetration depth
@@ -140,7 +140,7 @@ contains
     integer, intent(in)               :: etype         !< surface element type
     integer, intent(in)               :: nn            !< number of elemental nodes
     real(kind=kreal),intent(in)       :: elemt(:,:)   !< nodes coordinates of surface element
-    type(tContactState),intent(inout) :: cstate        !< Recorde of contact information
+    type(tContactState),intent(inout) :: cstate        !< Record of contact information
     logical, intent(out)              :: isin          !< in contact or not
     real(kind=kreal), intent(in)      :: distclr       !< clearance of contact distance
     real(kind=kreal), optional        :: ctpos(3)      !< curr contact position( natural coord )
@@ -401,7 +401,7 @@ contains
     type(tSurfElement), intent(in) :: surf(:)     !< surface elements
     real(kind=kreal), intent(in)   :: currpos(:)  !< current coordinate of each nodes
     real(kind=kreal), intent(in)   :: lpos(:)     !< local coordinate of contact position
-    real(kind=kreal), intent(out)  :: normal(3)   !< averaged node nomral
+    real(kind=kreal), intent(out)  :: normal(3)   !< averaged node normal
     integer(kind=kint) :: cnode, i, j, cnt, nd1, gn, etype, iSS, nn,cgn
     real(kind=kreal) :: cnpos(2), elem(3, l_max_elem_node)
     integer(kind=kint) :: cnode1, cnode2, gn1, gn2, nsurf, cgn1, cgn2, isin_n

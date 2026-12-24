@@ -1845,7 +1845,7 @@ int fstr_ctrl_close(int *ctrl) {
 void fstr_ctrl_dump(int *ctrl) { c_fstr_ctrl_dump(ctrl_list[*ctrl]); }
 
 /* ==================================================================================*/
-/* LOCAL UTIRITY FUNCTION */
+/* LOCAL UTILITY FUNCTION */
 /* ==================================================================================*/
 
 /* JP-20 */

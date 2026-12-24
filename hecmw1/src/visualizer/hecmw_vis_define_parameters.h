@@ -15,8 +15,8 @@ void transform_frame(double screen_point[3], double vertex[24],
 void transform_frame3(double screen_point[3], double f[3][3],
                       double coff_matrix[3][3], double n_f[3][3]);
 void transform2_frame(double coff_matrix[3][3], double view_point[3]);
-void tranverse_transform(double screen_point[3], double point_s[3],
-                         double inv_matrix[3][3], double point_o[3]);
+void transverse_transform(double screen_point[3], double point_s[3],
+                          double inv_matrix[3][3], double point_o[3]);
 void transform_frame4(double screen_point[3], double iso_p[6],
                       double coff_matrix[3][3], double n_iso[6]);
 void find_projection_range3(double view_point[3], double n_iso[6],

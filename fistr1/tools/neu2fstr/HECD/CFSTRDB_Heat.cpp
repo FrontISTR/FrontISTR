@@ -54,7 +54,7 @@ bool CFSTRDB_Heat::Read(CHECData *hecd, char *header_line) {
 
   cleanup_token(s, restart_s);
   toupper(restart_s);
-  restart = (strcmp(restart_s, "RESTERT") == 0);
+  restart = (strcmp(restart_s, "RESTART") == 0);
   hecd->ReadData(rcode, "FFFFIF", &dt, &etime, &dtime, &deltmx, &itmax, &eps);
   return true;
 }

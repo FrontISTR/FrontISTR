@@ -12,10 +12,10 @@ contains
   subroutine uElasticMatrix( matl, strain, D )
     use hecmw
     real(kind=kreal), intent(in)  :: matl(:)   !< material properties
-    real(kind=kreal), intent(in)  :: strain(6) !< Green-Lagrangen strain
+    real(kind=kreal), intent(in)  :: strain(6) !< Green-Lagrange strain
     real(kind=kreal), intent(out) :: D(6,6)    !< constitutive matrix
 
-    ! following examples of linear elasticicty
+    ! following examples of linear elasticity
     real(kind=kreal) :: EE, PP
 
     D(:,:)=0.d0
@@ -43,7 +43,7 @@ contains
     real(kind=kreal), intent(in)  :: strain(6) !< strain
     real(kind=kreal), intent(out) :: stress(6) !< stress
 
-    ! following examples of linear elasticicty
+    ! following examples of linear elasticity
     real(kind=kreal) :: D(6,6)
     call uElasticMatrix( matl(:), strain, D )
     stress = matmul( D, strain )
