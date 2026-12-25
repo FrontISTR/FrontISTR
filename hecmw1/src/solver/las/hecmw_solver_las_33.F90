@@ -47,6 +47,7 @@ module hecmw_solver_las_33
   integer, save :: numOfThread = 1
   integer, save, allocatable :: startPos(:), endPos(:)
   integer(kind=kint), save :: sectorCacheSize0, sectorCacheSize1
+  integer(kind=kint), save :: tableN, tableNumOfElement
   ! <<< added for tuning
 
 contains
@@ -325,7 +326,6 @@ contains
   subroutine hecmw_matvec_33_generic (hecMESH, hecMAT, X, Y, time_Ax, COMMtime)
     use hecmw_util
     use m_hecmw_comm_f
-    !$ use omp_lib
 
     implicit none
     type (hecmwST_local_mesh), intent(in) :: hecMESH
@@ -344,7 +344,6 @@ contains
     real(kind=kreal), pointer :: AL(:), AU(:), D(:), A(:)
 
     ! added for tuning >>>
-    integer(kind=kint) :: threadNum, blockNum, numOfBlock
     integer(kind=kint) :: blockIndex
     ! <<< added for tuning
 
@@ -365,17 +364,7 @@ contains
 #ifdef _OPENACC
     if (.not. associated(indexA)) then
 #endif
-    if (.not. isFirst) then
-      numOfBlock = numOfThread * numOfBlockPerThread
-      if (endPos(numOfBlock-1) .ne. N-1) then
-        deallocate(startPos, endPos)
-        isFirst = .true.
-      endif
-    endif
-    if (isFirst) then
-      call setup_tuning_parameters(N, NP, indexL, indexU)
-      isFirst = .false.
-    endif
+    call setup_tuning_parameters(N, NP, indexL, indexU)
 #ifdef _OPENACC
     endif
 #endif
@@ -426,12 +415,10 @@ contains
     !OCL CACHE_SUBSECTOR_ASSIGN(X)
 
     !$OMP PARALLEL DEFAULT(NONE) &
-      !$OMP&PRIVATE(i,X1,X2,X3,YV1,YV2,YV3,jS,jE,j,in,threadNum,blockNum,blockIndex) &
+      !$OMP&PRIVATE(i,X1,X2,X3,YV1,YV2,YV3,jS,jE,j,in,blockIndex) &
       !$OMP&SHARED(D,AL,AU,indexL,itemL,indexU,itemU,X,Y,startPos,endPos,numOfThread,N)
-    threadNum = 0
-    !$ threadNum = omp_get_thread_num()
-    do blockNum = 0 , numOfBlockPerThread - 1
-      blockIndex = blockNum * numOfThread  + threadNum
+    !$OMP DO SCHEDULE(STATIC,1)
+    do blockIndex = 0 , numOfThread * numOfBlockPerThread - 1
       do i = startPos(blockIndex), endPos(blockIndex)
         X1= X(3*i-2)
         X2= X(3*i-1)
@@ -509,17 +496,7 @@ contains
     NP = hecMAT%NP
 
     ! added for tuning >>>
-    if (.not. isFirst) then
-      numOfBlock = numOfThread * numOfBlockPerThread
-      if (endPos(numOfBlock-1) .ne. N-1) then
-        deallocate(startPos, endPos)
-        isFirst = .true.
-      endif
-    endif
-    if (isFirst) then
-      call setup_tuning_parameters(N, NP, hecMAT%indexL, hecMAT%indexU)
-      isFirst = .false.
-    endif
+    call setup_tuning_parameters(N, NP, hecMAT%indexL, hecMAT%indexU)
     numOfBlock = numOfThread * numOfBlockPerThread
     ! <<< added for tuning
 
@@ -582,7 +559,6 @@ contains
   end subroutine hecmw_matvec_33_sblas
 
   subroutine hecmw_matvec_33_core(N,NP,NNZ,X,Y,aval,item,idx,numOfBlock,numOfThread,startPos,endPos)
-    !$ use omp_lib
     integer(kind=kint), intent(in)  :: N
     integer(kind=kint), intent(in)  :: NP
     integer(kind=kint), intent(in)  :: NNZ
@@ -599,7 +575,7 @@ contains
 
     integer(kind=kint) :: i, j, jS, jE, in
     real(kind=kreal) :: YV1, YV2, YV3, X1
-    integer(kind=kint) :: threadNum, blockNum, blockIndex
+    integer(kind=kint) :: blockIndex
 
     !call fapp_start("loopInMatvec33", 1, 0)
     !call start_collection("loopInMatvec33")
@@ -609,12 +585,10 @@ contains
     if( numOfThread > 1 ) then
 
     !$OMP PARALLEL DEFAULT(NONE) &
-      !$OMP&PRIVATE(i,X1,YV1,YV2,YV3,j,threadNum,blockNum,blockIndex) &
+      !$OMP&PRIVATE(i,X1,YV1,YV2,YV3,j,blockIndex) &
       !$OMP&SHARED(aval,item,idx,X,Y,startPos,endPos,numOfThread)
-    threadNum = 0
-    !$ threadNum = omp_get_thread_num()
-    do blockNum = 0 , numOfBlockPerThread - 1
-      blockIndex = blockNum * numOfThread  + threadNum
+    !$OMP DO SCHEDULE(STATIC,1)
+    do blockIndex = 0 , numOfThread * numOfBlockPerThread - 1
       do i = startPos(blockIndex), endPos(blockIndex)
         YV1= 0.d0
         YV2= 0.d0
@@ -670,14 +644,27 @@ contains
     implicit none
     integer(kind=kint), intent(in) :: N, NP
     integer(kind=kint), pointer, intent(in) :: indexL(:), indexU(:)
-    integer(kind=kint) :: i, blockNum, numOfBlock
+    integer(kind=kint) :: i, blockNum, numOfBlock, maxThread
     integer(kind=kint) :: numOfElement, elementCount
     real(kind=kreal) :: numOfElementPerBlock
 
-    !$ numOfThread = omp_get_max_threads()
+    call hecmw_tuning_fx_calc_sector_cache(NP, 3, &
+      sectorCacheSize0, sectorCacheSize1)
+
+    maxThread = 1
+    !$ maxThread = omp_get_max_threads()
+    numOfElement = N + indexL(N) + indexU(N)
+    if (.not. isFirst) then
+      ! numOfElement does not affect the result, but keeps the thread loads balanced
+      if (N == tableN .and. numOfElement == tableNumOfElement .and. maxThread == numOfThread) return
+      deallocate(startPos, endPos)
+    endif
+    isFirst = .false.
+    numOfThread = maxThread
+    tableN = N
+    tableNumOfElement = numOfElement
     numOfBlock = numOfThread * numOfBlockPerThread
     allocate (startPos(0 : numOfBlock - 1), endPos(0 : numOfBlock - 1))
-    numOfElement = N + indexL(N) + indexU(N)
     numOfElementPerBlock = dble(numOfElement) / numOfBlock
     blockNum = 0
     elementCount = 0
@@ -705,9 +692,6 @@ contains
       ! write(9000+hecmw_comm_get_rank(),*) mod(i, numOfThread), &
         !      startPos(i), endPos(i)
     end do
-
-    call hecmw_tuning_fx_calc_sector_cache(NP, 3, &
-      sectorCacheSize0, sectorCacheSize1)
   end subroutine setup_tuning_parameters
 
   !C

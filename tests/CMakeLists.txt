@@ -127,6 +127,7 @@ if(WITH_LAPACK AND NOT WINDOWS)
   add_subdirectory(unit/saamg)
   add_subdirectory(unit/directmf)
 endif()
+add_subdirectory(unit/las)
 add_subdirectory(unit/result)
 
 add_subdirectory(unit/api)

@@ -49,7 +49,8 @@ contains
     integer, save :: numOfThread = 1
     integer, save, allocatable :: startPos(:), endPos(:)
     integer(kind=kint), save :: sectorCacheSize0, sectorCacheSize1
-    integer(kind=kint) :: threadNum, blockNum, numOfBlock
+    integer(kind=kint), save :: tableN, tableNumOfElement
+    integer(kind=kint) :: blockNum, numOfBlock, maxThread
     integer(kind=kint) :: numOfElement, elementCount, blockIndex
     real(kind=kreal) :: numOfElementPerBlock
     ! <<< added for tuning
@@ -80,18 +81,22 @@ contains
 #ifdef _OPENACC
       if (.not. associated(indexA)) then
 #endif
+      maxThread = 1
+      !$ maxThread = omp_get_max_threads()
+      numOfElement = N + indexL(N) + indexU(N)
       if (.not. isFirst) then
-        numOfBlock = numOfThread * numOfBlockPerThread
-        if (endPos(numOfBlock-1) .ne. N-1) then
+        ! numOfElement does not affect the result, but keeps the thread loads balanced
+        if (N /= tableN .or. numOfElement /= tableNumOfElement .or. maxThread /= numOfThread) then
           deallocate(startPos, endPos)
           isFirst = .true.
         endif
       endif
       if (isFirst) then
-        !$ numOfThread = omp_get_max_threads()
+        numOfThread = maxThread
+        tableN = N
+        tableNumOfElement = numOfElement
         numOfBlock = numOfThread * numOfBlockPerThread
         allocate (startPos(0 : numOfBlock - 1), endPos(0 : numOfBlock - 1))
-        numOfElement = N + indexL(N) + indexU(N)
         numOfElementPerBlock = dble(numOfElement) / numOfBlock
         blockNum = 0
         elementCount = 0
@@ -114,11 +119,10 @@ contains
           endPos(i) = N-1
         end do
 
-        call hecmw_tuning_fx_calc_sector_cache(NP, 1, &
-          sectorCacheSize0, sectorCacheSize1)
-
         isFirst = .false.
       endif
+      call hecmw_tuning_fx_calc_sector_cache(NP, 1, &
+        sectorCacheSize0, sectorCacheSize1)
 #ifdef _OPENACC
       endif
 #endif
@@ -154,12 +158,10 @@ contains
       !OCL CACHE_SUBSECTOR_ASSIGN(X)
 
       !$OMP PARALLEL DEFAULT(NONE) &
-        !$OMP&PRIVATE(i,YV,jS,jE,j,in,threadNum,blockNum,blockIndex) &
+        !$OMP&PRIVATE(i,YV,jS,jE,j,in,blockIndex) &
         !$OMP&SHARED(D,AL,AU,indexL,itemL,indexU,itemU,X,Y,startPos,endPos,numOfThread,N)
-      threadNum = 0
-      !$ threadNum = omp_get_thread_num()
-      do blockNum = 0 , numOfBlockPerThread - 1
-        blockIndex = blockNum * numOfThread  + threadNum
+      !$OMP DO SCHEDULE(STATIC,1)
+      do blockIndex = 0 , numOfThread * numOfBlockPerThread - 1
         do i = startPos(blockIndex), endPos(blockIndex)
           YV= D(i) * X(i)
 
