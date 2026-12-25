@@ -32,6 +32,7 @@ contains
 
     iwk = 0
     nn_color = N / ncolor_in
+    ncolor_out = 0
     cntall = 0
     COLORindex(0) = 0
     do color=1,N
@@ -92,6 +93,7 @@ contains
 
   iwk = 0
   nn_color = N / ncolor_in
+  ncolor_out = 0
   cntall = 0
   COLORindex(0) = 0
   do color=1,N
@@ -170,6 +172,7 @@ allocate(iwk(N))
 
 iwk = 0
 nn_color = N / ncolor_in
+ncolor_out = 0
 cntall = 0
 COLORindex(0) = 0
 do color=1,N

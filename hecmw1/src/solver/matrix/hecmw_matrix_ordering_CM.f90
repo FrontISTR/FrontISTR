@@ -32,6 +32,13 @@ contains
     allocate(degs(N))
     call count_degrees(N, indexL, indexU, itemU, degs)
     call find_minimum_degrees(N, degs, NMINMAX, nmin, mins)
+    if (nmin == 0) then ! no two nodes are connected
+      do i=1,N
+        perm(i) = i
+        iperm(i) = i
+      end do
+      return
+    end if
     allocate(nlevel(nmin), lv_index(0:N,nmin), lv_item(N,nmin))
     ! perform CM ordering starting from each minimum degree node
     !$omp parallel default(none),private(i), &
