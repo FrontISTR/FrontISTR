@@ -1426,12 +1426,10 @@ contains
     integer(kind=kint), intent(inout) :: matval_i(:)
     type(DICT_STRUCT), pointer        :: dict
 
-    integer(kind=kint) :: i, depends, n
+    integer(kind=kint) :: depends, n
     real(kind=kreal), allocatable :: fval(:,:)
     integer(kind=kint), allocatable :: ival(:,:)
     character(len=HECMW_NAME_LEN) :: data_fmt
-    type( tTable )        :: mattable
-    character(len=DICT_KEY_LENGTH) :: spkey
 
     fstr_ctrl_get_SPRING_D = -1
     depends = 0
@@ -1460,31 +1458,48 @@ contains
     !  fstr_ctrl_get_SPRING_D = &
     !    fstr_ctrl_get_data_array_ex( ctrl, data_fmt, ival(1,:), ival(2,:), fval(1,:), fval(2,:) )
     endif
-    if( fstr_ctrl_get_SPRING_D ==0 ) then
-      do i=1,n
-        if( minval(ival(1:2,i)) < 1 .or. maxval(ival(1:2,i)) > 3 ) then
-          write(*,'(a,i0,a,i0,a,i0,a)') '### Error: !SPRING_D : DOF1 and DOF2 must be 1, 2 or 3 (data line ', i, ': ', &
-            ival(1,i), ', ', ival(2,i), ')'
-          fstr_ctrl_get_SPRING_D = -1
-        endif
-      enddo
-    endif
-    if( fstr_ctrl_get_SPRING_D ==0 ) then
-      matval_i(M_SPRING_D_NDOFFSET+1) = n ! number of dof pairs
-      do i=1,n
-        matval_i(M_SPRING_D_NDOFFSET+2*i  ) = ival(1,i) ! first dof
-        matval_i(M_SPRING_D_NDOFFSET+2*i+1) = ival(2,i) ! second dof
-        call init_table( mattable, depends, 1+depends, 1, fval(1,i:i) )
-        write(spkey,'(A,I0)') trim(MC_SPRING),i
-        call dict_add_key( dict, trim(spkey), mattable )
-        call finalize_table( mattable )
-      enddo
-    endif
+    if( fstr_ctrl_get_SPRING_D ==0 ) &
+      fstr_ctrl_get_SPRING_D = fstr_ctrl_set_SPRING_D( mattype, matval_i, dict, ival, fval(1,:) )
 
-    mattype = CONNECTOR
     if( allocated(fval) ) deallocate(fval)
     if( allocated(ival) ) deallocate(ival)
   end function fstr_ctrl_get_SPRING_D
+
+  !----------------------------------------------------------------------
+  !> Store !SPRING_D in the material. The i-th spring of the constant coeff(i) is between the dof ival(1,i) of
+  !> the first node and the dof ival(2,i) of the second. Writes the reason and returns 1 if a dof is not 1 to 3.
+  integer function fstr_ctrl_set_SPRING_D( mattype, matval_i, dict, ival, coeff )
+    integer(kind=kint), intent(inout) :: mattype
+    integer(kind=kint), intent(inout) :: matval_i(:)
+    type(DICT_STRUCT), pointer        :: dict
+    integer(kind=kint), intent(in)    :: ival(:,:)
+    real(kind=kreal), intent(in)      :: coeff(:)
+
+    integer(kind=kint) :: i
+    type( tTable )        :: mattable
+    character(len=DICT_KEY_LENGTH) :: spkey
+
+    fstr_ctrl_set_SPRING_D = 0
+    do i=1,size(coeff)
+      if( minval(ival(1:2,i)) < 1 .or. maxval(ival(1:2,i)) > 3 ) then
+        write(*,'(a,i0,a,i0,a,i0,a)') '### Error: !SPRING_D : DOF1 and DOF2 must be 1, 2 or 3 (data line ', i, ': ', &
+          ival(1,i), ', ', ival(2,i), ')'
+        fstr_ctrl_set_SPRING_D = 1
+      endif
+    enddo
+    if( fstr_ctrl_set_SPRING_D /= 0 ) return
+
+    mattype = CONNECTOR
+    matval_i(M_SPRING_D_NDOFFSET+1) = size(coeff) ! number of dof pairs
+    do i=1,size(coeff)
+      matval_i(M_SPRING_D_NDOFFSET+2*i  ) = ival(1,i) ! first dof
+      matval_i(M_SPRING_D_NDOFFSET+2*i+1) = ival(2,i) ! second dof
+      call init_table( mattable, 0, 1, 1, coeff(i:i) )
+      write(spkey,'(A,I0)') trim(MC_SPRING),i
+      call dict_add_key( dict, trim(spkey), mattable )
+      call finalize_table( mattable )
+    enddo
+  end function fstr_ctrl_set_SPRING_D
 
   !----------------------------------------------------------------------
   !> Read in !SPRING_A
@@ -1495,11 +1510,9 @@ contains
     integer(kind=kint), intent(inout) :: matval_i(:)
     type(DICT_STRUCT), pointer        :: dict
 
-    integer(kind=kint) :: i, depends, n
+    integer(kind=kint) :: depends, n
     real(kind=kreal), allocatable :: fval(:,:)
     character(len=HECMW_NAME_LEN) :: data_fmt
-    type( tTable )        :: mattable
-    character(len=DICT_KEY_LENGTH) :: spkey
 
     fstr_ctrl_get_SPRING_A = -1
     depends = 0
@@ -1522,19 +1535,34 @@ contains
     !  fstr_ctrl_get_SPRING_A = &
     !    fstr_ctrl_get_data_array_ex( ctrl, data_fmt, fval(1,:), fval(2,:) )
     endif
-    if( fstr_ctrl_get_SPRING_A ==0 ) then
-      matval_i(M_SPRING_A_NDOFFSET+1) = 1 ! number of dof pairs
-      do i=1,n
-        call init_table( mattable, depends, 1+depends, 1, fval(1,i:i) )
-        write(spkey,'(A,A)') trim(MC_SPRING),'_A'
-        call dict_add_key( dict, trim(spkey), mattable )
-        call finalize_table( mattable )
-      enddo
-    endif
+    if( fstr_ctrl_get_SPRING_A ==0 ) &
+      fstr_ctrl_get_SPRING_A = fstr_ctrl_set_SPRING_A( mattype, matval_i, dict, fval(1,:) )
 
-    mattype = CONNECTOR
     if( allocated(fval) ) deallocate(fval)
   end function fstr_ctrl_get_SPRING_A
+
+  !----------------------------------------------------------------------
+  !> Store !SPRING_A in the material. The last constant of coeff is used.
+  integer function fstr_ctrl_set_SPRING_A( mattype, matval_i, dict, coeff )
+    integer(kind=kint), intent(inout) :: mattype
+    integer(kind=kint), intent(inout) :: matval_i(:)
+    type(DICT_STRUCT), pointer        :: dict
+    real(kind=kreal), intent(in)      :: coeff(:)
+
+    integer(kind=kint) :: i
+    type( tTable )        :: mattable
+    character(len=DICT_KEY_LENGTH) :: spkey
+
+    fstr_ctrl_set_SPRING_A = 0
+    mattype = CONNECTOR
+    matval_i(M_SPRING_A_NDOFFSET+1) = 1 ! number of dof pairs
+    do i=1,size(coeff)
+      call init_table( mattable, 0, 1, 1, coeff(i:i) )
+      write(spkey,'(A,A)') trim(MC_SPRING),'_A'
+      call dict_add_key( dict, trim(spkey), mattable )
+      call finalize_table( mattable )
+    enddo
+  end function fstr_ctrl_set_SPRING_A
 
   !----------------------------------------------------------------------
   !> Read in !DASHPOT_D
@@ -1545,12 +1573,10 @@ contains
     integer(kind=kint), intent(inout) :: matval_i(:)
     type(DICT_STRUCT), pointer        :: dict
 
-    integer(kind=kint) :: i, depends, n
+    integer(kind=kint) :: depends, n
     real(kind=kreal), allocatable :: fval(:,:)
     integer(kind=kint), allocatable :: ival(:,:)
     character(len=HECMW_NAME_LEN) :: data_fmt
-    type( tTable )        :: mattable
-    character(len=DICT_KEY_LENGTH) :: spkey
 
     fstr_ctrl_get_DASHPOT_D = -1
     depends = 0
@@ -1579,31 +1605,47 @@ contains
     !  fstr_ctrl_get_DASHPOT_D = &
     !    fstr_ctrl_get_data_array_ex( ctrl, data_fmt, ival(1,:), ival(2,:), fval(1,:), fval(2,:) )
     endif
-    if( fstr_ctrl_get_DASHPOT_D ==0 ) then
-      do i=1,n
-        if( minval(ival(1:2,i)) < 1 .or. maxval(ival(1:2,i)) > 3 ) then
-          write(*,'(a,i0,a,i0,a,i0,a)') '### Error: !DASHPOT_D : DOF1 and DOF2 must be 1, 2 or 3 (data line ', i, ': ', &
-            ival(1,i), ', ', ival(2,i), ')'
-          fstr_ctrl_get_DASHPOT_D = -1
-        endif
-      enddo
-    endif
-    if( fstr_ctrl_get_DASHPOT_D ==0 ) then
-      matval_i(M_DASHPOT_D_NDOFFSET+1) = n
-      do i=1,n
-        matval_i(M_DASHPOT_D_NDOFFSET+2*i  ) = ival(1,i) ! first dof
-        matval_i(M_DASHPOT_D_NDOFFSET+2*i+1) = ival(2,i) ! second dof
-        call init_table( mattable, depends, 1+depends, 1, fval(1,i:i) )
-        write(spkey,'(A,I0)') trim(MC_DASHPOT),i
-        call dict_add_key( dict, trim(spkey), mattable )
-        call finalize_table( mattable )
-      enddo
-    endif
+    if( fstr_ctrl_get_DASHPOT_D ==0 ) &
+      fstr_ctrl_get_DASHPOT_D = fstr_ctrl_set_DASHPOT_D( mattype, matval_i, dict, ival, fval(1,:) )
 
-    mattype = CONNECTOR
     if( allocated(fval) ) deallocate(fval)
     if( allocated(ival) ) deallocate(ival)
   end function fstr_ctrl_get_DASHPOT_D
+
+  !----------------------------------------------------------------------
+  !> Store !DASHPOT_D in the material, as fstr_ctrl_set_SPRING_D
+  integer function fstr_ctrl_set_DASHPOT_D( mattype, matval_i, dict, ival, coeff )
+    integer(kind=kint), intent(inout) :: mattype
+    integer(kind=kint), intent(inout) :: matval_i(:)
+    type(DICT_STRUCT), pointer        :: dict
+    integer(kind=kint), intent(in)    :: ival(:,:)
+    real(kind=kreal), intent(in)      :: coeff(:)
+
+    integer(kind=kint) :: i
+    type( tTable )        :: mattable
+    character(len=DICT_KEY_LENGTH) :: spkey
+
+    fstr_ctrl_set_DASHPOT_D = 0
+    do i=1,size(coeff)
+      if( minval(ival(1:2,i)) < 1 .or. maxval(ival(1:2,i)) > 3 ) then
+        write(*,'(a,i0,a,i0,a,i0,a)') '### Error: !DASHPOT_D : DOF1 and DOF2 must be 1, 2 or 3 (data line ', i, ': ', &
+          ival(1,i), ', ', ival(2,i), ')'
+        fstr_ctrl_set_DASHPOT_D = 1
+      endif
+    enddo
+    if( fstr_ctrl_set_DASHPOT_D /= 0 ) return
+
+    mattype = CONNECTOR
+    matval_i(M_DASHPOT_D_NDOFFSET+1) = size(coeff) ! number of dof pairs
+    do i=1,size(coeff)
+      matval_i(M_DASHPOT_D_NDOFFSET+2*i  ) = ival(1,i) ! first dof
+      matval_i(M_DASHPOT_D_NDOFFSET+2*i+1) = ival(2,i) ! second dof
+      call init_table( mattable, 0, 1, 1, coeff(i:i) )
+      write(spkey,'(A,I0)') trim(MC_DASHPOT),i
+      call dict_add_key( dict, trim(spkey), mattable )
+      call finalize_table( mattable )
+    enddo
+  end function fstr_ctrl_set_DASHPOT_D
 
   !----------------------------------------------------------------------
   !> Read in !DASHPOT_A
@@ -1614,11 +1656,9 @@ contains
     integer(kind=kint), intent(inout) :: matval_i(:)
     type(DICT_STRUCT), pointer        :: dict
 
-    integer(kind=kint) :: i, depends, n
+    integer(kind=kint) :: depends, n
     real(kind=kreal), allocatable :: fval(:,:)
     character(len=HECMW_NAME_LEN) :: data_fmt
-    type( tTable )        :: mattable
-    character(len=DICT_KEY_LENGTH) :: spkey
 
     fstr_ctrl_get_DASHPOT_A = -1
     depends = 0
@@ -1641,18 +1681,33 @@ contains
     !  fstr_ctrl_get_DASHPOT_A = &
     !    fstr_ctrl_get_data_array_ex( ctrl, data_fmt, fval(1,:), fval(2,:) )
     endif
-    if( fstr_ctrl_get_DASHPOT_A ==0 ) then
-      matval_i(M_DASHPOT_A_NDOFFSET+1) = 1 ! number of dof pairs
-      do i=1,n
-        call init_table( mattable, depends, 1+depends, 1, fval(1,i:i) )
-        write(spkey,'(A,A)') trim(MC_DASHPOT),'_A'
-        call dict_add_key( dict, trim(spkey), mattable )
-        call finalize_table( mattable )
-      enddo
-    endif
+    if( fstr_ctrl_get_DASHPOT_A ==0 ) &
+      fstr_ctrl_get_DASHPOT_A = fstr_ctrl_set_DASHPOT_A( mattype, matval_i, dict, fval(1,:) )
 
-    mattype = CONNECTOR
     if( allocated(fval) ) deallocate(fval)
   end function fstr_ctrl_get_DASHPOT_A
+
+  !----------------------------------------------------------------------
+  !> Store !DASHPOT_A in the material, as fstr_ctrl_set_SPRING_A
+  integer function fstr_ctrl_set_DASHPOT_A( mattype, matval_i, dict, coeff )
+    integer(kind=kint), intent(inout) :: mattype
+    integer(kind=kint), intent(inout) :: matval_i(:)
+    type(DICT_STRUCT), pointer        :: dict
+    real(kind=kreal), intent(in)      :: coeff(:)
+
+    integer(kind=kint) :: i
+    type( tTable )        :: mattable
+    character(len=DICT_KEY_LENGTH) :: spkey
+
+    fstr_ctrl_set_DASHPOT_A = 0
+    mattype = CONNECTOR
+    matval_i(M_DASHPOT_A_NDOFFSET+1) = 1 ! number of dof pairs
+    do i=1,size(coeff)
+      call init_table( mattable, 0, 1, 1, coeff(i:i) )
+      write(spkey,'(A,A)') trim(MC_DASHPOT),'_A'
+      call dict_add_key( dict, trim(spkey), mattable )
+      call finalize_table( mattable )
+    enddo
+  end function fstr_ctrl_set_DASHPOT_A
 
 end module fstr_ctrl_material
