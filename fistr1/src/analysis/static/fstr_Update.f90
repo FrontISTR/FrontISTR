@@ -230,7 +230,7 @@ contains
             tt(1:nn), tt0(1:nn), ttn(1:nn), fstrSOLID%ref_temp  )
 
         else if( ic_type == 511) then
-          call UPDATE_CONNECTOR( nn,ecoord(:,1:nn), total_disp(1:3,1:nn), du(1:3,1:nn), &
+          call UPDATE_CONNECTOR( nn,ecoord(:,1:nn), total_disp(1:3,1:nn), du(1:3,1:nn), cdsys_ID, coords, &
             qf(1:nn*ndof),fstrSOLID%elements(icel)%gausses(:) )
   
         else if( ic_type == 611) then

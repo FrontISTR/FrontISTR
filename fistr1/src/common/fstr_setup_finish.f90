@@ -297,6 +297,7 @@ contains
     call fstr_check_curing_inputs(hecMESH, fstrSOLID, fstrPARAM)
     call fstr_check_TRANSFORM( hecMESH, fstrSOLID, fstrPARAM, P%FREQ )
     call fstr_element_init( hecMESH, fstrSOLID, p%PARAM%solution_type )
+    call fstr_check_connector_orientation( hecMESH, fstrSOLID )
     call fstr_init_cure_degree( hecMESH, fstrSOLID )
     call fstr_check_shell_j2_inputs(hecMESH, fstrSOLID, fstrPARAM)
     call fstr_check_up_inputs(hecMESH, fstrSOLID)
@@ -1061,6 +1062,36 @@ contains
       call hecmw_abort(hecmw_comm_get_comm())
     enddo
   end subroutine fstr_check_reduced_inputs
+
+  !> Element 511 reads !SPRING_D and !DASHPOT_D in fixed axes of its section orientation:
+  !> DEFINITION=NODES follows the current positions of the nodes, LOCAL_NODES needs a third
+  !> node of the element, and !SPRING_A and !DASHPOT_A act along the line of the 2 nodes.
+  subroutine fstr_check_connector_orientation( hecMESH, fstrSOLID )
+    type(hecmwST_local_mesh), intent(in) :: hecMESH
+    type(fstr_solid), intent(in)         :: fstrSOLID
+
+    integer(kind=kint) :: icel, isect, cdsys_ID, cid
+    character(len=512) :: msg
+
+    do icel = 1, hecMESH%n_elem
+      if( hecMESH%elem_type(icel) /= 511 ) cycle
+      isect = hecMESH%section_ID(icel)
+      cdsys_ID = hecMESH%section%sect_orien_ID(isect)
+      if( cdsys_ID <= 0 ) cycle
+      if( mod(g_LocalCoordSys(cdsys_ID)%sys_type, 10) /= 0 ) then
+        write(msg,'(a,a,a,i0,a)') '### Error: !SECTION : ORIENTATION=', trim(g_LocalCoordSys(cdsys_ID)%sys_name), &
+          ' of SECNUM=', isect, ' with element 511 must be DEFINITION=COORDINATES'
+        call fstr_setup_util_err_stop( trim(msg) )
+      endif
+      cid = hecMESH%section%sect_mat_ID_item(isect)
+      if( getNumOfSpring_aParam(fstrSOLID%materials(cid)) > 0 .or. &
+          getNumOfDashpot_aParam(fstrSOLID%materials(cid)) > 0 ) then
+        write(msg,'(a,a,a,i0,a)') '### Error: !SECTION : material ', trim(hecMESH%material%mat_name(cid)), &
+          ' of SECNUM=', isect, ' with element 511 and ORIENTATION cannot have !SPRING_A or !DASHPOT_A'
+        call fstr_setup_util_err_stop( trim(msg) )
+      endif
+    enddo
+  end subroutine fstr_check_connector_orientation
 
   subroutine fstr_check_ndof4_inputs(hecMESH, solution_type)
     type(hecmwST_local_mesh), intent(in) :: hecMESH

@@ -471,9 +471,10 @@ contains
 
     ! sectional orientation ID
     orien_id = -1
+    sect_orien = ''
     if( fstr_ctrl_get_param_ex( ctrl, 'ORIENTATION ',  '# ',  0, 'S', sect_orien )/= 0) return
 
-    if( associated(g_LocalCoordSys) ) then
+    if( len_trim(sect_orien) > 0 .and. associated(g_LocalCoordSys) ) then
       k = size(g_LocalCoordSys)
 
       if(cache < k)then
@@ -493,6 +494,9 @@ contains
         enddo
       endif
     endif
+
+    if( len_trim(sect_orien) > 0 .and. orien_id < 0 ) call fstr_setup_util_err_stop( &
+      '### Error: !SECTION : ORIENTATION='//trim(sect_orien)//' is not defined by a preceding !ORIENTATION' )
 
     do i = 1, hecMESH%section%n_sect
       if( i /= sect_id .and. get_original_section( hecMESH, i ) /= sect_id ) cycle
