@@ -1025,43 +1025,43 @@ contains
 
     ! --- STRAIN @element
     if( fstrSOLID%output_ctrl(4)%outinfo%on(6) ) then
-      ecomp = ecomp + 1
-      eitem = eitem + n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(6), ndof )
+      ecomp = ecomp + 1*coef33
+      eitem = eitem + n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(6), ndof )*coef33
     endif
     ! --- STRESS @element
     if( fstrSOLID%output_ctrl(4)%outinfo%on(7) ) then
-      ecomp = ecomp + 1
-      eitem = eitem + n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(7), ndof )
+      ecomp = ecomp + 1*coef33
+      eitem = eitem + n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(7), ndof )*coef33
     endif
     ! --- MISES @element
     if( fstrSOLID%output_ctrl(4)%outinfo%on(8) ) then
-      ecomp = ecomp + 1
-      eitem = eitem + n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(8), ndof )
+      ecomp = ecomp + 1*coef33
+      eitem = eitem + n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(8), ndof )*coef33
     endif
     ! --- Principal Stress @element
     if( fstrSOLID%output_ctrl(4)%outinfo%on(20) ) then
-      ecomp = ecomp + 1
-      eitem = eitem + n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(20), ndof )
+      ecomp = ecomp + 1*coef33
+      eitem = eitem + n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(20), ndof )*coef33
     endif
     ! --- Principal Strain @element
     if( fstrSOLID%output_ctrl(4)%outinfo%on(22) ) then
-      ecomp = ecomp + 1
-      eitem = eitem + n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(22), ndof )
+      ecomp = ecomp + 1*coef33
+      eitem = eitem + n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(22), ndof )*coef33
     endif
     ! --- Principal Stress Vector @element
     if( fstrSOLID%output_ctrl(4)%outinfo%on(24) ) then
-      ecomp = ecomp + 3
-      eitem = eitem + 3*n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(24), ndof )
+      ecomp = ecomp + 3*coef33
+      eitem = eitem + 3*n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(24), ndof )*coef33
     endif
     ! --- Principal Strain Vector @element
     if( fstrSOLID%output_ctrl(4)%outinfo%on(26) ) then
-      ecomp = ecomp + 3
-      eitem = eitem + 3*n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(26), ndof )
+      ecomp = ecomp + 3*coef33
+      eitem = eitem + 3*n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(26), ndof )*coef33
     endif
     ! --- PLASTIC STRAIN @element
     if( fstrSOLID%output_ctrl(4)%outinfo%on(43) ) then
-      ecomp = ecomp + 1
-      eitem = eitem + n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(43), ndof )
+      ecomp = ecomp + 1*coef33
+      eitem = eitem + n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(43), ndof )*coef33
     endif
     ! --- MATERIAL @element
     if( fstrSOLID%output_ctrl(4)%outinfo%on(34) ) then
@@ -1737,7 +1737,7 @@ contains
       nn = n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(6), ndof )
       ecomp = ecomp + 1
       fstrRESULT%ne_dof(ecomp) = nn
-      fstrRESULT%elem_label(ecomp) = 'ElementalSTRAIN'
+      fstrRESULT%elem_label(ecomp) = 'ElementalSTRAIN'//trim(clyr)
       do i = 1, hecMESH%n_elem
         do j = 1, nn
           fstrRESULT%elem_val_item(eitem*(i-1)+j+jitem) = RES%ESTRAIN(nn*(i-1)+j)
@@ -1751,7 +1751,7 @@ contains
       ecomp = ecomp + 1
       nn = n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(7), ndof )
       fstrRESULT%ne_dof(ecomp) = nn
-      fstrRESULT%elem_label(ecomp) = 'ElementalSTRESS'
+      fstrRESULT%elem_label(ecomp) = 'ElementalSTRESS'//trim(clyr)
       do i = 1, hecMESH%n_elem
         do j = 1, nn
           fstrRESULT%elem_val_item(eitem*(i-1)+j+jitem) = RES%ESTRESS((nn)*(i-1)+j)
@@ -1765,7 +1765,7 @@ contains
       ecomp = ecomp + 1
       nn = n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(8), ndof )
       fstrRESULT%ne_dof(ecomp) = nn
-      fstrRESULT%elem_label(ecomp) = 'ElementalMISES'
+      fstrRESULT%elem_label(ecomp) = 'ElementalMISES'//trim(clyr)
       do i = 1, hecMESH%n_elem
         fstrRESULT%elem_val_item(eitem*(i-1)+1+jitem) = RES%EMISES(i)
       enddo
@@ -1777,7 +1777,7 @@ contains
       ecomp = ecomp + 1
       nn = n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(20), ndof )
       fstrRESULT%ne_dof(ecomp) = nn
-      fstrRESULT%elem_label(ecomp) = 'ElementalPrincipalSTRESS'
+      fstrRESULT%elem_label(ecomp) = 'ElementalPrincipalSTRESS'//trim(clyr)
       do i = 1, hecMESH%n_elem
         do j = 1, nn
           fstrRESULT%elem_val_item(eitem*(i-1)+j+jitem) = RES%EPSTRESS((nn)*(i-1)+j)
@@ -1791,7 +1791,7 @@ contains
       ecomp = ecomp + 1
       nn = n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(22), ndof )
       fstrRESULT%ne_dof(ecomp) = nn
-      fstrRESULT%elem_label(ecomp) = 'ElementalPrincipalSTRAIN'
+      fstrRESULT%elem_label(ecomp) = 'ElementalPrincipalSTRAIN'//trim(clyr)
       do i = 1, hecMESH%n_elem
         do j = 1, nn
           fstrRESULT%elem_val_item(eitem*(i-1)+j+jitem) = RES%EPSTRAIN((nn)*(i-1)+j)
@@ -1807,7 +1807,7 @@ contains
         ecomp = ecomp + 1
         nn = n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(24), ndof )
         fstrRESULT%ne_dof(ecomp) = nn
-        fstrRESULT%elem_label(ecomp) = 'ElementalPrincipalSTRESSVector'//trim(cnum)
+        fstrRESULT%elem_label(ecomp) = 'ElementalPrincipalSTRESSVector'//trim(cnum)//trim(clyr)
         do i = 1, hecMESH%n_elem
           do j = 1, nn
             fstrRESULT%elem_val_item(eitem*(i-1)+j+jitem) = RES%EPSTRESS_VECT((nn)*(i-1)+j,k)
@@ -1824,7 +1824,7 @@ contains
         ecomp = ecomp + 1
         nn = n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(26), ndof )
         fstrRESULT%ne_dof(ecomp) = nn
-        fstrRESULT%elem_label(ecomp) = 'ElementalPrincipalSTRAINVector'//trim(cnum)
+        fstrRESULT%elem_label(ecomp) = 'ElementalPrincipalSTRAINVector'//trim(cnum)//trim(clyr)
         do i = 1, hecMESH%n_elem
           do j = 1, nn
             fstrRESULT%elem_val_item(eitem*(i-1)+j+jitem) = RES%EPSTRAIN_VECT((nn)*(i-1)+j,k)
@@ -1839,7 +1839,7 @@ contains
       ecomp = ecomp + 1
       nn = n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(43), ndof )
       fstrRESULT%ne_dof(ecomp) = nn
-      fstrRESULT%elem_label(ecomp) = 'ElementalPLSTRAIN'
+      fstrRESULT%elem_label(ecomp) = 'ElementalPLSTRAIN'//trim(clyr)
       do i = 1, hecMESH%n_elem
         if( len_trim(clyr) == 0 ) then
           if( associated(fstrSOLID%elements(i)%shell_layer_gausses) ) then
@@ -1860,7 +1860,7 @@ contains
         ecomp = ecomp + 1
         nn = n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(42), ndof )
         fstrRESULT%ne_dof(ecomp) = nn
-        fstrRESULT%elem_label(ecomp) = 'ORIENTATION'//trim(cnum)
+        fstrRESULT%elem_label(ecomp) = 'ORIENTATION'//trim(cnum)//trim(clyr)
       enddo
       ! hecMESH%section_ID holds the MPC or contact pair index for the pseudo
       ! elements of HEC-MW, not a section ID

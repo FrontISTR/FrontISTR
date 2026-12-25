@@ -4,7 +4,8 @@
 ###############################################################################
 
 # Runs PROGRAM on a test of TESTS_DIR with one text of its mesh or control file replaced, and
-# checks the exit status and the messages on the standard output and in FSTR.msg.
+# checks the exit status, the messages on the standard output and in FSTR.msg, and optionally the
+# visualization file.
 cmake_policy(SET CMP0054 NEW)
 
 set(status 2)
@@ -12,6 +13,8 @@ set(absent "")
 set(edit cnt)
 # fstr_ctrl_err_stop and fstr_setup_util_err_stop also write the error to FSTR.msg
 set(in_msg TRUE)
+# the text to be found in the visualization file (pvtu) of step 1
+set(vis "")
 # !ELASTIC of analysis/static/orientation/ortho_nodes
 set(ortho_nodes_elastic "!ELASTIC,  TYPE=ORTHOTROPIC\n 1.00000000E+03, 5.00000000E+02, 1.00000000E+02,\
  3.00000000E-01, 2.00000000E-01, 1.00000000E-01, 3.00000000E+03, 1.50000000E+03, 3.00000000E+02\n")
@@ -482,6 +485,19 @@ elseif(CASE STREQUAL "visual_no_value")
   set(status 20)
   set(found "No integer value for x_resolution")
   set(in_msg FALSE)
+elseif(CASE STREQUAL "visual_shell_layer")
+  # each elemental item is given for the shell and for both surfaces of its layer
+  set(test analysis/static/shell_solid_mix/mix_model_781)
+  set(from "!WRITE,RESULT\n")
+  set(to "!WRITE,VISUAL\n!OUTPUT_VIS\n SHELL_LAYER, ON\n ESTRESS, ON\n EMISES, ON\n!VISUAL, method=PSR\n!surface_num=1\n!surface 1\n!output_type=BIN_VTK\n")
+  set(status 0)
+  set(found "FrontISTR Completed !!")
+  set(vis "<PCellData>\n")
+  foreach(layer "" "_L1+" "_L1-")
+    string(APPEND vis "<PDataArray type=\"Float32\" Name=\"ElementalSTRESS${layer}\" NumberOfComponents=\"6\" format=\"appended\"/>\n")
+    string(APPEND vis "<PDataArray type=\"Float32\" Name=\"ElementalMISES${layer}\" NumberOfComponents=\"1\" format=\"appended\"/>\n")
+  endforeach()
+  set(in_msg FALSE)
 elseif(CASE STREQUAL "section_kappa_y_euler")
   set(test analysis/static/form611/form611_euler)
   set(from "!SECTION, SECNUM=1, FORM611=EULER\n")
@@ -587,6 +603,13 @@ if(in_msg)
   string(FIND "${msg}" "${found}" position)
   if(position EQUAL -1)
     message(FATAL_ERROR "${CASE}: '${found}' not found in ${WORK_DIR}/FSTR.msg")
+  endif()
+endif()
+if(vis)
+  file(READ "${WORK_DIR}/${name}_vis_psf.0001.pvtu" text)
+  string(FIND "${text}" "${vis}" position)
+  if(position EQUAL -1)
+    message(FATAL_ERROR "${CASE}: '${vis}' not found in ${WORK_DIR}/${name}_vis_psf.0001.pvtu")
   endif()
 endif()
 foreach(text IN LISTS absent)
