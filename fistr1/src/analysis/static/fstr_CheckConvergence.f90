@@ -14,6 +14,9 @@
 !> prepare the table of criteria it reads: setup_stepInfo_converg of m_step fixes, when the step is read, which
 !> criteria are checked against which thresholds, and fstr_evaluate_convergence fills in their values and unchecks
 !> the criteria that do not apply to the analysis or to the iteration.
+!>
+!> fstr_check_augmentation applies the Lagrange criterion to the augmentation loop of the augmented Lagrangian method,
+!> which encloses the Newton iteration.
 
 module m_fstr_IterationControl
   use m_fstr
@@ -24,6 +27,8 @@ module m_fstr_IterationControl
   public :: fstr_convergence_state
   public :: fstr_check_convergence
   public :: fstr_check_convergence_main
+  public :: fstr_check_augmentation
+  public :: fstr_print_augmentation_limit
   public :: fstr_check_linear_solver
   public :: fstr_check_cure_increment
 
@@ -566,6 +571,77 @@ contains
     endif
 
   end function fstr_convergence_label
+
+  !> \brief Check the convergence of the multipliers after one augmentation.
+  !>
+  !> The criterion is the Lagrange correction of fstr_check_convergence_main,
+  !>   ||dlambda|| / max(||lambda||, Fref_t)
+  !> with dlambda the update of the multipliers that ends the augmentation. All the contact pairs and !EMBED are judged
+  !> together. When the criterion is skipped in both norms, the augmentation never converges.
+  subroutine fstr_check_augmentation( hecMESH, fstrSOLID, ndof, cstep, al_step, lag_sq, lag_max, augstat, converged )
+    implicit none
+    type(hecmwST_local_mesh), intent(in)        :: hecMESH
+    type(fstr_solid), intent(in)                :: fstrSOLID
+    integer(kind=kint), intent(in)              :: ndof
+    integer(kind=kint), intent(in)              :: cstep
+    integer(kind=kint), intent(in)              :: al_step      !< current augmentation number
+    real(kind=kreal), intent(in)                :: lag_sq(2)    !< sum of squares; 1: corrections, 2: multipliers
+    real(kind=kreal), intent(in)                :: lag_max(2)   !< largest length; 1: corrections, 2: multipliers
+    type(fstr_convergence_measure), intent(out) :: augstat(2)   !< criterion in the L2 and max norms
+    logical, intent(out)                        :: converged
+
+    real(kind=kreal)   :: f(4)
+    integer(kind=kint) :: inorm
+    character(len=128) :: line
+
+    converged = .false.
+    augstat(:)%tol = fstrSOLID%step_ctrl(cstep)%aug_tol(:)
+    augstat(:)%check = fstrSOLID%step_ctrl(cstep)%cnv_check(kcnvCorrection,kcnvLagrange,:)
+    if( .not. cnv_any_check( augstat ) ) return
+
+    if( augstat(kcnvL2)%check ) then
+      call fstr_get_sqnorm_dofgroup( hecMESH, ndof, fstrSOLID%QFORCE, f(1), f(3) )
+      call fstr_get_sqnorm_dofgroup( hecMESH, ndof, fstrSOLID%DFORCE, f(2), f(4) )
+      call hecmw_allreduce_R( hecMESH, f, 4, hecmw_sum )
+      call fstr_set_relative_measure( augstat(kcnvL2), sqrt(lag_sq(1)), sqrt( max( lag_sq(2), f(1), f(2) ) ) )
+    endif
+    if( augstat(kcnvMax)%check ) then
+      call fstr_get_maxabs_dofgroup( hecMESH, ndof, fstrSOLID%QFORCE, f(1), f(3) )
+      call fstr_get_maxabs_dofgroup( hecMESH, ndof, fstrSOLID%DFORCE, f(2), f(4) )
+      call hecmw_allreduce_R( hecMESH, f, 4, hecmw_max )
+      call fstr_set_relative_measure( augstat(kcnvMax), lag_max(1), max( lag_max(2), f(1), f(2) ) )
+    endif
+    augstat(:)%ok = augstat(:)%check .and. ( augstat(:)%value < augstat(:)%tol )
+    converged = cnv_all_ok( augstat )
+
+    if( hecMESH%my_rank /= 0 ) return
+    write(line,'(a,i8)') " augm:", al_step
+    do inorm = kcnvL2, kcnvMax
+      if( .not. augstat(inorm)%check ) cycle
+      write(line(len_trim(line)+1:),'(a,a,a,1pe11.4)') ", ", &
+          trim(fstr_convergence_label( kcnvCorrection, kcnvLagrange, inorm, augstat(inorm)%absolute )), ":", &
+          augstat(inorm)%value
+    enddo
+    write(*,'(a)') trim(line)
+
+  end subroutine fstr_check_augmentation
+
+  !> \brief Print the criteria left unsatisfied when the augmentation has run AUGITER times.
+  subroutine fstr_print_augmentation_limit( augiter, augstat )
+    implicit none
+    integer(kind=kint), intent(in)             :: augiter      !< upper limit of the augmentation
+    type(fstr_convergence_measure), intent(in) :: augstat(2)   !< criterion in the L2 and max norms
+
+    integer(kind=kint) :: inorm
+
+    do inorm = kcnvL2, kcnvMax
+      if( .not. augstat(inorm)%check .or. augstat(inorm)%ok ) cycle
+      write(*,'(a,i0,a,a,1pe11.4,a,1pe11.4)') " Augmentation reached AUGITER=", augiter, " : ", &
+          trim(fstr_convergence_label( kcnvCorrection, kcnvLagrange, inorm, augstat(inorm)%absolute )), &
+          augstat(inorm)%value, " is not below", augstat(inorm)%tol
+    enddo
+
+  end subroutine fstr_print_augmentation_limit
 
   !> \brief Classify the linear solver result and record why the solve failed.
   !>

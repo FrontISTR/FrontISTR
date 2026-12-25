@@ -9,7 +9,7 @@ module m_fstr_contact_assembly
   use m_fstr
   use mContactDef
   use m_fstr_contact_element
-  use m_fstr_contact_elem_common, only: computeTm_Tt
+  use m_fstr_contact_elem_common, only: computeTm_Tt, add_multiplier_norm
   use m_fstr_contact_interference
   use m_fstr_contact_elem_alag
   use m_fstr_contact_damping
@@ -186,25 +186,23 @@ contains
   !> This subroutine update lagrangian multiplier and the
   !> distance between contacting nodes
   subroutine update_contact_multiplier( contact, disp, ddisp, &
-    hecMESH, gnt, ctchanged )
+    hecMESH, lag_sq, lag_max, ctchanged )
     type( tContact ), intent(inout)      :: contact        !< contact info
     real(kind=kreal), intent(in)         :: disp(:)        !< disp till current step
     real(kind=kreal), intent(in)         :: ddisp(:)       !< disp till current substep
     type(hecmwST_local_mesh), intent(in) :: hecMESH        !< mesh coordinate and communication
-    real(kind=kreal), intent(inout)      :: gnt(2)         !< convergency information
+    real(kind=kreal), intent(inout)      :: lag_sq(2)      !< sum of squares of the multiplier corrections and multipliers
+    real(kind=kreal), intent(inout)      :: lag_max(2)     !< largest multiplier correction and multiplier
     logical, intent(inout)               :: ctchanged      !< if contact state changes
 
     integer(kind=kint)  :: slave, etype, master
-    integer(kind=kint)  :: nn, i, cnt
-    real(kind=kreal)    :: lgnt(2)
+    integer(kind=kint)  :: nn, i
     integer(kind=kint)  :: ndLocal(l_max_elem_node+1)
     real(kind=kreal)    :: ctNForce(l_max_elem_node*3+3)
     real(kind=kreal)    :: ctTForce(l_max_elem_node*3+3)
     real(kind=kreal)    :: max_jump_ratio, jump_ratio_local
     real(kind=kreal)    :: mut_old, mut_new, threshold
 
-    cnt = 0
-    lgnt(:) = 0.d0
     max_jump_ratio = 0.0d0
     ! ===== NODE-SURF multiplier update (per slave node) =====
     do i = 1, size(contact%slave)
@@ -221,17 +219,13 @@ contains
       ! Update multiplier and calculate forces
       call updateContactMultiplier_Alag(contact%states(i), ndLocal(1:nn+1), hecMESH%node, disp, ddisp, &
         contact%nPenalty * contact_penalty_scale(contact, i), contact%tPenalty * contact_penalty_scale(contact, i), &
-        contact%fcoeff, contact%master(master), lgnt, ctchanged, ctNForce, ctTForce, jump_ratio_local, contact%smoothing)
+        contact%fcoeff, contact%master(master), lag_sq, lag_max, ctchanged, ctNForce, ctTForce, jump_ratio_local, &
+        contact%smoothing)
 
       ! Track maximum jump ratio
       max_jump_ratio = max(max_jump_ratio, jump_ratio_local)
-
-      cnt = cnt + 1
     enddo
 
-    if(cnt > 0) lgnt(:) = lgnt(:) / cnt
-    gnt = gnt + lgnt
-    
     call hecmw_allREDUCE_R1(hecMESH, max_jump_ratio, hecmw_max)
     
     ! Adjust tPenalty
@@ -254,12 +248,14 @@ contains
   !> assembly applies, and the tangent multiplier of every node is return-mapped onto the cone
   !> of its own normal multiplier. Both are written into the working buffer of the segment,
   !> which fstr_commit_lambda_txn promotes to the warm start of the next substep.
-  subroutine update_contact_multiplier_SurfSurf( contact, coord, disp, ddisp, fcoeff )
+  subroutine update_contact_multiplier_SurfSurf( contact, coord, disp, ddisp, fcoeff, lag_sq, lag_max )
     type( tContact ), intent(inout)      :: contact        !< contact info
     real(kind=kreal), intent(in)         :: coord(:)       !< mesh coordinate
     real(kind=kreal), intent(in)         :: disp(:)        !< disp till current step
     real(kind=kreal), intent(in)         :: ddisp(:)       !< disp till current substep
     real(kind=kreal), intent(in)         :: fcoeff         !< frictional coeff
+    real(kind=kreal), intent(inout)      :: lag_sq(2)      !< sum of squares of the multiplier corrections and multipliers
+    real(kind=kreal), intent(inout)      :: lag_max(2)     !< largest multiplier correction and multiplier
 
     integer(kind=kint)  :: i, g, r, a, nnode_s, nnode_m, n_lam, ndof, unique_count
     integer(kind=kint)  :: maplist(MAX_N_INTP), master_idxs(MAX_N_INTP)
@@ -311,6 +307,7 @@ contains
         do a = 1, n_lam
           lambda_new = lambda_node(a,g) + (mu * gapwnode(g,a))
           if( lambda_new < 0.d0 ) lambda_new = 0.d0
+          call add_multiplier_norm( (lambda_new-lambda_node(a,g))**2, lambda_new**2, lag_sq, lag_max )
           lambda_node(a,g) = lambda_new
         enddo
       enddo
@@ -348,6 +345,8 @@ contains
             call group_return_mapping(lam_t_cur(1:2,a,g), rho_t, Dxi, fcoeff, lambda_node(a,g), &
                                       contact%eps_fric_band, lam_t_new, fstate, alpha, that, &
                                       update_state=.true.)
+            call add_multiplier_norm( sum((lam_t_new(1:2)-lam_t_cur(1:2,a,g))**2), sum(lam_t_new(1:2)**2), &
+                                      lag_sq, lag_max )
             lam_t_cur(1:2,a,g)  = lam_t_new(1:2)
             fric_state_cur(a,g) = fstate
           enddo
@@ -368,10 +367,12 @@ contains
 
   !> This subroutine update lagrangian multiplier and the
   !> distance between contacting nodes
-  subroutine update_tied_multiplier( contact, disp, ddisp, ctchanged )
+  subroutine update_tied_multiplier( contact, disp, ddisp, lag_sq, lag_max, ctchanged )
     type( tContact ), intent(inout)   :: contact        !< contact info
     real(kind=kreal), intent(in)      :: disp(:)        !< disp till current step
     real(kind=kreal), intent(in)      :: ddisp(:)       !< disp till current substep
+    real(kind=kreal), intent(inout)   :: lag_sq(2)      !< sum of squares of the multiplier corrections and multipliers
+    real(kind=kreal), intent(inout)   :: lag_max(2)     !< largest multiplier correction and multiplier
     logical, intent(inout)            :: ctchanged      !< if contact state changes
 
     integer(kind=kint)  :: slave, etype, master
@@ -403,6 +404,7 @@ contains
       enddo
 
       contact%states(i)%multiplier(1:3) = contact%states(i)%multiplier(1:3) + mu*dg(1:3)
+      call add_multiplier_norm( sum((mu*dg(1:3))**2), sum(contact%states(i)%multiplier(1:3)**2), lag_sq, lag_max )
 
       ! check if tied constraint converged
       dgmax = 0.d0

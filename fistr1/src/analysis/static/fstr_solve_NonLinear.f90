@@ -225,6 +225,9 @@ contains
     real(kind=kreal)   :: tincr
     integer(kind=kint) :: restart_step_num, restart_substep_num
     logical            :: ctchange
+    logical            :: is_augment_conv
+    real(kind=kreal)   :: lag_sq(2), lag_max(2)
+    type(fstr_convergence_measure) :: augstat(2)
     integer(kind=kint) :: contact_changed_global
     logical            :: need_prof_refresh
     real(kind=kreal), allocatable :: coord(:)
@@ -267,12 +270,14 @@ contains
 
     ! ----- Augmentation loop. In case of no contact, it is inactive
     n_al_step = fstrPARAM%augiter
+    is_augment_conv = .false.
     count_step = 0
     is_first_Stiffmatrixcall = .true.
 
     loopFORcontactAnalysis: do while( .TRUE. )
       count_step = count_step + 1
 
+      ! ----- repeated until the multipliers converge, AUGITER times at most
       do al_step = 1, n_al_step
 
         if( hecMESH%my_rank == 0) then
@@ -364,7 +369,9 @@ contains
         fstrSOLID%NRstat_i(knstMAXIT) = max(fstrSOLID%NRstat_i(knstMAXIT),iter) ! logging newton iteration(maxtier)
         fstrSOLID%NRstat_i(knstSUMIT) = fstrSOLID%NRstat_i(knstSUMIT) + iter    ! logging newton iteration(sum of iter)
 
-        call fstr_update_contact_multiplier( cstep, hecMESH, fstrSOLID, ctchange )
+        call fstr_update_contact_multiplier( cstep, hecMESH, fstrSOLID, lag_sq, lag_max, ctchange )
+        if( n_al_step > 1 ) call fstr_check_augmentation( hecMESH, fstrSOLID, ndof, cstep, al_step, &
+            lag_sq, lag_max, augstat, is_augment_conv )
 
         ! ----- Set residual for next newton iteration
         call fstr_Update_NDForce(cstep, hecMESH, hecMAT, fstrSOLID)
@@ -374,6 +381,8 @@ contains
         !    Consider SPC condition
         call fstr_Update_NDForce_SPC(cstep, hecMESH, fstrSOLID, hecMAT%B)
 
+        ! ----- leaving the loop while ctchange is set would only repeat the contact iteration
+        if( is_augment_conv .and. .not. ctchange ) exit
       enddo
       ! ----- end of augmentation loop
 
@@ -424,6 +433,8 @@ contains
       endif
 
     enddo loopFORcontactAnalysis
+
+    if( n_al_step > 1 .and. hecMESH%my_rank == 0 ) call fstr_print_augmentation_limit( n_al_step, augstat )
 
     ! ----- update the total displacement
     ! u_{n+1} = u_{n} + \Delta u_{n+1}

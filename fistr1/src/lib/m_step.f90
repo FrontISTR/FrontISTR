@@ -39,12 +39,13 @@ module m_step
     character( len=80 ) :: ConvControl        !< Judgement of convergency, such as nodal force residual
     !< disp increment, energy
     real(kind=kreal)    :: converg            !< value of convergent judgement (residual force)
-    real(kind=kreal)    :: converg_lag        !< value of convergent judgement (Lagrange)
+    real(kind=kreal)    :: converg_lag        !< value of convergent judgement (Lagrange), negative if not given
     real(kind=kreal)    :: converg_ddisp      !< value of convergent judgement (disp increment)
     real(kind=kreal)    :: maxres             !< upper bound of NR residual
     real(kind=kreal)    :: dalpha_max         !< bound of the change of the degree of cure in an increment; none unless positive
     logical             :: cnv_check(2,3,2)   !< criterion is checked (CHECK) or not (SKIP); (quantity, DOF group, norm)
     real(kind=kreal)    :: cnv_tol(2,3,2)     !< threshold of the criterion
+    real(kind=kreal)    :: aug_tol(2)         !< threshold of the Lagrange criterion for the augmentation; (norm)
 
     integer :: num_substep                    !< substeps user given
     integer :: max_iter                       !< max number of iteration
@@ -103,10 +104,7 @@ contains
     stepinfo%elapsetime = 1.d0
     stepinfo%starttime = 0.d0
     stepinfo%converg = 1.d-3
-    ! The multiplier criterion guards against a gap constraint left unsatisfied, which the force residual cannot
-    ! see; the accuracy of the solution is carried by the residual criterion, so this one is left loose enough
-    ! that it does not decide the iteration count on its own.
-    stepinfo%converg_lag = 1.d-2
+    stepinfo%converg_lag = -1.d0
     stepinfo%converg_ddisp = 1.d-8
     stepinfo%maxres = 1.d+10
     stepinfo%dalpha_max = 0.d0
@@ -117,10 +115,20 @@ contains
 
   !> Fix the convergence criteria of a step. For each criterion the built-in default is overridden by CONVERG,
   !> CONVERG_DDISP and CONVERG_LAG of !STEP, which are in turn overridden by the lines given in !CONVERG_PARAM.
+  !>
+  !> The Lagrange criterion has two thresholds, which differ in the built-in default only: cnv_tol for the Newton
+  !> iteration of the standard Lagrange multiplier method and aug_tol for the augmentation of the augmented
+  !> Lagrangian method.
   subroutine setup_stepInfo_converg( stepinfo, cnvparam )
     type( step_info ), intent(inout)            :: stepinfo !< step info
     type( tParamConverg ), intent(in), optional :: cnvparam !< criteria referred to by the step
 
+    ! In the Newton iteration the multiplier criterion guards against a gap constraint left unsatisfied, which the
+    ! force residual cannot see; the accuracy of the solution is carried by the residual criterion, so this one is
+    ! left loose enough that it does not decide the iteration count on its own.
+    real(kind=kreal), parameter :: LAG_TOL_NEWTON = 1.d-2
+    ! The augmentation is ended by this criterion alone, which therefore decides the accuracy of the contact force.
+    real(kind=kreal), parameter :: LAG_TOL_AUGMENTATION = 1.d-3
     integer :: iq, ig, inorm
 
     stepinfo%cnv_check(:,:,:) = .false.
@@ -130,9 +138,17 @@ contains
     stepinfo%cnv_check(kcnvCorrection, kcnvTranslation:kcnvRotation, kcnvL2) = .true.
     stepinfo%cnv_tol(kcnvCorrection, kcnvTranslation:kcnvRotation, kcnvL2) = stepinfo%converg_ddisp
     stepinfo%cnv_check(kcnvCorrection, kcnvLagrange, kcnvL2) = .true.
-    stepinfo%cnv_tol(kcnvCorrection, kcnvLagrange, kcnvL2) = stepinfo%converg_lag
+    stepinfo%cnv_tol(kcnvCorrection, kcnvLagrange, kcnvL2) = LAG_TOL_NEWTON
+    stepinfo%aug_tol(:) = 0.d0
+    stepinfo%aug_tol(kcnvL2) = LAG_TOL_AUGMENTATION
+    if( stepinfo%converg_lag >= 0.d0 ) then
+      stepinfo%cnv_tol(kcnvCorrection, kcnvLagrange, kcnvL2) = stepinfo%converg_lag
+      stepinfo%aug_tol(kcnvL2) = stepinfo%converg_lag
+    endif
     if( .not. present(cnvparam) ) return
     do inorm = kcnvL2, kcnvMax
+      if( cnvparam%given(kcnvCorrection,kcnvLagrange,inorm) ) &
+        stepinfo%aug_tol(inorm) = cnvparam%tol(kcnvCorrection,kcnvLagrange,inorm)
       do ig = kcnvTranslation, kcnvLagrange
         do iq = kcnvResidual, kcnvCorrection
           if( .not. cnvparam%given(iq,ig,inorm) ) cycle
