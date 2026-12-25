@@ -9,7 +9,7 @@ module m_dynamic_mat_ass_bc
 contains
 
 
-  !>  This subroutine setup disp boundary condition
+  !>  This subroutine setup disp boundary condition in implicit dynamic analysis
   subroutine DYNAMIC_MAT_ASS_BC(cstep, hecMESH, hecMAT, fstrSOLID ,fstrDYNAMIC, fstrPARAM, hecEBC, &
       t_curr, iter)
     use m_fstr
@@ -48,10 +48,6 @@ contains
     if( n_rot > 0 ) call fstr_RotInfo_init(n_rot, rinfo)
 
     flag_u = 1
-    !C=============================C
-    !C-- implicit dynamic analysis
-    !C=============================C
-    if( fstrDYNAMIC%idx_eqa /= 11 ) then
 
       do ig0 = 1, fstrSOLID%BOUNDARY_ngrp_tot
         ig   = fstrSOLID%BOUNDARY_ngrp_ID(ig0)
@@ -164,42 +160,6 @@ contains
           enddo
         enddo
       enddo
-      !C
-      !C-- end of implicit dynamic analysis
-      !C
-
-      !C=============================C
-      !C-- explicit dynamic analysis
-      !C=============================C
-    else if( fstrDYNAMIC%idx_eqa == 11 ) then
-      !C
-      NDOF = hecMAT%NDOF
-      do ig0 = 1, fstrSOLID%BOUNDARY_ngrp_tot
-        ig   = fstrSOLID%BOUNDARY_ngrp_ID(ig0)
-        RHS  = fstrSOLID%BOUNDARY_ngrp_val(ig0)
-
-        call fstr_get_amplitude_dyn(hecMESH, fstrSOLID, fstrDYNAMIC, ig0, t_curr, RHS, flag_u)
-
-        ityp = fstrSOLID%BOUNDARY_ngrp_type(ig0)
-
-        iS0 = hecMESH%node_group%grp_index(ig-1) + 1
-        iE0 = hecMESH%node_group%grp_index(ig  )
-        idofS = ityp/10
-        idofE = ityp - idofS*10
-
-        do ik = iS0, iE0
-          in = hecMESH%node_group%grp_item(ik)
-
-          do idof = idofS, min(idofE, NDOF)
-            hecMAT%B        (NDOF*in-(NDOF-idof)) = RHS
-            fstrDYNAMIC%VEC1(NDOF*in-(NDOF-idof)) = 1.0d0
-          end do
-        enddo
-      enddo
-      !C
-      !C-- end of explicit dynamic analysis
-      !C
-    end if
 
     if( n_rot > 0 ) call fstr_RotInfo_finalize(rinfo)
 
