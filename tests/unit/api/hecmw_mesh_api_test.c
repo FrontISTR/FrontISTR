@@ -78,6 +78,7 @@ int mesh_test(){
     assert(sectID2[0]==1);
     assert(sectID2[1]==1);
     assert(sectID2[2]==2);
+
     hecmw_api_mesh_delete(mesh1);
     hecmw_api_mesh_delete(mesh2);
     return 0;
@@ -214,11 +215,92 @@ int node_group_test()
     return 0;
 }
 
+int section_test()
+{
+    printf("FrontISTR API Test : section\n");
+    hecmw_local_mesh_handle mesh = hecmw_api_mesh_new();   
+    double node[] = {
+        0.0,0.0,0.0,
+        1.0,0.0,0.0,
+        0.0,1.0,0.0,
+        1.0,1.0,0.0,
+        0.0,0.0,1.0,
+        1.0,0.0,1.0,
+        0.0,1.0,1.0,
+        1.0,1.0,1.0,
+    };
+    hecmw_api_mesh_set_node(mesh,8,node);
+    int elemtype[] = {
+        361,
+        611,
+        741,
+    };
+    int elem[] = {
+        1,2,4,3,5,6,8,7,
+        8,7,
+        1,2,4,3,
+    };
+    int sectID[] = {
+        1,
+        2,
+        3,
+    };
+    hecmw_api_mesh_set_element(mesh,3,elemtype,elem,sectID);
+    assert(hecmw_api_mesh_n_sect(mesh)==3);
+
+    hecmw_sect_type sectype[] = {
+      SOLID_SECTION,
+      BEAM_SECTION,
+      SHELL_SECTION,
+    };
+    hecmw_sect_opt secopt[] = {
+      PLANE_STRESS_REDUCED_INTEGRAL,
+      PLANE_STRESS,
+      PLANE_STRESS,
+    };
+    int mat_id[] = {
+      2,1,2,
+    };
+    hecmw_api_mesh_set_section(mesh,sectype,secopt,mat_id);
+    assert(hecmw_api_mesh_sect_type(mesh,2)==BEAM_SECTION);
+    assert(hecmw_api_mesh_sect_opt(mesh,1)==PLANE_STRESS_REDUCED_INTEGRAL);
+    assert(hecmw_api_mesh_sect_mat_ID(mesh,3)==2);
+
+    double area=0.0;
+    hecmw_api_mesh_get_solid_section(mesh,1,&area);
+    assert(area==1.0);
+
+    hecmw_api_mesh_set_solid_section(mesh,1,1.234);
+    hecmw_api_mesh_set_shell_section(mesh,3,4,0.135);
+    hecmw_api_mesh_set_beam_section(mesh,2,0.11,0.22,0.33,0.44,0.55,0.66,0.77);
+
+    hecmw_api_mesh_get_solid_section(mesh,1,&area);
+    assert(area==1.234);
+    int num_integ=0;
+    double thick=0.0;
+    hecmw_api_mesh_get_shell_section(mesh,3,&num_integ,&thick);
+    assert(num_integ==4);
+    assert(thick==0.135);
+    double vx,vy,vz,iyy,izz,jx;
+    hecmw_api_mesh_get_beam_section(mesh,2,&vx,&vy,&vz,&area,&iyy,&izz,&jx);
+    assert(vx==0.11);
+    assert(vy==0.22);
+    assert(vz==0.33);
+    assert(area==0.44);
+    assert(iyy==0.55);
+    assert(izz==0.66);
+    assert(jx==0.77);
+
+    hecmw_api_mesh_delete(mesh);
+    return 0;
+}
+
 int main()
 {
     mesh_test();
     surface_group_test();
     node_group_test();
+    section_test();
 
     return 0;
 }

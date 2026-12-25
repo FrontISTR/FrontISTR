@@ -836,13 +836,13 @@ void put_neutral_402(FILE *outfp, struct hecmwST_local_mesh *mesh) {
     idum[0] = im + 1;
     idum[1] = 110;
     idum[2] = mesh->section->sect_mat_ID_item[im];
-    if (mesh->section->sect_type[im] == 1)
+    if (mesh->section->sect_type[im] == HECMW_SECT_TYPE_SOLID)
       idum[3] = 25;
-    else if (mesh->section->sect_type[im] == 2)
+    else if (mesh->section->sect_type[im] == HECMW_SECT_TYPE_SHELL)
       idum[3] = 17;
-    else if (mesh->section->sect_type[im] == 3)
+    else if (mesh->section->sect_type[im] == HECMW_SECT_TYPE_BEAM)
       idum[3] = 5;
-    else if (mesh->section->sect_type[im] == 4)
+    else if (mesh->section->sect_type[im] == HECMW_SECT_TYPE_INTERFACE)
       idum[3] = 9;
     idum[4]   = 1;
     idum[5]   = 0;
