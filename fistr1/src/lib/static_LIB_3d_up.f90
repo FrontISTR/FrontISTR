@@ -20,7 +20,7 @@ contains
     use mMechGauss
     use m_MatMatrix
     use m_common_struct
-    use m_static_LIB_3d, only: GEOMAT_C3
+    use m_static_LIB_3d, only: GEOMAT_C3, Cal_Bmat_C3, Add_Bmat_TL_C3
 
     integer(kind=kint), intent(in)  :: etype                   !< element type
     integer(kind=kint), intent(in)  :: nn                      !< number of elemental nodes
@@ -43,7 +43,6 @@ contains
     integer(kind=kint) :: j, lx, serr
     real(kind=kreal) :: naturalcoord(3), coordsys(3, 3)
     real(kind=kreal) :: gdispderiv(3, 3)
-    real(kind=kreal) :: b1(6, ndof*nn)
     real(kind=kreal) :: smat(9, 9), elem(3, nn)
     real(kind=kreal) :: bn(9, ndof*nn), sbn(9, ndof*nn)
     integer(kind=kint) :: nb
@@ -70,7 +69,6 @@ contains
     elem(:, :) = ecoord(:, :)
     ! Updated Lagrangian : evaluate on the current (deformed) configuration
     if( flag == UPDATELAG ) elem(:, :) = ecoord(:, :)+u(:, :)
-    if( flag == INFINITESIMAL ) gdispderiv(:, :) = 0.0D0
 
     coordsys = 0.0D0
     coordsys(1, 1) = 1.0D0; coordsys(2, 2) = 1.0D0; coordsys(3, 3) = 1.0D0
@@ -88,13 +86,6 @@ contains
           write(*, *) "WARNING! Cannot setup local coordinate, it is modified automatically"
           !$omp end critical
         endif
-      end if
-
-      ! Displacement gradient (B1 nonlinear term : Total Lagrangian only)
-      if( flag == TOTALLAG ) then
-        gdispderiv(1:3, 1:3) = matmul( u(1:3, 1:nn), gderiv(1:nn, 1:3) )
-      else
-        gdispderiv(1:3, 1:3) = 0.0D0
       end if
 
       if( nn_p == 1 ) spfunc_p(1) = 1.0D0
@@ -115,57 +106,11 @@ contains
 
       wg = getWeight( etype, lx )*det
 
-      do nb = 1, nn
-        jsize1 = 3*(nb-1)+1
-        jsize2 = 3*(nb-1)+2
-        jsize3 = 3*(nb-1)+3
-        b(1, jsize1) = gderiv(nb, 1)
-        b(2, jsize1) = 0.0D0
-        b(3, jsize1) = 0.0D0
-        b(4, jsize1) = gderiv(nb, 2)
-        b(5, jsize1) = 0.0D0
-        b(6, jsize1) = gderiv(nb, 3)
-        b(1, jsize2) = 0.0D0
-        b(2, jsize2) = gderiv(nb, 2)
-        b(3, jsize2) = 0.0D0
-        b(4, jsize2) = gderiv(nb, 1)
-        b(5, jsize2) = gderiv(nb, 3)
-        b(6, jsize2) = 0.0D0
-        b(1, jsize3) = 0.0D0
-        b(2, jsize3) = 0.0D0
-        b(3, jsize3) = gderiv(nb, 3)
-        b(4, jsize3) = 0.0D0
-        b(5, jsize3) = gderiv(nb, 2)
-        b(6, jsize3) = gderiv(nb, 1)
-      end do
-
-      do nb = 1, nn
-        jsize1 = 3*(nb-1)+1
-        jsize2 = 3*(nb-1)+2
-        jsize3 = 3*(nb-1)+3
-        b1(1, jsize1) = gdispderiv(1, 1)*gderiv(nb, 1)
-        b1(2, jsize1) = gdispderiv(1, 2)*gderiv(nb, 2)
-        b1(3, jsize1) = gdispderiv(1, 3)*gderiv(nb, 3)
-        b1(4, jsize1) = gdispderiv(1, 2)*gderiv(nb, 1)+gdispderiv(1, 1)*gderiv(nb, 2)
-        b1(5, jsize1) = gdispderiv(1, 2)*gderiv(nb, 3)+gdispderiv(1, 3)*gderiv(nb, 2)
-        b1(6, jsize1) = gdispderiv(1, 3)*gderiv(nb, 1)+gdispderiv(1, 1)*gderiv(nb, 3)
-        b1(1, jsize2) = gdispderiv(2, 1)*gderiv(nb, 1)
-        b1(2, jsize2) = gdispderiv(2, 2)*gderiv(nb, 2)
-        b1(3, jsize2) = gdispderiv(2, 3)*gderiv(nb, 3)
-        b1(4, jsize2) = gdispderiv(2, 2)*gderiv(nb, 1)+gdispderiv(2, 1)*gderiv(nb, 2)
-        b1(5, jsize2) = gdispderiv(2, 2)*gderiv(nb, 3)+gdispderiv(2, 3)*gderiv(nb, 2)
-        b1(6, jsize2) = gdispderiv(2, 3)*gderiv(nb, 1)+gdispderiv(2, 1)*gderiv(nb, 3)
-        b1(1, jsize3) = gdispderiv(3, 1)*gderiv(nb, 1)
-        b1(2, jsize3) = gdispderiv(3, 2)*gderiv(nb, 2)
-        b1(3, jsize3) = gdispderiv(3, 3)*gderiv(nb, 3)
-        b1(4, jsize3) = gdispderiv(3, 2)*gderiv(nb, 1)+gdispderiv(3, 1)*gderiv(nb, 2)
-        b1(5, jsize3) = gdispderiv(3, 2)*gderiv(nb, 3)+gdispderiv(3, 3)*gderiv(nb, 2)
-        b1(6, jsize3) = gdispderiv(3, 3)*gderiv(nb, 1)+gdispderiv(3, 1)*gderiv(nb, 3)
-      end do
-
-      do jsize = 1, 3*nn
-        b(:, jsize) = b(:, jsize)+b1(:, jsize)
-      end do
+      call Cal_Bmat_C3( nn, gderiv, b )
+      if( flag == TOTALLAG ) then
+        gdispderiv(1:3, 1:3) = matmul( u(1:3, 1:nn), gderiv(1:nn, 1:3) )
+        call Add_Bmat_TL_C3( nn, gderiv, gdispderiv, b )
+      end if
 
       db(1:6, 1:3*nn) = matmul( d(1:6, 1:6), b(1:6, 1:3*nn) )
 
@@ -297,7 +242,7 @@ contains
     use mHyperElastic
     use m_common_struct
     use m_utilities
-    use m_static_LIB_3d, only: Update_StressStrain_Out3D
+    use m_static_LIB_3d, only: Update_StressStrain_Out3D, Cal_Bmat_C3, Add_Bmat_TL_C3
 
     integer(kind=kint), intent(in)    :: etype          !< \param [in] element type
     integer(kind=kint), intent(in)    :: nn             !< \param [in] number of elemental nodes
@@ -320,7 +265,7 @@ contains
 
     integer(kind=kint) :: flag
     integer(kind=kint), parameter :: ndof = 3
-    real(kind=kreal) :: d(6, 6), b(6, ndof*nn), b1(6, ndof*nn)
+    real(kind=kreal) :: d(6, 6), b(6, ndof*nn)
     real(kind=kreal) :: gderiv(nn, 3), gderiv0(nn, 3), gdispderiv(3, 3), F(3, 3), det, det0, wg
     integer(kind=kint) :: i, lx, mtype, serr
     real(kind=kreal) :: naturalcoord(3), rot(3, 3), spfunc(nn), coordsys(3, 3)
@@ -332,7 +277,6 @@ contains
     integer(kind=kint) :: nb
     integer(kind=kint) :: na_p, nb_p
     integer(kind=kint) :: isize, jsize
-    integer(kind=kint) :: jsize1, jsize2, jsize3
     real(kind=kreal) :: totallambda(nn_p)
     real(kind=kreal) :: stiff_up(3*nn, nn_p)
     real(kind=kreal) :: stiff_pp(nn_p, nn_p), stiff_pp_inv(nn_p, nn_p)
@@ -413,59 +357,8 @@ contains
         call MatlMatrix_up( gausses(lx), D3, d, d2, alpha_inv, g, time, tincr, coordsys )
       end if
 
-      do nb = 1, nn
-        jsize1 = 3*(nb-1)+1
-        jsize2 = 3*(nb-1)+2
-        jsize3 = 3*(nb-1)+3
-        b(1, jsize1) = gderiv(nb, 1)
-        b(2, jsize1) = 0.0D0
-        b(3, jsize1) = 0.0D0
-        b(4, jsize1) = gderiv(nb, 2)
-        b(5, jsize1) = 0.0D0
-        b(6, jsize1) = gderiv(nb, 3)
-        b(1, jsize2) = 0.0D0
-        b(2, jsize2) = gderiv(nb, 2)
-        b(3, jsize2) = 0.0D0
-        b(4, jsize2) = gderiv(nb, 1)
-        b(5, jsize2) = gderiv(nb, 3)
-        b(6, jsize2) = 0.0D0
-        b(1, jsize3) = 0.0D0
-        b(2, jsize3) = 0.0D0
-        b(3, jsize3) = gderiv(nb, 3)
-        b(4, jsize3) = 0.0D0
-        b(5, jsize3) = gderiv(nb, 2)
-        b(6, jsize3) = gderiv(nb, 1)
-      end do
-
-      ! B1 nonlinear term (Total Lagrangian only)
-      if( flag == TOTALLAG ) then
-        do nb = 1, nn
-          jsize1 = 3*(nb-1)+1
-          jsize2 = 3*(nb-1)+2
-          jsize3 = 3*(nb-1)+3
-          b1(1, jsize1) = gdispderiv(1, 1)*gderiv(nb, 1)
-          b1(2, jsize1) = gdispderiv(1, 2)*gderiv(nb, 2)
-          b1(3, jsize1) = gdispderiv(1, 3)*gderiv(nb, 3)
-          b1(4, jsize1) = gdispderiv(1, 2)*gderiv(nb, 1)+gdispderiv(1, 1)*gderiv(nb, 2)
-          b1(5, jsize1) = gdispderiv(1, 2)*gderiv(nb, 3)+gdispderiv(1, 3)*gderiv(nb, 2)
-          b1(6, jsize1) = gdispderiv(1, 3)*gderiv(nb, 1)+gdispderiv(1, 1)*gderiv(nb, 3)
-          b1(1, jsize2) = gdispderiv(2, 1)*gderiv(nb, 1)
-          b1(2, jsize2) = gdispderiv(2, 2)*gderiv(nb, 2)
-          b1(3, jsize2) = gdispderiv(2, 3)*gderiv(nb, 3)
-          b1(4, jsize2) = gdispderiv(2, 2)*gderiv(nb, 1)+gdispderiv(2, 1)*gderiv(nb, 2)
-          b1(5, jsize2) = gdispderiv(2, 2)*gderiv(nb, 3)+gdispderiv(2, 3)*gderiv(nb, 2)
-          b1(6, jsize2) = gdispderiv(2, 3)*gderiv(nb, 1)+gdispderiv(2, 1)*gderiv(nb, 3)
-          b1(1, jsize3) = gdispderiv(3, 1)*gderiv(nb, 1)
-          b1(2, jsize3) = gdispderiv(3, 2)*gderiv(nb, 2)
-          b1(3, jsize3) = gdispderiv(3, 3)*gderiv(nb, 3)
-          b1(4, jsize3) = gdispderiv(3, 2)*gderiv(nb, 1)+gdispderiv(3, 1)*gderiv(nb, 2)
-          b1(5, jsize3) = gdispderiv(3, 2)*gderiv(nb, 3)+gdispderiv(3, 3)*gderiv(nb, 2)
-          b1(6, jsize3) = gdispderiv(3, 3)*gderiv(nb, 1)+gdispderiv(3, 1)*gderiv(nb, 3)
-        end do
-        do jsize = 1, 3*nn
-          b(:, jsize) = b(:, jsize)+b1(:, jsize)
-        end do
-      end if
+      call Cal_Bmat_C3( nn, gderiv, b )
+      if( flag == TOTALLAG ) call Add_Bmat_TL_C3( nn, gderiv, gdispderiv, b )
 
       do isize = 1, 3*nn
         bd2(isize) = dot_product( b(:, isize), d2 )
@@ -658,59 +551,8 @@ contains
         wg = getWeight( etype, lx )*det
       end if
 
-      do nb = 1, nn
-        jsize1 = 3*(nb-1)+1
-        jsize2 = 3*(nb-1)+2
-        jsize3 = 3*(nb-1)+3
-        b(1, jsize1) = gderiv(nb, 1)
-        b(2, jsize1) = 0.0D0
-        b(3, jsize1) = 0.0D0
-        b(4, jsize1) = gderiv(nb, 2)
-        b(5, jsize1) = 0.0D0
-        b(6, jsize1) = gderiv(nb, 3)
-        b(1, jsize2) = 0.0D0
-        b(2, jsize2) = gderiv(nb, 2)
-        b(3, jsize2) = 0.0D0
-        b(4, jsize2) = gderiv(nb, 1)
-        b(5, jsize2) = gderiv(nb, 3)
-        b(6, jsize2) = 0.0D0
-        b(1, jsize3) = 0.0D0
-        b(2, jsize3) = 0.0D0
-        b(3, jsize3) = gderiv(nb, 3)
-        b(4, jsize3) = 0.0D0
-        b(5, jsize3) = gderiv(nb, 2)
-        b(6, jsize3) = gderiv(nb, 1)
-      end do
-
-      ! B1 nonlinear term (Total Lagrangian only)
-      if( flag == TOTALLAG ) then
-        do nb = 1, nn
-          jsize1 = 3*(nb-1)+1
-          jsize2 = 3*(nb-1)+2
-          jsize3 = 3*(nb-1)+3
-          b1(1, jsize1) = gdispderiv(1, 1)*gderiv(nb, 1)
-          b1(2, jsize1) = gdispderiv(1, 2)*gderiv(nb, 2)
-          b1(3, jsize1) = gdispderiv(1, 3)*gderiv(nb, 3)
-          b1(4, jsize1) = gdispderiv(1, 2)*gderiv(nb, 1)+gdispderiv(1, 1)*gderiv(nb, 2)
-          b1(5, jsize1) = gdispderiv(1, 2)*gderiv(nb, 3)+gdispderiv(1, 3)*gderiv(nb, 2)
-          b1(6, jsize1) = gdispderiv(1, 3)*gderiv(nb, 1)+gdispderiv(1, 1)*gderiv(nb, 3)
-          b1(1, jsize2) = gdispderiv(2, 1)*gderiv(nb, 1)
-          b1(2, jsize2) = gdispderiv(2, 2)*gderiv(nb, 2)
-          b1(3, jsize2) = gdispderiv(2, 3)*gderiv(nb, 3)
-          b1(4, jsize2) = gdispderiv(2, 2)*gderiv(nb, 1)+gdispderiv(2, 1)*gderiv(nb, 2)
-          b1(5, jsize2) = gdispderiv(2, 2)*gderiv(nb, 3)+gdispderiv(2, 3)*gderiv(nb, 2)
-          b1(6, jsize2) = gdispderiv(2, 3)*gderiv(nb, 1)+gdispderiv(2, 1)*gderiv(nb, 3)
-          b1(1, jsize3) = gdispderiv(3, 1)*gderiv(nb, 1)
-          b1(2, jsize3) = gdispderiv(3, 2)*gderiv(nb, 2)
-          b1(3, jsize3) = gdispderiv(3, 3)*gderiv(nb, 3)
-          b1(4, jsize3) = gdispderiv(3, 2)*gderiv(nb, 1)+gdispderiv(3, 1)*gderiv(nb, 2)
-          b1(5, jsize3) = gdispderiv(3, 2)*gderiv(nb, 3)+gdispderiv(3, 3)*gderiv(nb, 2)
-          b1(6, jsize3) = gdispderiv(3, 3)*gderiv(nb, 1)+gdispderiv(3, 1)*gderiv(nb, 3)
-        end do
-        do jsize = 1, 3*nn
-          b(:, jsize) = b(:, jsize)+b1(:, jsize)
-        end do
-      end if
+      call Cal_Bmat_C3( nn, gderiv, b )
+      if( flag == TOTALLAG ) call Add_Bmat_TL_C3( nn, gderiv, gdispderiv, b )
 
       do isize = 1, 3*nn
         bd2(isize) = dot_product( b(:, isize), d2 )

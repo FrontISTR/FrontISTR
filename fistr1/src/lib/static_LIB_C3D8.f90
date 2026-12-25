@@ -28,7 +28,7 @@ contains
     use mMechGauss
     use m_MatMatrix
     use m_common_struct
-    use m_static_LIB_3d, only: GEOMAT_C3
+    use m_static_LIB_3d, only: GEOMAT_C3, Add_Bmat_TL_C3
 
     !---------------------------------------------------------------------
 
@@ -54,7 +54,7 @@ contains
     integer(kind=kint) :: i, j, LX, serr
     real(kind=kreal) :: naturalCoord(3)
     real(kind=kreal) :: gdispderiv(3, 3)
-    real(kind=kreal) :: B1(6, ndof*nn), Bbar(nn, 3)
+    real(kind=kreal) :: Bbar(nn, 3)
     real(kind=kreal) :: Smat(9, 9), elem(3, nn)
     real(kind=kreal) :: BN(9, ndof*nn), SBN(9, ndof*nn)
     real(kind=kreal) :: B4, B6, B8, coordsys(3, 3)
@@ -122,35 +122,9 @@ contains
         B(6, 3*j  ) = gderiv(j, 1)
       end do
 
-      ! calculate the BL1 matrix ( TOTAL LAGRANGE METHOD )
       if( flag == TOTALLAG ) then
-        ! ---dudx(i,j) ==> gdispderiv(i,j)
         gdispderiv(1:ndof, 1:ndof) = matmul( u(1:ndof, 1:nn), gderiv(1:nn, 1:ndof) )
-        B1(1:6, 1:nn*ndof) = 0.0D0
-        do j = 1, nn
-          B1(1, 3*J-2) = gdispderiv(1, 1)*gderiv(J, 1)
-          B1(1, 3*J-1) = gdispderiv(2, 1)*gderiv(J, 1)
-          B1(1, 3*J  ) = gdispderiv(3, 1)*gderiv(J, 1)
-          B1(2, 3*J-2) = gdispderiv(1, 2)*gderiv(J, 2)
-          B1(2, 3*J-1) = gdispderiv(2, 2)*gderiv(J, 2)
-          B1(2, 3*J  ) = gdispderiv(3, 2)*gderiv(J, 2)
-          B1(3, 3*J-2) = gdispderiv(1, 3)*gderiv(J, 3)
-          B1(3, 3*J-1) = gdispderiv(2, 3)*gderiv(J, 3)
-          B1(3, 3*J  ) = gdispderiv(3, 3)*gderiv(J, 3)
-          B1(4, 3*j-2) = gdispderiv(1, 2)*gderiv(j, 1)+gdispderiv(1, 1)*gderiv(j, 2)
-          B1(4, 3*j-1) = gdispderiv(2, 2)*gderiv(j, 1)+gdispderiv(2, 1)*gderiv(j, 2)
-          B1(4, 3*j  ) = gdispderiv(3, 2)*gderiv(j, 1)+gdispderiv(3, 1)*gderiv(j, 2)
-          B1(5, 3*j-2) = gdispderiv(1, 2)*gderiv(j, 3)+gdispderiv(1, 3)*gderiv(j, 2)
-          B1(5, 3*j-1) = gdispderiv(2, 2)*gderiv(j, 3)+gdispderiv(2, 3)*gderiv(j, 2)
-          B1(5, 3*j  ) = gdispderiv(3, 2)*gderiv(j, 3)+gdispderiv(3, 3)*gderiv(j, 2)
-          B1(6, 3*j-2) = gdispderiv(1, 3)*gderiv(j, 1)+gdispderiv(1, 1)*gderiv(j, 3)
-          B1(6, 3*j-1) = gdispderiv(2, 3)*gderiv(j, 1)+gdispderiv(2, 1)*gderiv(j, 3)
-          B1(6, 3*j  ) = gdispderiv(3, 3)*gderiv(j, 1)+gdispderiv(3, 1)*gderiv(j, 3)
-        end do
-        ! ---BL = BL0 + BL1
-        do j = 1, nn*ndof
-          B(:, j) = B(:, j)+B1(:, j)
-        end do
+        call Add_Bmat_TL_C3( nn, gderiv, gdispderiv, B )
       end if
 
       DB(1:6, 1:nn*ndof) = matmul( D, B(1:6, 1:nn*ndof) )
@@ -238,7 +212,7 @@ contains
 
     integer(kind=kint) :: flag
     integer(kind=kint), parameter :: ndof = 3
-    real(kind=kreal) :: B(6, ndof*nn), B1(6, ndof*nn)
+    real(kind=kreal) :: B(6, ndof*nn)
     real(kind=kreal) :: gderiv(nn, 3), gderiv1(nn,3), gdispderiv(3, 3), F(3,3), det, det1, wg
     integer(kind=kint) :: j, LX, mtype, serr
     real(kind=kreal) :: naturalCoord(3), rot(3, 3), spfunc(nn)
@@ -381,36 +355,8 @@ contains
         B(6, 3*j  ) = gderiv(j, 1)
       end do
 
-      if( flag == INFINITESIMAL ) then
-
-      else if( flag == TOTALLAG ) then
-
-        B1(1:6, 1:nn*ndof) = 0.0D0
-        do j = 1, nn
-          B1(1, 3*J-2) = gdispderiv(1, 1)*gderiv(J, 1)
-          B1(1, 3*J-1) = gdispderiv(2, 1)*gderiv(J, 1)
-          B1(1, 3*J  ) = gdispderiv(3, 1)*gderiv(J, 1)
-          B1(2, 3*J-2) = gdispderiv(1, 2)*gderiv(J, 2)
-          B1(2, 3*J-1) = gdispderiv(2, 2)*gderiv(J, 2)
-          B1(2, 3*J  ) = gdispderiv(3, 2)*gderiv(J, 2)
-          B1(3, 3*J-2) = gdispderiv(1, 3)*gderiv(J, 3)
-          B1(3, 3*J-1) = gdispderiv(2, 3)*gderiv(J, 3)
-          B1(3, 3*J  ) = gdispderiv(3, 3)*gderiv(J, 3)
-          B1(4, 3*j-2) = gdispderiv(1, 2)*gderiv(j, 1)+gdispderiv(1, 1)*gderiv(j, 2)
-          B1(4, 3*j-1) = gdispderiv(2, 2)*gderiv(j, 1)+gdispderiv(2, 1)*gderiv(j, 2)
-          B1(4, 3*j  ) = gdispderiv(3, 2)*gderiv(j, 1)+gdispderiv(3, 1)*gderiv(j, 2)
-          B1(5, 3*j-2) = gdispderiv(1, 2)*gderiv(j, 3)+gdispderiv(1, 3)*gderiv(j, 2)
-          B1(5, 3*j-1) = gdispderiv(2, 2)*gderiv(j, 3)+gdispderiv(2, 3)*gderiv(j, 2)
-          B1(5, 3*j  ) = gdispderiv(3, 2)*gderiv(j, 3)+gdispderiv(3, 3)*gderiv(j, 2)
-          B1(6, 3*j-2) = gdispderiv(1, 3)*gderiv(j, 1)+gdispderiv(1, 1)*gderiv(j, 3)
-          B1(6, 3*j-1) = gdispderiv(2, 3)*gderiv(j, 1)+gdispderiv(2, 1)*gderiv(j, 3)
-          B1(6, 3*j  ) = gdispderiv(3, 3)*gderiv(j, 1)+gdispderiv(3, 1)*gderiv(j, 3)
-        end do
-        ! BL = BL0 + BL1
-        do j = 1, nn*ndof
-          B(:, j) = B(:, j)+B1(:, j)
-        end do
-
+      if( flag == TOTALLAG ) then
+        call Add_Bmat_TL_C3( nn, gderiv, gdispderiv, B )
       else if( flag == UPDATELAG ) then
 
         call getGlobalDeriv(etype, nn, naturalcoord, elem1, det, gderiv)

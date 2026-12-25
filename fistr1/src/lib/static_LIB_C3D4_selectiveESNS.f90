@@ -302,7 +302,7 @@ contains
     integer(kind=kint) :: i, j, serr
     real(kind=kreal) :: temp
     real(kind=kreal) :: gdispderiv(3, 3)
-    real(kind=kreal) :: B1(6, NDOF*nn), coordsys(3, 3)
+    real(kind=kreal) :: coordsys(3, 3)
     real(kind=kreal) :: Smat(9, 9)
     real(kind=kreal) :: BN(9, NDOF*nn), SBN(9, NDOF*nn)
     real(kind=kreal) :: gderiv1(nn,3)
@@ -357,48 +357,10 @@ contains
     endif
 
     wg = det
-    B(1:6, 1:nn*ndof) = 0.0D0
-    do j = 1, nn
-      B(1, 3*j-2)=gderiv(j, 1)
-      B(2, 3*j-1)=gderiv(j, 2)
-      B(3, 3*j  )=gderiv(j, 3)
-      B(4, 3*j-2)=gderiv(j, 2)
-      B(4, 3*j-1)=gderiv(j, 1)
-      B(5, 3*j-1)=gderiv(j, 3)
-      B(5, 3*j  )=gderiv(j, 2)
-      B(6, 3*j-2)=gderiv(j, 3)
-      B(6, 3*j  )=gderiv(j, 1)
-    enddo
-
-    ! calculate the BL1 matrix ( TOTAL LAGRANGE METHOD )
+    call Cal_Bmat_C3( nn, gderiv, B )
     if( flag == TOTALLAG ) then
-      ! ---dudx(i, j) ==> gdispderiv(i, j)
       gdispderiv(1:ndof, 1:ndof) = matmul( u(1:ndof, 1:nn), gderiv(1:nn, 1:ndof) )
-      B1(1:6, 1:nn*NDOF)=0.0D0
-      do j=1, nn
-        B1(1, 3*j-2) = gdispderiv(1, 1)*gderiv(j, 1)
-        B1(1, 3*j-1) = gdispderiv(2, 1)*gderiv(j, 1)
-        B1(1, 3*j  ) = gdispderiv(3, 1)*gderiv(j, 1)
-        B1(2, 3*j-2) = gdispderiv(1, 2)*gderiv(j, 2)
-        B1(2, 3*j-1) = gdispderiv(2, 2)*gderiv(j, 2)
-        B1(2, 3*j  ) = gdispderiv(3, 2)*gderiv(j, 2)
-        B1(3, 3*j-2) = gdispderiv(1, 3)*gderiv(j, 3)
-        B1(3, 3*j-1) = gdispderiv(2, 3)*gderiv(j, 3)
-        B1(3, 3*j  ) = gdispderiv(3, 3)*gderiv(j, 3)
-        B1(4, 3*j-2) = gdispderiv(1, 2)*gderiv(j, 1)+gdispderiv(1, 1)*gderiv(j, 2)
-        B1(4, 3*j-1) = gdispderiv(2, 2)*gderiv(j, 1)+gdispderiv(2, 1)*gderiv(j, 2)
-        B1(4, 3*j  ) = gdispderiv(3, 2)*gderiv(j, 1)+gdispderiv(3, 1)*gderiv(j, 2)
-        B1(5, 3*j-2) = gdispderiv(1, 2)*gderiv(j, 3)+gdispderiv(1, 3)*gderiv(j, 2)
-        B1(5, 3*j-1) = gdispderiv(2, 2)*gderiv(j, 3)+gdispderiv(2, 3)*gderiv(j, 2)
-        B1(5, 3*j  ) = gdispderiv(3, 2)*gderiv(j, 3)+gdispderiv(3, 3)*gderiv(j, 2)
-        B1(6, 3*j-2) = gdispderiv(1, 3)*gderiv(j, 1)+gdispderiv(1, 1)*gderiv(j, 3)
-        B1(6, 3*j-1) = gdispderiv(2, 3)*gderiv(j, 1)+gdispderiv(2, 1)*gderiv(j, 3)
-        B1(6, 3*j  ) = gdispderiv(3, 3)*gderiv(j, 1)+gdispderiv(3, 1)*gderiv(j, 3)
-      end do
-      ! ---BL = BL0 + BL1
-      do j=1, nn*ndof
-        B(:, j) = B(:, j)+B1(:, j)
-      end do
+      call Add_Bmat_TL_C3( nn, gderiv, gdispderiv, B )
     end if
 
     DB(1:6, 1:nn*ndof) = matmul( D, B(1:6, 1:nn*ndof) )
@@ -483,9 +445,9 @@ contains
     ! LOCAL VARIABLES
     integer(kind=kint) :: flag
     integer(kind=kint), parameter :: ndof = 3
-    real(kind=kreal)   :: B(6,ndof*nn), B1(6,ndof*nn), ina(1)
+    real(kind=kreal)   :: B(6,ndof*nn), ina(1)
     real(kind=kreal)   :: gderiv(nn,3), gderiv1(nn,3), gdispderiv(3,3), F(3,3), det, WG, ttc,tt0, ttn
-    integer(kind=kint) :: j, serr
+    integer(kind=kint) :: serr
     real(kind=kreal)   :: rot(3,3), EPSTH(6)
     real(kind=kreal)   :: totaldisp(3,nn), totalddisp(3,nn), coordsys(3,3)
     real(kind=kreal)   :: dstrain(6)
@@ -599,49 +561,8 @@ contains
     ! calculate the internal force ( equivalent nodal force )
     ! ========================================================
 
-    ! Small strain
-    B(1:6, 1:nn*ndof) = 0.0D0
-    do J=1,nn
-      B(1,3*j-2) = gderiv(j, 1)
-      B(2,3*j-1) = gderiv(j, 2)
-      B(3,3*j  ) = gderiv(j, 3)
-      B(4,3*j-2) = gderiv(j, 2)
-      B(4,3*j-1) = gderiv(j, 1)
-      B(5,3*j-1) = gderiv(j, 3)
-      B(5,3*j  ) = gderiv(j, 2)
-      B(6,3*j-2) = gderiv(j, 3)
-      B(6,3*j  ) = gderiv(j, 1)
-    end do
-
-    ! calculate the BL1 matrix ( TOTAL LAGRANGE METHOD )
-    if( flag == TOTALLAG ) then
-      B1(1:6, 1:nn*ndof)=0.0D0
-      do j = 1,nn
-        B1(1, 3*j-2) = gdispderiv(1, 1)*gderiv(j, 1)
-        B1(1, 3*j-1) = gdispderiv(2, 1)*gderiv(j, 1)
-        B1(1, 3*j  ) = gdispderiv(3, 1)*gderiv(j, 1)
-        B1(2, 3*j-2) = gdispderiv(1, 2)*gderiv(j, 2)
-        B1(2, 3*j-1) = gdispderiv(2, 2)*gderiv(j, 2)
-        B1(2, 3*j  ) = gdispderiv(3, 2)*gderiv(j, 2)
-        B1(3, 3*j-2) = gdispderiv(1, 3)*gderiv(j, 3)
-        B1(3, 3*j-1) = gdispderiv(2, 3)*gderiv(j, 3)
-        B1(3, 3*j  ) = gdispderiv(3, 3)*gderiv(j, 3)
-        B1(4, 3*j-2) = gdispderiv(1, 2)*gderiv(j, 1)+gdispderiv(1, 1)*gderiv(j, 2)
-        B1(4, 3*j-1) = gdispderiv(2, 2)*gderiv(j, 1)+gdispderiv(2, 1)*gderiv(j, 2)
-        B1(4, 3*j  ) = gdispderiv(3, 2)*gderiv(j, 1)+gdispderiv(3, 1)*gderiv(j, 2)
-        B1(5, 3*j-2) = gdispderiv(1, 2)*gderiv(j, 3)+gdispderiv(1, 3)*gderiv(j, 2)
-        B1(5, 3*j-1) = gdispderiv(2, 2)*gderiv(j, 3)+gdispderiv(2, 3)*gderiv(j, 2)
-        B1(5, 3*j  ) = gdispderiv(3, 2)*gderiv(j, 3)+gdispderiv(3, 3)*gderiv(j, 2)
-        B1(6, 3*j-2) = gdispderiv(1, 3)*gderiv(j, 1)+gdispderiv(1, 1)*gderiv(j, 3)
-        B1(6, 3*j-1) = gdispderiv(2, 3)*gderiv(j, 1)+gdispderiv(2, 1)*gderiv(j, 3)
-        B1(6, 3*j  ) = gdispderiv(3, 3)*gderiv(j, 1)+gdispderiv(3, 1)*gderiv(j, 3)
-      end do
-      ! BL = BL0 + BL1
-      do j=1,nn*ndof
-        B(:,j) = B(:,j)+B1(:,j)
-      end do
-
-    end if
+    call Cal_Bmat_C3( nn, gderiv, B )
+    if( flag == TOTALLAG ) call Add_Bmat_TL_C3( nn, gderiv, gdispderiv, B )
 
     ! calculate the Internal Force
     stress(1:6) = gausses(1)%stress(1:6)
