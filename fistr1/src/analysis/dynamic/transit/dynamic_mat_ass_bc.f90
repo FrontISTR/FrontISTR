@@ -30,9 +30,10 @@ contains
     real(kind=kreal)                     :: t_curr
     integer                              :: iter
 
-    integer(kind=kint) :: ig0, ig, ityp, NDOF, iS0, iE0, ik, in, idofS, idofE, idof, iframe
+    type(tBCGroup)     :: bc
+    integer(kind=kint) :: ig0, ig, NDOF, iS0, iE0, ik, in, idof, iframe
 
-    integer(kind=kint) :: flag_u, grpid
+    integer(kind=kint) :: flag_u
     real(kind=kreal)   :: RHS, f_t, f_t1
 
     !for rotation
@@ -50,47 +51,38 @@ contains
     flag_u = 1
 
     do ig0 = 1, fstrSOLID%BOUNDARY_ngrp_tot
-      ig   = fstrSOLID%BOUNDARY_ngrp_ID(ig0)
-      grpid = fstrSOLID%BOUNDARY_ngrp_GRPID(ig0)
-      if( .not. fstr_isBoundaryActive( fstrSOLID, grpid, cstep ) ) cycle
-      RHS  = fstrSOLID%BOUNDARY_ngrp_val(ig0)
+      call get_bc_group(cstep, hecMESH, fstrSOLID, flag_u, ig0, bc)
+      if( .not. bc%active ) cycle
 
       if( iter>1 ) then
         RHS=0.d0
       else
-        f_t1 = RHS
+        f_t1 = bc%val
         call fstr_get_amplitude_dyn(hecMESH, fstrSOLID, fstrDYNAMIC, ig0, t_curr-fstrDYNAMIC%t_delta, f_t1, flag_u)
-        f_t = RHS
+        f_t = bc%val
         call fstr_get_amplitude_dyn(hecMESH, fstrSOLID, fstrDYNAMIC, ig0, t_curr, f_t, flag_u)
         RHS = f_t - f_t1
       endif
 
-      ityp = fstrSOLID%BOUNDARY_ngrp_type(ig0)
-      idofS = ityp/10
-      idofE = ityp - idofS*10
-
-      iS0 = hecMESH%node_group%grp_index(ig-1) + 1
-      iE0 = hecMESH%node_group%grp_index(ig  )
-
       if( fstrSOLID%BOUNDARY_ngrp_rotID(ig0) > 0 ) then ! setup rotation information
-        call fstr_RotInfo_set(rinfo, fstrSOLID%BOUNDARY_ngrp_rotID(ig0), &
-          fstrSOLID%BOUNDARY_ngrp_centerID(ig0), ig, ityp, RHS)
+        call fstr_RotInfo_set(rinfo, fstrSOLID%BOUNDARY_ngrp_rotID(ig0), fstrSOLID%BOUNDARY_ngrp_centerID(ig0), &
+          fstrSOLID%BOUNDARY_ngrp_ID(ig0), fstrSOLID%BOUNDARY_ngrp_type(ig0), RHS)
         cycle
       endif
 
-      do ik = iS0, iE0
+      do ik = bc%iS0, bc%iE0
         in = hecMESH%node_group%grp_item(ik)
         if( fstrSOLID%TRANSFORM_ngrp_tot > 0 ) then
           iframe = fstrSOLID%node_frame(in)
           if( iframe > 0 ) then
-            do idof = idofS, idofE
+            do idof = bc%idofS, bc%idofE
               call hecmw_ebc_set_local(hecEBC, in, idof, RHS, fstrSOLID%frame_rot(:,:,iframe))
             enddo
             cycle
           endif
         endif
 
-        do idof = idofS, min(idofE, ndof)
+        do idof = bc%idofS, bc%idofE
           call hecmw_ebc_set(hecEBC, in, idof, RHS)
           if( fstr_is_contact_active() .and. fstrPARAM%contact_algo == kcaSLagrange  &
               .and. fstrPARAM%nlgeom .and. fstrDYNAMIC%idx_resp == 1 )  then
@@ -149,6 +141,7 @@ contains
   subroutine DYNAMIC_BC_INIT(hecMESH, hecMAT, fstrSOLID ,fstrDYNAMIC, t_curr)
     use m_fstr
     use m_table_dyn
+    use m_dynamic_bc_util
 
     implicit none
     type(hecmwST_matrix)     :: hecMAT
@@ -157,57 +150,47 @@ contains
     type(fstr_dynamic)       :: fstrDYNAMIC
     real(kind=kreal)         :: t_curr
 
-    integer(kind=kint) :: NDOF, ig0, ig, ityp, iS0, iE0, ik, in, idofS, idofE, idof, iframe
-    integer(kind=kint) :: flag_u, grpid
-    real(kind=kreal)   :: RHS, t(3)
+    type(tBCGroup)     :: bc
+    integer(kind=kint) :: NDOF, ig0, ik, in, idof, iframe
+    integer(kind=kint) :: flag_u
+    real(kind=kreal)   :: t(3)
 
     flag_u = 1
     NDOF = hecMAT%NDOF
 
     do ig0 = 1, fstrSOLID%BOUNDARY_ngrp_tot
       if( fstrSOLID%BOUNDARY_ngrp_rotID(ig0) > 0 ) cycle
-      ig   = fstrSOLID%BOUNDARY_ngrp_ID(ig0)
-      RHS  = fstrSOLID%BOUNDARY_ngrp_val(ig0)
-      grpid = fstrSOLID%BOUNDARY_ngrp_GRPID(ig0)
-      if( .not. fstr_isBoundaryActive( fstrSOLID, grpid, 1 ) ) cycle
+      call get_bc_group(1, hecMESH, fstrSOLID, flag_u, ig0, bc)
+      if( .not. bc%active ) cycle
+      call fstr_get_amplitude_dyn(hecMESH, fstrSOLID, fstrDYNAMIC, ig0, t_curr, bc%val, flag_u)
 
-      call fstr_get_amplitude_dyn(hecMESH, fstrSOLID, fstrDYNAMIC, ig0, t_curr, RHS, flag_u)
-
-      ityp = fstrSOLID%BOUNDARY_ngrp_type(ig0)
-
-      iS0 = hecMESH%node_group%grp_index(ig-1) + 1
-      iE0 = hecMESH%node_group%grp_index(ig  )
-      idofS = ityp/10
-      idofE = ityp - idofS*10
-
-      do ik = iS0, iE0
+      do ik = bc%iS0, bc%iE0
         in = hecMESH%node_group%grp_item(ik)
         if( fstrSOLID%TRANSFORM_ngrp_tot > 0 ) then
           iframe = fstrSOLID%node_frame(in)
           if( iframe > 0 ) then
-            do idof = idofS, idofE
+            do idof = bc%idofS, bc%idofE
               t(:) = fstrSOLID%frame_rot(idof,:,iframe)
               fstrDYNAMIC%DISP(NDOF*in-2:NDOF*in,1) = fstrDYNAMIC%DISP(NDOF*in-2:NDOF*in,1) &
-                & + t(:)*( RHS - dot_product(t(:), fstrDYNAMIC%DISP(NDOF*in-2:NDOF*in,1)) )
+                & + t(:)*( bc%val - dot_product(t(:), fstrDYNAMIC%DISP(NDOF*in-2:NDOF*in,1)) )
             end do
             cycle
           endif
         endif
 
-        do idof = idofS, min(idofE, NDOF)
-          fstrDYNAMIC%DISP(NDOF*in-(NDOF-idof),1) = RHS
+        do idof = bc%idofS, bc%idofE
+          fstrDYNAMIC%DISP(NDOF*(in-1)+idof,1) = bc%val
         end do
       enddo
     enddo
 
-    return
   end subroutine DYNAMIC_BC_INIT
 
   !>  This subroutine setup disp boundary condition in explicit dynamic analysis
   subroutine DYNAMIC_EXPLICIT_ASS_BC(cstep, hecMESH, hecMAT, fstrSOLID ,fstrDYNAMIC, t_curr)
     use m_fstr
     use m_table_dyn
-    use mContact
+    use m_dynamic_bc_util
     use m_utilities
 
     implicit none
@@ -218,9 +201,10 @@ contains
     type(fstr_dynamic)                   :: fstrDYNAMIC
     real(kind=kreal)                     :: t_curr
 
-    integer(kind=kint) :: ig0, ig, ityp, NDOF, iS0, iE0, ik, in, idofS, idofE, idof, iframe
+    type(tBCGroup)     :: bc
+    integer(kind=kint) :: ig0, ig, NDOF, iS0, iE0, ik, in, idof, iframe, k
 
-    integer(kind=kint) :: flag_u, grpid
+    integer(kind=kint) :: flag_u
     real(kind=kreal)   :: RHS, t(3)
 
     !for rotation
@@ -237,46 +221,35 @@ contains
 
     flag_u = 1
 
-    !C
-    NDOF = hecMAT%NDOF
     do ig0 = 1, fstrSOLID%BOUNDARY_ngrp_tot
-      ig   = fstrSOLID%BOUNDARY_ngrp_ID(ig0)
-      grpid = fstrSOLID%BOUNDARY_ngrp_GRPID(ig0)
-      if( .not. fstr_isBoundaryActive( fstrSOLID, grpid, cstep ) ) cycle
-      RHS  = fstrSOLID%BOUNDARY_ngrp_val(ig0)
-
-      call fstr_get_amplitude_dyn(hecMESH, fstrSOLID, fstrDYNAMIC, ig0, t_curr, RHS, flag_u)
-
-      ityp = fstrSOLID%BOUNDARY_ngrp_type(ig0)
-
-      iS0 = hecMESH%node_group%grp_index(ig-1) + 1
-      iE0 = hecMESH%node_group%grp_index(ig  )
-      idofS = ityp/10
-      idofE = ityp - idofS*10
+      call get_bc_group(cstep, hecMESH, fstrSOLID, flag_u, ig0, bc)
+      if( .not. bc%active ) cycle
+      call fstr_get_amplitude_dyn(hecMESH, fstrSOLID, fstrDYNAMIC, ig0, t_curr, bc%val, flag_u)
 
       if( fstrSOLID%BOUNDARY_ngrp_rotID(ig0) > 0 ) then ! setup rotation information
-        call fstr_RotInfo_set(rinfo, fstrSOLID%BOUNDARY_ngrp_rotID(ig0), &
-          fstrSOLID%BOUNDARY_ngrp_centerID(ig0), ig, ityp, RHS)
+        call fstr_RotInfo_set(rinfo, fstrSOLID%BOUNDARY_ngrp_rotID(ig0), fstrSOLID%BOUNDARY_ngrp_centerID(ig0), &
+          fstrSOLID%BOUNDARY_ngrp_ID(ig0), fstrSOLID%BOUNDARY_ngrp_type(ig0), bc%val)
         cycle
       endif
 
-      do ik = iS0, iE0
+      do ik = bc%iS0, bc%iE0
         in = hecMESH%node_group%grp_item(ik)
         ! VEC1 of a node with a frame is the same in the three directions (fstr_set_explicit_mass)
         if( fstrSOLID%TRANSFORM_ngrp_tot > 0 ) then
           iframe = fstrSOLID%node_frame(in)
           if( iframe > 0 ) then
-            do idof = idofS, idofE
+            do idof = bc%idofS, bc%idofE
               t(:) = fstrSOLID%frame_rot(idof,:,iframe)
               hecMAT%B(NDOF*in-2:NDOF*in) = hecMAT%B(NDOF*in-2:NDOF*in) &
-                & + t(:)*( RHS*fstrDYNAMIC%VEC1(NDOF*in-2) - dot_product(t(:), hecMAT%B(NDOF*in-2:NDOF*in)) )
+                & + t(:)*( bc%val*fstrDYNAMIC%VEC1(NDOF*in-2) - dot_product(t(:), hecMAT%B(NDOF*in-2:NDOF*in)) )
             end do
             cycle
           endif
         endif
 
-        do idof = idofS, min(idofE, NDOF)
-          hecMAT%B(NDOF*in-(NDOF-idof)) = RHS*fstrDYNAMIC%VEC1(NDOF*in-(NDOF-idof))
+        do idof = bc%idofS, bc%idofE
+          k = NDOF*(in-1) + idof
+          hecMAT%B(k) = bc%val*fstrDYNAMIC%VEC1(k)
         end do
       enddo
     enddo
@@ -307,8 +280,9 @@ contains
         cdiff(1:3) = cdiff0(1:3)
         call rotate_3dvector_by_Rodrigues_formula(rinfo%conds(rid)%vec(1:3),cdiff(1:3))
         do idof = 1, ntdof
+          k = NDOF*(in-1) + idof
           RHS = cdiff(idof) - cdiff0(idof) + cdisp(idof)
-          hecMAT%B(NDOF*in-(NDOF-idof)) = RHS*fstrDYNAMIC%VEC1(NDOF*in-(NDOF-idof))
+          hecMAT%B(k) = RHS*fstrDYNAMIC%VEC1(k)
         enddo
       enddo
     enddo
