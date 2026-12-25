@@ -17,7 +17,6 @@ contains
     implicit none
     type(fstr_solid), pointer :: fstrSOLID => null()
     allocate(fstrSOLID)
-    call fstr_nullify_fstr_solid(fstrSOLID)
     fstr_api_solid_new = c_loc(fstrSOLID)
   end function
 
