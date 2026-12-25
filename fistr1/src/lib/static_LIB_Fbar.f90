@@ -27,7 +27,7 @@ contains
     use mMechGauss
     use m_MatMatrix
     use m_common_struct
-    use m_static_LIB_3d, only: GEOMAT_C3, Cal_Bmat_C3, Add_Bmat_TL_C3
+    use m_static_LIB_3d, only: GEOMAT_C3, Cal_Bmat_C3, Add_Bmat_TL_C3, Cal_Smat_C3
     use m_utilities
 
     !---------------------------------------------------------------------
@@ -249,18 +249,7 @@ contains
           BN(8, 3*j-2:3*j) = BN(8, 3*j-2:3*j) + Fbar(2,3)*Z1(1:3,1)
           BN(9, 3*j-2:3*j) = BN(9, 3*j-2:3*j) + Fbar(3,3)*Z1(1:3,1)
         end do
-        Smat(:, :) = 0.0D0
-        do j= 1, 3
-          Smat(j  , j  ) = stress(1)
-          Smat(j  , j+3) = stress(4)
-          Smat(j  , j+6) = stress(6)
-          Smat(j+3, j  ) = stress(4)
-          Smat(j+3, j+3) = stress(2)
-          Smat(j+3, j+6) = stress(5)
-          Smat(j+6, j  ) = stress(6)
-          Smat(j+6, j+3) = stress(5)
-          Smat(j+6, j+6) = stress(3)
-        end do
+        call Cal_Smat_C3( stress, Smat )
         SBN(1:9, 1:nn*ndof) = matmul( Smat(1:9, 1:9), BN(1:9, 1:nn*ndof) )
         do j=1,nn*ndof 
           do i=1,nn*ndof

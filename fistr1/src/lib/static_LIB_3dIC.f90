@@ -26,7 +26,7 @@ contains
     use mMechGauss
     use m_MatMatrix
     use m_common_struct
-    use m_static_LIB_3d, only: GEOMAT_C3, Cal_Bmat_C3, Add_Bmat_TL_C3
+    use m_static_LIB_3d, only: GEOMAT_C3, Cal_Bmat_C3, Add_Bmat_TL_C3, Cal_BNmat_C3, Cal_Smat_C3
 
     !---------------------------------------------------------------------
 
@@ -48,7 +48,7 @@ contains
     integer(kind=kint) :: flag
     integer(kind=kint), parameter :: ndof = 3
     real(kind=kreal) :: D(6, 6), B(6, ndof*(nn+3)), DB(6, ndof*(nn+3))
-    real(kind=kreal) :: gderiv(nn+3, 3), stress(6)
+    real(kind=kreal) :: gderiv(nn+3, 3)
     real(kind=kreal) :: xj(9, 9), jacobian(3, 3), inverse(3, 3)
     real(kind=kreal) :: tmpstiff((nn+3)*3, (nn+3)*3), tmpk(nn*3, 9)
     real(kind=kreal) :: det, wg, elem(3, nn), mat(6, 6)
@@ -81,7 +81,6 @@ contains
     !    [   Kdd   Kda ]
     !    [   Kad   Kaa ]
     tmpstiff(:, :) = 0.0D0
-    BN(1:9, 1:(nn+3)*ndof) = 0.0D0
 
     do LX = 1, NumOfQuadPoints(etype)
 
@@ -132,32 +131,10 @@ contains
 
       ! calculate the stress matrix ( TOTAL LAGRANGE METHOD )
       if( flag == TOTALLAG .OR. flag == UPDATELAG ) then
-        stress(1:6) = gausses(LX)%stress
-        do j = 1, nn+3
-          BN(1, 3*j-2) = gderiv(j, 1)
-          BN(2, 3*j-1) = gderiv(j, 1)
-          BN(3, 3*j  ) = gderiv(j, 1)
-          BN(4, 3*j-2) = gderiv(j, 2)
-          BN(5, 3*j-1) = gderiv(j, 2)
-          BN(6, 3*j  ) = gderiv(j, 2)
-          BN(7, 3*j-2) = gderiv(j, 3)
-          BN(8, 3*j-1) = gderiv(j, 3)
-          BN(9, 3*j  ) = gderiv(j, 3)
-        end do
-        Smat(:, :) = 0.0D0
-        do j = 1, 3
-          Smat(j  , j  ) = stress(1)
-          Smat(j  , j+3) = stress(4)
-          Smat(j  , j+6) = stress(6)
-          Smat(j+3, j  ) = stress(4)
-          Smat(j+3, j+3) = stress(2)
-          Smat(j+3, j+6) = stress(5)
-          Smat(j+6, j  ) = stress(6)
-          Smat(j+6, j+3) = stress(5)
-          Smat(j+6, j+6) = stress(3)
-        end do
+        call Cal_BNmat_C3( nn+3, gderiv, BN )
+        call Cal_Smat_C3( gausses(LX)%stress, Smat )
         SBN(1:9, 1:(nn+3)*ndof) = matmul( Smat(1:9, 1:9), BN(1:9, 1:(nn+3)*ndof) )
-        do j=1,(nn+3)*ndof 
+        do j=1,(nn+3)*ndof
           do i=1,(nn+3)*ndof
             tmpstiff(i, j) = tmpstiff(i, j)+dot_product( BN(:, i), SBN(:, j) )*wg
           enddo
@@ -215,7 +192,7 @@ contains
     integer(kind=kint) :: flag
     integer(kind=kint), parameter :: ndof = 3
     real(kind=kreal)   :: D(6,6), B(6,ndof*(nn+3)), spfunc(nn), ina(1)
-    real(kind=kreal)   :: BN(9,ndof*(nn+3)), DB(6, ndof*(nn+3)), stress(6), Smat(9, 9), SBN(9, ndof*(nn+3))
+    real(kind=kreal)   :: BN(9,ndof*(nn+3)), DB(6, ndof*(nn+3)), Smat(9, 9), SBN(9, ndof*(nn+3))
     real(kind=kreal)   :: gderiv(nn+3,3), gderiv0(nn+3,3), gdispderiv(3,3), F(3,3), det, det0, WG, ttc, tt0, ttn
     integer(kind=kint) :: i, j, LX, mtype, serr
     real(kind=kreal)   :: naturalCoord(3), rot(3,3), mat(6,6), EPSTH(6)
@@ -248,7 +225,6 @@ contains
     stiff_ad(:, :) = 0.0D0
     stiff_aa(:, :) = 0.0D0
     qf_a(:) = 0.0D0
-    BN(1:9, 1:(nn+3)*ndof) = 0.0D0
 
     matlaniso = .FALSE.
     ina = TT(1)
@@ -310,30 +286,8 @@ contains
 
       ! calculate the stress matrix ( TOTAL LAGRANGE METHOD )
       if( flag == TOTALLAG .OR. flag == UPDATELAG ) then
-        stress(1:6) = gausses(LX)%stress
-        do j = 1, nn+3
-          BN(1, 3*j-2) = gderiv(j, 1)
-          BN(2, 3*j-1) = gderiv(j, 1)
-          BN(3, 3*j  ) = gderiv(j, 1)
-          BN(4, 3*j-2) = gderiv(j, 2)
-          BN(5, 3*j-1) = gderiv(j, 2)
-          BN(6, 3*j  ) = gderiv(j, 2)
-          BN(7, 3*j-2) = gderiv(j, 3)
-          BN(8, 3*j-1) = gderiv(j, 3)
-          BN(9, 3*j  ) = gderiv(j, 3)
-        end do
-        Smat(:, :) = 0.0D0
-        do j = 1, 3
-          Smat(j  , j  ) = stress(1)
-          Smat(j  , j+3) = stress(4)
-          Smat(j  , j+6) = stress(6)
-          Smat(j+3, j  ) = stress(4)
-          Smat(j+3, j+3) = stress(2)
-          Smat(j+3, j+6) = stress(5)
-          Smat(j+6, j  ) = stress(6)
-          Smat(j+6, j+3) = stress(5)
-          Smat(j+6, j+6) = stress(3)
-        end do
+        call Cal_BNmat_C3( nn+3, gderiv, BN )
+        call Cal_Smat_C3( gausses(LX)%stress, Smat )
         SBN(1:9, 1:(nn+3)*ndof) = matmul( Smat(1:9, 1:9), BN(1:9, 1:(nn+3)*ndof) )
 
         do j=1,nn*ndof 

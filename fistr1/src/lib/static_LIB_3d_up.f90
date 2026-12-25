@@ -20,7 +20,7 @@ contains
     use mMechGauss
     use m_MatMatrix
     use m_common_struct
-    use m_static_LIB_3d, only: GEOMAT_C3, Cal_Bmat_C3, Add_Bmat_TL_C3
+    use m_static_LIB_3d, only: GEOMAT_C3, Cal_Bmat_C3, Add_Bmat_TL_C3, Cal_BNmat_C3, Cal_Smat_C3
 
     integer(kind=kint), intent(in)  :: etype                   !< element type
     integer(kind=kint), intent(in)  :: nn                      !< number of elemental nodes
@@ -38,17 +38,15 @@ contains
     integer(kind=kint) :: flag
     integer(kind=kint), parameter :: ndof = 3
     real(kind=kreal) :: d(6, 6), b(6, ndof*nn), db(6, ndof*nn)
-    real(kind=kreal) :: gderiv(nn, 3), stress(6), mat(6, 6)
+    real(kind=kreal) :: gderiv(nn, 3), mat(6, 6)
     real(kind=kreal) :: det, wg, temp, spfunc(nn)
-    integer(kind=kint) :: j, lx, serr
+    integer(kind=kint) :: lx, serr
     real(kind=kreal) :: naturalcoord(3), coordsys(3, 3)
     real(kind=kreal) :: gdispderiv(3, 3)
     real(kind=kreal) :: smat(9, 9), elem(3, nn)
     real(kind=kreal) :: bn(9, ndof*nn), sbn(9, ndof*nn)
-    integer(kind=kint) :: nb
     integer(kind=kint) :: na_p, nb_p
     integer(kind=kint) :: isize, jsize
-    integer(kind=kint) :: jsize1, jsize2, jsize3
     real(kind=kreal) :: stiff_up(3*nn, nn_p)
     real(kind=kreal) :: stiff_pp(nn_p, nn_p), stiff_pp_inv(nn_p, nn_p)
     real(kind=kreal) :: stiff_up_stiff_pp_inv(3*nn, nn_p)
@@ -123,54 +121,8 @@ contains
 
       ! calculate the initial stress matrix (Total/Updated Lagrangian)
       if( flag == TOTALLAG .or. flag == UPDATELAG ) then
-        stress(1:6) = gausses(lx)%stress
-
-        do nb = 1, nn
-          jsize1 = 3*(nb-1)+1
-          jsize2 = 3*(nb-1)+2
-          jsize3 = 3*(nb-1)+3
-          bn(1, jsize1) = gderiv(nb, 1)
-          bn(2, jsize1) = 0.0D0
-          bn(3, jsize1) = 0.0D0
-          bn(4, jsize1) = gderiv(nb, 2)
-          bn(5, jsize1) = 0.0D0
-          bn(6, jsize1) = 0.0D0
-          bn(7, jsize1) = gderiv(nb, 3)
-          bn(8, jsize1) = 0.0D0
-          bn(9, jsize1) = 0.0D0
-          bn(1, jsize2) = 0.0D0
-          bn(2, jsize2) = gderiv(nb, 1)
-          bn(3, jsize2) = 0.0D0
-          bn(4, jsize2) = 0.0D0
-          bn(5, jsize2) = gderiv(nb, 2)
-          bn(6, jsize2) = 0.0D0
-          bn(7, jsize2) = 0.0D0
-          bn(8, jsize2) = gderiv(nb, 3)
-          bn(9, jsize2) = 0.0D0
-          bn(1, jsize3) = 0.0D0
-          bn(2, jsize3) = 0.0D0
-          bn(3, jsize3) = gderiv(nb, 1)
-          bn(4, jsize3) = 0.0D0
-          bn(5, jsize3) = 0.0D0
-          bn(6, jsize3) = gderiv(nb, 2)
-          bn(7, jsize3) = 0.0D0
-          bn(8, jsize3) = 0.0D0
-          bn(9, jsize3) = gderiv(nb, 3)
-        end do
-
-        smat(:, :) = 0.0D0
-        do j = 1, 3
-          smat(j  , j  ) = stress(1)
-          smat(j  , j+3) = stress(4)
-          smat(j  , j+6) = stress(6)
-          smat(j+3, j  ) = stress(4)
-          smat(j+3, j+3) = stress(2)
-          smat(j+3, j+6) = stress(5)
-          smat(j+6, j  ) = stress(6)
-          smat(j+6, j+3) = stress(5)
-          smat(j+6, j+6) = stress(3)
-        end do
-
+        call Cal_BNmat_C3( nn, gderiv, bn )
+        call Cal_Smat_C3( gausses(lx)%stress, smat )
         sbn(1:9, 1:3*nn) = matmul( smat(1:9, 1:9), bn(1:9, 1:3*nn) )
 
         do jsize = 1, 3*nn

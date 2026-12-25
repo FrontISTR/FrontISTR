@@ -83,6 +83,49 @@ contains
     end do
   end subroutine Add_Bmat_TL_C3
 
+  !> Matrix that gives the displacement gradient from the nodal displacement
+  subroutine Cal_BNmat_C3( nn, gderiv, BN )
+    integer(kind=kint), intent(in) :: nn             !< number of nodes, including the incompatible modes if any
+    real(kind=kreal), intent(in)   :: gderiv(:,:)    !< derivative of the shape functions
+    real(kind=kreal), intent(out)  :: BN(9, 3*nn)
+
+    integer(kind=kint) :: j
+
+    BN(:, :) = 0.0D0
+    do j = 1, nn
+      BN(1, 3*j-2) = gderiv(j, 1)
+      BN(2, 3*j-1) = gderiv(j, 1)
+      BN(3, 3*j  ) = gderiv(j, 1)
+      BN(4, 3*j-2) = gderiv(j, 2)
+      BN(5, 3*j-1) = gderiv(j, 2)
+      BN(6, 3*j  ) = gderiv(j, 2)
+      BN(7, 3*j-2) = gderiv(j, 3)
+      BN(8, 3*j-1) = gderiv(j, 3)
+      BN(9, 3*j  ) = gderiv(j, 3)
+    end do
+  end subroutine Cal_BNmat_C3
+
+  !> Stress in the form of the initial stress matrix
+  subroutine Cal_Smat_C3( stress, Smat )
+    real(kind=kreal), intent(in)  :: stress(6)
+    real(kind=kreal), intent(out) :: Smat(9, 9)
+
+    integer(kind=kint) :: j
+
+    Smat(:, :) = 0.0D0
+    do j = 1, 3
+      Smat(j  , j  ) = stress(1)
+      Smat(j  , j+3) = stress(4)
+      Smat(j  , j+6) = stress(6)
+      Smat(j+3, j  ) = stress(4)
+      Smat(j+3, j+3) = stress(2)
+      Smat(j+3, j+6) = stress(5)
+      Smat(j+6, j  ) = stress(6)
+      Smat(j+6, j+3) = stress(5)
+      Smat(j+6, j+6) = stress(3)
+    end do
+  end subroutine Cal_Smat_C3
+
 
   !=====================================================================*
   !>  This subroutine calculate stiff matrix of general solid elements
@@ -121,7 +164,7 @@ contains
     integer(kind=kint) :: flag
     integer(kind=kint), parameter :: ndof = 3
     real(kind=kreal) :: D(6, 6), B(6, NDOF*nn), DB(6, NDOF*nn)
-    real(kind=kreal) :: gderiv(nn, 3), stress(6), mat(6, 6)
+    real(kind=kreal) :: gderiv(nn, 3), mat(6, 6)
     real(kind=kreal) :: det, wg
     integer(kind=kint) :: i, j, LX, serr
     real(kind=kreal) :: temp, naturalCoord(3)
@@ -180,33 +223,10 @@ contains
 
       ! calculate the stress matrix ( TOTAL LAGRANGE METHOD )
       if( flag == TOTALLAG .OR. flag==UPDATELAG ) then
-        stress(1:6) = gausses(LX)%stress
-        BN(1:9, 1:nn*ndof) = 0.0D0
-        do j = 1,  nn
-          BN(1, 3*j-2) = gderiv(j, 1)
-          BN(2, 3*j-1) = gderiv(j, 1)
-          BN(3, 3*j  ) = gderiv(j, 1)
-          BN(4, 3*j-2) = gderiv(j, 2)
-          BN(5, 3*j-1) = gderiv(j, 2)
-          BN(6, 3*j  ) = gderiv(j, 2)
-          BN(7, 3*j-2) = gderiv(j, 3)
-          BN(8, 3*j-1) = gderiv(j, 3)
-          BN(9, 3*j  ) = gderiv(j, 3)
-        end do
-        Smat(:, :) = 0.0D0
-        do j = 1, 3
-          Smat(j  , j  ) = stress(1)
-          Smat(j  , j+3) = stress(4)
-          Smat(j  , j+6) = stress(6)
-          Smat(j+3, j  ) = stress(4)
-          Smat(j+3, j+3) = stress(2)
-          Smat(j+3, j+6) = stress(5)
-          Smat(j+6, j  ) = stress(6)
-          Smat(j+6, j+3) = stress(5)
-          Smat(j+6, j+6) = stress(3)
-        end do
+        call Cal_BNmat_C3( nn, gderiv, BN )
+        call Cal_Smat_C3( gausses(LX)%stress, Smat )
         SBN(1:9, 1:nn*ndof) = matmul( Smat(1:9, 1:9),  BN(1:9, 1:nn*ndof) )
-        do j=1,nn*ndof 
+        do j=1,nn*ndof
           do i=1,nn*ndof
             stiff(i, j) = stiff(i, j)+dot_product( BN(:, i),  SBN(:, j) )*WG
           enddo
