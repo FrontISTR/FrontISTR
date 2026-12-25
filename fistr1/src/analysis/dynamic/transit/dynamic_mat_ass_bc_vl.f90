@@ -7,77 +7,6 @@ module m_dynamic_mat_ass_bc_vl
 contains
 
   !C***
-  !> Gather rotational velocity information (!VELOCITY, ROT_CENTER=) into rinfo.
-  !> For each velocity BC with ROT_CENTER, the given DOF values are the angular
-  !> velocity vector components (rad/s), multiplied by the amplitude at t_curr.
-  !C***
-  subroutine gather_rotvel_info(hecMESH, fstrSOLID, fstrDYNAMIC, t_curr, ndof, rinfo, cstep)
-    use m_fstr
-    use m_table_dyn
-    implicit none
-    type(hecmwST_local_mesh)             :: hecMESH
-    type(fstr_solid)                     :: fstrSOLID
-    type(fstr_dynamic)                   :: fstrDYNAMIC
-    real(kind=kreal), intent(in)         :: t_curr
-    integer(kind=kint), intent(in)       :: ndof
-    type(tRotInfo)                       :: rinfo
-    integer(kind=kint), optional         :: cstep
-
-    integer(kind=kint) :: ig0, ig, ityp, idofS, idofE, idof, rid, grpid, flag_u
-    real(kind=kreal)   :: RHS
-
-    flag_u = 2
-    do ig0 = 1, fstrSOLID%VELOCITY_ngrp_tot
-      if( fstrSOLID%VELOCITY_ngrp_rotID(ig0) <= 0 ) cycle
-      grpid = fstrSOLID%VELOCITY_ngrp_GRPID(ig0)
-      if( present(cstep) ) then
-        if( .not. fstr_isBoundaryActive( fstrSOLID, grpid, cstep ) ) cycle
-      endif
-
-      RHS = fstrSOLID%VELOCITY_ngrp_val(ig0)
-      call fstr_get_amplitude_dyn(hecMESH, fstrSOLID, fstrDYNAMIC, ig0, t_curr, RHS, flag_u)
-
-      rid = fstrSOLID%VELOCITY_ngrp_rotID(ig0)
-      ig  = fstrSOLID%VELOCITY_ngrp_ID(ig0)
-      if( .not. rinfo%conds(rid)%active ) then
-        rinfo%conds(rid)%active = .true.
-        rinfo%conds(rid)%center_ngrp_id = fstrSOLID%VELOCITY_ngrp_centerID(ig0)
-        rinfo%conds(rid)%torque_ngrp_id = ig
-      endif
-
-      ityp = fstrSOLID%VELOCITY_ngrp_type(ig0)
-      idofS = ityp/10
-      idofE = ityp - idofS*10
-      do idof = idofS, idofE
-        rinfo%conds(rid)%vec(mod(idof-1,3)+1) = RHS
-      enddo
-    enddo
-  end subroutine gather_rotvel_info
-
-  !C***
-  !> Return the current-configuration coordinate of the rotation center node group.
-  !C***
-  subroutine get_rotcenter_coord(hecMESH, fstrSOLID, ig, ndof, ccoord)
-    use m_fstr
-    implicit none
-    type(hecmwST_local_mesh)       :: hecMESH
-    type(fstr_solid)               :: fstrSOLID
-    integer(kind=kint), intent(in) :: ig, ndof
-    real(kind=kreal), intent(out)  :: ccoord(3)
-
-    integer(kind=kint) :: idof
-    real(kind=kreal)   :: cdisp(3)
-
-    ccoord = 0.d0
-    cdisp  = 0.d0
-    do idof = 1, min(ndof,3)
-      ccoord(idof) = hecmw_ngrp_get_totalvalue(hecMESH, ig, 3, idof, hecMESH%node)
-      cdisp(idof)  = hecmw_ngrp_get_totalvalue(hecMESH, ig, ndof, idof, fstrSOLID%unode)
-    enddo
-    ccoord = ccoord + cdisp
-  end subroutine get_rotcenter_coord
-
-  !C***
   !> This subroutine set velocity boundary condition in implicit dynamic analysis
   !C***
 
@@ -85,6 +14,7 @@ contains
       t_curr, iter)
     use m_fstr
     use m_table_dyn
+    use m_dynamic_bc_util
     use mContact
     use m_utilities
     use hecmw_ebc_defer
@@ -134,13 +64,9 @@ contains
     ntdof = min(NDOF,3)
 
     n_rot = fstrSOLID%VELOCITY_ngrp_rot
-    if( n_rot > 0 ) then
-      call fstr_RotInfo_init(n_rot, rinfo)
-      call gather_rotvel_info(hecMESH, fstrSOLID, fstrDYNAMIC, t_curr, NDOF, rinfo, cstep)
-    endif
+    if( n_rot > 0 ) call fstr_RotInfo_init(n_rot, rinfo)
 
     do ig0 = 1, fstrSOLID%VELOCITY_ngrp_tot
-      if( fstrSOLID%VELOCITY_ngrp_rotID(ig0) > 0 ) cycle
       ig   = fstrSOLID%VELOCITY_ngrp_ID(ig0)
       grpid = fstrSOLID%VELOCITY_ngrp_GRPID(ig0)
       if( .not. fstr_isBoundaryActive( fstrSOLID, grpid, cstep ) ) cycle
@@ -150,6 +76,12 @@ contains
       RHS0 = RHS
 
       ityp = fstrSOLID%VELOCITY_ngrp_type(ig0)
+
+      if( fstrSOLID%VELOCITY_ngrp_rotID(ig0) > 0 ) then ! setup rotation information
+        call fstr_RotInfo_set(rinfo, fstrSOLID%VELOCITY_ngrp_rotID(ig0), &
+          fstrSOLID%VELOCITY_ngrp_centerID(ig0), ig, ityp, RHS)
+        cycle
+      endif
 
       idofS = ityp/10
       idofE = ityp - idofS*10
@@ -228,6 +160,7 @@ contains
   subroutine DYNAMIC_BC_INIT_VL(hecMESH, hecMAT, fstrSOLID ,fstrDYNAMIC, t_curr)
     use m_fstr
     use m_table_dyn
+    use m_dynamic_bc_util
     use m_utilities
 
     implicit none
@@ -253,13 +186,9 @@ contains
     ntdof = min(NDOF,3)
 
     n_rot = fstrSOLID%VELOCITY_ngrp_rot
-    if( n_rot > 0 ) then
-      call fstr_RotInfo_init(n_rot, rinfo)
-      call gather_rotvel_info(hecMESH, fstrSOLID, fstrDYNAMIC, t_curr, NDOF, rinfo, 1)
-    endif
+    if( n_rot > 0 ) call fstr_RotInfo_init(n_rot, rinfo)
 
     do ig0 = 1, fstrSOLID%VELOCITY_ngrp_tot
-      if( fstrSOLID%VELOCITY_ngrp_rotID(ig0) > 0 ) cycle
       ig   = fstrSOLID%VELOCITY_ngrp_ID(ig0)
       RHS  = fstrSOLID%VELOCITY_ngrp_val(ig0)
       grpid = fstrSOLID%VELOCITY_ngrp_GRPID(ig0)
@@ -268,6 +197,12 @@ contains
       call fstr_get_amplitude_dyn(hecMESH, fstrSOLID, fstrDYNAMIC, ig0, t_curr, RHS, flag_u)
 
       ityp = fstrSOLID%VELOCITY_ngrp_type(ig0)
+
+      if( fstrSOLID%VELOCITY_ngrp_rotID(ig0) > 0 ) then ! setup rotation information
+        call fstr_RotInfo_set(rinfo, fstrSOLID%VELOCITY_ngrp_rotID(ig0), &
+          fstrSOLID%VELOCITY_ngrp_centerID(ig0), ig, ityp, RHS)
+        cycle
+      endif
 
       iS0 = hecMESH%node_group%grp_index(ig-1) + 1
       iE0 = hecMESH%node_group%grp_index(ig  )
@@ -314,6 +249,7 @@ contains
   subroutine DYNAMIC_EXPLICIT_ASS_VL(cstep, hecMESH, hecMAT, fstrSOLID, fstrDYNAMIC, t_curr)
     use m_fstr
     use m_table_dyn
+    use m_dynamic_bc_util
     use mContact
     use m_utilities
 
@@ -353,15 +289,11 @@ contains
     ntdof = min(NDOF,3)
 
     n_rot = fstrSOLID%VELOCITY_ngrp_rot
-    if( n_rot > 0 ) then
-      call fstr_RotInfo_init(n_rot, rinfo)
-      call gather_rotvel_info(hecMESH, fstrSOLID, fstrDYNAMIC, t_curr, NDOF, rinfo, cstep)
-    endif
+    if( n_rot > 0 ) call fstr_RotInfo_init(n_rot, rinfo)
 
     !C
     do ig0 = 1, fstrSOLID%VELOCITY_ngrp_tot
-      if( fstrSOLID%VELOCITY_ngrp_rotID(ig0) > 0 ) cycle
-      ig   = fstrSOLID%VELOCITY_ngrp_ID(ig0)
+      ig  = fstrSOLID%VELOCITY_ngrp_ID(ig0)
       grpid = fstrSOLID%VELOCITY_ngrp_GRPID(ig0)
       if( .not. fstr_isBoundaryActive( fstrSOLID, grpid, cstep ) ) cycle
       RHS  = fstrSOLID%VELOCITY_ngrp_val(ig0)
@@ -370,6 +302,12 @@ contains
       RHS0 = RHS
 
       ityp = fstrSOLID%VELOCITY_ngrp_type(ig0)
+
+      if( fstrSOLID%VELOCITY_ngrp_rotID(ig0) > 0 ) then ! setup rotation information
+        call fstr_RotInfo_set(rinfo, fstrSOLID%VELOCITY_ngrp_rotID(ig0), &
+          fstrSOLID%VELOCITY_ngrp_centerID(ig0), ig, ityp, RHS)
+        cycle
+      endif
 
       iS0 = hecMESH%node_group%grp_index(ig-1) + 1
       iE0 = hecMESH%node_group%grp_index(ig  )
