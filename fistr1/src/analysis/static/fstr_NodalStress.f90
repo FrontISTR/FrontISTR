@@ -92,6 +92,7 @@ contains
     integer(kind=kint) :: itype, icel, ic, is, iE, jS, i, j, ic_type, nn, ni, ID_area, nbase
     integer(kind=kint) :: nodlocal(20), ntemp
     integer(kind=kint), allocatable :: nnumber(:)
+    integer(kind=kint), allocatable :: nnumber_lyr(:,:) !< number of the elements around a node that have the layer
     real(kind=kreal)   :: estrain(6), estress(6), naturalCoord(3)
     real(kind=kreal)   :: enqm(12)
     real(kind=kreal)   :: ndstrain(20,6), ndstress(20,6), tdstrain(20,6)
@@ -107,10 +108,11 @@ contains
     real(kind=kreal)   :: thick, coords(3,3)
     call fstr_solid_phys_clear(fstrSOLID)
 
-    allocate( nnumber(hecMESH%n_node) )
+    allocate( nnumber(hecMESH%n_node), nnumber_lyr(hecMESH%n_node,fstrSOLID%max_lyr) )
     if( .not. associated(fstrSOLID%is_rot) ) allocate( fstrSOLID%is_rot(hecMESH%n_node) )
     !allocate( fstrSOLID%yield_ratio(hecMESH%n_elem) )
     nnumber = 0
+    nnumber_lyr = 0
     fstrSOLID%is_rot = 0
     call fstr_ensure_finite_rotation_state(hecMESH, fstrSOLID, 3)
     !fstrSOLID%yield_ratio = 0.0d0
@@ -123,7 +125,6 @@ contains
     if( associated(tnstrain) ) tnstrain = 0.0d0
 
     !C**  setting
-    ntot_lyr = fstrSOLID%max_lyr
     flag33   = fstrSOLID%is_33shell
     truss    = fstrSOLID%is_33beam
 
@@ -182,6 +183,7 @@ contains
         coords = 0.0d0
         if( cdsys_ID > 0 ) call get_coordsys(cdsys_ID, hecMESH, fstrSOLID, coords, icel)
         !initialize
+        ntot_lyr = 0  !< only shells have layers
         enqm     = 0.0d0
         estrain  = 0.0d0
         estress  = 0.0d0
@@ -351,6 +353,7 @@ contains
             tnstrain(6*(ic-1)+1:6*(ic-1)+6) = tnstrain(6*(ic-1)+1:6*(ic-1)+6) + tdstrain(j,1:6)
           endif
           nnumber(ic) = nnumber(ic) + 1
+          nnumber_lyr(ic,1:ntot_lyr) = nnumber_lyr(ic,1:ntot_lyr) + 1
         enddo
 
         fstrSOLID%ESTRAIN(6*(icel-1)+1:6*(icel-1)+6) = fstrSOLID%ESTRAIN(6*(icel-1)+1:6*(icel-1)+6) + estrain(1:6)
@@ -380,17 +383,17 @@ contains
     if( associated(tnstrain) ) call hecmw_update_R( hecMESH, tnstrain, hecMESH%n_node, 6 )
 
     if( flag33 == 1 )then
-      do nlyr = 1, ntot_lyr
+      do nlyr = 1, fstrSOLID%max_lyr
         do i = 1, hecMESH%n_node
-          if( nnumber(i) == 0 ) cycle
+          if( nnumber_lyr(i,nlyr) == 0 ) cycle
           fstrSOLID%SHELL%LAYER(nlyr)%PLUS%STRAIN(6*(i-1)+1:6*(i-1)+6)  = &
-            & fstrSOLID%SHELL%LAYER(nlyr)%PLUS%STRAIN(6*(i-1)+1:6*(i-1)+6)  / nnumber(i)
+            & fstrSOLID%SHELL%LAYER(nlyr)%PLUS%STRAIN(6*(i-1)+1:6*(i-1)+6)  / nnumber_lyr(i,nlyr)
           fstrSOLID%SHELL%LAYER(nlyr)%PLUS%STRESS(6*(i-1)+1:6*(i-1)+6)  = &
-            & fstrSOLID%SHELL%LAYER(nlyr)%PLUS%STRESS(6*(i-1)+1:6*(i-1)+6)  / nnumber(i)
+            & fstrSOLID%SHELL%LAYER(nlyr)%PLUS%STRESS(6*(i-1)+1:6*(i-1)+6)  / nnumber_lyr(i,nlyr)
           fstrSOLID%SHELL%LAYER(nlyr)%MINUS%STRAIN(6*(i-1)+1:6*(i-1)+6) = &
-            & fstrSOLID%SHELL%LAYER(nlyr)%MINUS%STRAIN(6*(i-1)+1:6*(i-1)+6) / nnumber(i)
+            & fstrSOLID%SHELL%LAYER(nlyr)%MINUS%STRAIN(6*(i-1)+1:6*(i-1)+6) / nnumber_lyr(i,nlyr)
           fstrSOLID%SHELL%LAYER(nlyr)%MINUS%STRESS(6*(i-1)+1:6*(i-1)+6) = &
-            & fstrSOLID%SHELL%LAYER(nlyr)%MINUS%STRESS(6*(i-1)+1:6*(i-1)+6) / nnumber(i)
+            & fstrSOLID%SHELL%LAYER(nlyr)%MINUS%STRESS(6*(i-1)+1:6*(i-1)+6) / nnumber_lyr(i,nlyr)
           fstrSOLID%SHELL%LAYER(nlyr)%PLUS%MISES(i) = &
             & get_mises(fstrSOLID%SHELL%LAYER(nlyr)%PLUS%STRESS(6*(i-1)+1:6*(i-1)+6))
           fstrSOLID%SHELL%LAYER(nlyr)%MINUS%MISES(i) = &
@@ -414,7 +417,7 @@ contains
 
     if( flag33 == 1 )then
       if( fstrSOLID%output_ctrl(3)%outinfo%on(27) .or. fstrSOLID%output_ctrl(4)%outinfo%on(27) ) then
-        do nlyr = 1, ntot_lyr
+        do nlyr = 1, fstrSOLID%max_lyr
           call make_principal(fstrSOLID, hecMESH, fstrSOLID%SHELL%LAYER(nlyr)%PLUS)
           call make_principal(fstrSOLID, hecMESH, fstrSOLID%SHELL%LAYER(nlyr)%MINUS)
         enddo
@@ -424,7 +427,7 @@ contains
       call make_principal(fstrSOLID, hecMESH, fstrSOLID%SOLID)
     endif
 
-    deallocate( nnumber )
+    deallocate( nnumber, nnumber_lyr )
 
   end subroutine fstr_NodalStress3D
 
@@ -1312,15 +1315,17 @@ contains
     integer(kind=kint) :: cdsys_ID
     real(kind=kreal)   :: mid_strain(9,6), mid_stress(9,6)
     integer(kind=kint), allocatable :: nnumber(:)
+    integer(kind=kint), allocatable :: nnumber_lyr(:,:) !< number of the elements around a node that have the layer
     type(fstr_solid_physic_val), pointer :: layer => null()
 
     call fstr_solid_phys_clear(fstrSOLID)
 
     n_totlyr = fstrSOLID%max_lyr
 
-    allocate( nnumber(hecMESH%n_node) )
+    allocate( nnumber(hecMESH%n_node), nnumber_lyr(hecMESH%n_node,n_totlyr) )
     if( .not. associated(fstrSOLID%is_rot) ) allocate( fstrSOLID%is_rot(hecMESH%n_node) )
     nnumber = 0
+    nnumber_lyr = 0
     fstrSOLID%is_rot = 0
     call fstr_ensure_finite_rotation_state(hecMESH, fstrSOLID, 6)
 
@@ -1331,14 +1336,11 @@ contains
       is = hecMESH%elem_type_index(itype-1) + 1
       iE = hecMESH%elem_type_index(itype  )
       ic_type = hecMESH%elem_type_item(itype)
-      if( .not. (hecmw_is_etype_shell(ic_type) .or. ic_type == 611) ) then
-        ntot_lyr = 0
-        cycle
-      end if
-      if( ic_type == 611 ) ntot_lyr = 0  !< beam has no shell layers
+      if( .not. (hecmw_is_etype_shell(ic_type) .or. ic_type == 611) ) cycle
       nn = hecmw_get_max_node( ic_type )
       !C** element loop
       do icel = is, iE
+        ntot_lyr = 0  !< only shells have layers
         jS = hecMESH%elem_node_index(icel-1)
         ID_area = hecMESH%elem_ID(icel*2)
         do j = 1, nn
@@ -1433,6 +1435,7 @@ contains
           !  tnstrain(6*(ic-1)+1:6*(ic-1)+6) = tnstrain(6*(ic-1)+1:6*(ic-1)+6) + tdstrain(j,1:6)
           !endif
           nnumber(ic) = nnumber(ic) + 1
+          nnumber_lyr(ic,1:ntot_lyr) = nnumber_lyr(ic,1:ntot_lyr) + 1
         enddo
 
         fstrSOLID%ESTRAIN(6*(icel-1)+1:6*(icel-1)+6) = fstrSOLID%ESTRAIN(6*(icel-1)+1:6*(icel-1)+6) + estrain(1:6)
@@ -1451,20 +1454,20 @@ contains
       !endif
     enddo
 
-    do nlyr = 1, ntot_lyr
+    do nlyr = 1, n_totlyr
       do i = 1, hecMESH%n_node
-        if( nnumber(i) == 0 ) cycle
+        if( nnumber_lyr(i,nlyr) == 0 ) cycle
         fstrSOLID%SHELL%LAYER(nlyr)%PLUS%STRAIN(6*(i-1)+1:6*(i-1)+6)  = &
-          & fstrSOLID%SHELL%LAYER(nlyr)%PLUS%STRAIN(6*(i-1)+1:6*(i-1)+6)  / nnumber(i)
+          & fstrSOLID%SHELL%LAYER(nlyr)%PLUS%STRAIN(6*(i-1)+1:6*(i-1)+6)  / nnumber_lyr(i,nlyr)
         fstrSOLID%SHELL%LAYER(nlyr)%PLUS%STRESS(6*(i-1)+1:6*(i-1)+6)  = &
-          & fstrSOLID%SHELL%LAYER(nlyr)%PLUS%STRESS(6*(i-1)+1:6*(i-1)+6)  / nnumber(i)
+          & fstrSOLID%SHELL%LAYER(nlyr)%PLUS%STRESS(6*(i-1)+1:6*(i-1)+6)  / nnumber_lyr(i,nlyr)
         fstrSOLID%SHELL%LAYER(nlyr)%PLUS%MISES(i) = &
           & get_mises(fstrSOLID%SHELL%LAYER(nlyr)%PLUS%STRESS(6*(i-1)+1:6*(i-1)+6))
 
         fstrSOLID%SHELL%LAYER(nlyr)%MINUS%STRAIN(6*(i-1)+1:6*(i-1)+6) = &
-          & fstrSOLID%SHELL%LAYER(nlyr)%MINUS%STRAIN(6*(i-1)+1:6*(i-1)+6) / nnumber(i)
+          & fstrSOLID%SHELL%LAYER(nlyr)%MINUS%STRAIN(6*(i-1)+1:6*(i-1)+6) / nnumber_lyr(i,nlyr)
         fstrSOLID%SHELL%LAYER(nlyr)%MINUS%STRESS(6*(i-1)+1:6*(i-1)+6) = &
-          & fstrSOLID%SHELL%LAYER(nlyr)%MINUS%STRESS(6*(i-1)+1:6*(i-1)+6) / nnumber(i)
+          & fstrSOLID%SHELL%LAYER(nlyr)%MINUS%STRESS(6*(i-1)+1:6*(i-1)+6) / nnumber_lyr(i,nlyr)
         fstrSOLID%SHELL%LAYER(nlyr)%MINUS%MISES(i) = &
           & get_mises(fstrSOLID%SHELL%LAYER(nlyr)%MINUS%STRESS(6*(i-1)+1:6*(i-1)+6))
       enddo
@@ -1483,7 +1486,7 @@ contains
       fstrSOLID%EPLSTRAIN(i) = fstr_element_average_plstrain(fstrSOLID%elements(i))
     enddo
 
-    deallocate( nnumber )
+    deallocate( nnumber, nnumber_lyr )
 
   end subroutine fstr_NodalStress6D
 

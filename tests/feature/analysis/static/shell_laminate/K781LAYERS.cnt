@@ -1,0 +1,21 @@
+!!
+!! Nodal values of the shell layers: each layer is averaged over the elements
+!! that have it. Layer 2 of nodes 2 and 5 is that of element 1 alone, and
+!! layer 1 of nodes 3 and 6 is that of element 2 alone (the solid is not
+!! counted). The principal stress of layer 2 is there, although the last
+!! shell has 1 layer
+!!
+!SOLUTION, TYPE=STATIC
+!BOUNDARY
+ FIX, 1, 3, 0.0
+!CLOAD
+ TIP, 3, -1.0E-3
+!SOLVER, METHOD=CG, PRECOND=3, ITERLOG=NO, TIMELOG=NO
+ 10000, 1
+ 1.0e-10, 1.0, 0.0
+!WRITE, RESULT
+!OUTPUT_RES
+ NSTRAIN, ON
+ PRINC_NSTRESS, ON
+ SHELL_LAYER, ON
+!END
