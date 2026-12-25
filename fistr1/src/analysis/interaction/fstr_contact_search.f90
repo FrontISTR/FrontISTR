@@ -511,6 +511,55 @@ contains
     deallocate(states_prev)
   end subroutine scan_contact_state
 
+  !> Rebuild what the restart file does not hold of one NODE-SURF contact object at the current configuration.
+  !! The contact state read from the file is kept, unless a NEAR node has left its master surface.
+  subroutine rebuild_contact_state( contact, currpos, hecMESH, rebuild_overlap )
+    type( tContact ), intent(inout)        :: contact      !< contact info
+    real(kind=kreal), intent(in)           :: currpos(:)   !< current coordinate of each nodes
+    type( hecmwST_local_mesh ), intent(in) :: hecMESH      !< mesh for MPI communication
+    logical, intent(in)                    :: rebuild_overlap  !< whether the current overlap is the initial one
+
+    integer(kind=kint)  :: i, id, slave
+    real(kind=kreal)    :: coord(3), distclr
+    type(tContactState) :: cstate
+    logical             :: isin
+
+    if( contact%smoothing == kcsNAGATA ) then
+      call update_surface_normal( contact%master, currpos, hecMESH )
+      call create_intermediate_points( contact%master, currpos, contact%pair_name )
+    endif
+
+    do i = 1, size(contact%slave)
+      cstate = contact%states(i)
+      slave = contact%slave(i)
+      coord(:) = currpos(3*slave-2:3*slave)
+      id = cstate%surface
+      if( cstate%state == CONTACTNEAR .and. is_damping_enabled(contact) ) then
+        ! the distance weights the damping of the first increment
+        distclr = max( contact%cparam%DISTCLR_FREE, &
+          max(contact%cparam%NEAR_DIST, contact%damp_gact) / contact%master(id)%reflen )
+        call project_Point2SurfElement( coord, contact%master(id), currpos, &
+          cstate, isin, distclr, contact%cparam%PENCLR_FREE, &
+          contact%states(i)%lpos(1:2), contact%cparam%CLR_SAME_ELEM, smoothing=contact%smoothing )
+        if( isin ) then
+          contact%states(i)%distance = cstate%distance
+        else
+          ! Lost projection -> free
+          contact%states(i)%state = CONTACTFREE
+          contact%states(i)%multiplier(:) = 0.d0
+        endif
+      else if( rebuild_overlap .and. contact%if_type == C_IF_SLAVE .and. contact%algtype /= CONTACTTIED &
+          .and. is_contact_active(cstate%state) ) then
+        ! the projection sets init_pos and time_factor, which give the allowed overlap
+        call project_Point2SurfElement( coord, contact%master(id), currpos, &
+          cstate, isin, contact%cparam%DISTCLR_NOCHECK, contact%cparam%PENCLR_NOCHECK, &
+          contact%states(i)%lpos(1:2), contact%cparam%CLR_SAME_ELEM, smoothing=contact%smoothing )
+        contact%states(i)%init_pos = cstate%init_pos
+        contact%states(i)%time_factor = cstate%time_factor
+      endif
+    enddo
+  end subroutine rebuild_contact_state
+
   !> This subroutine update contact states, which include
   !!-# Free to contact or contact to free state changes
   !!-# Clear lagrangian multipliers when free to contact

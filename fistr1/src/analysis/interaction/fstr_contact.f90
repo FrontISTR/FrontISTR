@@ -20,7 +20,7 @@
 !>
 !>   m_fstr_contact_search:
 !>     - Detects contact state for all pairs in one tContact object
-!>     - Functions: scan_contact_state, track_contact_position
+!>     - Functions: scan_contact_state, track_contact_position, rebuild_contact_state
 !>
 !> Level 3: System Level (all contact objects)
 !>   mContact (this module):
@@ -457,12 +457,13 @@ contains
     infoCTChange%active = active
   end subroutine
 
-  !> Recompute the NAGATA vertex normals and intermediate points at the current configuration.
-  !! The restart file does not hold them, and on restart the first contact scan, which sets them, is skipped.
-  subroutine fstr_update_contact_smoothing( cstep, hecMESH, fstrSOLID )
+  !> Rebuild what the restart file does not hold of the contact objects active in the step.
+  !! The contact scan, which sets it in a run without restart, is skipped at the first substep after a restart.
+  subroutine fstr_rebuild_contact_state( cstep, hecMESH, fstrSOLID, rebuild_overlap )
     integer(kind=kint), intent(in)         :: cstep       !< current step number
     type( hecmwST_local_mesh ), intent(in) :: hecMESH     !< type mesh
     type(fstr_solid), intent(inout)        :: fstrSOLID   !< type fstr_solid
+    logical, intent(in)                    :: rebuild_overlap  !< whether the current overlap is the initial one
     integer(kind=kint) :: i, j, k, ndof, grpid
 
     ndof = hecMESH%n_dof
@@ -475,11 +476,9 @@ contains
 
     do i = 1, fstrSOLID%n_contacts
       if( fstrSOLID%contacts(i)%method == CONTACTS2S ) cycle
-      if( fstrSOLID%contacts(i)%smoothing /= kcsNAGATA ) cycle
       grpid = fstrSOLID%contacts(i)%group
       if( .not. fstr_isContactActive( fstrSOLID, grpid, cstep ) ) cycle
-      call update_surface_normal( fstrSOLID%contacts(i)%master, fstrSOLID%ddunode(:), hecMESH )
-      call create_intermediate_points( fstrSOLID%contacts(i)%master, fstrSOLID%ddunode(:), fstrSOLID%contacts(i)%pair_name )
+      call rebuild_contact_state( fstrSOLID%contacts(i), fstrSOLID%ddunode(:), hecMESH, rebuild_overlap )
     enddo
   end subroutine
 

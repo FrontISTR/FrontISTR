@@ -11,6 +11,7 @@ module m_fstr_Restart
   use mMechGauss, only: tGaussStatus
   use hecmw, only: hecmw_abort, hecmw_comm_get_comm
   use elementInfo, only: fe_quad4n, fe_quad8n, fe_hex8n, fe_hex20n
+  use mContact, only: fstr_rebuild_contact_state
   implicit none
 
   !> First restart version whose header holds the version and which stores the integration rules.
@@ -867,6 +868,22 @@ contains
     endif
 
   end subroutine fstr_read_restart_dyna_nl
+
+  !> Rebuild the state that the restart file does not hold. Call it right after reading the restart file.
+  !! Steps of the restarted run are counted from 1, whatever step the restart file was written in.
+  subroutine fstr_rebuild_state_after_restart(hecMESH,fstrSOLID,fstrPARAM)
+    type (hecmwST_local_mesh), intent(in) :: hecMESH     !< hecmw mesh
+    type (fstr_solid),intent(inout)       :: fstrSOLID   !< fstr_solid
+    type(fstr_param), intent(in)          :: fstrPARAM
+
+    logical :: rebuild_overlap
+
+    ! static analysis releases the overlap of !CONTACT_INTERFERENCE with time, so the current one is not the initial one
+    rebuild_overlap = ( fstrPARAM%solution_type == kstDYNAMIC )
+    if( associated( fstrSOLID%contacts ) ) &
+      call fstr_rebuild_contact_state( 1, hecMESH, fstrSOLID, rebuild_overlap )
+
+  end subroutine fstr_rebuild_state_after_restart
 
   !> write out restart file for nonlinear dynamic analysis
   !----------------------------------------------------------------------*
