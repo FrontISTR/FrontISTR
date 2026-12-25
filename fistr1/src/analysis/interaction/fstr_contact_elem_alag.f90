@@ -986,7 +986,7 @@ contains
   end subroutine getContactNodalForce_Alag
 
   subroutine updateContactMultiplier_Alag(ctState,ndLocal,coord,disp,ddisp,&
-     &  mu,mut,fcoeff,tSurf,lgnt,ctchanged,ctNForce,ctTForce,jump_ratio,smoothing_type)
+     &  mu,mut,fcoeff,tSurf,lag_sq,lag_max,ctchanged,ctNForce,ctTForce,jump_ratio,smoothing_type)
 
     type(tContactState), intent(inout)   :: ctState             !< contact state
     integer(kind=kint), intent(in)       :: ndLocal(:)          !< global node numbers (slave + master)
@@ -996,7 +996,8 @@ contains
     real(kind=kreal), intent(in)         :: mu, mut             !< penalty parameters
     real(kind=kreal), intent(in)         :: fcoeff              !< friction coefficient
     type(tSurfElement), intent(in)       :: tSurf               !< surface element structure (with vertex_normals for Nagata)
-    real(kind=kreal), intent(inout)      :: lgnt(2)             !< convergence metrics
+    real(kind=kreal), intent(inout)      :: lag_sq(2)           !< sum of squares of the multiplier corrections and multipliers
+    real(kind=kreal), intent(inout)      :: lag_max(2)          !< largest multiplier correction and multiplier
     logical, intent(inout)               :: ctchanged           !< contact state changed flag
     real(kind=kreal), intent(out)        :: ctNForce(:)         !< contact normal force vector
     real(kind=kreal), intent(out)        :: ctTForce(:)         !< contact tangential force vector
@@ -1012,7 +1013,7 @@ contains
     real(kind=kreal)    :: edisp(3*l_max_elem_node+3) !< displacement increment
     real(kind=kreal)    :: dgn, nrlforce !< normal gap; normal force
     real(kind=kreal)    :: metric(2,2)
-    real(kind=kreal)    :: dxy(2)        !< for convergence check
+    real(kind=kreal)    :: lambda_t(2)   !< tangential multiplier before the update
     integer(kind=kint)  :: edof  !< element vector size (nnode*3+3)
 
     nnode = size(ndLocal) - 1
@@ -1043,7 +1044,7 @@ contains
     ctState%wkdist = -dgn
     ctState%multiplier(1) = ctState%multiplier(1) - mu*ctState%wkdist
     ctState%distance = ctState%wkdist
-    lgnt(1) = lgnt(1) - ctState%wkdist
+    call add_multiplier_norm( (mu*ctState%wkdist)**2, ctState%multiplier(1)**2, lag_sq, lag_max )
 
     ! Normal force: use updated multiplier
     nrlforce = ctState%multiplier(1)
@@ -1057,15 +1058,14 @@ contains
 
     ! The multiplier has just absorbed mu*g_n above, so it already is the normal force this
     ! configuration applies and serves as the cone radius for either FRICTION_CONE setting.
+    lambda_t(1:2) = ctState%multiplier(2:3)
     call computeFrictionForce_ALag(ctState, fcoeff, ctState%multiplier(1), metric, &
                                     Ht, Gt, edisp, edof, ctTForce, &
                                     mut, &
                                     update_multiplier=.true., slave_id=slave, ctchanged=ctchanged, &
                                     jump_ratio=jump_ratio)
-
-    ! Tangent displacement for convergence check: use Gt to project curpos directly
-    dxy = matmul( Gt(:,1:edof), curpos(1:edof) )
-    lgnt(2) = lgnt(2) + dsqrt( dxy(1)*dxy(1) + dxy(2)*dxy(2) )
+    call add_multiplier_norm( sqnorm_covariant(metric, ctState%multiplier(2:3)-lambda_t(1:2)), &
+                              sqnorm_covariant(metric, ctState%multiplier(2:3)), lag_sq, lag_max )
 
   end subroutine updateContactMultiplier_Alag
 

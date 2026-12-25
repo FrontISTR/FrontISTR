@@ -14,6 +14,8 @@ module m_fstr_contact_elem_common
   public :: computeTm_Tt
   public :: computeContactMaps_ALag
   public :: computeFrictionForce_ALag
+  public :: sqnorm_covariant
+  public :: add_multiplier_norm
   public :: getTrialFricForceANDcheckFricState
   public :: update_TangentForce
 
@@ -308,6 +310,36 @@ contains
     ctTForce(1:edof) = -f3(1:edof)
 
   end subroutine computeFrictionForce_ALag
+
+  !> \brief Squared length of a tangential multiplier given by its covariant components
+  real(kind=kreal) function sqnorm_covariant( metric, v )
+    implicit none
+    real(kind=kreal), intent(in) :: metric(2,2)   !< metric tensor
+    real(kind=kreal), intent(in) :: v(2)          !< covariant components
+
+    real(kind=kreal) :: det
+
+    sqnorm_covariant = 0.0d0
+    det = metric(1,1)*metric(2,2) - metric(1,2)*metric(2,1)
+    if( abs(det) < 1.0d-20 ) return
+    sqnorm_covariant = ( metric(2,2)*v(1)*v(1) - (metric(1,2)+metric(2,1))*v(1)*v(2) + metric(1,1)*v(2)*v(2) ) / det
+
+  end function sqnorm_covariant
+
+  !> \brief Add one multiplier to the norms the convergence of the augmentation is judged from
+  subroutine add_multiplier_norm( dlambda_sq, lambda_sq, lag_sq, lag_max )
+    implicit none
+    real(kind=kreal), intent(in)    :: dlambda_sq   !< squared length of the correction by the augmentation
+    real(kind=kreal), intent(in)    :: lambda_sq    !< squared length of the updated multiplier
+    real(kind=kreal), intent(inout) :: lag_sq(2)    !< sum of the squares; 1: correction, 2: multiplier
+    real(kind=kreal), intent(inout) :: lag_max(2)   !< largest length; 1: correction, 2: multiplier
+
+    lag_sq(1) = lag_sq(1) + dlambda_sq
+    lag_sq(2) = lag_sq(2) + lambda_sq
+    lag_max(1) = max( lag_max(1), dsqrt(max(dlambda_sq, 0.0d0)) )
+    lag_max(2) = max( lag_max(2), dsqrt(max(lambda_sq, 0.0d0)) )
+
+  end subroutine add_multiplier_norm
 
   !> \brief This subroutine calculates trial friction force and checks friction state
   subroutine getTrialFricForceANDcheckFricState(ctstate,fcoeff,tPenalty,lagrange)

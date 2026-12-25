@@ -508,44 +508,48 @@ contains
       fstr_is_matrixStructure_changed = .true.
   end function
 
-  subroutine fstr_update_contact_multiplier( cstep, hecMESH, fstrSOLID, ctchanged )
+  !> Augmentation: update the multipliers of all the contact pairs and !EMBED from the current gaps. The norms of the
+  !> multiplier corrections and of the updated multipliers are taken over the normal and tangential multipliers of all
+  !> of them together, and are those of the whole model.
+  subroutine fstr_update_contact_multiplier( cstep, hecMESH, fstrSOLID, lag_sq, lag_max, ctchanged )
     integer(kind=kint), intent(in)        :: cstep
     type( hecmwST_local_mesh ), intent(in) :: hecMESH
     type(fstr_solid), intent(inout)        :: fstrSOLID
+    real(kind=kreal), intent(out)          :: lag_sq(2)   !< sum of squares; 1: corrections, 2: multipliers
+    real(kind=kreal), intent(out)          :: lag_max(2)  !< largest length; 1: corrections, 2: multipliers
     logical, intent(out)                   :: ctchanged
 
-    integer(kind=kint) :: i, nc, algtype, grpid
+    integer(kind=kint) :: i, algtype, grpid
 
-    gnt = 0.d0;  ctchanged = .false.
-    nc = fstrSOLID%n_contacts+fstrSOLID%n_embeds
+    lag_sq = 0.d0;  lag_max = 0.d0;  ctchanged = .false.
     do i=1, fstrSOLID%n_contacts
       grpid = fstrSOLID%contacts(i)%group
       if( .not. fstr_isContactActive( fstrSOLID, grpid, cstep ) ) cycle
 
       if( fstrSOLID%contacts(i)%method == CONTACTS2S ) then
         call update_contact_multiplier_SurfSurf( fstrSOLID%contacts(i), hecMESH%node(:), fstrSOLID%unode(:), &
-          fstrSOLID%dunode(:), fstrSOLID%contacts(i)%fcoeff )
+          fstrSOLID%dunode(:), fstrSOLID%contacts(i)%fcoeff, lag_sq, lag_max )
       else
         algtype = fstrSOLID%contacts(i)%algtype
         if( algtype == CONTACTSSLID .or. algtype == CONTACTFSLID ) then
           call update_contact_multiplier( fstrSOLID%contacts(i), fstrSOLID%unode(:), &
             fstrSOLID%dunode(:), &
-            hecMESH, gnt, ctchanged )
+            hecMESH, lag_sq, lag_max, ctchanged )
         else if( algtype == CONTACTTIED ) then
           call update_tied_multiplier( fstrSOLID%contacts(i), fstrSOLID%unode(:), fstrSOLID%dunode(:), &
-          &  ctchanged )
+          &  lag_sq, lag_max, ctchanged )
         endif
       endif
     enddo
 
     do i=1, fstrSOLID%n_embeds
       call update_tied_multiplier( fstrSOLID%embeds(i), fstrSOLID%unode(:), fstrSOLID%dunode(:), &
-      &  ctchanged )
+      &  lag_sq, lag_max, ctchanged )
     enddo
 
     call hecmw_allreduce_L1(hecMESH, ctchanged, HECMW_LOR)
-
-    if( nc>0 ) gnt = gnt/nc
+    call hecmw_allreduce_R(hecMESH, lag_sq, 2, HECMW_SUM)
+    call hecmw_allreduce_R(hecMESH, lag_max, 2, HECMW_MAX)
   end subroutine
 
   !> BEGIN lambda transaction (MORTAR=YES only): clear the working buffer. Called at the
