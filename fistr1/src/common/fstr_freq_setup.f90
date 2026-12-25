@@ -315,6 +315,9 @@ contains
     call hecmw_expand_real_array   ( fstrFREQ%FLOAD_ngrp_valre, old_size, new_size )
     call hecmw_expand_real_array   ( fstrFREQ%FLOAD_ngrp_valim, old_size, new_size )
 
+    if( any( dofs(1:n) < 1 .or. 6 < dofs(1:n) ) ) call fstr_setup_util_err_stop( &
+      'fstr control file error : '//header_name//' : range of dof_id is from 1 to 6' )
+
     !fill bc data
     if(loadcase == kFLOADCASE_RE) then
       do i = 1, n

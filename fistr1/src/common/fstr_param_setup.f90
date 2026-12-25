@@ -332,6 +332,8 @@ contains
         if( associated(grp_id_name) )    deallocate( grp_id_name )
         return
     end if
+    if( ( nid==2 .or. nid==3 ) .and. any( dof < 1 .or. 6 < dof ) ) call fstr_setup_util_err_stop( &
+      'fstr control file error : !INITIAL_CONDITION : range of dof is from 1 to 6' )
 
     if( cond%node_elem == 1 ) then
       call elem_grp_name_to_id_ex( hecMESH, '!INITIAL CONDITION', n, grp_id_name, grp_id )
