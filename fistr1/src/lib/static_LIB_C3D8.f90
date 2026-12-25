@@ -11,8 +11,45 @@ module m_static_LIB_C3D8
 
   implicit none
 
+  private :: Cal_Bmat_C3D8Bbar
+
 contains
 
+  !> B matrix of the linear strain, whose dilatational part is that of the element center
+  subroutine Cal_Bmat_C3D8Bbar( nn, gderiv, Bbar, B )
+    integer(kind=kint), intent(in) :: nn             !< number of elemental nodes
+    real(kind=kreal), intent(in)   :: gderiv(nn, 3)  !< derivative of the shape functions
+    real(kind=kreal), intent(in)   :: Bbar(nn, 3)    !< derivative of the shape functions at the element center
+    real(kind=kreal), intent(out)  :: B(6, 3*nn)
+
+    integer(kind=kint) :: j
+    real(kind=kreal)   :: B4, B6, B8
+
+    B(:, :) = 0.0D0
+    do j = 1, nn
+      B4 = ( Bbar(j, 1)-gderiv(j, 1) )/3.0D0
+      B6 = ( Bbar(j, 2)-gderiv(j, 2) )/3.0D0
+      B8 = ( Bbar(j, 3)-gderiv(j, 3) )/3.0D0
+      B(1, 3*j-2) = gderiv(j, 1)+B4
+      B(1, 3*j-1) = B6
+      B(1, 3*j  ) = B8
+
+      B(2, 3*j-2) = B4
+      B(2, 3*j-1) = gderiv(j, 2)+B6
+      B(2, 3*j  ) = B8
+
+      B(3, 3*j-2) = B4
+      B(3, 3*j-1) = B6
+      B(3, 3*j  ) = gderiv(j, 3)+B8
+
+      B(4, 3*j-2) = gderiv(j, 2)
+      B(4, 3*j-1) = gderiv(j, 1)
+      B(5, 3*j-1) = gderiv(j, 3)
+      B(5, 3*j  ) = gderiv(j, 2)
+      B(6, 3*j-2) = gderiv(j, 3)
+      B(6, 3*j  ) = gderiv(j, 1)
+    end do
+  end subroutine Cal_Bmat_C3D8Bbar
 
   !>  This subroutine calculate stiff matrix using b-bar method
   !>
@@ -51,11 +88,11 @@ contains
     real(kind=kreal) :: D(6, 6),B(6, ndof*nn)
     real(kind=kreal) :: gderiv(nn, 3)
     real(kind=kreal) :: det, wg, temp, spfunc(nn)
-    integer(kind=kint) :: j, LX, serr
+    integer(kind=kint) :: LX, serr
     real(kind=kreal) :: naturalCoord(3)
     real(kind=kreal) :: gdispderiv(3, 3)
     real(kind=kreal) :: Bbar(nn, 3), elem(3, nn)
-    real(kind=kreal) :: B4, B6, B8, coordsys(3, 3)
+    real(kind=kreal) :: coordsys(3, 3)
 
     !---------------------------------------------------------------------
 
@@ -90,31 +127,7 @@ contains
       call MatlMatrix( gausses(LX), D3, D, time, tincr, coordsys, temp )
 
       wg = getWeight(etype, LX)*det
-      B(1:6, 1:nn*ndof) = 0.0D0
-      do j = 1, nn
-        B4 = ( Bbar(j, 1)-gderiv(j, 1) )/3.0D0
-        B6 = ( Bbar(j, 2)-gderiv(j, 2) )/3.0D0
-        B8 = ( Bbar(j, 3)-gderiv(j, 3) )/3.0D0
-        B(1, 3*j-2) = gderiv(j, 1)+B4
-        B(1, 3*j-1) = B6
-        B(1, 3*j  ) = B8
-
-        B(2, 3*j-2) = B4
-        B(2, 3*j-1) = gderiv(j, 2)+B6
-        B(2, 3*j  ) = B8
-
-        B(3, 3*j-2) = B4
-        B(3, 3*j-1) = B6
-        B(3, 3*j  ) = gderiv(j, 3)+B8
-
-        B(4, 3*j-2) = gderiv(j, 2)
-        B(4, 3*j-1) = gderiv(j, 1)
-        B(5, 3*j-1) = gderiv(j, 3)
-        B(5, 3*j  ) = gderiv(j, 2)
-        B(6, 3*j-2) = gderiv(j, 3)
-        B(6, 3*j  ) = gderiv(j, 1)
-      end do
-
+      call Cal_Bmat_C3D8Bbar( nn, gderiv, Bbar, B )
       if( flag == TOTALLAG ) then
         gdispderiv(1:ndof, 1:ndof) = matmul( u(1:ndof, 1:nn), gderiv(1:nn, 1:ndof) )
         call Add_Bmat_TL_C3( nn, gderiv, gdispderiv, B )
@@ -167,12 +180,12 @@ contains
     integer(kind=kint), parameter :: ndof = 3
     real(kind=kreal) :: B(6, ndof*nn)
     real(kind=kreal) :: gderiv(nn, 3), gderiv1(nn,3), gdispderiv(3, 3), F(3,3), det, det1, wg
-    integer(kind=kint) :: j, LX, mtype, serr
+    integer(kind=kint) :: LX, mtype, serr
     real(kind=kreal) :: naturalCoord(3), rot(3, 3), spfunc(nn)
     real(kind=kreal) :: totaldisp(3, nn), elem(3, nn), elem1(3, nn), coordsys(3, 3)
     real(kind=kreal) :: dstrain(6)
     real(kind=kreal) :: dvol, vol0, Bbar(nn, 3), derivdum(1:ndof, 1:ndof), BBar2(nn, 3)
-    real(kind=kreal) :: B4, B6, B8, ttc, tt0, ttn, alpo(3), ina(1), EPSTH(6)
+    real(kind=kreal) :: ttc, tt0, ttn, alpo(3), ina(1), EPSTH(6)
     logical :: ierr, matlaniso
 
     !---------------------------------------------------------------------
@@ -282,61 +295,12 @@ contains
       ! ========================================================
       ! calculate the internal force ( equivalent nodal force )
       ! ========================================================
-      ! Small strain
-      B(1:6, 1:nn*ndof) = 0.0D0
-      do j = 1, nn
-        B4 = ( Bbar(j, 1)-gderiv(j, 1) )/3.0D0
-        B6 = ( Bbar(j, 2)-gderiv(j, 2) )/3.0D0
-        B8 = ( Bbar(j, 3)-gderiv(j, 3) )/3.0D0
-        B(1, 3*j-2) = gderiv(j, 1)+B4
-        B(1, 3*j-1) = B6
-        B(1, 3*j  ) = B8
-
-        B(2, 3*j-2) = B4
-        B(2, 3*j-1) = gderiv(j, 2)+B6
-        B(2, 3*j  ) = B8
-
-        B(3, 3*j-2) = B4
-        B(3, 3*j-1) = B6
-        B(3, 3*j  ) = gderiv(j, 3)+B8
-
-        B(4, 3*j-2) = gderiv(j, 2)
-        B(4, 3*j-1) = gderiv(j, 1)
-        B(5, 3*j-1) = gderiv(j, 3)
-        B(5, 3*j  ) = gderiv(j, 2)
-        B(6, 3*j-2) = gderiv(j, 3)
-        B(6, 3*j  ) = gderiv(j, 1)
-      end do
-
+      call Cal_Bmat_C3D8Bbar( nn, gderiv, Bbar, B )
       if( flag == TOTALLAG ) then
         call Add_Bmat_TL_C3( nn, gderiv, gdispderiv, B )
       else if( flag == UPDATELAG ) then
-
         call getGlobalDeriv(etype, nn, naturalcoord, elem1, det, gderiv)
-        B(1:6, 1:nn*ndof) = 0.0D0
-        do j = 1, nn
-          B4 = ( Bbar2(j, 1)-gderiv(j, 1) )/3.0D0
-          B6 = ( Bbar2(j, 2)-gderiv(j, 2) )/3.0D0
-          B8 = ( Bbar2(j, 3)-gderiv(j, 3) )/3.0D0
-          B(1, 3*j-2) = gderiv(j, 1)+B4
-          B(1, 3*j-1) = B6
-          B(1, 3*j  ) = B8
-
-          B(2, 3*j-2) = B4
-          B(2, 3*j-1) = gderiv(j, 2)+B6
-          B(2, 3*j  ) = B8
-
-          B(3, 3*j-2) = B4
-          B(3, 3*j-1) = B6
-          B(3, 3*j  ) = gderiv(j, 3)+B8
-
-          B(4, 3*j-2) = gderiv(j, 2)
-          B(4, 3*j-1) = gderiv(j, 1)
-          B(5, 3*j-1) = gderiv(j, 3)
-          B(5, 3*j  ) = gderiv(j, 2)
-          B(6, 3*j-2) = gderiv(j, 3)
-          B(6, 3*j  ) = gderiv(j, 1)
-        end do
+        call Cal_Bmat_C3D8Bbar( nn, gderiv, Bbar2, B )
       end if
 
       !!  calculate the Internal Force
@@ -383,7 +347,7 @@ contains
     !---------------------------------------------------------------------
 
     real(kind=kreal) :: ALP, alp0, D(6, 6), B(6, ndof*nn)
-    real(kind=kreal) :: B4, B6, B8, det, ecoord(3, nn)
+    real(kind=kreal) :: det, ecoord(3, nn)
     integer(kind=kint) :: j, LX, serr
     real(kind=kreal) :: estrain(6), SGM(6), H(nn)
     real(kind=kreal) :: naturalcoord(3), gderiv(nn, 3)
@@ -430,30 +394,7 @@ contains
 
       !  WEIGHT VALUE AT GAUSSIAN POINT
       wg = getWeight(etype, LX)*det
-      B(1:6, 1:nn*ndof) = 0.0D0
-      do j = 1, nn
-        B4 = ( Bbar(j, 1)-gderiv(j, 1) )/3.0D0
-        B6 = ( Bbar(j, 2)-gderiv(j, 2) )/3.0D0
-        B8 = ( Bbar(j, 3)-gderiv(j, 3) )/3.0D0
-        B(1, 3*j-2) = gderiv(j, 1)+B4
-        B(1, 3*j-1) = B6
-        B(1, 3*j  ) = B8
-
-        B(2, 3*j-2) = B4
-        B(2, 3*j-1) = gderiv(j, 2)+B6
-        B(2, 3*j  ) = B8
-
-        B(3, 3*j-2) = B4
-        B(3, 3*j-1) = B6
-        B(3, 3*j  ) = gderiv(j, 3)+B8
-
-        B(4, 3*j-2) = gderiv(j, 2)
-        B(4, 3*j-1) = gderiv(j, 1)
-        B(5, 3*j-1) = gderiv(j, 3)
-        B(5, 3*j  ) = gderiv(j, 2)
-        B(6, 3*j-2) = gderiv(j, 3)
-        B(6, 3*j  ) = gderiv(j, 1)
-      end do
+      call Cal_Bmat_C3D8Bbar( nn, gderiv, Bbar, B )
 
       TEMPC = dot_product( H(1:nn),TT(1:nn) )
       TEMP0 = dot_product( H(1:nn),T0(1:nn) )
