@@ -614,6 +614,14 @@ contains
     if(associated(fstrSOLID%CLOAD_ngrp_rotID)) deallocate(fstrSOLID%CLOAD_ngrp_rotID)
     if(associated(fstrSOLID%CLOAD_ngrp_centerID)) deallocate(fstrSOLID%CLOAD_ngrp_centerID)
 
+    if(associated(fstrSOLID%TRANSFORM_ngrp_ID)) deallocate(fstrSOLID%TRANSFORM_ngrp_ID)
+    if(associated(fstrSOLID%TRANSFORM_type)) deallocate(fstrSOLID%TRANSFORM_type)
+    if(associated(fstrSOLID%TRANSFORM_ab)) deallocate(fstrSOLID%TRANSFORM_ab)
+    if(associated(fstrSOLID%node_frame)) deallocate(fstrSOLID%node_frame)
+    if(associated(fstrSOLID%frame_rot)) deallocate(fstrSOLID%frame_rot)
+    if(associated(fstrSOLID%frame_on_axis)) deallocate(fstrSOLID%frame_on_axis)
+    if(associated(fstrSOLID%frame_src)) deallocate(fstrSOLID%frame_src)
+
     if(associated(fstrSOLID%DLOAD_ngrp_GRPID)) deallocate(fstrSOLID%DLOAD_ngrp_GRPID)
     if(associated(fstrSOLID%DLOAD_ngrp_ID)) deallocate(fstrSOLID%DLOAD_ngrp_ID)
     if(associated(fstrSOLID%DLOAD_ngrp_LID)) deallocate(fstrSOLID%DLOAD_ngrp_LID)
@@ -630,6 +638,15 @@ contains
     if(associated(fstrSOLID%SPRING_ngrp_amp)) deallocate(fstrSOLID%SPRING_ngrp_amp)
     if(associated(fstrSOLID%SPRING_ngrp_val)) deallocate(fstrSOLID%SPRING_ngrp_val)
     if(associated(fstrSOLID%SPRING_incremental)) deallocate(fstrSOLID%SPRING_incremental)
+
+    if(associated(fstrSOLID%elemact%ELEMACT_egrp_GRPID)) deallocate(fstrSOLID%elemact%ELEMACT_egrp_GRPID)
+    if(associated(fstrSOLID%elemact%ELEMACT_egrp_ID)) deallocate(fstrSOLID%elemact%ELEMACT_egrp_ID)
+    if(associated(fstrSOLID%elemact%ELEMACT_egrp_amp)) deallocate(fstrSOLID%elemact%ELEMACT_egrp_amp)
+    if(associated(fstrSOLID%elemact%ELEMACT_egrp_eps)) deallocate(fstrSOLID%elemact%ELEMACT_egrp_eps)
+    if(associated(fstrSOLID%elemact%ELEMACT_egrp_depends)) deallocate(fstrSOLID%elemact%ELEMACT_egrp_depends)
+    if(associated(fstrSOLID%elemact%ELEMACT_egrp_ts_lower)) deallocate(fstrSOLID%elemact%ELEMACT_egrp_ts_lower)
+    if(associated(fstrSOLID%elemact%ELEMACT_egrp_ts_upper)) deallocate(fstrSOLID%elemact%ELEMACT_egrp_ts_upper)
+    if(associated(fstrSOLID%elemact%ELEMACT_egrp_state)) deallocate(fstrSOLID%elemact%ELEMACT_egrp_state)
 
     if(associated(fstrSOLID%COUPLE_ngrp_ID)) deallocate(fstrSOLID%COUPLE_ngrp_ID)
 
@@ -649,9 +666,18 @@ contains
     if(associated(fstrSOLID%CONT_FTRAC)) deallocate(fstrSOLID%CONT_FTRAC)
     if(associated(fstrSOLID%EMBED_NFORCE)) deallocate(fstrSOLID%EMBED_NFORCE)
 
-    if(associated(fstrSOLID%SOLID)) call fstr_solid_physic_val_finalize(fstrSOLID%SOLID)
-    if(associated(fstrSOLID%SHELL)) call fstr_solid_physic_val_finalize(fstrSOLID%SHELL)
-    if(associated(fstrSOLID%BEAM)) call fstr_solid_physic_val_finalize(fstrSOLID%BEAM)
+    if(associated(fstrSOLID%SOLID)) then
+      call fstr_solid_physic_val_finalize(fstrSOLID%SOLID)
+      deallocate(fstrSOLID%SOLID)
+    end if
+    if(associated(fstrSOLID%SHELL)) then
+      call fstr_solid_physic_val_finalize(fstrSOLID%SHELL)
+      deallocate(fstrSOLID%SHELL)
+    end if
+    if(associated(fstrSOLID%BEAM)) then
+      call fstr_solid_physic_val_finalize(fstrSOLID%BEAM)
+      deallocate(fstrSOLID%BEAM)
+    end if
 
     if(associated(fstrSOLID%is_rot)) deallocate(fstrSOLID%is_rot)
 
