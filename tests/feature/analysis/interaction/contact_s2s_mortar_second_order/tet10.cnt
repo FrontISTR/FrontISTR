@@ -8,6 +8,9 @@
 ##### u3 is then -1.0E-3 on the master side of the interface, -1.5E-3 on the slave
 ##### side and -2.5E-3 on the top, the same at every node of each of them.
 ##### The reference result has these values within 1.0E-12 at every node of them.
+##### The contact traction is the pressure at every node of the interface, corner or
+##### midside: CONTACT_NTRACTION in z is 1.0 on the slave side and -1.0 on the master
+##### side, within 1.0E-6 in the reference result.
 ###################################################################################
 !VERSION
  3
@@ -21,6 +24,7 @@ REACTION,ON
 CONTACT_NFORCE,ON
 CONTACT_FRICTION,ON
 CONTACT_STATE,ON
+CONTACT_NTRACTION,ON
 !SOLVER,METHOD=CG,PRECOND=1,NSET=0,ITERLOG=NO,TIMELOG=NO
  5000, 1
  1.0e-10, 1.00, 0.0

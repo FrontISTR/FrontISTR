@@ -1,0 +1,41 @@
+###################################################################################
+##### Contact traction of a tied second-order slave surface: a unit block of 342
+##### (slave, 2x2 cells of 6-node triangles) tied to a unit block of 361 (master, 2x2
+##### 4-node quadrilaterals). E = 1000, nu = 0, the bottom fixed and a uniform
+##### pressure p = 1.0 on the top. The corner nodes of the two sides match, so
+##### the forces of the slave nodes are in equilibrium with a uniform pressure on both
+##### sides, and u3 is -1.0E-3 on the interface and -2.0E-3 on the top.
+##### The contact traction is the pressure at every node of the interface, corner or
+##### midside: CONTACT_NTRACTION in z is 1.0 on the slave side and -1.0 on the master
+##### side, within 1.0E-6 in the reference result.
+###################################################################################
+!VERSION
+ 3
+!SOLUTION, TYPE=STATIC
+!CONTACT_ALGO, TYPE=SLAGRANGE
+!WRITE,RESULT
+!WRITE,LOG
+!OUTPUT_RES
+DISP,ON
+REACTION,ON
+CONTACT_NFORCE,ON
+CONTACT_FRICTION,ON
+CONTACT_STATE,ON
+CONTACT_NTRACTION,ON
+!SOLVER,METHOD=CG,PRECOND=1,NSET=0,ITERLOG=NO,TIMELOG=NO
+ 5000, 1
+ 1.0e-10, 1.00, 0.0
+!BOUNDARY, GRPID=1
+ BOTTOM, 1, 3, 0.0
+!DLOAD, GRPID=1
+ TOP, S, 1.0
+!CONTACT, GRPID=1, INTERACTION=TIED
+ CP1
+!MATERIAL, NAME=MAT1
+!ELASTIC
+ 1.0E+03, 0.0
+!STEP, SUBSTEPS=1, MAXITER=20, CONVERG=1.0E-8
+ BOUNDARY, 1
+ LOAD, 1
+ CONTACT, 1
+!END

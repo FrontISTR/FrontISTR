@@ -8,6 +8,9 @@
 ##### 0.1 * 1.0 * 0.36 = 0.036: this deck gives 0.0359999 at the end of step 2.
 ##### The reaction of the top in x is 0.0359957: it lacks the x component of the
 ##### normal force, 4.2E-6, since the master surface tilts under the friction.
+##### Every node of the slave side, corner or midside, slips at the end of step 2:
+##### CONTACT_STATE is 2, and CONTACT_FTRACTION is 0.1 times CONTACT_NTRACTION in
+##### magnitude, within 1.0E-3 in the reference result.
 ##### The tangential penalty is lowered to 0.05 for step 1 to converge.
 ###################################################################################
 !VERSION
@@ -22,6 +25,8 @@ REACTION,ON
 CONTACT_NFORCE,ON
 CONTACT_FRICTION,ON
 CONTACT_STATE,ON
+CONTACT_NTRACTION,ON
+CONTACT_FTRACTION,ON
 !SOLVER,METHOD=CG,PRECOND=1,NSET=0,ITERLOG=NO,TIMELOG=NO
  5000, 1
  1.0e-10, 1.00, 0.0
