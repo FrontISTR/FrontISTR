@@ -1,0 +1,22 @@
+!! Rigid rotation of a free plate, MITC4, updated Lagrangian
+!!   The case of K741NLGEOMRIGIDROT.cnt with !ELASTIC, CAUCHY. The reference was checked against
+!!   the rigid motion u = R x - x in the same way: every node is within 1e-11 of the side length.
+!VERSION
+  3
+!SOLUTION, TYPE = NLSTATIC
+!BOUNDARY, GRPID = 1
+  CORNER, 1, 5, 0.0
+  CORNER, 6, 6, 0.5235987755982988
+!STEP, SUBSTEPS = 10, MAXITER = 20, CONVERG = 1.0E-8
+  BOUNDARY, 1
+!MATERIAL, NAME = M1
+!ELASTIC, CAUCHY
+  1.0E7, 0.3
+!SOLVER, METHOD = CG, PRECOND = 3, ITERLOG = NO, TIMELOG = NO
+  10000, 1
+  1.0E-8, 1.0, 0.0
+!WRITE, RESULT, FREQUENCY = 10
+!OUTPUT_RES
+  NSTRESS, OFF
+  NMISES, OFF
+!END

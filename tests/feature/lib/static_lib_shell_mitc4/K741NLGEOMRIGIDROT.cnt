@@ -1,0 +1,26 @@
+!! Rigid rotation of a free plate, MITC4, total Lagrangian
+!!   square plate 10 x 10 in the xy plane, t = 0.1, no load; the corner node at the origin is
+!!   fixed except for the rotation about z, which is prescribed up to 30 deg in 10 increments.
+!!   The plate follows the corner without strain, u = R x - x. The reference was checked against
+!!   it: at (10, 10, 0) u_x = 10 (cos 30 - sin 30 - 1) = -6.339746 and
+!!   u_y = 10 (sin 30 + cos 30 - 1) = 3.660254, and every node is within 1e-11 of the side length.
+!!   The stresses are not written, since those of a strain-free state are round-off.
+!VERSION
+  3
+!SOLUTION, TYPE = NLSTATIC
+!BOUNDARY, GRPID = 1
+  CORNER, 1, 5, 0.0
+  CORNER, 6, 6, 0.5235987755982988
+!STEP, SUBSTEPS = 10, MAXITER = 20, CONVERG = 1.0E-8
+  BOUNDARY, 1
+!MATERIAL, NAME = M1
+!ELASTIC
+  1.0E7, 0.3
+!SOLVER, METHOD = CG, PRECOND = 3, ITERLOG = NO, TIMELOG = NO
+  10000, 1
+  1.0E-8, 1.0, 0.0
+!WRITE, RESULT, FREQUENCY = 10
+!OUTPUT_RES
+  NSTRESS, OFF
+  NMISES, OFF
+!END

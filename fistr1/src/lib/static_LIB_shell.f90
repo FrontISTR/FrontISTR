@@ -1011,57 +1011,21 @@ contains
   end subroutine ShellMITC_AddGeometricStiffness
 
   !--------------------------------------------------------------------
-  !> Build the director second variation used by the drilling term.
-  subroutine ShellMITC_BuildDrillingSecondVariation(nn, zeta, shapefunc, shapederiv, &
-      director_second_tangent, reciprocal_basis, local_basis, use_director_tangent, drilling_second_variation)
-    implicit none
-
-    integer(kind=kint), intent(in) :: nn
-    real(kind=kreal), intent(in) :: zeta, shapefunc(nn), shapederiv(nn, 2)
-    real(kind=kreal), intent(in) :: director_second_tangent(3, 3, 3, nn)
-    real(kind=kreal), intent(in) :: reciprocal_basis(3, 3), local_basis(3, 3)
-    logical, intent(in) :: use_director_tangent
-    real(kind=kreal), intent(out) :: drilling_second_variation(3, 3, nn)
-
-    integer :: node, m, n
-    real(kind=kreal) :: second_basis(3, 3), skew_gradient(3, 3)
-
-    drilling_second_variation = 0.0D0
-    if( .not. use_director_tangent ) return
-    do node = 1, nn
-      do n = 1, 3
-        do m = 1, 3
-          second_basis(:, SHELL_XI) = shapederiv(node, SHELL_XI)*zeta*director_second_tangent(:, m, n, node)
-          second_basis(:, SHELL_ETA) = shapederiv(node, SHELL_ETA)*zeta*director_second_tangent(:, m, n, node)
-          second_basis(:, SHELL_ZETA) = shapefunc(node)*director_second_tangent(:, m, n, node)
-          skew_gradient = matmul(reciprocal_basis, transpose(second_basis))
-          skew_gradient = skew_gradient-transpose(skew_gradient)
-          drilling_second_variation(m, n, node) = dot_product( local_basis(:, SHELL_XI), &
-            matmul(skew_gradient, local_basis(:, SHELL_ETA)))
-        end do
-      end do
-    end do
-
-  end subroutine ShellMITC_BuildDrillingSecondVariation
-
-  !--------------------------------------------------------------------
   !> Build the drilling compatibility vector and its generalized strain.
-  subroutine ShellMITC_BuildDrillingVector(nn, ndof, finite_rotation_director, shapefunc, &
-      point_triad, reciprocal_basis, basis_variation, displacement, director, nddrill, Cv, Cv_disp)
+  subroutine ShellMITC_BuildDrillingVector(nn, ndof, shapefunc, &
+      point_triad, reciprocal_basis, basis_variation, displacement, Cv, Cv_disp)
     implicit none
 
     integer(kind=kint), intent(in) :: nn, ndof
-    logical, intent(in) :: finite_rotation_director
     real(kind=kreal), intent(in) :: shapefunc(nn), point_triad(3, 3)
     real(kind=kreal), intent(in) :: reciprocal_basis(3, 3)
     real(kind=kreal), intent(in) :: basis_variation(3, ndof*nn, 3)
-    real(kind=kreal), intent(in) :: displacement(ndof*nn), director(3, nn)
-    real(kind=kreal), intent(in), optional :: nddrill(nn)
+    real(kind=kreal), intent(in) :: displacement(ndof*nn)
     real(kind=kreal), intent(out) :: Cv(ndof*nn), Cv_disp
 
     integer :: j, nb, jrot
     real(kind=kreal) :: Cv_w(ndof*nn), Cv_theta(ndof*nn)
-    real(kind=kreal) :: cmat(3, 3), drill_axis(3), axis_norm
+    real(kind=kreal) :: cmat(3, 3)
 
     do j = 1, ndof*nn
       cmat = matmul(reciprocal_basis, transpose(basis_variation(:, j, :)))
@@ -1073,46 +1037,26 @@ contains
     if( ndof >= 6 ) then
       do nb = 1, nn
         jrot = ndof*(nb-1)+4
-        drill_axis = point_triad(:, SHELL_ZETA)
-        if( finite_rotation_director .and. present(nddrill) ) then
-          drill_axis = director(:, nb)
-          axis_norm = sqrt(dot_product(drill_axis, drill_axis))
-          if( axis_norm > 0.0D0 ) then
-            drill_axis = drill_axis/axis_norm
-          else
-            drill_axis = point_triad(:, SHELL_ZETA)
-          endif
-        endif
-        Cv_theta(jrot:jrot+2) = shapefunc(nb)*drill_axis
+        Cv_theta(jrot:jrot+2) = shapefunc(nb)*point_triad(:, SHELL_ZETA)
       end do
     endif
 
     Cv = Cv_theta-0.5D0*Cv_w
     Cv_disp = dot_product(Cv, displacement)
-    if( finite_rotation_director .and. present(nddrill) ) then
-      Cv_disp = -0.5D0*dot_product(Cv_w, displacement)+dot_product(shapefunc, nddrill)
-    endif
   end subroutine ShellMITC_BuildDrillingVector
 
   !--------------------------------------------------------------------
   !> Add the drilling stabilization tangent.
-  subroutine ShellMITC_AddDrillingStiffness(nn, ndof, finite_rotation_director, &
-      use_director_tangent, shapefunc, Cv, Cv_disp, Cv_w_second, displacement, &
-      director, director_deriv, alpha, integration_weight, layer_weight, nddrill, stiff)
+  subroutine ShellMITC_AddDrillingStiffness(nn, ndof, Cv, alpha, integration_weight, layer_weight, stiff)
     implicit none
 
     integer(kind=kint), intent(in) :: nn, ndof
-    logical, intent(in) :: finite_rotation_director, use_director_tangent
-    real(kind=kreal), intent(in) :: shapefunc(nn), Cv(ndof*nn), Cv_disp
-    real(kind=kreal), intent(in) :: Cv_w_second(3, 3, nn), displacement(ndof*nn)
-    real(kind=kreal), intent(in) :: director(3, nn), director_deriv(3, 3, nn)
+    real(kind=kreal), intent(in) :: Cv(ndof*nn)
     real(kind=kreal), intent(in) :: alpha, integration_weight, layer_weight
-    real(kind=kreal), intent(in), optional :: nddrill(nn)
     real(kind=kreal), intent(inout) :: stiff(ndof*nn, ndof*nn)
 
-    integer :: isize, jsize, nb, m, n
-    real(kind=kreal) :: scale, Cv_deriv, Cv_deriv_disp
-    real(kind=kreal) :: drill_axis(3), drill_coeff, axis_norm
+    integer :: isize, jsize
+    real(kind=kreal) :: scale
 
     scale = integration_weight*layer_weight*alpha
     do jsize = 1, ndof*nn
@@ -1120,32 +1064,136 @@ contains
         stiff(isize, jsize) = stiff(isize, jsize)+scale*Cv(isize)*Cv(jsize)
       end do
     end do
-    if( .not. use_director_tangent ) return
-
-    do nb = 1, nn
-      do n = 1, 3
-        jsize = ndof*(nb-1)+3+n
-        Cv_deriv_disp = 0.0D0
-        do m = 1, 3
-          isize = ndof*(nb-1)+3+m
-          Cv_deriv = -0.5D0*Cv_w_second(m, n, nb)
-          ! Cv_disp takes the drilling angle from nddrill, so the drill-axis rotation below enters only Cv.
-          Cv_deriv_disp = Cv_deriv_disp+Cv_deriv*displacement(isize)
-          if( finite_rotation_director .and. present(nddrill) ) then
-            drill_axis = director(:, nb)
-            axis_norm = sqrt(dot_product(drill_axis, drill_axis))
-            if( axis_norm > 0.0D0 ) then
-              drill_axis = drill_axis/axis_norm
-              drill_coeff = dot_product(drill_axis, director_deriv(:, n, nb))
-              Cv_deriv = Cv_deriv+shapefunc(nb) *(director_deriv(m, n, nb)-drill_axis(m)*drill_coeff)/axis_norm
-            endif
-          endif
-          stiff(isize, jsize) = stiff(isize, jsize)+scale*Cv_deriv*Cv_disp
-        end do
-        stiff(:, jsize) = stiff(:, jsize)+scale*Cv*Cv_deriv_disp
-      end do
-    end do
   end subroutine ShellMITC_AddDrillingStiffness
+
+  !--------------------------------------------------------------------
+  !> Build the finite-rotation drilling angle relative to the deformed midsurface.
+  subroutine ShellMITC_BuildFiniteRotationDrilling(nn, ndof, reference_coords, nodal_state, &
+      shapefunc, shapederiv, gradient, angle, hessian)
+    implicit none
+
+    integer(kind=kint), intent(in) :: nn, ndof
+    real(kind=kreal), intent(in) :: reference_coords(3, nn), nodal_state(6, nn)
+    real(kind=kreal), intent(in) :: shapefunc(nn), shapederiv(nn, 2)
+    real(kind=kreal), intent(out) :: gradient(ndof*nn), angle
+    real(kind=kreal), intent(out), optional :: hessian(ndof*nn, ndof*nn)
+
+    integer :: i, m, a, b, ir, mu
+    real(kind=kreal) :: g(3, 2), normal(3), basis(3, 2), normal_length, first_length
+    real(kind=kreal) :: dshape(nn, 2), rotation(3, 3), nodal_frame(3, 2, nn)
+    real(kind=kreal) :: t(3, 2), f(3, 2), projection(2, 2), skew, trace, denominator
+    real(kind=kreal) :: dskew(ndof*nn), dtrace(ndof*nn), cross(3), mat(3, 3)
+    real(kind=kreal) :: d2skew(ndof*nn, ndof*nn), d2trace(ndof*nn, ndof*nn), d2m(ndof*nn, ndof*nn)
+
+    ! reference in-plane basis
+    g = matmul(reference_coords-spread(reference_coords(:, 1), 2, nn), shapederiv)
+    call cross_product(g(:, 1), g(:, 2), normal)
+    first_length = sqrt(dot_product(g(:, 1), g(:, 1)))
+    normal_length = sqrt(dot_product(normal, normal))
+    if( first_length <= tiny(first_length) .or. normal_length <= tiny(normal_length) ) &
+      stop "Degenerate shell midsurface in the drilling constraint"
+    basis(:, 1) = g(:, 1)/first_length
+    call cross_product(normal/normal_length, basis(:, 1), basis(:, 2))
+    dshape(:, 1) = shapederiv(:, 1)/first_length
+    dshape(:, 2) = (shapederiv(:, 2)-dot_product(basis(:, 1), g(:, 2))*dshape(:, 1)) &
+      /(normal_length/first_length)
+
+    t = 0.0D0
+    f = 0.0D0
+    do i = 1, nn
+      call ShellRotationVectorToMatrix(nodal_state(4:6, i), rotation)
+      nodal_frame(:, :, i) = matmul(rotation, basis)
+      t = t+shapefunc(i)*nodal_frame(:, :, i)
+      do b = 1, 2
+        f(:, b) = f(:, b)+dshape(i, b)*(reference_coords(:, i)-reference_coords(:, 1) &
+          +nodal_state(1:3, i)-nodal_state(1:3, 1))
+      enddo
+    enddo
+    projection = matmul(transpose(t), f)
+    skew = projection(2, 1)-projection(1, 2)
+    trace = projection(1, 1)+projection(2, 2)
+    denominator = trace**2+skew**2
+    if( denominator <= tiny(denominator) ) &
+      stop "Undefined in-plane rotation in the shell drilling constraint"
+    angle = atan2(skew, trace)
+
+    ! M = t^T f, skew = M21-M12, trace = M11+M22
+    dskew = 0.0D0
+    dtrace = 0.0D0
+    do i = 1, nn
+      ir = ndof*(i-1)
+      dskew(ir+1:ir+3) = dshape(i, 1)*t(:, 2)-dshape(i, 2)*t(:, 1)
+      dtrace(ir+1:ir+3) = dshape(i, 1)*t(:, 1)+dshape(i, 2)*t(:, 2)
+      call cross_product(nodal_frame(:, 2, i), f(:, 1), cross)
+      dskew(ir+4:ir+6) = shapefunc(i)*cross
+      call cross_product(nodal_frame(:, 1, i), f(:, 2), cross)
+      dskew(ir+4:ir+6) = dskew(ir+4:ir+6)-shapefunc(i)*cross
+      call cross_product(nodal_frame(:, 1, i), f(:, 1), cross)
+      dtrace(ir+4:ir+6) = shapefunc(i)*cross
+      call cross_product(nodal_frame(:, 2, i), f(:, 2), cross)
+      dtrace(ir+4:ir+6) = dtrace(ir+4:ir+6)+shapefunc(i)*cross
+    enddo
+    gradient = (trace*dskew-skew*dtrace)/denominator
+
+    if( .not. present(hessian) ) return
+
+    d2skew = 0.0D0
+    d2trace = 0.0D0
+    do a = 1, 2
+      do b = 1, 2
+        d2m = 0.0D0
+        do i = 1, nn
+          ir = ndof*(i-1)+3
+          do mu = 1, 3
+            mat(:, mu) = nodal_frame(:, a, i)*f(mu, b)
+            mat(mu, mu) = mat(mu, mu)-dot_product(nodal_frame(:, a, i), f(:, b))
+          enddo
+          d2m(ir+1:ir+3, ir+1:ir+3) = shapefunc(i)*mat
+          mat = shapefunc(i)*ShellSkewMatrix(nodal_frame(:, a, i))
+          do m = 1, nn
+            mu = ndof*(m-1)
+            d2m(ir+1:ir+3, mu+1:mu+3) = dshape(m, b)*mat
+            d2m(mu+1:mu+3, ir+1:ir+3) = -dshape(m, b)*mat
+          enddo
+        enddo
+        if( a == b ) then
+          d2trace = d2trace+d2m
+        else if( a == 2 ) then
+          d2skew = d2skew+d2m
+        else
+          d2skew = d2skew-d2m
+        endif
+      enddo
+    enddo
+
+    do b = 1, ndof*nn
+      do a = 1, ndof*nn
+        hessian(a, b) = (dskew(a)*dtrace(b)-dtrace(a)*dskew(b)+trace*d2skew(a, b)-skew*d2trace(a, b) &
+          -2.0D0*gradient(a)*(trace*dtrace(b)+skew*dskew(b)))/denominator
+      enddo
+    enddo
+  end subroutine ShellMITC_BuildFiniteRotationDrilling
+
+  !--------------------------------------------------------------------
+  !> Add the finite-rotation drilling tangent.
+  subroutine ShellMITC_AddFiniteRotationDrillingStiffness(nn, ndof, reference_coords, nodal_state, &
+      shapefunc, shapederiv, scale, stiff)
+    implicit none
+
+    integer(kind=kint), intent(in) :: nn, ndof
+    real(kind=kreal), intent(in) :: reference_coords(3, nn), nodal_state(6, nn)
+    real(kind=kreal), intent(in) :: shapefunc(nn), shapederiv(nn, 2), scale
+    real(kind=kreal), intent(inout) :: stiff(ndof*nn, ndof*nn)
+
+    integer :: jsize
+    real(kind=kreal) :: gradient(ndof*nn), angle, hessian(ndof*nn, ndof*nn)
+
+    call ShellMITC_BuildFiniteRotationDrilling(nn, ndof, reference_coords, nodal_state, &
+      shapefunc, shapederiv, gradient, angle, hessian)
+    do jsize = 1, ndof*nn
+      stiff(:, jsize) = stiff(:, jsize)+scale*(gradient*gradient(jsize)+angle*hessian(:, jsize))
+    enddo
+  end subroutine ShellMITC_AddFiniteRotationDrillingStiffness
 
   !--------------------------------------------------------------------
   !> Add the stress stiffness associated with the nonlinear director map.
@@ -1877,7 +1925,7 @@ contains
       finite_rotation, use_director_tangent, use_green_lagrange, &
       add_geometric_stiffness, ecoord, elem, shell_disp, gausses, element, &
       v1, v2, v3, director, reference_director, director_tangent, &
-      director_second_tangent, nodal_kinematic_dofs, nddrill, stiff_work, cdsys)
+      director_second_tangent, nodal_kinematic_dofs, stiff_work, cdsys)
     use mMechGauss
     use m_MatMatrix
     use mMaterial, only: UPDATELAG
@@ -1894,7 +1942,6 @@ contains
     real(kind=kreal), intent(in) :: director_tangent(3, 3, nn)
     real(kind=kreal), intent(in) :: director_second_tangent(3, 3, 3, nn)
     real(kind=kreal), intent(in) :: nodal_kinematic_dofs(ndof*nn)
-    real(kind=kreal), intent(in), optional :: nddrill(nn)
     real(kind=kreal), intent(inout) :: stiff_work(ndof*nn, ndof*nn)
     real(kind=kreal), intent(in), optional :: cdsys(3, 3)
 
@@ -1916,7 +1963,7 @@ contains
     real(kind=kreal) :: tying_B(5, ndof*nn, 6, 3)
     real(kind=kreal) :: tying_basis_variation(3, ndof*nn, 3, 6, 3)
     real(kind=kreal) :: tying_director_second_variation(5, 3, 3, nn, 6, 3)
-    real(kind=kreal) :: Cv(ndof*nn), Cv_disp, Cv_w_second(3, 3, nn)
+    real(kind=kreal) :: Cv(ndof*nn), Cv_disp
 
     ny = fstr_shell_num_thickness_points(etype, element)
     layer_weight = gausses(1)%pMaterial%shell_var(ilayer)%weight
@@ -2031,13 +2078,14 @@ contains
           basis_variation, tying_basis_variation, reciprocal_basis, material_local_basis, &
           material_reciprocal_basis, director_second_variation, director, stiff_work)
 
-        call ShellMITC_BuildDrillingSecondVariation(nn, zeta_ly, shapefunc, shapederiv, &
-          director_second_tangent, material_reciprocal_basis, point_triad, use_director_tangent, Cv_w_second)
-        call ShellMITC_BuildDrillingVector(nn, ndof, finite_rotation, shapefunc, &
-          point_triad, material_reciprocal_basis, basis_variation, nodal_kinematic_dofs, director, nddrill, Cv, Cv_disp)
-        call ShellMITC_AddDrillingStiffness(nn, ndof, finite_rotation, &
-          use_director_tangent, shapefunc, Cv, Cv_disp, Cv_w_second, nodal_kinematic_dofs, &
-          director, director_tangent, alpha, integration_weight, layer_weight, nddrill, stiff_work)
+        if( finite_rotation ) then
+          call ShellMITC_AddFiniteRotationDrillingStiffness(nn, ndof, ecoord, shell_disp, shapefunc, shapederiv, &
+            integration_weight*layer_weight*alpha, stiff_work)
+        else
+          call ShellMITC_BuildDrillingVector(nn, ndof, shapefunc, &
+            point_triad, material_reciprocal_basis, basis_variation, nodal_kinematic_dofs, Cv, Cv_disp)
+          call ShellMITC_AddDrillingStiffness(nn, ndof, Cv, alpha, integration_weight, layer_weight, stiff_work)
+        endif
       end do
     end do
   end subroutine ShellMITC_IntegrateStiffnessLayer
@@ -2049,7 +2097,7 @@ contains
       finite_rotation, use_director_tangent, use_green_lagrange, update_state, &
       ecoord, evaluation_coords, total_nodal_state, strain_nodal_state, gausses, element, &
       v1, v2, v3, director, reference_director, director_tangent, stress_elem, &
-      stress_director, stress_director_increment, nodal_kinematic_dofs, nddrill, qf_work, cdsys)
+      stress_director, stress_director_increment, nodal_kinematic_dofs, qf_work, cdsys)
     use mMechGauss
     use mMaterial, only: UPDATELAG
     implicit none
@@ -2067,7 +2115,6 @@ contains
     real(kind=kreal), intent(in) :: stress_elem(3, nn), stress_director(3, nn)
     real(kind=kreal), intent(in) :: stress_director_increment(3, nn)
     real(kind=kreal), intent(in) :: nodal_kinematic_dofs(ndof*nn)
-    real(kind=kreal), intent(in), optional :: nddrill(nn)
     real(kind=kreal), intent(inout) :: qf_work(ndof*nn)
     real(kind=kreal), intent(in), optional :: cdsys(3, 3)
 
@@ -2195,8 +2242,13 @@ contains
         integration_weight = surface_weight*thickness_weight*integration_jacobian
         qf_work = qf_work+integration_weight*layer_weight*matmul(stress_vec, B)
 
-        call ShellMITC_BuildDrillingVector(nn, ndof, finite_rotation, shapefunc, &
-          point_triad, material_reciprocal_basis, basis_variation, nodal_kinematic_dofs, director, nddrill, Cv, Cv_disp)
+        if( finite_rotation ) then
+          call ShellMITC_BuildFiniteRotationDrilling(nn, ndof, ecoord, total_nodal_state, &
+            shapefunc, shapederiv, Cv, Cv_disp)
+        else
+          call ShellMITC_BuildDrillingVector(nn, ndof, shapefunc, &
+            point_triad, material_reciprocal_basis, basis_variation, nodal_kinematic_dofs, Cv, Cv_disp)
+        endif
         qf_work = qf_work+integration_weight*layer_weight*alpha*Cv*Cv_disp
         if( store_state ) then
           if( fstr_uses_plane_stress_j2_shell(etype, nn, gauss%pMaterial) ) then
@@ -2297,7 +2349,7 @@ contains
         finite_rotation, use_director_tangent, use_green_lagrange, &
         add_geometric_stiffness, ecoord, elem, shell_disp, gausses, element, &
         v1, v2, v3, director, reference_director, director_tangent, &
-        director_second_tangent, nodal_kinematic_dofs, nddrill, stiff_work, coordsys)
+        director_second_tangent, nodal_kinematic_dofs, stiff_work, coordsys)
     end do
 
     stiff(1:nn*ndof, 1:nn*ndof) = stiff_work
@@ -2664,7 +2716,7 @@ contains
         finite_rotation, use_director_tangent, use_green_lagrange, update_state, &
         ecoord, evaluation_coords, total_nodal_state, strain_nodal_state, gausses, element, &
         v1, v2, v3, director, reference_director, director_tangent, stress_elem, &
-        stress_director, stress_director_increment, nodal_kinematic_dofs, nddrill, qf_work, coordsys)
+        stress_director, stress_director_increment, nodal_kinematic_dofs, qf_work, coordsys)
     end do
 
     qf(1:ndof*nn) = qf_work
