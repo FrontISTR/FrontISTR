@@ -55,7 +55,12 @@ foreach(case data_line solver_twice parameters unknown_card static_frequency fre
     orientation_after orientation_cylindrical orientation_offset orientation_parameter
     orientation_axis orientation_line orientation_twice orientation_undefined section_orientation
     elastic_not_definite elastic_engineering_not_definite elastic_engineering_definite elastic_one_line ortho_up
-    ortho_hyperelastic ortho_plastic)
+    ortho_hyperelastic ortho_plastic
+    spring_parameter spring_value spring_table spring_dof_missing spring_dof_range spring_ground_dof
+    spring_ground_negative spring_orientation spring_ground_orientation spring_no_elset spring_undefined_set
+    spring_solid_set spring_dashpot_set spring_two_types spring_two_cards spring_no_card spring_ground_same_node
+    spring_ground_node spring_shell spring_in_step spring_gravity spring_ground_explicit spring_set_name
+    spring_cnt_skipped spring_cnt_element dashpot_static dashpot_explicit dashpot_ground)
   add_test(NAME test_serial_unit/input/${case}
     COMMAND ${CMAKE_COMMAND}
       -DPROGRAM=$<TARGET_FILE:fistr1>

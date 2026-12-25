@@ -1,0 +1,144 @@
+**
+** Springs of the three types in a linear static analysis of two steps, read from this inp file alone.
+** Each cube is loaded at the nodes that have its springs, by the same force on each, and moves without strain.
+**
+** The cube 1 moves in x. SPRINGA of 300 and 600 in series, which are 200, are in parallel with SPRINGA of 100.
+** With the force f = 3 on a node, u1 = f / 300 = 0.01, and u1 = 2 / 600 = 0.00333333 at the nodes between the
+** two springs in series, whose force is 2. The force 6 in step 2 doubles them.
+**
+** The cube 2 has SPRING2 of 200 and 100 along the axes a = (0.6, 0.8, 0) and b = (-0.8, 0.6, 0) of ORIENTATION.
+** With the force f = (2, 1) on a node, u = (f.a / 200) a + (f.b / 100) b = 0.01 a - 0.01 b = (0.014, 0.002).
+** In z, SPRING2 of 150 between the dof 3 of the cube and the dof 1 of a fixed node, and SPRING1 of 100 and 250 of
+** two sets at the same nodes, are 500 in parallel. u3 = 1 / 500 = 0.002, and u3 = -2 / 500 = -0.004 in step 2.
+**
+*HEADING
+two cubes on springs
+*NODE
+1, 0.0, 0.0, 0.0
+2, 1.0, 0.0, 0.0
+3, 1.0, 1.0, 0.0
+4, 0.0, 1.0, 0.0
+5, 0.0, 0.0, 1.0
+6, 1.0, 0.0, 1.0
+7, 1.0, 1.0, 1.0
+8, 0.0, 1.0, 1.0
+11, 2.0, 0.0, 0.0
+12, 2.0, 1.0, 0.0
+13, 2.0, 0.0, 1.0
+14, 2.0, 1.0, 1.0
+21, 3.0, 0.0, 0.0
+22, 3.0, 1.0, 0.0
+23, 3.0, 0.0, 1.0
+24, 3.0, 1.0, 1.0
+31, 5.0, 0.0, 0.0
+32, 6.0, 0.0, 0.0
+33, 6.0, 1.0, 0.0
+34, 5.0, 1.0, 0.0
+35, 5.0, 0.0, 1.0
+36, 6.0, 0.0, 1.0
+37, 6.0, 1.0, 1.0
+38, 5.0, 1.0, 1.0
+41, 5.0, 0.0, -1.0
+42, 6.0, 0.0, -1.0
+43, 6.0, 1.0, -1.0
+44, 5.0, 1.0, -1.0
+*ELEMENT, TYPE=C3D8, ELSET=CUBES
+1, 1, 2, 3, 4, 5, 6, 7, 8
+2, 31, 32, 33, 34, 35, 36, 37, 38
+*ELEMENT, TYPE=SPRINGA, ELSET=SERIES1
+101, 2, 11
+102, 3, 12
+103, 6, 13
+104, 7, 14
+*ELEMENT, TYPE=SPRINGA, ELSET=SERIES2
+111, 11, 21
+112, 12, 22
+113, 13, 23
+114, 14, 24
+*ELEMENT, TYPE=SPRINGA, ELSET=PARALLEL
+121, 2, 21
+122, 3, 22
+123, 6, 23
+124, 7, 24
+*ELEMENT, TYPE=SPRING2, ELSET=AXIS1
+201, 31, 41
+202, 32, 42
+203, 33, 43
+204, 34, 44
+*ELEMENT, TYPE=SPRING2, ELSET=AXIS2
+211, 31, 41
+212, 32, 42
+213, 33, 43
+214, 34, 44
+*ELEMENT, TYPE=SPRING2, ELSET=TWODOFS
+221, 31, 41
+222, 32, 42
+223, 33, 43
+224, 34, 44
+*ELEMENT, TYPE=SPRING1, ELSET=GROUND1
+301, 31
+302, 32
+303, 33
+304, 34
+*ELEMENT, TYPE=SPRING1, ELSET=GROUND2
+311, 31
+312, 32
+313, 33
+314, 34
+*NSET, NSET=NCUBE1
+1, 2, 3, 4, 5, 6, 7, 8
+*NSET, NSET=LOAD1
+2, 3, 6, 7
+*NSET, NSET=LOAD2
+31, 32, 33, 34
+*NSET, NSET=BETWEEN
+11, 12, 13, 14
+*NSET, NSET=FIX
+21, 22, 23, 24, 41, 42, 43, 44
+*ORIENTATION, NAME=OR
+0.6, 0.8, 0.0, -0.8, 0.6, 0.0
+*SPRING, ELSET=SERIES1
+
+300.0
+*SPRING, ELSET=SERIES2
+600.0,
+*SPRING, ELSET=PARALLEL
+
+100.0
+*SPRING, ELSET=AXIS1, ORIENTATION=OR
+1, 1
+200.0
+*SPRING, ELSET=AXIS2, ORIENTATION=OR
+2, 2
+100.0
+*SPRING, ELSET=TWODOFS
+3, 1
+150.0
+*SPRING, ELSET=GROUND1
+3
+100.0
+*SPRING, ELSET=GROUND2
+3
+250.0
+*MATERIAL, NAME=M1
+*ELASTIC
+1000.0, 0.3
+*SOLID SECTION, ELSET=CUBES, MATERIAL=M1
+*BOUNDARY
+FIX, 1, 3
+NCUBE1, 2, 3
+BETWEEN, 2, 3
+*STEP
+*STATIC
+*CLOAD
+LOAD1, 1, 3.0
+LOAD2, 1, 2.0
+LOAD2, 2, 1.0
+LOAD2, 3, 1.0
+*END STEP
+*STEP
+*STATIC
+*CLOAD
+LOAD1, 1, 6.0
+LOAD2, 3, -2.0
+*END STEP
