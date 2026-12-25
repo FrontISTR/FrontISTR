@@ -37,6 +37,21 @@ function(AppendListTests rootdir list_in TEST_TARGETS)
   set(TEST_TARGETS "${TMPLIST}" PARENT_SCOPE)
 endfunction(AppendListTests)
 
+# Set the linker of a unit test with a Fortran main program that links hecmw
+function(SetFortranMainLinker target)
+  # ifx and nvfortran add the C main of a Fortran program only when they link it, and without
+  # this a C++ library that hecmw links (Trilinos ML) makes CMake link with the C++ compiler.
+  # Fujitsu frt adds its own main, and another comes with the C and C++ runtimes when they were
+  # detected with --linkfortran, so the test links with the C++ compiler as fistr1 does. The C++
+  # compiler adds the C main of a Fortran program only with --linkfortran.
+  if(CMAKE_Fortran_COMPILER_ID STREQUAL "Fujitsu")
+    set_target_properties(${target} PROPERTIES LINKER_LANGUAGE "CXX")
+    target_link_options(${target} PRIVATE --linkfortran)
+  else()
+    set_target_properties(${target} PROPERTIES LINKER_LANGUAGE "Fortran")
+  endif()
+endfunction(SetFortranMainLinker)
+
 set(parallels serial)
 IF(WITH_MPI)
   list(APPEND parallels mpi)
