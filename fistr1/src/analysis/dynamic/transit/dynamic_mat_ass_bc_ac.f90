@@ -27,7 +27,7 @@ contains
     type(fstr_param)                     :: fstrPARAM !< analysis control parameters
     type(hecmwST_ebc)                    :: hecEBC !< prescribed displacements to be imposed after the MPC processing
     real(kind=kreal)                     :: t_curr
-    integer, optional :: iter
+    integer :: iter
 
     integer(kind=kint) :: ig0, ig, ityp, NDOF, iS0, iE0, ik, in, idofS, idofE, idof
     integer(kind=kint) :: flag_u, grpid
@@ -65,17 +65,10 @@ contains
         in = hecMESH%node_group%grp_item(ik)
         do idof = idofS, min(idofE, NDOF)
 
-          if( present(iter) ) then   ! increment
-            if( iter>1 ) then
-              RHS = 0.d0
-            else
-              RHS =              &
-                + b2*fstrDYNAMIC%VEL (NDOF*in-(NDOF-idof),1)    &
-                + b3*fstrDYNAMIC%ACC (NDOF*in-(NDOF-idof),1)    &
-                + b4*RHS0
-            endif
+          if( iter>1 ) then   ! increment
+            RHS = 0.d0
           else
-            RHS =    fstrDYNAMIC%DISP(NDOF*in-(NDOF-idof),1)    &
+            RHS =              &
               + b2*fstrDYNAMIC%VEL (NDOF*in-(NDOF-idof),1)    &
               + b3*fstrDYNAMIC%ACC (NDOF*in-(NDOF-idof),1)    &
               + b4*RHS0

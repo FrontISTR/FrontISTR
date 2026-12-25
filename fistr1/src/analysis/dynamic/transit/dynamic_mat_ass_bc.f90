@@ -27,7 +27,7 @@ contains
     type(fstr_param)                     :: fstrPARAM !< analysis control parameters
     type(hecmwST_ebc)                    :: hecEBC !< prescribed displacements to be imposed after the MPC processing
     real(kind=kreal)                     :: t_curr
-    integer, optional                    :: iter
+    integer                              :: iter
 
     integer(kind=kint) :: ig0, ig, ityp, NDOF, iS0, iE0, ik, in, idofS, idofE, idof, iframe
 
@@ -39,7 +39,6 @@ contains
     type(tRotInfo)     :: rinfo
     real(kind=kreal)   :: ccoord(3), cdiff(3), cdiff0(3)
     real(kind=kreal)   :: cdisp(3), cddisp(3)
-    real(kind=kreal)   :: rotation_factor
     integer(kind=kint) :: ntdof
     !
     ndof = hecMAT%NDOF
@@ -55,18 +54,14 @@ contains
       if( .not. fstr_isBoundaryActive( fstrSOLID, grpid, cstep ) ) cycle
       RHS  = fstrSOLID%BOUNDARY_ngrp_val(ig0)
 
-      if( present(iter) ) then
-        if( iter>1 ) then
-          RHS=0.d0
-        else
-          f_t1 = RHS
-          call fstr_get_amplitude_dyn(hecMESH, fstrSOLID, fstrDYNAMIC, ig0, t_curr-fstrDYNAMIC%t_delta, f_t1, flag_u)
-          f_t = RHS
-          call fstr_get_amplitude_dyn(hecMESH, fstrSOLID, fstrDYNAMIC, ig0, t_curr, f_t, flag_u)
-          RHS = f_t - f_t1
-        endif
+      if( iter>1 ) then
+        RHS=0.d0
       else
-        call fstr_get_amplitude_dyn(hecMESH, fstrSOLID, fstrDYNAMIC, ig0, t_curr, RHS, flag_u)
+        f_t1 = RHS
+        call fstr_get_amplitude_dyn(hecMESH, fstrSOLID, fstrDYNAMIC, ig0, t_curr-fstrDYNAMIC%t_delta, f_t1, flag_u)
+        f_t = RHS
+        call fstr_get_amplitude_dyn(hecMESH, fstrSOLID, fstrDYNAMIC, ig0, t_curr, f_t, flag_u)
+        RHS = f_t - f_t1
       endif
 
       ityp = fstrSOLID%BOUNDARY_ngrp_type(ig0)
@@ -119,17 +114,7 @@ contains
       cdiff0 = 0.d0
       cddisp = 0.d0
 
-      if( present(iter) ) then
-        if( iter > 1 ) then
-          rotation_factor = 0.d0  ! No additional rotation for subsequent iterations
-        else
-          rotation_factor = 1.0d0  ! Use the rotation vector as-is (already contains increment)
-        endif
-      else
-        rotation_factor = 1.0d0  ! Use the rotation vector as-is
-      endif
-
-      if( rotation_factor > 0.d0 ) then
+      if( iter<=1 ) then
         ig = rinfo%conds(rid)%center_ngrp_id
         do idof = 1, ntdof
           ccoord(idof) = hecmw_ngrp_get_totalvalue(hecMESH, ig, 3, idof, hecMESH%node)
@@ -144,7 +129,7 @@ contains
       iE0 = hecMESH%node_group%grp_index(ig  )
       do ik = iS0, iE0
         in = hecMESH%node_group%grp_item(ik)
-        if( rotation_factor > 0.d0 ) then
+        if( iter<=1 ) then
           cdiff0(1:ntdof) = hecMESH%node(3*(in-1)+1:3*(in-1)+ntdof) &
             + fstrSOLID%unode(ndof*(in-1)+1:ndof*(in-1)+ntdof) - ccoord(1:ntdof)
           cdiff(1:3) = cdiff0(1:3)

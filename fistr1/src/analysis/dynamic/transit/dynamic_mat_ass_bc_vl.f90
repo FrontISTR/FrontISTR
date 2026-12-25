@@ -99,7 +99,7 @@ contains
     type(hecmwST_ebc)                    :: hecEBC !< prescribed displacements to be imposed after the MPC processing
     real(kind=kreal)                     :: t_curr
 
-    integer, optional :: iter
+    integer :: iter
 
     integer(kind=kint) :: ig0, ig, ityp, NDOF, iS0, iE0, ik, in, idofS, idofE, idof, ntdof
     integer(kind=kint) :: flag_u, grpid
@@ -161,17 +161,10 @@ contains
         in = hecMESH%node_group%grp_item(ik)
         do idof = idofS, min(idofE, NDOF)
 
-          if( present(iter) ) then   ! increment
-            if( iter>1 ) then
-              RHS = 0.d0
-            else
-              RHS =              &
-                + b2*fstrDYNAMIC%VEL (NDOF*in-(NDOF-idof),1)     &
-                + b3*fstrDYNAMIC%ACC (NDOF*in-(NDOF-idof),1)     &
-                + b4*RHS0
-            endif
+          if( iter>1 ) then   ! increment
+            RHS = 0.d0
           else
-            RHS = fstrDYNAMIC%DISP(NDOF*in-(NDOF-idof),1)     &
+            RHS =              &
               + b2*fstrDYNAMIC%VEL (NDOF*in-(NDOF-idof),1)     &
               + b3*fstrDYNAMIC%ACC (NDOF*in-(NDOF-idof),1)     &
               + b4*RHS0
@@ -207,18 +200,11 @@ contains
         call cross_product(omega, wvec, vnode)
         vnode(1:3) = (wvec(1:3) + b4*vnode(1:3))/(1.d0 + b4*b4*dot_product(omega, omega))
         do idof = 1, ntdof
-          if( present(iter) ) then
-            if( iter>1 ) then
-              RHS = 0.d0
-            else
-              RHS = b2*fstrDYNAMIC%VEL(NDOF*in-(NDOF-idof),1)   &
-                + b3*fstrDYNAMIC%ACC(NDOF*in-(NDOF-idof),1)     &
-                + b4*vnode(idof)
-            endif
+          if( iter>1 ) then
+            RHS = 0.d0
           else
-            RHS = fstrDYNAMIC%DISP(NDOF*in-(NDOF-idof),1)       &
-              + b2*fstrDYNAMIC%VEL(NDOF*in-(NDOF-idof),1)       &
-              + b3*fstrDYNAMIC%ACC(NDOF*in-(NDOF-idof),1)       &
+            RHS = b2*fstrDYNAMIC%VEL(NDOF*in-(NDOF-idof),1)   &
+              + b3*fstrDYNAMIC%ACC(NDOF*in-(NDOF-idof),1)     &
               + b4*vnode(idof)
           endif
           call hecmw_ebc_set(hecEBC, in, idof, RHS)
