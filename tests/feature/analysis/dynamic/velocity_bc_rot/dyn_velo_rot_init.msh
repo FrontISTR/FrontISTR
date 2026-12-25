@@ -1,0 +1,37 @@
+!HEADER
+ TEST MODEL ROTATIONAL INITIAL VELOCITY (DYNAMIC)
+!NODE
+      1,   0.0,   0.0,   0.0
+      2,   1.0,   0.0,   0.0
+      3,   1.0,   1.0,   0.0
+      4,   0.0,   1.0,   0.0
+      5,   0.0,   0.0,   1.0
+      6,   1.0,   0.0,   1.0
+      7,   1.0,   1.0,   1.0
+      8,   0.0,   1.0,   1.0
+      9,   3.0,   0.0,   0.0
+     10,   4.0,   0.0,   0.0
+     11,   4.0,   1.0,   0.0
+     12,   3.0,   1.0,   0.0
+     13,   3.0,   0.0,   1.0
+     14,   4.0,   0.0,   1.0
+     15,   4.0,   1.0,   1.0
+     16,   3.0,   1.0,   1.0
+!ELEMENT, TYPE=361
+      1,  1,  2,  3,  4,  5,  6,  7,  8
+      2,  9, 10, 11, 12, 13, 14, 15, 16
+!NGROUP, NGRP=CENTER
+ 3,
+!NGROUP, NGRP=OTHER
+ 9,
+!NGROUP, NGRP=BOX1, GENERATE
+ 1, 8, 1
+!NGROUP, NGRP=BOX2, GENERATE
+ 9, 16, 1
+!MATERIAL, NAME=MAT1, ITEM=2
+!ITEM=1, SUBITEM=2
+ 1.00000000E+02, 3.00000000E-01
+!ITEM=2, SUBITEM=1
+ 1.00000000E-03
+!SECTION, TYPE=SOLID, EGRP=ALL, MATERIAL=MAT1
+1.0

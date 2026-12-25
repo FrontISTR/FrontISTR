@@ -1,0 +1,65 @@
+###############################################
+## Dynamic implicit analysis: boundary groups switched by !STEP
+##   A column of 4 hexes, finite deformation, 2 or more Newton
+##   iterations in each increment.
+##   Step 1 activates BOUNDARY 1 to 4, step 2 BOUNDARY 1 and 5.
+##     GRPID=2 (!BOUNDARY, ROT_CENTER)  rotates the top about the z-axis
+##                                      through node 17 by 0.2 rad/s
+##     GRPID=3 (!VELOCITY)              z velocity of the nodes at z = 1
+##     GRPID=4 (!ACCELERATION)          y acceleration of the nodes at z = 2
+##     GRPID=5 (!VELOCITY, ROT_CENTER)  spins the nodes at z = 3 about the
+##                                      z-axis through node 13
+##   Check at the end of step 1 (result 10):
+##     u = R(0.2)*(x - x_17) - (x - x_17) at the top, v_z = 0.05 at z = 1
+##     and a_y = 0.1 at z = 2. The increment is imposed only once
+##     although the iterations are repeated.
+##   Check at the end of step 2 (result 20):
+##     v = w x (x + u - x_13 - u_13) at z = 3. GRPID=2 to 4 do not act:
+##     changing RAMP after t = 1 or their values in step 2 has no effect.
+###############################################
+!VERSION
+ 3
+!SOLUTION, TYPE=DYNAMIC, NONLINEAR
+!DYNAMIC
+ 1 , 1
+ 0.0, 2.0, 20, 0.1
+ 0.5, 0.25
+ 1, 1, 0.0, 0.0
+ 100, 1, 100
+ 1, 1, 1, 1, 1, 1
+!AMPLITUDE, NAME=RAMP
+ 0.0, 0.0, 2.0, 2.0
+!BOUNDARY, GRPID=1
+ FIX, 1, 3, 0.0
+!BOUNDARY, ROT_CENTER=CENTER4, GRPID=2, AMP=RAMP
+ TOP, 3, 3, 0.2
+!VELOCITY, TYPE=TRANSIT, GRPID=3
+ LAYER1, 3, 3, 0.05
+!ACCELERATION, TYPE=TRANSIT, GRPID=4
+ LAYER2, 2, 2, 0.1
+!VELOCITY, TYPE=TRANSIT, ROT_CENTER=CENTER3, GRPID=5
+ LAYER3, 3, 3, -0.3
+!MATERIAL, NAME=MAT1
+!ELASTIC
+ 1.00000000E+02, 3.00000000E-01
+!DENSITY
+ 1.00000000E+00
+!SOLVER,METHOD=CG,PRECOND=1,ITERLOG=NO,TIMELOG=NO
+ 500000, 2
+ 1.00e-08, 1.00, 0.0
+!STEP, SUBSTEPS=10, CONVERG=1.0e-6
+ 0.1, 1.0
+ BOUNDARY, 1
+ BOUNDARY, 2
+ BOUNDARY, 3
+ BOUNDARY, 4
+!STEP, SUBSTEPS=10, CONVERG=1.0e-6
+ 0.1, 1.0
+ BOUNDARY, 1
+ BOUNDARY, 5
+!WRITE,RESULT,FREQUENCY=10
+!OUTPUT_RES
+ DISP,ON
+ VEL,ON
+ ACC,ON
+!END
