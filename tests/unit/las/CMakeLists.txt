@@ -5,9 +5,7 @@
 
 # The test uses the modules of hecmw, which are written to its binary directory.
 add_executable(las_unit_matvec test_matvec.F90)
-# ifx and nvfortran add the C main of a Fortran program only when they link it, and without
-# this a C++ library that hecmw links (Trilinos ML) makes CMake link with the C++ compiler.
-set_target_properties(las_unit_matvec PROPERTIES LINKER_LANGUAGE "Fortran")
+SetFortranMainLinker(las_unit_matvec)
 target_link_libraries(las_unit_matvec PRIVATE hecmw)
 target_include_directories(las_unit_matvec PRIVATE ${FrontISTR_INCLUDE_DIRS} ${hecmw_BINARY_DIR})
 target_compile_definitions(las_unit_matvec PRIVATE ${FrontISTR_DEFINITIONS})
