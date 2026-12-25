@@ -305,6 +305,7 @@ contains
     call fstr_check_reduced_inputs(hecMESH, fstrSOLID)
     call fstr_check_ndof4_inputs(hecMESH, p%PARAM%solution_type)
     call fstr_check_shell_gauss_output(hecMESH, fstrSOLID)
+    call fstr_check_output_items(hecMESH, fstrSOLID, p%PARAM%solution_type)
     call fstr_check_secopt_inputs(hecMESH, p%PARAM%solution_type)
     call fstr_mat_resolve_recyclepre( hecMESH, P%MAT, fstrPARAM, fstrDYNAMIC )
     if( p%PARAM%solution_type==kstSTATIC .or. p%PARAM%solution_type==kstDYNAMIC .or.   &
@@ -1127,6 +1128,39 @@ contains
       call hecmw_abort(hecmw_comm_get_comm())
     enddo
   end subroutine fstr_check_shell_gauss_output
+
+  !> Turn off, with a warning, the output items whose values no routine computes
+  subroutine fstr_check_output_items(hecMESH, fstrSOLID, solution_type)
+    type(hecmwST_local_mesh), intent(in) :: hecMESH
+    type(fstr_solid), intent(inout) :: fstrSOLID
+    integer(kind=kint), intent(in) :: solution_type
+    character(len=11), parameter :: card(3:4) = (/ '!OUTPUT_RES', '!OUTPUT_VIS' /)
+    integer(kind=kint) :: i, j
+    character(len=40)  :: models
+    character(len=160) :: msg
+
+    if( solution_type /= kstSTATIC .and. solution_type /= kstDYNAMIC .and. solution_type /= kstSTATICEIGEN ) return
+    do i = 3, 4
+      do j = 1, fstrSOLID%output_ctrl(i)%outinfo%num_items
+        if( .not.fstrSOLID%output_ctrl(i)%outinfo%on(j) ) cycle
+        select case( j )
+        case( 19:26 )   ! PRINC_* and PRINCV_*
+          if( hecMESH%n_dof /= 2 .and. hecMESH%n_dof /= 6 ) cycle
+          write(models,'(a,i0,a)') ' for models with ', hecMESH%n_dof, ' DOF per node'
+        case( 29 )      ! YIELD_RATIO
+          models = ''
+        case default
+          cycle
+        end select
+        fstrSOLID%output_ctrl(i)%outinfo%on(j) = .false.
+        if( hecMESH%my_rank /= 0 ) cycle
+        msg = ' ### Warning: '//card(i)//' : '//trim(fstrSOLID%output_ctrl(i)%outinfo%keyWord(j))// &
+          ' is not computed'//trim(models)//' and is skipped'
+        write(*,'(a)') trim(msg)
+        write(ILOG,'(a)') trim(msg)
+      enddo
+    enddo
+  end subroutine fstr_check_output_items
 
   subroutine fstr_check_secopt_inputs(hecMESH, solution_type)
     type(hecmwST_local_mesh), intent(in) :: hecMESH
