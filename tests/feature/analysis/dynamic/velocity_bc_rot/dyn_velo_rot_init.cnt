@@ -1,0 +1,61 @@
+########################################################
+## Dynamic implicit analysis: rotational initial velocity
+##   Two free boxes. BOX1 gets the initial velocity of the
+##   rotation wz = 0.1 rad/s about the z-axis through node 3
+##   (!VELOCITY, TYPE=INITIAL, ROT_CENTER=CENTER), and BOX2
+##   that of a translation vx = 0.05.
+##   The groups of GRPID=2, all on BOX2, are not active in
+##   step 1 and must not change the initial values.
+##   Check: at t = 0, v0 = w x (x - x_center) in BOX1 and
+##   v0 = (0.05, 0, 0) in BOX2. These fields have no
+##   infinitesimal strain, so that in this linear analysis
+##   v = v0, u = v0*t and the acceleration is 0.
+########################################################
+!VERSION
+ 3
+!SOLUTION, TYPE=DYNAMIC
+!DYNAMIC
+ 1 , 1
+ 0.0, 1.0, 10, 0.1
+ 0.5, 0.25
+ 1, 1, 0.0, 0.0
+ 100, 1, 100
+ 1, 1, 1, 1, 1, 1
+###################################
+#####   BOUNDARY CONDITIONS   #####
+###################################
+!VELOCITY, TYPE=INITIAL, ROT_CENTER=CENTER, GRPID=1
+ BOX1, 3, 3, 0.1
+!VELOCITY, TYPE=INITIAL, GRPID=1
+ BOX2, 1, 1, 0.05
+!VELOCITY, TYPE=INITIAL, ROT_CENTER=OTHER, GRPID=2
+ BOX2, 1, 1, 0.2
+!VELOCITY, TYPE=INITIAL, GRPID=2
+ BOX2, 3, 3, 0.3
+!BOUNDARY, GRPID=2
+ BOX2, 1, 1, 0.1
+!ACCELERATION, TYPE=INITIAL, GRPID=2
+ BOX2, 2, 2, 1.0
+###################################
+#####         MATERIAL        #####
+###################################
+!MATERIAL, NAME=MAT1
+!ELASTIC
+ 1.00000000E+02, 3.00000000E-01
+!DENSITY
+ 1.00000000E-03
+###################################
+#####       SOLVER CONTROL    #####
+###################################
+!SOLVER,METHOD=CG,PRECOND=1,ITERLOG=NO,TIMELOG=NO
+ 500000, 2
+ 1.00e-08, 1.00, 0.0
+!STEP, SUBSTEPS=10
+0.1, 1.0, 1.0E-3, 0.1
+BOUNDARY, 1
+!WRITE,RESULT,FREQUENCY=5
+!OUTPUT_RES
+ DISP,ON
+ VEL,ON
+ ACC,ON
+!END
