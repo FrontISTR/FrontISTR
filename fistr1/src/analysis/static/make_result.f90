@@ -2086,7 +2086,8 @@ contains
     ! (slip if any master rank slipped, else stick); nodes with round-off-zero force keep the
     ! scanned state (FREE right after separation). Limited to the mortar slave nodes that hold a
     ! multiplier (the corner nodes): the midside nodes of a second-order face have no friction
-    ! state, and CONT_NFORCE is also written on master nodes and by the NODE-SURF path. Runs before the parallel
+    ! state and take that of their corner nodes after the parallel assembly, and CONT_NFORCE is
+    ! also written on master nodes and by the NODE-SURF path. Runs before the parallel
     ! contact-value assembly so that rank-local force and state are compared in the same index
     ! space; the existing max-assembly of CONT_STATE then heals boundary nodes.
     if( associated(fstrSOLID%CONT_STATE) .and. associated(fstrSOLID%CONT_NFORCE) ) then
@@ -2149,6 +2150,7 @@ contains
       if( paraContactFlag .and. .not. updated(4)) then
         call fstr_setup_parancon_contactvalue(hecMESH,1,fstrSOLID%CONT_STATE,2)
       end if
+      call update_midside_contact_state( hecMESH, fstrSOLID )
       updated(4) = .true.
     endif
 

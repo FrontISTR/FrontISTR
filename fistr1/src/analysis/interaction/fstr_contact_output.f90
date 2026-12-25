@@ -22,6 +22,7 @@ module m_fstr_contact_output
   public :: calc_contact_traction
   public :: fstr_setup_parancon_contactvalue
   public :: update_contact_state_vectors
+  public :: update_midside_contact_state
 
 contains
 
@@ -375,5 +376,28 @@ contains
     enddo
 
   end subroutine update_contact_state_vectors
+
+  !> Contact state of the midside nodes of the second-order slave faces of the SURF-SURF pairs, which carry no
+  !> multiplier: the larger of the states of the two corner nodes. A midside node is then in contact when one of
+  !> them is, as its contact traction is their mean. CONT_STATE must be gathered over the ranks beforehand.
+  subroutine update_midside_contact_state( hecMESH, fstrSOLID )
+    type( hecmwST_local_mesh ), intent(in) :: hecMESH    !< type mesh
+    type(fstr_solid), intent(inout)        :: fstrSOLID  !< type fstr_solid
+
+    integer(kind=kint) :: i, j, sgrp_id, iS, iE, n_mid
+    integer(kind=kint), allocatable :: midside(:,:)
+
+    do i = 1, fstrSOLID%n_contacts
+      if( fstrSOLID%contacts(i)%method /= CONTACTS2S ) cycle
+      sgrp_id = fstrSOLID%contacts(i)%surf_id1_sgrp
+      iS = hecMESH%surf_group%grp_index(sgrp_id-1) + 1
+      iE = hecMESH%surf_group%grp_index(sgrp_id  )
+      call get_midside_nodes( hecMESH, hecMESH%surf_group%grp_item(2*iS-1:2*iE), n_mid, midside )
+      do j = 1, n_mid
+        fstrSOLID%CONT_STATE(midside(1,j)) = maxval( fstrSOLID%CONT_STATE(midside(2:3,j)) )
+      enddo
+    enddo
+
+  end subroutine update_midside_contact_state
 
 end module m_fstr_contact_output
