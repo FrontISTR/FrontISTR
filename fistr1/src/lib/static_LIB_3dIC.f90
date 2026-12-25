@@ -26,7 +26,7 @@ contains
     use mMechGauss
     use m_MatMatrix
     use m_common_struct
-    use m_static_LIB_3d, only: GEOMAT_C3, Cal_Bmat_C3, Add_Bmat_TL_C3, Cal_BNmat_C3, Cal_Smat_C3
+    use m_static_LIB_3d, only: Cal_Bmat_C3, Add_Bmat_TL_C3, Add_Stiff_C3
 
     !---------------------------------------------------------------------
 
@@ -47,17 +47,15 @@ contains
 
     integer(kind=kint) :: flag
     integer(kind=kint), parameter :: ndof = 3
-    real(kind=kreal) :: D(6, 6), B(6, ndof*(nn+3)), DB(6, ndof*(nn+3))
+    real(kind=kreal) :: D(6, 6), B(6, ndof*(nn+3))
     real(kind=kreal) :: gderiv(nn+3, 3)
     real(kind=kreal) :: xj(9, 9), jacobian(3, 3), inverse(3, 3)
     real(kind=kreal) :: tmpstiff((nn+3)*3, (nn+3)*3), tmpk(nn*3, 9)
-    real(kind=kreal) :: det, wg, elem(3, nn), mat(6, 6)
-    integer(kind=kint) :: i, j, LX
+    real(kind=kreal) :: det, wg, elem(3, nn)
+    integer(kind=kint) :: LX
     integer(kind=kint) :: serr
     real(kind=kreal) :: naturalCoord(3), unode(3, nn+3)
     real(kind=kreal) :: gdispderiv(3, 3), coordsys(3, 3)
-    real(kind=kreal) :: Smat(9, 9)
-    real(kind=kreal) :: BN(9, ndof*(nn+3)), SBN(9, ndof*(nn+3))
     real(kind=kreal) :: spfunc(nn), temp
 
     !---------------------------------------------------------------------
@@ -101,11 +99,6 @@ contains
       temp = dot_product( temperature, spfunc )
       call MatlMatrix( gausses(LX), D3, D, time, tincr, coordsys, temp )
 
-      if( flag == UPDATELAG ) then
-        call GEOMAT_C3( gausses(LX)%stress, mat )
-        D(:, :) = D(:, :)-mat
-      endif
-
       ! -- Derivative of shape function of incompatible mode --
       !     [ -2*a   0,   0   ]
       !     [   0,  -2*b, 0   ]
@@ -121,25 +114,7 @@ contains
         gdispderiv(1:ndof,1:ndof) = matmul( unode(1:ndof, 1:nn+3), gderiv(1:nn+3, 1:ndof) )
         call Add_Bmat_TL_C3( nn+3, gderiv, gdispderiv, B )
       end if
-
-      DB(1:6, 1:(nn+3)*ndof) = matmul( D, B(1:6, 1:(nn+3)*ndof) )
-      do  j=1,(nn+3)*ndof
-        do i=1,(nn+3)*ndof
-          tmpstiff(i, j) = tmpstiff(i, j)+dot_product( B(:, i), DB(:, j) )*wg
-        enddo
-      enddo
-
-      ! calculate the stress matrix ( TOTAL LAGRANGE METHOD )
-      if( flag == TOTALLAG .OR. flag == UPDATELAG ) then
-        call Cal_BNmat_C3( nn+3, gderiv, BN )
-        call Cal_Smat_C3( gausses(LX)%stress, Smat )
-        SBN(1:9, 1:(nn+3)*ndof) = matmul( Smat(1:9, 1:9), BN(1:9, 1:(nn+3)*ndof) )
-        do j=1,(nn+3)*ndof
-          do i=1,(nn+3)*ndof
-            tmpstiff(i, j) = tmpstiff(i, j)+dot_product( BN(:, i), SBN(:, j) )*wg
-          enddo
-        enddo
-      end if
+      call Add_Stiff_C3( flag, nn+3, gderiv, B, D, gausses(LX)%stress, wg, tmpstiff )
 
     end do
 

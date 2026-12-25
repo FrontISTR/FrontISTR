@@ -28,7 +28,7 @@ contains
     use mMechGauss
     use m_MatMatrix
     use m_common_struct
-    use m_static_LIB_3d, only: GEOMAT_C3, Add_Bmat_TL_C3, Cal_BNmat_C3, Cal_Smat_C3
+    use m_static_LIB_3d, only: Add_Bmat_TL_C3, Add_Stiff_C3
 
     !---------------------------------------------------------------------
 
@@ -48,15 +48,13 @@ contains
 
     integer(kind=kint) :: flag
     integer(kind=kint), parameter :: ndof = 3
-    real(kind=kreal) :: D(6, 6),B(6, ndof*nn),DB(6, ndof*nn)
-    real(kind=kreal) :: gderiv(nn, 3),mat(6, 6)
+    real(kind=kreal) :: D(6, 6),B(6, ndof*nn)
+    real(kind=kreal) :: gderiv(nn, 3)
     real(kind=kreal) :: det, wg, temp, spfunc(nn)
-    integer(kind=kint) :: i, j, LX, serr
+    integer(kind=kint) :: j, LX, serr
     real(kind=kreal) :: naturalCoord(3)
     real(kind=kreal) :: gdispderiv(3, 3)
-    real(kind=kreal) :: Bbar(nn, 3)
-    real(kind=kreal) :: Smat(9, 9), elem(3, nn)
-    real(kind=kreal) :: BN(9, ndof*nn), SBN(9, ndof*nn)
+    real(kind=kreal) :: Bbar(nn, 3), elem(3, nn)
     real(kind=kreal) :: B4, B6, B8, coordsys(3, 3)
 
     !---------------------------------------------------------------------
@@ -91,11 +89,6 @@ contains
       temp = dot_product( temperature, spfunc )
       call MatlMatrix( gausses(LX), D3, D, time, tincr, coordsys, temp )
 
-      if( flag == UPDATELAG ) then
-        call GEOMAT_C3( gausses(LX)%stress, mat )
-        D(:, :) = D(:, :)-mat
-      endif
-
       wg = getWeight(etype, LX)*det
       B(1:6, 1:nn*ndof) = 0.0D0
       do j = 1, nn
@@ -127,24 +120,7 @@ contains
         call Add_Bmat_TL_C3( nn, gderiv, gdispderiv, B )
       end if
 
-      DB(1:6, 1:nn*ndof) = matmul( D, B(1:6, 1:nn*ndof) )
-      do j=1,nn*ndof 
-        do i=1,nn*ndof
-          stiff(i, j) = stiff(i, j)+dot_product( B(:, i), DB(:, j) )*wg
-        end do
-      end do
-
-      ! calculate the initial stress matrix
-      if( flag == TOTALLAG .or. flag == UPDATELAG ) then
-        call Cal_BNmat_C3( nn, gderiv, BN )
-        call Cal_Smat_C3( gausses(LX)%stress, Smat )
-        SBN(1:9, 1:nn*ndof) = matmul( Smat(1:9, 1:9), BN(1:9, 1:nn*ndof) )
-        do j=1,nn*ndof
-          do i=1,nn*ndof
-            stiff(i, j) = stiff(i, j)+dot_product( BN(:, i), SBN(:, j) )*wg
-          end do
-        end do
-      end if
+      call Add_Stiff_C3( flag, nn, gderiv, B, D, gausses(LX)%stress, wg, stiff )
 
     end do ! gauss loop
 

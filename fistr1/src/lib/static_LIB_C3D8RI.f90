@@ -12,8 +12,7 @@ module m_static_LIB_C3D8RI
 
   use hecmw, only : kint, kreal
   use elementInfo
-  use m_static_LIB_3d, only: GEOMAT_C3, Cal_Bmat_C3, Add_Bmat_TL_C3, Cal_BNmat_C3, Cal_Smat_C3, Update_Stress3D, &
-    & Cal_Thermal_expansion_C3
+  use m_static_LIB_3d, only: Cal_Bmat_C3, Add_Bmat_TL_C3, Add_Stiff_C3, Update_Stress3D, Cal_Thermal_expansion_C3
   use m_static_LIB_hourglass
 
   implicit none
@@ -81,15 +80,13 @@ contains
     type(tSolidQuad) :: quad
     integer(kind=kint) :: flag
     integer(kind=kint), parameter :: ndof = 3
-    real(kind=kreal) :: D(6, 6), B(6, NDOF*nn), DB(6, NDOF*nn)
-    real(kind=kreal) :: gderiv(nn, 3), mat(6, 6)
+    real(kind=kreal) :: D(6, 6), B(6, NDOF*nn)
+    real(kind=kreal) :: gderiv(nn, 3)
     real(kind=kreal) :: det, wg
-    integer(kind=kint) :: i, j, LX, serr
+    integer(kind=kint) :: LX, serr
     real(kind=kreal) :: temp, naturalCoord(3)
     real(kind=kreal) :: spfunc(nn), gdispderiv(3, 3)
-    real(kind=kreal) :: coordsys(3, 3)
-    real(kind=kreal) :: Smat(9, 9), elem(3, nn)
-    real(kind=kreal) :: BN(9, NDOF*nn), SBN(9, NDOF*nn)
+    real(kind=kreal) :: coordsys(3, 3), elem(3, nn)
 
     !---------------------------------------------------------------------
 
@@ -120,37 +117,13 @@ contains
       temp = dot_product(temperature, spfunc)
       call MatlMatrix( gausses(LX), D3, D, time, tincr, coordsys, temp )
 
-      if( flag == UPDATELAG ) then
-        call GEOMAT_C3( gausses(LX)%stress, mat )
-        D(:, :) = D(:, :)-mat
-      endif
-
       wg = quad%weights(LX)*det
       call Cal_Bmat_C3( nn, gderiv, B )
       if( flag == TOTALLAG ) then
         gdispderiv(1:ndof, 1:ndof) = matmul( u(1:ndof, 1:nn), gderiv(1:nn, 1:ndof) )
         call Add_Bmat_TL_C3( nn, gderiv, gdispderiv, B )
       end if
-
-      DB(1:6, 1:nn*ndof) = matmul( D, B(1:6, 1:nn*ndof) )
-      do j=1,nn*ndof
-        do i=1,nn*ndof
-          stiff(i, j) = stiff(i, j)+dot_product( B(:, i),  DB(:, j) )*WG
-        enddo
-      enddo
-
-      ! calculate the stress matrix ( TOTAL LAGRANGE METHOD )
-      if( flag == TOTALLAG .OR. flag==UPDATELAG ) then
-        call Cal_BNmat_C3( nn, gderiv, BN )
-        call Cal_Smat_C3( gausses(LX)%stress, Smat )
-        SBN(1:9, 1:nn*ndof) = matmul( Smat(1:9, 1:9),  BN(1:9, 1:nn*ndof) )
-        do j=1,nn*ndof
-          do i=1,nn*ndof
-            stiff(i, j) = stiff(i, j)+dot_product( BN(:, i),  SBN(:, j) )*WG
-          enddo
-        enddo
-
-      end if
+      call Add_Stiff_C3( flag, nn, gderiv, B, D, gausses(LX)%stress, wg, stiff )
 
     enddo ! gauss loop
 

@@ -20,7 +20,7 @@ contains
     use mMechGauss
     use m_MatMatrix
     use m_common_struct
-    use m_static_LIB_3d, only: GEOMAT_C3, Cal_Bmat_C3, Add_Bmat_TL_C3, Cal_BNmat_C3, Cal_Smat_C3
+    use m_static_LIB_3d, only: Cal_Bmat_C3, Add_Bmat_TL_C3, Add_Stiff_C3
 
     integer(kind=kint), intent(in)  :: etype                   !< element type
     integer(kind=kint), intent(in)  :: nn                      !< number of elemental nodes
@@ -37,14 +37,12 @@ contains
 
     integer(kind=kint) :: flag
     integer(kind=kint), parameter :: ndof = 3
-    real(kind=kreal) :: d(6, 6), b(6, ndof*nn), db(6, ndof*nn)
-    real(kind=kreal) :: gderiv(nn, 3), mat(6, 6)
+    real(kind=kreal) :: d(6, 6), b(6, ndof*nn)
+    real(kind=kreal) :: gderiv(nn, 3)
     real(kind=kreal) :: det, wg, temp, spfunc(nn)
     integer(kind=kint) :: lx, serr
     real(kind=kreal) :: naturalcoord(3), coordsys(3, 3)
-    real(kind=kreal) :: gdispderiv(3, 3)
-    real(kind=kreal) :: smat(9, 9), elem(3, nn)
-    real(kind=kreal) :: bn(9, ndof*nn), sbn(9, ndof*nn)
+    real(kind=kreal) :: gdispderiv(3, 3), elem(3, nn)
     integer(kind=kint) :: na_p, nb_p
     integer(kind=kint) :: isize, jsize
     real(kind=kreal) :: stiff_up(3*nn, nn_p)
@@ -96,12 +94,6 @@ contains
         call MatlMatrix_up( gausses(lx), D3, d, d2, alpha_inv, g, time, tincr, coordsys )
       end if
 
-      ! Updated Lagrangian : material tangent correction with the Cauchy stress
-      if( flag == UPDATELAG ) then
-        call GEOMAT_C3( gausses(lx)%stress, mat )
-        d(:, :) = d(:, :)-mat
-      end if
-
       wg = getWeight( etype, lx )*det
 
       call Cal_Bmat_C3( nn, gderiv, b )
@@ -110,27 +102,8 @@ contains
         call Add_Bmat_TL_C3( nn, gderiv, gdispderiv, b )
       end if
 
-      db(1:6, 1:3*nn) = matmul( d(1:6, 1:6), b(1:6, 1:3*nn) )
-
       ! [ Kuu ] matrix
-      do jsize = 1, 3*nn
-        do isize = 1, 3*nn
-          stiff(isize, jsize) = stiff(isize, jsize)+wg*dot_product( b(:, isize), db(:, jsize) )
-        end do
-      end do
-
-      ! calculate the initial stress matrix (Total/Updated Lagrangian)
-      if( flag == TOTALLAG .or. flag == UPDATELAG ) then
-        call Cal_BNmat_C3( nn, gderiv, bn )
-        call Cal_Smat_C3( gausses(lx)%stress, smat )
-        sbn(1:9, 1:3*nn) = matmul( smat(1:9, 1:9), bn(1:9, 1:3*nn) )
-
-        do jsize = 1, 3*nn
-          do isize = 1, 3*nn
-            stiff(isize, jsize) = stiff(isize, jsize)+wg*dot_product( bn(:, isize), sbn(:, jsize) )
-          end do
-        end do
-      end if
+      call Add_Stiff_C3( flag, nn, gderiv, b, d, gausses(lx)%stress, wg, stiff )
 
       do isize = 1, 3*nn
         bd2(isize) = dot_product( b(:, isize), d2(:) )

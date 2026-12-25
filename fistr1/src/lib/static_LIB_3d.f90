@@ -126,6 +126,47 @@ contains
     end do
   end subroutine Cal_Smat_C3
 
+  !> Add the material and the initial stress stiffness of a quadrature point
+  subroutine Add_Stiff_C3( flag, nn, gderiv, B, D, stress, wg, stiff )
+    use mMaterial, only: TOTALLAG, UPDATELAG
+    integer(kind=kint), intent(in)  :: flag          !< INFINITESIMAL, TOTALLAG or UPDATELAG
+    integer(kind=kint), intent(in)  :: nn            !< number of nodes, including the incompatible modes if any
+    real(kind=kreal), intent(in)    :: gderiv(:,:)   !< derivative of the shape functions, for the initial stress stiffness
+    real(kind=kreal), intent(in)    :: B(6, 3*nn)
+    real(kind=kreal), intent(in)    :: D(6, 6)       !< material matrix
+    real(kind=kreal), intent(in)    :: stress(6)
+    real(kind=kreal), intent(in)    :: wg            !< weight of the quadrature point
+    real(kind=kreal), intent(inout) :: stiff(:,:)
+
+    integer(kind=kint) :: i, j
+    real(kind=kreal)   :: Dgeo(6, 6), mat(6, 6), DB(6, 3*nn)
+    real(kind=kreal)   :: Smat(9, 9), BN(9, 3*nn), SBN(9, 3*nn)
+
+    Dgeo(:, :) = D(:, :)
+    if( flag == UPDATELAG ) then
+      call GEOMAT_C3( stress, mat )
+      Dgeo(:, :) = Dgeo(:, :)-mat
+    end if
+
+    DB(1:6, 1:3*nn) = matmul( Dgeo, B(1:6, 1:3*nn) )
+    do j = 1, 3*nn
+      do i = 1, 3*nn
+        stiff(i, j) = stiff(i, j)+dot_product( B(:, i), DB(:, j) )*wg
+      end do
+    end do
+
+    if( flag == TOTALLAG .or. flag == UPDATELAG ) then
+      call Cal_BNmat_C3( nn, gderiv, BN )
+      call Cal_Smat_C3( stress, Smat )
+      SBN(1:9, 1:3*nn) = matmul( Smat(1:9, 1:9), BN(1:9, 1:3*nn) )
+      do j = 1, 3*nn
+        do i = 1, 3*nn
+          stiff(i, j) = stiff(i, j)+dot_product( BN(:, i), SBN(:, j) )*wg
+        end do
+      end do
+    end if
+  end subroutine Add_Stiff_C3
+
 
   !=====================================================================*
   !>  This subroutine calculate stiff matrix of general solid elements
@@ -163,15 +204,13 @@ contains
     type(tSolidQuad) :: quad
     integer(kind=kint) :: flag
     integer(kind=kint), parameter :: ndof = 3
-    real(kind=kreal) :: D(6, 6), B(6, NDOF*nn), DB(6, NDOF*nn)
-    real(kind=kreal) :: gderiv(nn, 3), mat(6, 6)
+    real(kind=kreal) :: D(6, 6), B(6, NDOF*nn)
+    real(kind=kreal) :: gderiv(nn, 3)
     real(kind=kreal) :: det, wg
-    integer(kind=kint) :: i, j, LX, serr
+    integer(kind=kint) :: LX, serr
     real(kind=kreal) :: temp, naturalCoord(3)
     real(kind=kreal) :: spfunc(nn), gdispderiv(3, 3)
-    real(kind=kreal) :: coordsys(3, 3)
-    real(kind=kreal) :: Smat(9, 9), elem(3, nn)
-    real(kind=kreal) :: BN(9, NDOF*nn), SBN(9, NDOF*nn)
+    real(kind=kreal) :: coordsys(3, 3), elem(3, nn)
 
     !---------------------------------------------------------------------
 
@@ -202,37 +241,13 @@ contains
       temp = dot_product(temperature, spfunc)
       call MatlMatrix( gausses(LX), D3, D, time, tincr, coordsys, temp )
 
-      if( flag == UPDATELAG ) then
-        call GEOMAT_C3( gausses(LX)%stress, mat )
-        D(:, :) = D(:, :)-mat
-      endif
-
       wg = quad%weights(LX)*det
       call Cal_Bmat_C3( nn, gderiv, B )
       if( flag == TOTALLAG ) then
         gdispderiv(1:ndof, 1:ndof) = matmul( u(1:ndof, 1:nn), gderiv(1:nn, 1:ndof) )
         call Add_Bmat_TL_C3( nn, gderiv, gdispderiv, B )
       end if
-
-      DB(1:6, 1:nn*ndof) = matmul( D, B(1:6, 1:nn*ndof) )
-      do j=1,nn*ndof 
-        do i=1,nn*ndof
-          stiff(i, j) = stiff(i, j)+dot_product( B(:, i),  DB(:, j) )*WG
-        enddo
-      enddo
-
-      ! calculate the stress matrix ( TOTAL LAGRANGE METHOD )
-      if( flag == TOTALLAG .OR. flag==UPDATELAG ) then
-        call Cal_BNmat_C3( nn, gderiv, BN )
-        call Cal_Smat_C3( gausses(LX)%stress, Smat )
-        SBN(1:9, 1:nn*ndof) = matmul( Smat(1:9, 1:9),  BN(1:9, 1:nn*ndof) )
-        do j=1,nn*ndof
-          do i=1,nn*ndof
-            stiff(i, j) = stiff(i, j)+dot_product( BN(:, i),  SBN(:, j) )*WG
-          enddo
-        enddo
-
-      end if
+      call Add_Stiff_C3( flag, nn, gderiv, B, D, gausses(LX)%stress, wg, stiff )
 
     enddo ! gauss loop
 

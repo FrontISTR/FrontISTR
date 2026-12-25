@@ -296,15 +296,12 @@ contains
 
     integer(kind=kint) :: flag
     integer(kind=kint), parameter :: ndof = 3
-    real(kind=kreal) :: D(6, 6), B(6, NDOF*nn), DB(6, NDOF*nn)
-    real(kind=kreal) :: gderiv(nn, 3), mat(6, 6), det
-    real(kind=kreal) :: wg
-    integer(kind=kint) :: i, j, serr
+    real(kind=kreal) :: D(6, 6), B(6, NDOF*nn)
+    real(kind=kreal) :: gderiv(nn, 3), det
+    integer(kind=kint) :: serr
     real(kind=kreal) :: temp
     real(kind=kreal) :: gdispderiv(3, 3)
     real(kind=kreal) :: coordsys(3, 3)
-    real(kind=kreal) :: Smat(9, 9)
-    real(kind=kreal) :: BN(9, NDOF*nn), SBN(9, NDOF*nn)
     real(kind=kreal) :: gderiv1(nn,3)
 
     !---------------------------------------------------------------------
@@ -351,37 +348,12 @@ contains
       call MatlMatrix( gausses(1), D3, D, time, tincr, coordsys, temp, hdflag=1 )
     end if
 
-    if( flag == UPDATELAG ) then
-      call GEOMAT_C3( gausses(1)%stress, mat )
-      D(:, :) = D(:, :)-mat
-    endif
-
-    wg = det
     call Cal_Bmat_C3( nn, gderiv, B )
     if( flag == TOTALLAG ) then
       gdispderiv(1:ndof, 1:ndof) = matmul( u(1:ndof, 1:nn), gderiv(1:nn, 1:ndof) )
       call Add_Bmat_TL_C3( nn, gderiv, gdispderiv, B )
     end if
-
-    DB(1:6, 1:nn*ndof) = matmul( D, B(1:6, 1:nn*ndof) )
-    do j=1,nn*ndof 
-      do i=1,nn*ndof
-        stiff(i, j) = stiff(i, j)+dot_product( B(:, i),  DB(:, j) )*WG
-      enddo
-    enddo
-
-    ! calculate the stress matrix ( TOTAL LAGRANGE METHOD )
-    if( flag == TOTALLAG .OR. flag==UPDATELAG ) then
-      call Cal_BNmat_C3( nn, gderiv, BN )
-      call Cal_Smat_C3( gausses(1)%stress, Smat )
-      SBN(1:9, 1:nn*ndof) = matmul( Smat(1:9, 1:9),  BN(1:9, 1:nn*ndof) )
-      do j=1,nn*ndof
-        do i=1,nn*ndof
-          stiff(i, j) = stiff(i, j)+dot_product( BN(:, i),  SBN(:, j) )*WG
-        end do
-      end do
-
-    end if
+    call Add_Stiff_C3( flag, nn, gderiv, B, D, gausses(1)%stress, det, stiff )
 
   end subroutine
 
