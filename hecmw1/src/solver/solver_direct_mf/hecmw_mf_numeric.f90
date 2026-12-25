@@ -52,6 +52,7 @@ module hecmw_mf_numeric
   public :: hecmw_mf_numeric_finalize
   public :: hecmw_mf_numeric_admis_bcast
   public :: MF_BLR_ETA
+  public :: MF_PAR_ROWS
 
   !> default pivot threshold: entries of L are bounded by 1/u
   real(kind=kreal), parameter :: MF_PIVOT_U = 0.01d0

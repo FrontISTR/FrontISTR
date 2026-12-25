@@ -7,7 +7,8 @@
 !>
 !> Each case builds the symbolic structure (relax 0 or >0), the numeric factor with a given
 !> tile size, solves for a random right hand side, and checks the relative residual and that the
-!> stored factor entries match the symbolic estimate.
+!> stored factor entries match the symbolic estimate. A case marked large must have a front of
+!> at least MF_PAR_ROWS rows, which more than one thread factors with parallel loops.
 program test_mf_numeric
   use hecmw_util
   use hecmw_ordering
@@ -35,15 +36,17 @@ program test_mf_numeric
   call run_case('grid3d_d3_relax_t4096', 3,  9,  8, 7, 3, 'metis',    5, 4096)
   call run_case('chain_d2_relax_t8',     1, 50,  1, 1, 2, 'identity', 8, 8)
   call run_case('single_node_d3',        1,  1,  1, 1, 3, 'identity', 0, 8)
+  call run_case('grid3d_d3_large_t64',   3, 12, 12, 12, 3, 'metis',   5, 64, large=.true.)
 
   write(*,'(a,i0,a,i0)') 'test_mf_numeric: failed ', nfail, ' of ', ntest
   if (nfail > 0) stop 1
 
 contains
 
-  subroutine run_case(name, dim, nx, ny, nz, ndof, ordering, relax, tile)
+  subroutine run_case(name, dim, nx, ny, nz, ndof, ordering, relax, tile, large)
     character(len=*), intent(in) :: name, ordering
     integer(kind=kint), intent(in) :: dim, nx, ny, nz, ndof, relax, tile
+    logical, intent(in), optional :: large
     type(hecmwST_mf_graph) :: graph
     type(hecmwST_mf_symbolic) :: sym
     type(hecmwST_mf_factor) :: fct
@@ -52,9 +55,11 @@ contains
     real(kind=kreal), allocatable :: r(:)
     integer(kind=kint) :: n, i, ierr
     real(kind=kreal) :: resid
-    logical :: ok
+    logical :: ok, want_large
 
     ntest = ntest + 1
+    want_large = .false.
+    if (present(large)) want_large = large
     call make_grid(dim, nx, ny, nz, n, xadj, adjncy)
     allocate(nd(n), perm(n), invp(n))
     nd(1:n) = ndof
@@ -75,6 +80,10 @@ contains
     call hecmw_mf_symbolic_build(graph, perm, relax, sym)
     call hecmw_mf_numeric_init(graph, sym, tile, .false., 0, fct)
     ok = .true.
+    if (want_large .and. sym%max_front < MF_PAR_ROWS) then
+      write(*,'(a,a,a,i0)') '  ', name, ': no front is large enough for the parallel loops, max_front = ', sym%max_front
+      ok = .false.
+    endif
     if (fct%factor_nnz /= sym%factor_nnz) then
       write(*,'(a,a,a,i0,a,i0)') '  ', name, ': stored factor entries ', fct%factor_nnz, ' vs symbolic ', sym%factor_nnz
       ok = .false.
