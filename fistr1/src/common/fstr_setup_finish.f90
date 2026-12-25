@@ -294,6 +294,7 @@ contains
 
     call fstr_check_material_inputs(hecMESH, fstrSOLID)
     call fstr_check_explicit_step_inputs(fstrSOLID, fstrDYNAMIC, p%PARAM%solution_type)
+    call fstr_check_dynamic_displacements(hecMESH, fstrSOLID, fstrDYNAMIC, p%PARAM%solution_type)
     call fstr_check_freq_damping_inputs(fstrSOLID, P%FREQ, fstrDYNAMIC, p%PARAM%solution_type)
     call fstr_check_curing_inputs(hecMESH, fstrSOLID, fstrPARAM)
     call fstr_check_TRANSFORM( hecMESH, fstrSOLID, fstrPARAM, P%FREQ )
@@ -893,6 +894,99 @@ contains
       call fstr_abort( HECMW_EXIT_MODEL )
     enddo
   end subroutine fstr_check_explicit_step_inputs
+
+  !> The implicit dynamic analysis imposes the change of !BOUNDARY in each increment, so a value given at the start of
+  !> a step must be 0, the value at the end of the last step, or the displacement by the changes in the steps before.
+  !> The restarted analysis is not checked, since its input does not have the conditions before the restart, nor are
+  !> the fluid elements, whose unknowns are not displacements.
+  subroutine fstr_check_dynamic_displacements(hecMESH, fstrSOLID, fstrDYNAMIC, solution_type)
+    type(hecmwST_local_mesh), intent(in) :: hecMESH
+    type(fstr_solid), intent(in) :: fstrSOLID
+    type(fstr_dynamic), intent(in) :: fstrDYNAMIC
+    integer(kind=kint), intent(in) :: solution_type
+    integer(kind=kint) :: istep, in, idof, ndof
+    real(kind=kreal), allocatable :: val(:,:), last(:,:), disp(:,:)
+    logical, allocatable :: given(:,:)
+    character(len=16) :: rot, cval, cstart
+    character(len=512) :: msg
+
+    if( solution_type /= kstDYNAMIC ) return
+    if( fstrDYNAMIC%idx_eqa == 11 .or. fstrDYNAMIC%idx_resp /= 1 ) return
+    if( fstrDYNAMIC%restart_nout < 0 .or. hecMESH%n_dof == 4 ) return
+
+    ndof = hecMESH%n_dof
+    allocate( val(ndof+3,hecMESH%n_node), last(ndof+3,hecMESH%n_node), disp(ndof+3,hecMESH%n_node) )
+    allocate( given(ndof+3,hecMESH%n_node) )
+    last(:,:) = 0.d0
+    disp(:,:) = 0.d0
+    do istep = 1, fstrSOLID%nstep_tot
+      call fstr_boundary_values( hecMESH, fstrSOLID, istep, fstrSOLID%step_ctrl(istep)%starttime, val, given )
+      do in = 1, hecMESH%n_node
+        do idof = 1, ndof+3
+          if( val(idof,in) == 0.d0 ) cycle
+          if( dabs(val(idof,in) - last(idof,in)) <= 1.d-4*dabs(val(idof,in)) ) cycle
+          if( dabs(val(idof,in) - disp(idof,in)) <= 1.d-4*dabs(val(idof,in)) ) cycle
+          rot = ''
+          if( idof > ndof ) rot = ', ROT_CENTER'
+          write(cval,'(1pe12.4)') val(idof,in)
+          cstart = '0'
+          if( dabs(disp(idof,in)) > 1.d-6*dabs(val(idof,in)) ) write(cstart,'(1pe12.4)') disp(idof,in)
+          write(msg,'(3a,i0,a,i0,3a,i0,3a)') '### Error: !BOUNDARY', trim(rot), ' : node ', hecMESH%global_node_ID(in), &
+            ', dof ', merge(idof-ndof, idof, idof>ndof), ' has the value ', trim(adjustl(cval)), &
+            ' at the start of step ', istep, '. The implicit dynamic analysis imposes only the change from that time;'// &
+            ' specify by AMP an amplitude with which the value starts from ', trim(adjustl(cstart)), ' at that time'
+          call fstr_setup_util_err_stop( trim(msg) )
+        enddo
+      enddo
+      if( istep == fstrSOLID%nstep_tot ) exit
+      call fstr_boundary_values( hecMESH, fstrSOLID, istep, fstrSOLID%step_ctrl(istep+1)%starttime, last, given )
+      disp(:,:) = merge( disp(:,:) + last(:,:) - val(:,:), 0.d0, given(:,:) )
+    enddo
+    deallocate( val, last, disp, given )
+  end subroutine fstr_check_dynamic_displacements
+
+  !> Values of !BOUNDARY acting in a step at the given time: the dofs of each node, and then the rotation vector of
+  !> ROT_CENTER. The last card given to a dof is used, as in the analysis. The dofs without a card are 0.
+  subroutine fstr_boundary_values(hecMESH, fstrSOLID, istep, time, val, given)
+    type(hecmwST_local_mesh), intent(in) :: hecMESH
+    type(fstr_solid), intent(in) :: fstrSOLID
+    integer(kind=kint), intent(in) :: istep
+    real(kind=kreal), intent(in) :: time
+    real(kind=kreal), intent(out) :: val(:,:) !< (hecMESH%n_dof+3, hecMESH%n_node)
+    logical, intent(out) :: given(:,:)        !< whether a card is given to the dof
+    integer(kind=kint) :: ig0, ig, ik, iamp, idof, idofS, idofE, ndof
+    real(kind=kreal) :: v, vmax
+
+    ndof = hecMESH%n_dof
+    val(:,:) = 0.d0
+    given(:,:) = .false.
+    do ig0 = 1, fstrSOLID%BOUNDARY_ngrp_tot
+      if( .not. fstr_isBoundaryActive( fstrSOLID, fstrSOLID%BOUNDARY_ngrp_GRPID(ig0), istep ) ) cycle
+      v = fstrSOLID%BOUNDARY_ngrp_val(ig0)
+      iamp = fstrSOLID%BOUNDARY_ngrp_amp(ig0)
+      if( iamp > 0 ) then
+        vmax = maxval( dabs(hecMESH%amp%amp_val(hecMESH%amp%amp_index(iamp-1)+1:hecMESH%amp%amp_index(iamp))) )
+        if( hecMESH%amp%amp_type_value(iamp) == HECMW_AMP_TYPEVAL_RELATIVE ) vmax = vmax*dabs(v)
+        call hecmw_get_amplitude_value( hecMESH%amp, iamp, time, v )
+        ! the start time is the sum of the step times, so 0 of the amplitude may come with a rounding error
+        if( dabs(v) <= 1.d-6*vmax ) v = 0.d0
+      endif
+      idofS = fstrSOLID%BOUNDARY_ngrp_type(ig0)/10
+      idofE = fstrSOLID%BOUNDARY_ngrp_type(ig0) - 10*idofS
+      ig = fstrSOLID%BOUNDARY_ngrp_ID(ig0)
+      do ik = hecMESH%node_group%grp_index(ig-1) + 1, hecMESH%node_group%grp_index(ig)
+        do idof = idofS, idofE
+          if( fstrSOLID%BOUNDARY_ngrp_rotID(ig0) > 0 ) then
+            val(ndof+mod(idof-1,3)+1, hecMESH%node_group%grp_item(ik)) = v
+            given(ndof+mod(idof-1,3)+1, hecMESH%node_group%grp_item(ik)) = .true.
+          else if( idof <= ndof ) then
+            val(idof, hecMESH%node_group%grp_item(ik)) = v
+            given(idof, hecMESH%node_group%grp_item(ik)) = .true.
+          endif
+        enddo
+      enddo
+    enddo
+  end subroutine fstr_boundary_values
 
   subroutine fstr_check_material_inputs(hecMESH, fstrSOLID)
     implicit none

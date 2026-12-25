@@ -1,8 +1,8 @@
 #########################################################################
 ## !TRANSFORM, TYPE=R in implicit dynamic analysis on the cube rotated ##
 ## by Q: rollers in local axes, a prescribed displacement along local  ##
-## axis 1 of X1 with an amplitude not 0 at t = 0, and a load in local  ##
-## components. The result is Q u of the unrotated cube.                ##
+## axis 1 of X1 with an amplitude that starts from 0, and a load in    ##
+## local components. The result is Q u of the unrotated cube.          ##
 #########################################################################
 !VERSION
  3
