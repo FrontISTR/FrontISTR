@@ -1,0 +1,30 @@
+#  !ELEMENT_ACTIVATION in transient heat conduction. XMIN is fixed at 100 and the
+#  initial temperature is 0. BORN is inactive until t=0.5 and active from t=0.75
+#  (AMP0). ALIVE is active and DEAD is inactive in all the steps.
+#  The nodes that belong to no active element keep their temperature: those at x=3
+#  of the second bar stay 0. No heat passes BORN until t=0.5, so the nodes at x=2
+#  and x=3 of the first bar stay 0 until then, and rise from t=0.75.
+#  The radiation on the face z=0 of DEAD, whose nodes at x=2 belong to an active
+#  element too, must not work while DEAD is inactive.
+!SOLUTION, TYPE = HEAT
+!HEAT
+ 0.25, 1.5
+!INITIAL_CONDITION, TYPE = TEMPERATURE
+ ALL, 0.0
+!FIXTEMP
+ XMIN, 100.0
+!RADIATE
+ DEAD, R1, 1.0E-10, 300.0
+!ELEMENT_ACTIVATION, MODE = AMPLITUDE, AMP = AMP0
+ BORN
+!ELEMENT_ACTIVATION, MODE = FIXED, STATE = ON
+ ALIVE
+!ELEMENT_ACTIVATION, MODE = FIXED, STATE = OFF
+ DEAD
+!SOLVER, METHOD = CG, PRECOND = 1, ITERLOG = NO, TIMELOG = NO
+ 10000, 1
+ 1.0E-10, 1.0, 0.0
+!WRITE, RESULT, FREQUENCY = 1
+!OUTPUT_RES
+ ELEMACT, ON
+!END

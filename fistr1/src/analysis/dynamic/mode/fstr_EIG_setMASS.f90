@@ -12,7 +12,8 @@ module m_fstr_EIG_setMASS
 
 contains
 
-  subroutine setMASS(fstrSOLID, hecMESH, hecMAT, fstrEIG)
+  !> Lumped mass of the active elements, or of the inactive ones when of_inactive is .true.
+  subroutine setMASS(fstrSOLID, hecMESH, hecMAT, fstrEIG, of_inactive)
     use hecmw_util
     use m_fstr
     use mMaterial
@@ -22,6 +23,7 @@ contains
     type(hecmwST_local_mesh) :: hecMESH
     type(fstr_solid)         :: fstrSOLID
     type(fstr_eigen)         :: fstrEIG
+    logical, optional, intent(in) :: of_inactive
     integer(kind=kint) :: i, iS, iE, ii, nn, j, jn, jS, k
     integer(kind=kint) :: N, NP, NDOF
     integer(kind=kint) :: icel, ic_type, itype, isect, ihead, sec_opt, cid
@@ -29,8 +31,12 @@ contains
     real(kind=kreal) :: val, surf, chkmass
     real(kind=kreal) :: rho, thick, length
     real(kind=kreal) :: lumped(120), mass(20*6, 20*6), ecoord(3,20)
+    logical :: is_inactive
 
-    if(myrank == 0)then
+    is_inactive = .false.
+    if(present(of_inactive)) is_inactive = of_inactive
+
+    if(myrank == 0 .and. .not. is_inactive)then
       write(IMSG,*)"* mass matrix generation"
     endif
 
@@ -38,7 +44,7 @@ contains
     NP = hecMAT%NP
     NDOF = hecMESH%n_dof
 
-    allocate(fstrEIG%mass(NP*NDOF))
+    if(.not. associated(fstrEIG%mass)) allocate(fstrEIG%mass(NP*NDOF))
     fstrEIG%mass = 0.0d0
     if(allocated(fstrEIG%is_dummy_node)) deallocate(fstrEIG%is_dummy_node)
     allocate(fstrEIG%is_dummy_node(NP))
@@ -57,6 +63,7 @@ contains
       if(ic_type == 881 .or. ic_type == 891) cycle  !skip selective ES/NS smoothed elements (mass uses original 341)
 
       do icel = iS, iE
+        if((fstrSOLID%elements(icel)%elemact_flag == kELACT_INACTIVE) .neqv. is_inactive) cycle
         jS = hecMESH%elem_node_index(icel-1)
         do j = 1, nn
           nodLOCAL(j) = hecMESH%elem_node_item(jS+j)
@@ -188,10 +195,32 @@ contains
     call hecmw_allreduce_R1(hecMESH, chkmass, hecmw_sum)
     fstrEIG%totalmass = chkmass
 
-    if(myrank == 0)then
+    if(myrank == 0 .and. .not. is_inactive)then
       write(IMSG,"(a,1pe12.5)")"** Total mass: ", chkmass
     endif
   end subroutine setMASS
+
+  !> Lumped mass for the transient analysis, which divides by the mass.
+  !> The DOFs without mass of the active elements keep that of the inactive elements.
+  subroutine setMASS_transient(fstrSOLID, hecMESH, hecMAT, fstrEIG)
+    use m_fstr
+    implicit none
+    type(hecmwST_matrix)     :: hecMAT
+    type(hecmwST_local_mesh) :: hecMESH
+    type(fstr_solid)         :: fstrSOLID
+    type(fstr_eigen)         :: fstrEIG
+    type(fstr_eigen)         :: inactive
+    integer(kind=kint)       :: i
+
+    call setMASS(fstrSOLID, hecMESH, hecMAT, fstrEIG)
+    if(fstrSOLID%elemact%ELEMACT_egrp_tot == 0) return
+
+    call setMASS(fstrSOLID, hecMESH, hecMAT, inactive, .true.)
+    do i = 1, size(fstrEIG%mass)
+      if(fstrEIG%mass(i) == 0.0d0) fstrEIG%mass(i) = inactive%mass(i)
+    enddo
+    deallocate(inactive%mass)
+  end subroutine setMASS_transient
 
 end module m_fstr_EIG_setMASS
 

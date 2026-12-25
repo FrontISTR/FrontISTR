@@ -15,6 +15,7 @@ contains
     use m_heat_solve_main
     use m_solve_lineq
     use m_heat_io
+    use m_fstr_elemact
     implicit none
     integer(kind=kint) :: ISTEP, iterALL, i, inod, mnod
     integer(kind=kint) :: total_step
@@ -60,6 +61,8 @@ contains
     endif
 
     if(fstrHEAT%is_steady /= 1 .and. total_step == 1) then
+      if( fstrHEAT%elemact%ELEMACT_egrp_tot>0 ) &
+        &  call fstr_update_elemact_heat( hecMESH, fstrHEAT%elemact, total_time, start_time, fstrSOLID%elements )
       if(fstrPARAM%fg_result==1) then
         call heat_output_result(hecMESH, fstrHEAT, fstrSOLID, 0, total_time)
       end if

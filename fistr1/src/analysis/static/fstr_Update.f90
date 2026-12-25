@@ -336,6 +336,62 @@ contains
     call hecmw_update_R(hecMESH,fstrSOLID%QFORCE,hecMESH%n_node, ndof)
   end subroutine fstr_UpdateNewton
 
+  !> Calculate the internal force at the beginning of an increment, where the temperature and
+  !> the active elements are new and the displacement increment is zero.
+  !> The states of the elements are put back, so that the first stiffness is of the last converged state.
+  subroutine fstr_UpdateInitialQFORCE( hecMESH, hecMAT, fstrSOLID, fstrPARAM, time, tincr )
+    use mMechGauss
+    type (hecmwST_local_mesh)   :: hecMESH   !< mesh information
+    type (hecmwST_matrix)       :: hecMAT    !< linear equation, its solution is cleared here
+    type (fstr_solid)           :: fstrSOLID !< QFORCE is updated here
+    type (fstr_param)           :: fstrPARAM !< parameters
+    real(kind=kreal),intent(in) :: time      !< current time
+    real(kind=kreal),intent(in) :: tincr     !< time increment
+
+    type(tElement), allocatable :: elements_bak(:)
+    integer(kind=kint) :: i, j, ng
+
+    allocate( elements_bak(size(fstrSOLID%elements)) )
+    do i = 1, size(fstrSOLID%elements)
+      if( .not. associated( fstrSOLID%elements(i)%gausses ) ) cycle
+      ng = size( fstrSOLID%elements(i)%gausses )
+      allocate( elements_bak(i)%gausses(ng) )
+      do j = 1, ng
+        elements_bak(i)%gausses(j)%pMaterial => fstrSOLID%elements(i)%gausses(j)%pMaterial
+        call fstr_init_gauss( elements_bak(i)%gausses(j) )
+        call fstr_copy_gauss( fstrSOLID%elements(i)%gausses(j), elements_bak(i)%gausses(j) )
+      enddo
+      call fstr_init_shell_layer_gausses( elements_bak(i), ng, &
+        fstrSOLID%elements(i)%shell_nlayer, fstrSOLID%elements(i)%shell_nthick )
+      call fstr_copy_shell_layer_gausses( fstrSOLID%elements(i), elements_bak(i) )
+      if( associated( fstrSOLID%elements(i)%aux ) ) then
+        allocate( elements_bak(i)%aux(3,3) )
+        elements_bak(i)%aux(:,:) = fstrSOLID%elements(i)%aux(:,:)
+      endif
+      elements_bak(i)%p = fstrSOLID%elements(i)%p
+    enddo
+
+    hecMAT%X = 0.0d0
+    call fstr_UpdateNewton( hecMESH, hecMAT, fstrSOLID, fstrPARAM, time, tincr, 0 )
+
+    do i = 1, size(fstrSOLID%elements)
+      if( .not. associated( fstrSOLID%elements(i)%gausses ) ) cycle
+      do j = 1, size( fstrSOLID%elements(i)%gausses )
+        call fstr_copy_gauss( elements_bak(i)%gausses(j), fstrSOLID%elements(i)%gausses(j) )
+        call fstr_finalize_gauss( elements_bak(i)%gausses(j) )
+      enddo
+      deallocate( elements_bak(i)%gausses )
+      call fstr_copy_shell_layer_gausses( elements_bak(i), fstrSOLID%elements(i) )
+      call fstr_finalize_shell_layer_gausses( elements_bak(i) )
+      if( associated( elements_bak(i)%aux ) ) then
+        fstrSOLID%elements(i)%aux(:,:) = elements_bak(i)%aux(:,:)
+        deallocate( elements_bak(i)%aux )
+      endif
+      fstrSOLID%elements(i)%p = elements_bak(i)%p
+    enddo
+    deallocate( elements_bak )
+  end subroutine fstr_UpdateInitialQFORCE
+
   subroutine fstr_MapStrainEnergy_C3D4_SESNS( hecMESH, fstrSOLID, patch_energy )
     use m_static_LIB_C3D4SESNS, only: Get_EnergyMapInfo_C3D4_SESNS, Map_StrainEnergy_C3D4_SESNS
     type(hecmwST_local_mesh), intent(in) :: hecMESH

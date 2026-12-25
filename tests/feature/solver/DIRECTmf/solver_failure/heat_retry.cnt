@@ -1,6 +1,6 @@
 #  The linear solver fails in the first increment, and the analysis goes on with a shorter one.
-#  Half of the bar is inactive at the times from 7.0 to 9.0, and the rows of its nodes are 0.
-#  The matrix is singular at the first increment 8.0, but not at the halved one 4.0 and at the
+#  The film coefficient of the end of the bar overflows at the times from 7.5 to 8.5, so that the
+#  matrix cannot be factorized at the first increment 8.0. It is 0 at the halved one 4.0 and at the
 #  end time 10.0.
 #  The analysis that starts with the increment 4.0 has no failure and gives the same result.
 !VERSION
@@ -12,8 +12,8 @@
  NALL, 0.0
 !FIXTEMP
  END1, 100.0
-!ELEMENT_ACTIVATION, MODE=AMPLITUDE, AMP=GAP
- HALF
+!FILM, AMP1=GAP
+ 4, F2, 1.0E+300, 50.0
 !WRITE, RESULT
 !SOLVER, METHOD=DIRECTmf, PRECOND=1, ITERLOG=NO, TIMELOG=NO
  1000, 1

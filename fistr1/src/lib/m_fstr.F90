@@ -1128,7 +1128,7 @@ contains
     fstrPARAM%fg_couple_window= 0
 
     ! for restart control
-    fstrPARAM%restart_version = 8
+    fstrPARAM%restart_version = 9
 
     ! for contact analysis
     fstrPARAM%contact_algo = kcaSLagrange  ! default: Standard Lagrange

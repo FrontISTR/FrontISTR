@@ -17,6 +17,8 @@ module m_fstr_Restart
   integer(kind=kint), parameter, private :: restart_version_rules = 7
   !> First restart version that stores the states of the ES/NS smoothing regions.
   integer(kind=kint), parameter, private :: restart_version_smoothing = 8
+  !> First restart version that stores the active or inactive state of the elements.
+  integer(kind=kint), parameter, private :: restart_version_elemact = 9
 
 contains
 
@@ -407,6 +409,102 @@ contains
     enddo
   end subroutine fstr_read_restart_smoothing_state
 
+  !> Whether the control file has !ELEMENT_ACTIVATION, MODE=DAMAGE, whose state depends on the past.
+  logical function fstr_has_damage_elemact(fstrSOLID)
+    type(fstr_solid), intent(in) :: fstrSOLID
+    integer(kind=kint) :: i
+
+    fstr_has_damage_elemact = .false.
+    do i = 1, fstrSOLID%elemact%ELEMACT_egrp_tot
+      if( fstrSOLID%elemact%ELEMACT_egrp_amp(i) > 0 ) cycle
+      if( fstrSOLID%elemact%ELEMACT_egrp_depends(i) /= kELACTD_NONE ) fstr_has_damage_elemact = .true.
+    enddo
+  end function fstr_has_damage_elemact
+
+  !> Store the active or inactive state of the elements after all other states, with GRPID and the elements
+  !> of each group that set it. The index of a group is not stored, as it depends on the control file.
+  subroutine fstr_write_restart_elemact(hecMESH, fstrSOLID, restart_version)
+    type(hecmwST_local_mesh), intent(in) :: hecMESH
+    type(fstr_solid), intent(in) :: fstrSOLID
+    integer(kind=kint), intent(in) :: restart_version
+    integer(kind=kint), allocatable :: flags(:)
+    integer(kind=kint) :: n(1), ngrp(1), head(2), i, ig, is
+
+    if( restart_version < restart_version_elemact ) then
+      if( fstr_has_damage_elemact(fstrSOLID) ) call fstr_restart_abort( &
+        'restart VERSION >= 9 is required for !ELEMENT_ACTIVATION, MODE=DAMAGE.')
+      return
+    endif
+    n(1) = 0
+    if( fstrSOLID%elemact%ELEMACT_egrp_tot > 0 ) n(1) = hecMESH%n_elem
+    call hecmw_restart_add_int(n, 1)
+    if( n(1) == 0 ) return
+    allocate( flags(n(1)) )
+    do i = 1, n(1)
+      flags(i) = fstrSOLID%elements(i)%elemact_flag
+    enddo
+    call hecmw_restart_add_int(flags, n(1))
+    ngrp(1) = fstrSOLID%elemact%ELEMACT_egrp_tot
+    call hecmw_restart_add_int(ngrp, 1)
+    do i = 1, ngrp(1)
+      ig = fstrSOLID%elemact%ELEMACT_egrp_ID(i)
+      is = hecMESH%elem_group%grp_index(ig-1)
+      head(1) = fstrSOLID%elemact%ELEMACT_egrp_GRPID(i)
+      head(2) = hecMESH%elem_group%grp_index(ig) - is
+      call hecmw_restart_add_int(head, 2)
+      if( head(2) > 0 ) call hecmw_restart_add_int(hecMESH%elem_group%grp_item(is+1:is+head(2)), head(2))
+    enddo
+  end subroutine fstr_write_restart_elemact
+
+  !> Restore the active or inactive state of the elements. A file older than version 9 has none.
+  !> Only the elements of the present groups take it: the coefficient of the others is never set.
+  !> Nor do the elements of a GRPID no longer present, as a step that does not use a GRPID makes them active.
+  subroutine fstr_read_restart_elemact(hecMESH, fstrSOLID, file_version)
+    type(hecmwST_local_mesh), intent(in) :: hecMESH
+    type(fstr_solid), intent(inout) :: fstrSOLID
+    integer(kind=kint), intent(in) :: file_version
+    integer(kind=kint), allocatable :: flags(:), items(:)
+    integer(kind=kint) :: n(1), ngrp(1), head(2), ngrp_now, i, ig, ik, icel
+    logical, allocatable :: is_restored(:)
+
+    if( file_version < restart_version_elemact ) then
+      if( fstr_has_damage_elemact(fstrSOLID) ) call fstr_restart_abort( &
+        'restart file has no state of !ELEMENT_ACTIVATION, MODE=DAMAGE. Recreate it with this solver.')
+      return
+    endif
+    call hecmw_restart_read_int(n)
+    if( n(1) == 0 ) return
+    if( n(1) /= hecMESH%n_elem ) &
+      call fstr_restart_abort('The number of elements of the restart file does not match the mesh.')
+    allocate( flags(n(1)), is_restored(n(1)) )
+    call hecmw_restart_read_int(flags)
+
+    is_restored(:) = .false.
+    ngrp_now = fstrSOLID%elemact%ELEMACT_egrp_tot
+    do i = 1, ngrp_now
+      ig = fstrSOLID%elemact%ELEMACT_egrp_ID(i)
+      do ik = hecMESH%elem_group%grp_index(ig-1)+1, hecMESH%elem_group%grp_index(ig)
+        is_restored(hecMESH%elem_group%grp_item(ik)) = .true.
+      enddo
+    enddo
+
+    call hecmw_restart_read_int(ngrp)
+    do i = 1, ngrp(1)
+      call hecmw_restart_read_int(head)
+      if( head(2) == 0 ) cycle
+      allocate( items(head(2)) )
+      call hecmw_restart_read_int(items)
+      if( ngrp_now > 0 ) then
+        if( all( fstrSOLID%elemact%ELEMACT_egrp_GRPID(1:ngrp_now) /= head(1) ) ) is_restored(items(:)) = .false.
+      endif
+      deallocate( items )
+    enddo
+
+    do icel = 1, n(1)
+      if( is_restored(icel) ) fstrSOLID%elements(icel)%elemact_flag = flags(icel)
+    enddo
+  end subroutine fstr_read_restart_elemact
+
   !> Read in restart file
   !----------------------------------------------------------------------*
   subroutine fstr_read_restart(cstep,substep,step_count,ctime,dtime,hecMESH,fstrSOLID,fstrPARAM,contactNode)
@@ -489,6 +587,7 @@ contains
     endif
 
     call fstr_read_restart_smoothing_state(hecMESH, fstrSOLID, restrt_step(4))
+    call fstr_read_restart_elemact(hecMESH, fstrSOLID, restrt_step(4))
     call hecmw_restart_close()
 
     cstep = restrt_step(1)
@@ -631,6 +730,7 @@ contains
     endif
 
     call fstr_write_restart_smoothing_state(hecMESH, fstrSOLID, fstrPARAM%restart_version)
+    call fstr_write_restart_elemact(hecMESH, fstrSOLID, fstrPARAM%restart_version)
     call hecmw_restart_write()
 
   end subroutine fstr_write_restart
@@ -737,6 +837,7 @@ contains
     enddo
 
     call fstr_read_restart_smoothing_state(hecMESH, fstrSOLID, restrt_step(4))
+    call fstr_read_restart_elemact(hecMESH, fstrSOLID, restrt_step(4))
     call hecmw_restart_close()
 
     !--- Restore step info (same logic as static restart) ---
@@ -891,6 +992,7 @@ contains
     enddo
 
     call fstr_write_restart_smoothing_state(hecMESH, fstrSOLID, fstrPARAM%restart_version)
+    call fstr_write_restart_elemact(hecMESH, fstrSOLID, fstrPARAM%restart_version)
     call hecmw_restart_write()
 
   end subroutine fstr_write_restart_dyna_nl
