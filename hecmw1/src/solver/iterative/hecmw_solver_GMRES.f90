@@ -43,6 +43,7 @@ contains
     real(kind=kreal), dimension(:,:),  allocatable :: WW
 
     integer(kind=kint ) :: MAXIT, NREST, NDIR
+    integer(kind=kint), parameter :: NREST_DEFAULT = 40
 
     real   (kind=kreal) :: TOL
 
@@ -86,6 +87,7 @@ contains
     MAXIT  = hecmw_mat_get_iter( hecMAT )
     TOL   = hecmw_mat_get_resid( hecMAT )
     NREST  = hecmw_mat_get_nrest( hecMAT )
+    if (NREST <= 0) NREST = NREST_DEFAULT
     ESTCOND = hecmw_mat_get_estcond( hecMAT )
 
     !C-- No more directions than the unknowns of the whole system are needed. The limit is taken over all

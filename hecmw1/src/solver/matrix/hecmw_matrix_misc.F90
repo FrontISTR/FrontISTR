@@ -293,7 +293,7 @@ contains
     call hecmw_mat_set_precond( hecMAT, 1 )
     call hecmw_mat_set_nset( hecMAT, 0 )
     call hecmw_mat_set_iterpremax( hecMAT, 1 )
-    call hecmw_mat_set_nrest( hecMAT, 10 )
+    call hecmw_mat_set_nrest( hecMAT, 0 )   ! 0 = unset: each iterative solver falls back to its own default
     call hecmw_mat_set_nbfgs( hecMAT, 0 )
     call hecmw_mat_set_scaling( hecMAT, 0 )
     call hecmw_mat_set_iterlog( hecMAT, 0 )
