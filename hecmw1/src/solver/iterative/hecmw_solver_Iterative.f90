@@ -41,7 +41,7 @@ contains
     real(kind=kreal)   :: TIME_setup, TIME_comm, TIME_sol, TR
     real(kind=kreal)   :: time_Ax, time_precond
 
-    integer(kind=kint) :: NREST
+    integer(kind=kint) :: NREST, NCOLOR_IN
     real(kind=kreal)   :: OMEGA
 
     integer(kind=kint) :: auto_sigma_diag
@@ -80,10 +80,13 @@ contains
       auto_sigma_diag= 0
     endif
 
-    ! the control file reaches Rarray without passing through the setter, so the
-    ! range that hecmw_mat_set_omega enforces has to be applied here as well
+    ! the control file reaches Iarray and Rarray without passing through the setters, so the
+    ! ranges that they enforce have to be applied here as well
+    NCOLOR_IN = hecmw_mat_get_ncolor_in(hecMAT)
+    call hecmw_mat_set_ncolor_in(hecMAT, NCOLOR_IN)
     OMEGA     = hecmw_mat_get_omega(hecMAT)
     call hecmw_mat_set_omega(hecMAT, OMEGA)
+    if (auto_sigma_diag.eq.0) call hecmw_mat_set_sigma_diag(hecMAT, SIGMA_DIAG)
 
     !C ERROR CHECK
     call hecmw_solve_check_zerodiag(hecMESH, hecMAT) !C-- ZERO DIAGONAL component

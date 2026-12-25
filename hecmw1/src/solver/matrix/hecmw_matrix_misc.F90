@@ -697,7 +697,12 @@ contains
   subroutine hecmw_mat_set_ncolor_in( hecMAT, ncolor_in )
     type(hecmwST_matrix) :: hecMAT
     integer(kind=kint) :: ncolor_in
-    hecMAT%Iarray(IDX_I_NCOLOR_IN) = ncolor_in
+
+    if( ncolor_in <= 0 ) then
+      hecMAT%Iarray(IDX_I_NCOLOR_IN) = 10
+    else
+      hecMAT%Iarray(IDX_I_NCOLOR_IN) = ncolor_in
+    endif
   end subroutine hecmw_mat_set_ncolor_in
 
   function hecmw_mat_get_maxrecycle_precond( hecMAT )
@@ -859,8 +864,6 @@ contains
       hecMAT%Rarray(IDX_R_SIGMA_DIAG) = -1.d0
     elseif( sigma_diag < 1.d0 ) then
       hecMAT%Rarray(IDX_R_SIGMA_DIAG) = 1.d0
-    elseif( sigma_diag > 2.d0 ) then
-      hecMAT%Rarray(IDX_R_SIGMA_DIAG) = 2.d0
     else
       hecMAT%Rarray(IDX_R_SIGMA_DIAG) = sigma_diag
     endif
