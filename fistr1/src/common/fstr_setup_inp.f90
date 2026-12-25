@@ -2015,7 +2015,8 @@ contains
 
     call fstr_setup_inp_combined_end( P )
     do i = 1, P%MESH%section%n_sect
-      if( P%MESH%section%sect_type(i) /= 2 .and. P%MESH%section%sect_type(i) /= 3 ) cycle
+      if( P%MESH%section%sect_type(i) /= HECMW_SECT_TYPE_SHELL .and. &
+          P%MESH%section%sect_type(i) /= HECMW_SECT_TYPE_BEAM ) cycle
       cid = P%MESH%section%sect_mat_ID_item(i)
       if( P%SOLID%materials(cid)%mtype /= ELASTIC ) call fstr_setup_util_err_stop( '### Error: material '// &
         trim(P%MESH%material%mat_name(cid))//' : a shell or a beam supports only *ELASTIC yet' )

@@ -536,4 +536,297 @@ contains
     count = ie - is + 1
   end subroutine
 
+  !> @brief Retrieve the number of sections
+  !! @param[in] mesh : Mesh handler
+  !! @return The number of sections
+  integer(c_int) function hecmw_api_mesh_n_sect(mesh) &
+    bind(C,name='hecmw_api_mesh_n_sect')
+    implicit none
+    type(c_ptr), value :: mesh
+    type(hecmwST_local_mesh), pointer :: hecMESH
+    call c_f_pointer(cptr=mesh, fptr=hecMESH)
+    hecmw_api_mesh_n_sect = hecMESH%section%n_sect
+  end function
+
+  !> @brief Set section type, option and material ID
+  !! @param[in] mesh : Mesh handler
+  !! @param[in] sectype : Section type
+  !! @param[in] secopt : Section option (auxiliary parameter for the element type)
+  !! @param[in] matid : Material Id
+  !! @remark Call this after hecmw_api_mesh_set_element, which determines the number of sections.
+  !!         The values set for the sections before are discarded.
+  subroutine hecmw_api_mesh_set_section(mesh,sectype,secopt,matid) &
+    bind(C,name='hecmw_api_mesh_set_section')
+    use hecmw_util
+    use hecmw_dist_free_f, only : free_sect
+    implicit none
+    type(c_ptr), value                :: mesh
+    integer(c_int), intent(in)        :: sectype(*)
+    integer(c_int), intent(in)        :: secopt(*)
+    integer(c_int), intent(in)        :: matid(*)
+
+    integer :: i, i_index, r_index, nnn
+    type(hecmwST_local_mesh), pointer :: hecMESH
+
+    call c_f_pointer(cptr=mesh, fptr=hecMESH)
+    call free_sect(hecMESH%section)
+    allocate(hecMESH%section%sect_type(hecMESH%section%n_sect))
+    allocate(hecMESH%section%sect_opt(hecMESH%section%n_sect))
+    allocate(hecMESH%section%sect_orien_ID(hecMESH%section%n_sect))
+    allocate(hecMESH%section%sect_mat_ID_index(0:hecMESH%section%n_sect))
+    allocate(hecMESH%section%sect_I_index(0:hecMESH%section%n_sect))
+    allocate(hecMESH%section%sect_R_index(0:hecMESH%section%n_sect))
+
+    i_index = 0
+    r_index = 0
+    hecMESH%section%sect_mat_ID_index(0) = 0
+    hecMESH%section%sect_I_index(0) = 0
+    hecMESH%section%sect_R_index(0) = 0
+    do i=1,hecMESH%section%n_sect
+      hecMESH%section%sect_mat_ID_index(i) = i
+      hecMESH%section%sect_type(i) = sectype(i)
+      hecMESH%section%sect_opt(i) = secopt(i)
+      hecMESH%section%sect_orien_ID(i) = -1
+      if (sectype(i)==HECMW_SECT_TYPE_SOLID) then
+        r_index = r_index + 1
+      else if(sectype(i)==HECMW_SECT_TYPE_SHELL) then
+        r_index = r_index + 1
+        i_index = i_index + 1
+      else if(sectype(i)==HECMW_SECT_TYPE_BEAM) then
+        r_index = r_index + 7
+      else if(sectype(i)==HECMW_SECT_TYPE_INTERFACE) then
+        r_index = r_index + 4
+      end if
+      hecMESH%section%sect_I_index(i) = i_index
+      hecMESH%section%sect_R_index(i) = r_index
+    end do
+
+    nnn = hecMESH%section%sect_mat_ID_index(hecMESH%section%n_sect)
+    allocate(hecMESH%section%sect_mat_ID_item(nnn))
+    hecMESH%section%sect_mat_ID_item(1:nnn) = matid(1:nnn)
+
+    nnn = hecMESH%section%sect_I_index(hecMESH%section%n_sect)
+    allocate(hecMESH%section%sect_I_item(nnn))
+    hecMESH%section%sect_I_item(:) = 0
+
+    nnn = hecMESH%section%sect_R_index(hecMESH%section%n_sect)
+    allocate(hecMESH%section%sect_R_item(nnn))
+    hecMESH%section%sect_R_item(:) = 0.0d0
+    ! 1.0 is the default of a solid section in a mesh file
+    do i=1,hecMESH%section%n_sect
+      if (sectype(i)==HECMW_SECT_TYPE_SOLID) hecMESH%section%sect_R_item(hecMESH%section%sect_R_index(i)) = 1.0d0
+    end do
+
+  end subroutine
+
+  !> @brief Retrieve section type
+  !! @param[in] mesh : Mesh handler
+  !! @param[in] i : Section Number
+  !! @return Section type
+  integer(c_int) function hecmw_api_mesh_sect_type(mesh,i) &
+    bind(C,name='hecmw_api_mesh_sect_type')
+    implicit none
+    type(c_ptr), value :: mesh
+    integer(c_int), value :: i
+    type(hecmwST_local_mesh), pointer :: hecMESH
+    call c_f_pointer(cptr=mesh, fptr=hecMESH)
+    hecmw_api_mesh_sect_type = hecMESH%section%sect_type(i)
+  end function
+
+  !> @brief Retrieve section option
+  !! @param[in] mesh : Mesh handler
+  !! @param[in] i : Section Number
+  !! @return Section option
+  integer(c_int) function hecmw_api_mesh_sect_opt(mesh,i) &
+    bind(C,name='hecmw_api_mesh_sect_opt')
+    implicit none
+    type(c_ptr), value :: mesh
+    integer(c_int), value :: i
+    type(hecmwST_local_mesh), pointer :: hecMESH
+    call c_f_pointer(cptr=mesh, fptr=hecMESH)
+    hecmw_api_mesh_sect_opt = hecMESH%section%sect_opt(i)
+  end function
+
+  !> @brief Retrieve material id
+  !! @param[in] mesh : Mesh handler
+  !! @param[in] i : Section Number
+  !! @return Material id
+  integer(c_int) function hecmw_api_mesh_sect_mat_ID(mesh,i) &
+    bind(C,name='hecmw_api_mesh_sect_mat_ID')
+    implicit none
+    type(c_ptr), value :: mesh
+    integer(c_int), value :: i
+    type(hecmwST_local_mesh), pointer :: hecMESH
+    call c_f_pointer(cptr=mesh, fptr=hecMESH)
+    hecmw_api_mesh_sect_mat_ID = hecMESH%section%sect_mat_ID_item( &
+      hecMESH%section%sect_mat_ID_index(i) )
+  end function
+
+  !> @brief Set solid section parameter
+  !! @param[in] mesh : Mesh handler
+  !! @param[in] i : Section Number
+  !! @param[in] area : Thickness of 2D elements, or cross sectional area of 1D elements (1.0 if not set)
+  subroutine hecmw_api_mesh_set_solid_section(mesh,i,area) &
+    bind(C,name='hecmw_api_mesh_set_solid_section')
+    implicit none
+    type(c_ptr), value :: mesh
+    integer(c_int), value, intent(in) :: i
+    real(c_double), value, intent(in) :: area
+    integer :: r_index
+    type(hecmwST_local_mesh), pointer :: hecMESH
+    call c_f_pointer(cptr=mesh, fptr=hecMESH)
+    r_index = hecMESH%section%sect_R_index(i)
+    hecMESH%section%sect_R_item(r_index) = area
+  end subroutine
+
+  !> @brief Set shell section parameters
+  !! @param[in] mesh : Mesh handler
+  !! @param[in] i : Section Number
+  !! @param[in] num_integ : Number of integration points in the shell cross-sectional direction
+  !! @param[in] thick : Shell cross section thickness
+  subroutine hecmw_api_mesh_set_shell_section(mesh,i,num_integ,thick) &
+    bind(C,name='hecmw_api_mesh_set_shell_section')
+    implicit none
+    type(c_ptr), value :: mesh
+    integer(c_int), value, intent(in) :: i
+    integer(c_int), value, intent(in) :: num_integ
+    real(c_double), value, intent(in) :: thick
+    integer :: i_index, r_index
+    type(hecmwST_local_mesh), pointer :: hecMESH
+    call c_f_pointer(cptr=mesh, fptr=hecMESH)
+    i_index = hecMESH%section%sect_I_index(i)
+    r_index = hecMESH%section%sect_R_index(i)
+    hecMESH%section%sect_I_item(i_index) = num_integ
+    hecMESH%section%sect_R_item(r_index) = thick
+  end subroutine
+
+  !> @brief Set beam section parameters
+  !! @param[in] mesh : Mesh handler
+  !! @param[in] i : Section Number
+  !! @param[in] vx, vy, vz : Direction cosine of reference axis
+  !! @param[in] area : Area of cross section
+  !! @param[in] iyy, izz : Second moment of cross section
+  !! @param[in] jx : Torsion constant of cross section
+  subroutine hecmw_api_mesh_set_beam_section(mesh,i,vx,vy,vz,area,iyy,izz,jx) &
+    bind(C,name='hecmw_api_mesh_set_beam_section')
+    implicit none
+    type(c_ptr), value :: mesh
+    integer(c_int), value, intent(in) :: i
+    real(c_double), value, intent(in) :: vx,vy,vz,area,iyy,izz,jx
+    integer :: r_index
+    type(hecmwST_local_mesh), pointer :: hecMESH
+    call c_f_pointer(cptr=mesh, fptr=hecMESH)
+    r_index = hecMESH%section%sect_R_index(i)
+    hecMESH%section%sect_R_item(r_index-6) = vx
+    hecMESH%section%sect_R_item(r_index-5) = vy
+    hecMESH%section%sect_R_item(r_index-4) = vz
+    hecMESH%section%sect_R_item(r_index-3) = area
+    hecMESH%section%sect_R_item(r_index-2) = iyy
+    hecMESH%section%sect_R_item(r_index-1) = izz
+    hecMESH%section%sect_R_item(r_index)   = jx
+  end subroutine
+
+  !> @brief Set interface section parameters
+  !! @param[in] mesh : Mesh handler
+  !! @param[in] i : Section Number
+  !! @param[in] thickness : Cross-sectional thickness
+  !! @param[in] gapcon : Gap heat transfer coefficient
+  !! @param[in] gaprad1, gaprad2 : Gap radiant heat transfer factors
+  subroutine hecmw_api_mesh_set_interface_section(mesh,i,thickness,gapcon,gaprad1,gaprad2) &
+    bind(C,name='hecmw_api_mesh_set_interface_section')
+    implicit none
+    type(c_ptr), value :: mesh
+    integer(c_int), value, intent(in) :: i
+    real(c_double), value, intent(in) :: thickness,gapcon,gaprad1,gaprad2
+    integer :: r_index
+    type(hecmwST_local_mesh), pointer :: hecMESH
+    call c_f_pointer(cptr=mesh, fptr=hecMESH)
+    r_index = hecMESH%section%sect_R_index(i)
+    hecMESH%section%sect_R_item(r_index-3) = thickness
+    hecMESH%section%sect_R_item(r_index-2) = gapcon
+    hecMESH%section%sect_R_item(r_index-1) = gaprad1
+    hecMESH%section%sect_R_item(r_index)   = gaprad2
+  end subroutine
+
+  !> @brief Get solid section parameter
+  !! @param[in] mesh : Mesh handler
+  !! @param[in] i : Section Number
+  !! @param[out] area : Thickness of 2D elements, or cross sectional area of 1D elements
+  subroutine hecmw_api_mesh_get_solid_section(mesh,i,area) &
+    bind(C,name='hecmw_api_mesh_get_solid_section')
+    implicit none
+    type(c_ptr), value :: mesh
+    integer(c_int), value :: i
+    real(c_double), intent(out) :: area
+    type(hecmwST_local_mesh), pointer :: hecMESH
+    call c_f_pointer(cptr=mesh, fptr=hecMESH)
+    area = hecMESH%section%sect_R_item(hecMESH%section%sect_R_index(i))
+  end subroutine
+
+  !> @brief Get shell section parameters
+  !! @param[in] mesh : Mesh handler
+  !! @param[in] i : Section Number
+  !! @param[out] num_integ : Number of integration points in the shell cross-sectional direction
+  !! @param[out] thick : Shell cross section thickness
+  subroutine hecmw_api_mesh_get_shell_section(mesh,i,num_integ,thick) &
+    bind(C,name='hecmw_api_mesh_get_shell_section')
+    implicit none
+    type(c_ptr), value :: mesh
+    integer(c_int), value :: i
+    integer(c_int), intent(out) :: num_integ
+    real(c_double), intent(out) :: thick
+    type(hecmwST_local_mesh), pointer :: hecMESH
+    call c_f_pointer(cptr=mesh, fptr=hecMESH)
+    num_integ = hecMESH%section%sect_I_item(hecMESH%section%sect_I_index(i))
+    thick = hecMESH%section%sect_R_item(hecMESH%section%sect_R_index(i))
+  end subroutine
+
+  !> @brief Get beam section parameters
+  !! @param[in] mesh : Mesh handler
+  !! @param[in] i : Section Number
+  !! @param[out] vx, vy, vz : Direction cosine of reference axis
+  !! @param[out] area : Area of cross section
+  !! @param[out] iyy, izz : Second moment of cross section
+  !! @param[out] jx : Torsion constant of cross section
+  subroutine hecmw_api_mesh_get_beam_section(mesh,i,vx,vy,vz,area,iyy,izz,jx) &
+    bind(C,name='hecmw_api_mesh_get_beam_section')
+    implicit none
+    type(c_ptr), value :: mesh
+    integer(c_int), value :: i
+    real(c_double), intent(out) :: vx,vy,vz,area,iyy,izz,jx
+    type(hecmwST_local_mesh), pointer :: hecMESH
+    integer :: index
+    call c_f_pointer(cptr=mesh, fptr=hecMESH)
+    index = hecMESH%section%sect_R_index(i)
+    vx = hecMESH%section%sect_R_item(index-6)
+    vy = hecMESH%section%sect_R_item(index-5)
+    vz = hecMESH%section%sect_R_item(index-4)
+    area = hecMESH%section%sect_R_item(index-3)
+    iyy = hecMESH%section%sect_R_item(index-2)
+    izz = hecMESH%section%sect_R_item(index-1)
+    jx = hecMESH%section%sect_R_item(index)
+  end subroutine
+
+  !> @brief Get interface section parameters
+  !! @param[in] mesh : Mesh handler
+  !! @param[in] i : Section Number
+  !! @param[out] thickness : Cross-sectional thickness
+  !! @param[out] gapcon : Gap heat transfer coefficient
+  !! @param[out] gaprad1, gaprad2 : Gap radiant heat transfer factors
+  subroutine hecmw_api_mesh_get_interface_section(mesh,i,thickness,gapcon,gaprad1,gaprad2) &
+    bind(C,name='hecmw_api_mesh_get_interface_section')
+    implicit none
+    type(c_ptr), value :: mesh
+    integer(c_int), value :: i
+    real(c_double), intent(out) :: thickness,gapcon,gaprad1,gaprad2
+    type(hecmwST_local_mesh), pointer :: hecMESH
+    integer :: index
+    call c_f_pointer(cptr=mesh, fptr=hecMESH)
+    index = hecMESH%section%sect_R_index(i)
+    thickness = hecMESH%section%sect_R_item(index-3)
+    gapcon = hecMESH%section%sect_R_item(index-2)
+    gaprad1 = hecMESH%section%sect_R_item(index-1)
+    gaprad2 = hecMESH%section%sect_R_item(index)
+  end subroutine
+
 end module
