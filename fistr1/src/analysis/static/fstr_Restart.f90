@@ -20,6 +20,8 @@ module m_fstr_Restart
   integer(kind=kint), parameter, private :: restart_version_smoothing = 8
   !> First restart version that stores the active or inactive state of the elements.
   integer(kind=kint), parameter, private :: restart_version_elemact = 9
+  !> First restart version that stores the sum of the incompatible dof of FORM361=IC in updated Lagrange.
+  integer(kind=kint), parameter, private :: restart_version_aux_sum = 10
 
 contains
 
@@ -181,6 +183,24 @@ contains
       call hecmw_restart_read_real(element%aux(:,j))
     enddo
   end subroutine fstr_read_restart_aux
+
+  !> Abort if an older version is asked for, which has no sum of the incompatible dof of the past increments.
+  subroutine fstr_require_aux_sum_restart_version(hecMESH, fstrSOLID, restart_version)
+    type(hecmwST_local_mesh), intent(in) :: hecMESH
+    type(fstr_solid), intent(in) :: fstrSOLID
+    integer(kind=kint), intent(in) :: restart_version
+    integer(kind=kint) :: i, nerr
+
+    if( restart_version >= restart_version_aux_sum ) return
+    nerr = 0
+    do i = 1, hecMESH%n_elem
+      if( .not. associated(fstrSOLID%elements(i)%aux) ) cycle
+      if( size(fstrSOLID%elements(i)%aux, 2) > 3 ) nerr = 1
+    enddo
+    call hecmw_allreduce_I1(hecMESH, nerr, HECMW_MAX)
+    if( nerr > 0 ) call fstr_restart_abort( &
+      'restart VERSION >= 10 is required for FORM361=IC in updated Lagrange.')
+  end subroutine fstr_require_aux_sum_restart_version
 
   !> Write committed nodal shell kinematics and all layer/thickness material histories.
   subroutine fstr_write_restart_shell_state(hecMESH, fstrSOLID)
@@ -705,6 +725,7 @@ contains
     call fstr_require_shell_restart_version(fstrSOLID, fstrPARAM%restart_version)
     if( fstrPARAM%restart_version >= 6 ) call fstr_write_restart_shell_state(hecMESH, fstrSOLID)
     call fstr_write_restart_rules(hecMESH, fstrSOLID, fstrPARAM%restart_version)
+    call fstr_require_aux_sum_restart_version(hecMESH, fstrSOLID, fstrPARAM%restart_version)
 
     do i= 1, hecMESH%n_elem
       if (hecmw_is_etype_link( fstrSOLID%elements(i)%etype )) cycle
@@ -964,6 +985,7 @@ contains
     call fstr_require_shell_restart_version(fstrSOLID, fstrPARAM%restart_version)
     if( fstrPARAM%restart_version >= 6 ) call fstr_write_restart_shell_state(hecMESH, fstrSOLID)
     call fstr_write_restart_rules(hecMESH, fstrSOLID, fstrPARAM%restart_version)
+    call fstr_require_aux_sum_restart_version(hecMESH, fstrSOLID, fstrPARAM%restart_version)
 
     do i= 1, hecMESH%n_elem
       if (hecmw_is_etype_link( fstrSOLID%elements(i)%etype )) cycle
