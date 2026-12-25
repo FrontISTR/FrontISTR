@@ -116,11 +116,12 @@ contains
 
     istat = 0
     ! the direct solvers below report a failure by istat and do not touch these flags;
-    ! the elimination branch overwrites them with its own result
+    ! the elimination branch overwrites them with the result of the eliminated system, and
+    ! reports by istat that the system could not be made
     call hecmw_mat_set_flag_converged(hecMAT, 1)
     call hecmw_mat_set_flag_diverged(hecMAT, 0)
     if( contact_elim==1 )then
-      call solve_LINEQ_contact_elim(hecMESH,hecMAT,hecEBC,is_contact_active)
+      call solve_LINEQ_contact_elim(hecMESH,hecMAT,hecEBC,is_contact_active,istat)
     else
       if( solver_type==1 )then
         write(*,*) 'ERROR: iterative solver without elimination not available in contact analysis'

@@ -20,8 +20,7 @@ module hecmw_precond_SAAMG_comm
   ! HEC-MW convention: go through the comm wrappers, not raw MPI.  Guarded so the
   ! standalone (-DHECMW_SERIAL) keeps the self-contained no-op stubs and needs no
   ! HEC-MW comm layer.
-  use hecmw_util,     only: HECMW_STATUS_SIZE, hecmw_sum, hecmw_max, &
-       hecmw_abort, hecmw_comm_get_comm
+  use hecmw_util,     only: HECMW_STATUS_SIZE, hecmw_sum, hecmw_max
   use m_hecmw_comm_f, only: hecmw_isend_r, hecmw_irecv_r, hecmw_isend_int, &
        hecmw_irecv_int, hecmw_waitall, hecmw_comm_size, hecmw_allgather_int_1, &
        hecmw_alltoall_int, hecmw_allgatherv_int, hecmw_allgatherv_real, &
@@ -32,6 +31,9 @@ module hecmw_precond_SAAMG_comm
   ! mirroring hecmw_solver_SR.F90.  acc_malloc/acc_map_data/acc_free + c_devptr.
   use openacc
 #endif
+#endif
+#ifndef HECMW_SAAMG_STANDALONE
+  use hecmw_util,     only: hecmw_abort, hecmw_comm_get_comm, HECMW_EXIT_INTERNAL, HECMW_EXIT_SOLVER_SETUP
 #endif
   implicit none
 
@@ -84,16 +86,23 @@ contains
   !> Fatal-error termination with a clear message.  Under MPI this is a COLLECTIVE
   !! abort (hecmw_abort -> MPI_Abort) so a setup failure on one rank tears the job
   !! down cleanly instead of a bare `stop` that leaves the other ranks hanging in
-  !! the next collective.  Under HECMW_SERIAL (builds without MPI, including the
-  !! unit tests) it is a plain stop.  Used by the SA-AMG core in place of bare
-  !! `stop` on unrecoverable errors.
-  subroutine hecmw_saamg_abort(msg)
+  !! the next collective.  In the stand-alone build of the unit tests it is a plain
+  !! stop.  Used by the SA-AMG core in place of bare `stop` on unrecoverable errors.
+  subroutine hecmw_saamg_abort(msg, wrong_setting)
     character(len=*), intent(in) :: msg
+    logical, optional, intent(in) :: wrong_setting  !< .true.: the solver settings are to blame (another exit status)
+#ifndef HECMW_SAAMG_STANDALONE
+    integer(kind=kint) :: code
+#endif
     !$omp critical
     write(*,'(a)') '#### SA-AMG fatal error: '//trim(msg)
     !$omp end critical
-#ifndef HECMW_SERIAL
-    call hecmw_abort(hecmw_comm_get_comm())
+#ifndef HECMW_SAAMG_STANDALONE
+    code = HECMW_EXIT_INTERNAL
+    if (present(wrong_setting)) then
+      if (wrong_setting) code = HECMW_EXIT_SOLVER_SETUP
+    end if
+    call hecmw_abort(hecmw_comm_get_comm(), code)
 #else
     stop 1
 #endif
@@ -116,7 +125,8 @@ contains
   subroutine hecmw_saamg_require_lapack(site)
     character(len=*), intent(in) :: site
     call hecmw_saamg_abort('SA-AMG (PRECOND=22) requires a LAPACK-enabled build ['//trim(site)// &
-         ']; rebuild with --with-lapack (setup.sh) or -DWITH_LAPACK=ON (cmake), or select another preconditioner')
+         ']; rebuild with --with-lapack (setup.sh) or -DWITH_LAPACK=ON (cmake), or select another preconditioner', &
+         wrong_setting=.true.)
   end subroutine hecmw_saamg_require_lapack
 
   !> Report a failed allocation (stat /= 0) with a clear message and a collective

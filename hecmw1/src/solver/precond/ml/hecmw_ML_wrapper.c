@@ -599,7 +599,7 @@ void hecmw_ML_wrapper_clear(int *id, int *ierr) {
 
 void hecmw_ML_wrapper_setup(int *id, int *sym, int *Ndof, int *ierr) {
   fprintf(stderr, "ERROR: ML not enabled\n");
-  *ierr = HECMW_ERROR;
+  *ierr = HECMW_EXIT_SOLVER_SETUP;
 }
 void hecmw_ML_wrapper_apply(int *id, double rhs[], int *ierr) {
   fprintf(stderr, "ERROR: ML not enabled\n");

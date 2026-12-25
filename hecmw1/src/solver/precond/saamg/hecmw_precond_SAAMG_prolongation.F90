@@ -79,7 +79,8 @@ contains
       if (rows < m) then
         write(*,'(a,i0,a,i0,a,i0)') 'hecmw_saamg_tentative: aggregate ', k, &
              ' has rows=', rows, ' < m=', m
-        call hecmw_saamg_abort('tentative: aggregate has fewer rows than near-kernel size m')
+        call hecmw_saamg_abort('tentative: aggregate has fewer rows than near-kernel size m '// &
+             '(SA_MinAggSize too small)', wrong_setting=.true.)
       end if
       allocate(bk(rows, m), tau(m))
       do l = 0, nk-1

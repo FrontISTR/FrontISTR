@@ -1,0 +1,22 @@
+#  The bar is fixed only in x, so it can move in y and z and turn about x, and the coarsest matrix
+#  of SA-AMG (PRECOND=22) is singular. Its factorization, by DIRECTmf (the option 4), fails. The
+#  analysis must stop with the status of a solver failure, not with that of an internal error.
+!VERSION
+ 5
+!SOLUTION, TYPE=NLSTATIC
+!SOLVER, METHOD=CG, PRECOND=22, ITERLOG=NO, TIMELOG=NO
+ 2000, 1
+ 1.0e-8, 1.0, 0.0
+ 4
+!BOUNDARY, GRPID=1
+ _PickedSet4, 1, 1, 0.0
+!CLOAD, GRPID=1
+ _PickedSet5, 2, -0.01
+!MATERIAL, NAME=MATERIAL-1
+!ELASTIC
+ 1000.0, 0.3
+!STEP, SUBSTEPS=1, MAXITER=20, CONVERG=1.0E-06
+ 1.0, 1.0
+ BOUNDARY, 1
+ LOAD, 1
+!END

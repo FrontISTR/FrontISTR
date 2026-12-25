@@ -65,11 +65,12 @@ contains
   !> Convert the redundantly gathered coarse operator Ac to the block matrix layout,
   !! run the symbolic analysis (graph, fill-reducing ordering, supernode structure)
   !! and factor: symmetric -> LDL^T, else -> LU (mode follows mat%symmetric).
-  subroutine hecmw_saamg_cmf_setup(Ac, symmetric, cmf)
+  subroutine hecmw_saamg_cmf_setup(Ac, symmetric, cmf, ierr)
     implicit none
     type(hecmwST_saamg_bcsr), intent(in)    :: Ac
     logical,                  intent(in)    :: symmetric
     type(hecmwST_saamg_cmf),  intent(inout) :: cmf
+    integer(kind=kint),       intent(out)   :: ierr   !< /= 0: Ac is singular
 #ifndef HECMW_SAAMG_STANDALONE
     logical :: ok
 
@@ -81,8 +82,9 @@ contains
     cmf%ready = .true.
     call cmf_fill_values(Ac, cmf%mat, ok)   ! ok guaranteed: the pattern was built from this Ac
     call cmf_analyze(cmf)
-    call cmf_factor(cmf)
+    call cmf_factor(cmf, ierr)
 #else
+    ierr = 1
     call cmf_unavailable()
 #endif
   end subroutine hecmw_saamg_cmf_setup
@@ -92,20 +94,22 @@ contains
   !! The gather drops numerically zero entries, so a refreshed operator can (rarely)
   !! carry a block outside the stored pattern; then the symbolic structure is stale
   !! and the backend falls back to a full re-setup.
-  subroutine hecmw_saamg_cmf_refresh(Ac, cmf)
+  subroutine hecmw_saamg_cmf_refresh(Ac, cmf, ierr)
     implicit none
     type(hecmwST_saamg_bcsr), intent(in)    :: Ac
     type(hecmwST_saamg_cmf),  intent(inout) :: cmf
+    integer(kind=kint),       intent(out)   :: ierr   !< /= 0: Ac is singular
 #ifndef HECMW_SAAMG_STANDALONE
     logical :: ok
 
     call cmf_fill_values(Ac, cmf%mat, ok)
     if (.not. ok) then
-      call hecmw_saamg_cmf_setup(Ac, cmf%symmetric, cmf)
+      call hecmw_saamg_cmf_setup(Ac, cmf%symmetric, cmf, ierr)
       return
     end if
-    call cmf_factor(cmf)
+    call cmf_factor(cmf, ierr)
 #else
+    ierr = 1
     call cmf_unavailable()
 #endif
   end subroutine hecmw_saamg_cmf_refresh
@@ -339,20 +343,16 @@ contains
   !> Numeric factorization with the DIRECTmf defaults (no BLR, default pivot
   !! thresholds); LDL^T / LU follows mat%symmetric.  The inertia of an LDL^T
   !! factorization is reported like the dense and MUMPS backends.
-  subroutine cmf_factor(cmf)
+  subroutine cmf_factor(cmf, ierr)
     implicit none
     type(hecmwST_saamg_cmf), intent(inout) :: cmf
-    integer(kind=kint) :: ierr
+    integer(kind=kint),      intent(out)   :: ierr   !< > 0: zero pivot
 
     call hecmw_mf_numeric_factor(cmf%mat, cmf%symb, cmf%fct, ierr)
-    if (ierr /= 0) then
-      if (ierr > 0) then
-        write(*,'(a,i0)') 'hecmw_saamg_cmf: DIRECTmf zero pivot at coarse dof ', cmf%fct%pdof(ierr)
-        call hecmw_saamg_abort('cmf coarsest: factorization failed (singular coarse operator)')
-      else
-        write(*,'(a,i0)') 'hecmw_saamg_cmf: DIRECTmf structural error, ierr=', ierr
-        call hecmw_saamg_abort('cmf coarsest: coarse matrix does not match the symbolic structure')
-      end if
+    if (ierr > 0) return
+    if (ierr < 0) then
+      write(*,'(a,i0)') 'hecmw_saamg_cmf: DIRECTmf structural error, ierr=', ierr
+      call hecmw_saamg_abort('cmf coarsest: coarse matrix does not match the symbolic structure')
     end if
     if (cmf%fct%lu) then
       cmf%n_neg = 0

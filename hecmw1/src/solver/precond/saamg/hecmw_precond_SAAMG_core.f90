@@ -56,6 +56,8 @@ module hecmw_precond_SAAMG_core
   public :: hecmw_saamg_apply
   public :: hecmw_saamg_free
 
+  character(len=*), parameter :: COARSEST_FAILED = 'factorization of the coarsest operator failed (singular?)'
+
   abstract interface
     !> Optional fast fine-level matvec hook: y = A x for the finest operator.  The
     !! FrontISTR backend binds this to HEC-MW's native blocked matvec on hecMAT (so
@@ -1171,7 +1173,9 @@ contains
   !> Build a fully-distributed multilevel SA-AMG hierarchy.  bfine_int is the
   !! near-kernel on internal nodes, built with a GLOBALLY consistent reference
   !! (zero / global centroid) so owner and halo agree on shared nodes.
-  subroutine hecmw_saamg_setup(A, cmt, bfine_int, m, prm, dh, fine_matvec, move_in)
+  !! A matrix from which the hierarchy cannot be made (singular, not positive
+  !! definite, NaN) is returned in ierr, the same on all ranks, with an empty dh.
+  subroutine hecmw_saamg_setup(A, cmt, bfine_int, m, prm, dh, fine_matvec, move_in, ierr)
     type(hecmwST_saamg_bcsr),      intent(inout) :: A   !< moved into the hierarchy if move_in
     type(hecmwST_saamg_comm),      intent(in)  :: cmt
     real(kind=kreal),            intent(in)  :: bfine_int(:,:)
@@ -1180,9 +1184,10 @@ contains
     type(hecmwST_saamg_hier), intent(out) :: dh
     procedure(hecmw_saamg_matvec_if), optional :: fine_matvec  !< fast finest matvec (HEC-MW)
     logical, optional,           intent(in)  :: move_in  !< take ownership of A (move, no copy)
+    integer(kind=kint), optional, intent(out) :: ierr  !< /= 0: failed; if absent, a failure stops the run
     real(kind=kreal), allocatable :: B(:,:), Bnext(:,:)
     real(kind=kreal) :: omega
-    integer(kind=kint) :: l, nglob, ni, nnzg, astat
+    integer(kind=kint) :: l, nglob, ni, nnzg, astat, istat
     logical :: stalled, take_ownership
     real(kind=kreal) :: t0, t5, ts
 
@@ -1210,7 +1215,8 @@ contains
     l = 1
     do
       ts = saamg_wtime()
-      call level_smoother(dh%lev(l), prm, omega)
+      call level_smoother(dh%lev(l), prm, omega, istat)
+      if (istat /= 0) exit
       if (prm%timelog >= 2) call report_time(dh%lev(l)%cmt, l, 'smoother      ', saamg_wtime()-ts)
       nglob = dh%lev(l)%A%n
       call hecmw_saamg_comm_allreduce_sum_int(dh%lev(l)%cmt, nglob)
@@ -1218,14 +1224,14 @@ contains
       ! an aggregated level has the contiguous coarse offsets of a direct coarsest solve), or max depth.
       if ((nglob <= prm%coarse_size .and. l > 1) .or. l == prm%max_level) then
         ts = saamg_wtime()
-        call make_coarsest(dh, l)
+        call make_coarsest(dh, l, istat)
         if (prm%timelog >= 2) call report_time(dh%lev(l)%cmt, l, 'coarsest solve', saamg_wtime()-ts)
         exit
       end if
       call build_coarse_level(dh, l, B, m, omega, nglob, Bnext, stalled)
       if (stalled) then
         ts = saamg_wtime()
-        call make_coarsest(dh, l)
+        call make_coarsest(dh, l, istat)
         if (prm%timelog >= 2) call report_time(dh%lev(l)%cmt, l, 'coarsest solve', saamg_wtime()-ts)
         exit
       end if
@@ -1234,6 +1240,11 @@ contains
     end do
     dh%nlevel = l
     deallocate(B)
+    if (istat /= 0) then
+      call discard_hierarchy(dh, ierr)
+      return
+    end if
+    if (present(ierr)) ierr = 0
 
     ! per-level V-cycle work vectors (x has halo room; rc spans the next level)
     do l = 1, dh%nlevel
@@ -1286,22 +1297,46 @@ contains
 
   !> Build the level-l smoother: block-diagonal D, distributed lambda_max,
   !! Chebyshev coefficients; return the prolongator-smoothing omega.
-  subroutine level_smoother(lev, prm, omega)
+  subroutine level_smoother(lev, prm, omega, ierr)
     type(hecmwST_saamg_dlevel), intent(inout) :: lev
     type(hecmwST_saamg_params), intent(in)    :: prm
     real(kind=kreal),         intent(out)   :: omega
+    integer(kind=kint),       intent(out)   :: ierr   !< /= 0: no smoother for this operator (same on all ranks)
     real(kind=kreal) :: lambda, lambda_hat
+    character(len=16) :: num
+    omega = 0.0d0
     call hecmw_saamg_blockdiag_free(lev%D)
-    call hecmw_saamg_blockdiag_setup(lev%A, lev%D)
+    call hecmw_saamg_blockdiag_setup(lev%A, lev%D, ierr)
+    call share_failure(lev%cmt, ierr, 'singular diagonal block')
+    if (ierr /= 0) return
     lambda = hecmw_saamg_lambda_max(lev%A, lev%cmt, lev%D, prm%lanczos_iter)
-    if (.not. (lambda > 0.0d0)) then
-      write(*,'(a,es12.4)') 'hecmw_saamg level_smoother: lambda_max(D^{-1}A) estimate=', lambda
-      call hecmw_saamg_abort('level_smoother: operator or its block diagonal is not positive definite')
-    end if
+    if (.not. (lambda > 0.0d0)) ierr = 1     ! also for NaN
+    write(num,'(es12.4)') lambda
+    call share_failure(lev%cmt, ierr, 'matrix not positive definite or NaN (estimate of lambda_max(D^{-1}A):'//trim(num)//')')
+    if (ierr /= 0) return
     lambda_hat = prm%safety * lambda
     call hecmw_saamg_cheb_setup(lambda_hat, prm%cheb_deg, prm%cheb_alpha, lev%cheb)
     omega = (4.0d0/3.0d0) / lambda_hat
   end subroutine level_smoother
+
+  !> Share a failure on any rank with all of them, because they must leave the setup
+  !! at the same point: the rest of it communicates.  Rank 0 writes the reason.
+  subroutine share_failure(cmt, ierr, reason)
+    type(hecmwST_saamg_comm), intent(in)    :: cmt
+    integer(kind=kint),       intent(inout) :: ierr
+    character(len=*),         intent(in)    :: reason
+    call hecmw_saamg_comm_allreduce_max_int(cmt, ierr)
+    if (ierr /= 0 .and. cmt%my_rank == 0) write(*,'(a)') '#### SA-AMG setup failed: '//reason
+  end subroutine share_failure
+
+  !> Free a hierarchy whose setup or refresh failed halfway, and return the error.
+  subroutine discard_hierarchy(dh, ierr)
+    type(hecmwST_saamg_hier),     intent(inout) :: dh
+    integer(kind=kint), optional, intent(out)   :: ierr
+    if (.not. present(ierr)) call hecmw_saamg_abort('the hierarchy could not be made')
+    call hecmw_saamg_free(dh)
+    ierr = 1
+  end subroutine discard_hierarchy
 
   !> Coarsen level l -> level l+1 (distributed): uncoupled aggregation + tentative
   !! P-hat + smoothed P + distributed Galerkin.  Bnext = owned coarse near-kernel.
@@ -1399,12 +1434,14 @@ contains
   !! coarse operator is factored in parallel WITHOUT a gather; with the dense or the
   !! DIRECTmf backend it is gathered redundantly (tiny) and factored on every rank;
   !! the smoother backend factors nothing.
-  subroutine make_coarsest(dh, l)
+  subroutine make_coarsest(dh, l, ierr)
     type(hecmwST_saamg_hier), intent(inout) :: dh
     integer(kind=kint),          intent(in)    :: l
+    integer(kind=kint),          intent(out)   :: ierr   !< /= 0: factorization failed (same on all ranks)
     type(hecmwST_saamg_bcsr) :: Ac
     integer(kind=kint) :: nglob_dof, nown
     logical :: use_mumps
+    ierr = 0
     dh%lev(l)%is_coarsest = .true.
     ! smoother-as-coarse-solve (ML CoarseSolver=Smoother): no direct factorization --
     ! reuse the level's Chebyshev smoother (D/cheb already built by level_smoother).
@@ -1432,24 +1469,25 @@ contains
       nown = dh%lev(l)%A%n / dh%m
       dh%nc_coarsest = hecmw_saamg_nc_global(dh%lev(l)%cmt, nown) * dh%m
       call hecmw_saamg_cmumps_setup(dh%lev(l)%cmt, dh%lev(l)%A, dh%lev(l)%my_off, dh%m, &
-           nown, dh%symmetric, dh%cmumps)
+           nown, dh%symmetric, dh%cmumps, ierr)
     else if (dh%prm%coarsest_solver == 4) then
       ! redundant sparse: the dense backend's gather, factored by DIRECTmf instead
       dh%coarse_is_mumps = .false.
       dh%coarse_is_mf = .true.
       call gather_level_operator(dh%lev(l), Ac, nglob_dof)
       dh%nc_coarsest = nglob_dof
-      call hecmw_saamg_cmf_setup(Ac, dh%symmetric, dh%cmf)
+      call hecmw_saamg_cmf_setup(Ac, dh%symmetric, dh%cmf, ierr)
       call hecmw_saamg_bcsr_free(Ac)
       allocate(dh%rcg(nglob_dof), dh%zcg(nglob_dof))
     else
       dh%coarse_is_mumps = .false.
       call gather_level_operator(dh%lev(l), Ac, nglob_dof)
       dh%nc_coarsest = nglob_dof
-      call hecmw_saamg_coarse_setup(Ac, dh%symmetric, dh%coarse)
+      call hecmw_saamg_coarse_setup(Ac, dh%symmetric, dh%coarse, ierr)
       call hecmw_saamg_bcsr_free(Ac)
       allocate(dh%rcg(nglob_dof), dh%zcg(nglob_dof))
     end if
+    call share_failure(dh%lev(l)%cmt, ierr, COARSEST_FAILED)
   end subroutine make_coarsest
 
   !> Gather a distributed level operator into the full global square operator (in
@@ -1497,37 +1535,44 @@ contains
   !! operator VALUES.  No comm-table rebuild: the aggregation fixes the block pattern
   !! of P-hat, so the coarse operator pattern and every level's cmt are untouched and
   !! only the values move (SpGEMM + values-only Alltoallv).
-  subroutine hecmw_saamg_refresh(dh, A_new, bfine_int)
+  !! On a failure (see the setup) dh is emptied, so a setup must follow.
+  subroutine hecmw_saamg_refresh(dh, A_new, bfine_int, ierr)
     type(hecmwST_saamg_hier), intent(inout) :: dh
     type(hecmwST_saamg_bcsr), intent(in)    :: A_new
     real(kind=kreal),         intent(in)    :: bfine_int(:,:)
+    integer(kind=kint), optional, intent(out) :: ierr  !< /= 0: failed; if absent, a failure stops the run
     type(hecmwST_saamg_bcsr) :: Ac, phat_ext
     real(kind=kreal), allocatable :: B(:,:), bcoarse(:,:)
     real(kind=kreal) :: omega
-    integer(kind=kint) :: l, nglob_dof, astat
+    integer(kind=kint) :: l, nglob_dof, astat, istat
     call hecmw_saamg_bcsr_copy(A_new, dh%lev(1)%A)
     allocate(B(dh%lev(1)%A%n, dh%m), stat=astat); call hecmw_saamg_check_alloc(astat, 'refresh near-kernel B   ')
     B = bfine_int(1:dh%lev(1)%A%n, 1:dh%m)
+    istat = 0
     do l = 1, dh%nlevel
       if (dh%lev(l)%is_coarsest) then
         if (dh%coarse_is_smoother) then
           ! rebuild D / lambda_max / Chebyshev on the refreshed coarsest operator
-          call level_smoother(dh%lev(l), dh%prm, omega)
+          call level_smoother(dh%lev(l), dh%prm, omega, istat)
         else if (dh%coarse_is_mumps) then
           call hecmw_saamg_cmumps_refresh(dh%lev(l)%cmt, dh%lev(l)%A, dh%lev(l)%my_off, &
-               dh%m, dh%lev(l)%A%n / dh%m, dh%cmumps)
+               dh%m, dh%lev(l)%A%n / dh%m, dh%cmumps, istat)
+          call share_failure(dh%lev(l)%cmt, istat, COARSEST_FAILED)
         else if (dh%coarse_is_mf) then
           call gather_level_operator(dh%lev(l), Ac, nglob_dof)
-          call hecmw_saamg_cmf_refresh(Ac, dh%cmf)
+          call hecmw_saamg_cmf_refresh(Ac, dh%cmf, istat)
           call hecmw_saamg_bcsr_free(Ac)
+          call share_failure(dh%lev(l)%cmt, istat, COARSEST_FAILED)
         else
           call gather_level_operator(dh%lev(l), Ac, nglob_dof)
-          call hecmw_saamg_coarse_setup(Ac, dh%symmetric, dh%coarse)
+          call hecmw_saamg_coarse_setup(Ac, dh%symmetric, dh%coarse, istat)
           call hecmw_saamg_bcsr_free(Ac)
+          call share_failure(dh%lev(l)%cmt, istat, COARSEST_FAILED)
         end if
         exit
       end if
-      call level_smoother(dh%lev(l), dh%prm, omega)
+      call level_smoother(dh%lev(l), dh%prm, omega, istat)
+      if (istat /= 0) exit
       call hecmw_saamg_tentative_ext(dh%lev(l)%cmt, dh%lev(l)%A%nb, dh%m, B, dh%lev(l)%aggr, &
            dh%lev(l)%naggr_local, dh%lev(l)%agg_loc, dh%lev(l)%ncnode, phat_ext, bcoarse)
       call move_alloc(bcoarse, B)
@@ -1543,6 +1588,11 @@ contains
            fuse_this_level=(dh%prm%galerkin_lowmem .and. l == 1))
     end do
     deallocate(B)
+    if (istat /= 0) then
+      call discard_hierarchy(dh, ierr)
+      return
+    end if
+    if (present(ierr)) ierr = 0
     call warn_if_indefinite(dh)
   end subroutine hecmw_saamg_refresh
 

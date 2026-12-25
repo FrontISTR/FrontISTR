@@ -45,6 +45,8 @@ contains
     endif
     call hecmw_mat_id_set(hecMAT, hecMESH, id)
     call hecmw_ML_wrapper_setup(id, sym, hecMAT%NDOF, ierr)
+    ! only the wrapper knows whether ML is built in
+    if (ierr == HECMW_EXIT_SOLVER_SETUP) call hecmw_abort(hecmw_comm_get_comm(), HECMW_EXIT_SOLVER_SETUP)
     if (ierr /= 0) then   ! HECMW_SUCCESS == 0
       write(*,'(a)') '#### hecmw_precond_ML_33_setup: ML preconditioner setup failed'
       call hecmw_abort(hecmw_comm_get_comm())

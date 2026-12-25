@@ -16,6 +16,7 @@
 !! to stubs (hecmw_saamg_cmumps_available() = .false.) so the standalone build and
 !! MUMPS-less configurations fall back to the dense LDL^T coarsest.
 module hecmw_precond_SAAMG_coarse_mumps
+  use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
   use hecmw_precond_SAAMG_util
   use hecmw_precond_SAAMG_matrix
   use hecmw_precond_SAAMG_comm
@@ -66,12 +67,13 @@ contains
   !! (n_loc = naggr_local*m rows, columns localized; global column dof via cmt%gnode);
   !! my_off = owned coarse-node offset, m = coarse block size.  Builds the global
   !! lower-triangle distributed COO and runs MUMPS analyze+factor (JOB=4).
-  subroutine hecmw_saamg_cmumps_setup(cmt, Aloc, my_off, m, naggr_local, symmetric, cm)
+  subroutine hecmw_saamg_cmumps_setup(cmt, Aloc, my_off, m, naggr_local, symmetric, cm, ierr)
     type(hecmwST_saamg_comm), intent(in)    :: cmt
     type(hecmwST_saamg_bcsr), intent(in)    :: Aloc
     integer(kind=kint),     intent(in)    :: my_off, m, naggr_local
     logical,                intent(in)    :: symmetric
     type(hecmwST_saamg_cmumps), intent(inout) :: cm
+    integer(kind=kint),     intent(out)   :: ierr   !< /= 0: MUMPS failed, e.g. for a singular operator
 #ifdef HECMW_WITH_MUMPS
     integer(kind=kint) :: nprocs, p, nloc, nzloc, gbuf(1)
     call hecmw_saamg_cmumps_free(cm)
@@ -112,35 +114,39 @@ contains
       allocate(cm%id%RHS(1))
     end if
 
-    call mumps_run(cm%id, 4, cmt%my_rank)     ! analyze + factor
+    cm%ready = .true.                         ! also after a failure, for the free to end this instance
+    call mumps_run(cm%id, 4, cmt%my_rank, ierr)   ! analyze + factor
     if (symmetric) then; cm%n_neg = cm%id%INFOG(12); else; cm%n_neg = 0; end if  ! inertia: SYM=2 only
-    cm%ready = .true.
 #else
+    ierr = 1
     call cmumps_unavailable()
 #endif
   end subroutine hecmw_saamg_cmumps_setup
 
   !> Numeric refresh: pattern unchanged, only values change.  Refill A_loc and run
   !! MUMPS numeric factorization (JOB=2, reusing the JOB=1 analysis).
-  subroutine hecmw_saamg_cmumps_refresh(cmt, Aloc, my_off, m, naggr_local, cm)
+  subroutine hecmw_saamg_cmumps_refresh(cmt, Aloc, my_off, m, naggr_local, cm, ierr)
     type(hecmwST_saamg_comm), intent(in)    :: cmt
     type(hecmwST_saamg_bcsr), intent(in)    :: Aloc
     integer(kind=kint),     intent(in)    :: my_off, m, naggr_local
     type(hecmwST_saamg_cmumps), intent(inout) :: cm
+    integer(kind=kint),     intent(out)   :: ierr   !< /= 0: MUMPS failed, e.g. for a singular operator
 #ifdef HECMW_WITH_MUMPS
     integer(kind=kint) :: idummy
     idummy = naggr_local
     call coo_fill(Aloc, cmt, my_off, m, cm%symmetric, cm%id%IRN_loc, cm%id%JCN_loc, cm%id%A_loc)
-    call mumps_run(cm%id, 2, cmt%my_rank)     ! numeric factorization only
+    call mumps_run(cm%id, 2, cmt%my_rank, ierr)   ! numeric factorization only
     if (cm%symmetric) then; cm%n_neg = cm%id%INFOG(12); else; cm%n_neg = 0; end if
 #else
+    ierr = 1
     call cmumps_unavailable()
 #endif
   end subroutine hecmw_saamg_cmumps_refresh
 
   !> Solve A_coarse x = b.  rhs_loc/sol_loc are this rank's owned slices (length
   !! n_loc, local owned order = global order on this rank).  Gathers RHS to the
-  !! host, runs MUMPS solve (JOB=3), scatters the owned solution slice back.
+  !! host, runs MUMPS solve (JOB=3), scatters the owned solution slice back.  When
+  !! MUMPS fails, the solution is NaN, which the iterative solver reports.
   subroutine hecmw_saamg_cmumps_solve(cmt, rhs_loc, n_loc, cm, sol_loc)
     type(hecmwST_saamg_comm), intent(in)    :: cmt
     real(kind=kreal),       intent(in)    :: rhs_loc(:)
@@ -148,8 +154,13 @@ contains
     type(hecmwST_saamg_cmumps), intent(inout) :: cm
     real(kind=kreal),       intent(out)   :: sol_loc(:)
 #ifdef HECMW_WITH_MUMPS
+    integer(kind=kint) :: ierr
     call hecmw_gatherv_real(rhs_loc, n_loc, cm%id%RHS, cm%rcounts, cm%rdispls, 0, cmt%comm)
-    call mumps_run(cm%id, 3, cmt%my_rank)     ! solve (centralized RHS/solution on host)
+    call mumps_run(cm%id, 3, cmt%my_rank, ierr)   ! solve (centralized RHS/solution on host)
+    if (ierr /= 0) then
+      sol_loc = ieee_value(1.0d0, ieee_quiet_nan)
+      return
+    end if
     call hecmw_scatterv_real(cm%id%RHS, cm%rcounts, cm%rdispls, sol_loc, n_loc, 0, cmt%comm)
 #else
     call cmumps_unavailable()
@@ -246,10 +257,12 @@ contains
   end subroutine set_quiet_options
 
   !> Run one MUMPS phase with the standard -9 (insufficient memory) relaxation loop.
-  subroutine mumps_run(id, job, myrank)
+  subroutine mumps_run(id, job, myrank, ierr)
     type(dmumps_struc), intent(inout) :: id
     integer(kind=kint), intent(in)    :: job, myrank
+    integer(kind=kint), intent(out)   :: ierr   !< 1: MUMPS returned an error (the same on all ranks)
     integer(kind=kint) :: istat
+    ierr = 0
     id%JOB = job
     do
       call DMUMPS(id)
@@ -262,13 +275,14 @@ contains
       else
         if (myrank == 0) write(*,'(a,i0,a,i0)') &
              ' #### SA-AMG MUMPS error: INFOG(1)=', istat, ' INFOG(2)=', id%INFOG(2)
-        call hecmw_saamg_abort('MUMPS coarsest: analysis, factorization or solve failed')
+        ierr = 1
+        exit
       end if
     end do
   end subroutine mumps_run
 #else
   subroutine cmumps_unavailable()
-    call hecmw_saamg_abort('MUMPS coarsest requested but not compiled (HECMW_WITH_MUMPS)')
+    call hecmw_saamg_abort('MUMPS coarsest requested but not compiled (HECMW_WITH_MUMPS)', wrong_setting=.true.)
   end subroutine cmumps_unavailable
 #endif
 
