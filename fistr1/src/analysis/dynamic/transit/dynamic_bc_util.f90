@@ -55,6 +55,25 @@ contains
     bc%idofE = min(ityp - bc%idofS*10, hecMESH%n_dof)
   end subroutine get_bc_group
 
+  !> Set the increment RHS of a prescribed displacement in implicit dynamic analysis.
+  !> hecEBC holds only the nodal DOFs, so the Lagrange multiplier part of hecMAT is modified here.
+  subroutine set_dynamic_ebc(hecMAT, fstrPARAM, fstrDYNAMIC, hecEBC, in, idof, RHS)
+    use mContact
+    use hecmw_ebc_defer
+    type(hecmwST_matrix)           :: hecMAT
+    type(fstr_param)               :: fstrPARAM
+    type(fstr_dynamic)             :: fstrDYNAMIC
+    type(hecmwST_ebc)              :: hecEBC
+    integer(kind=kint), intent(in) :: in, idof
+    real(kind=kreal), intent(in)   :: RHS
+
+    call hecmw_ebc_set(hecEBC, in, idof, RHS)
+    if( fstr_is_contact_active() .and. fstrPARAM%contact_algo == kcaSLagrange  &
+        .and. fstrPARAM%nlgeom .and. fstrDYNAMIC%idx_resp == 1 ) then
+      call hecmw_mat_ass_bc_contactlag(hecMAT,in,idof,RHS)
+    endif
+  end subroutine set_dynamic_ebc
+
   !C***
   !> Return the current-configuration coordinate of the rotation center node group.
   !C***
