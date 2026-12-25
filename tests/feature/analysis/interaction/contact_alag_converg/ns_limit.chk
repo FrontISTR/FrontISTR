@@ -1,0 +1,2 @@
+^ augm: +2, lag\.corr\.: 1\.4142E-01$
+^ Augmentation reached AUGITER=2 : lag\.corr\. 1\.4142E-01 is not below 1\.0000E-03$
