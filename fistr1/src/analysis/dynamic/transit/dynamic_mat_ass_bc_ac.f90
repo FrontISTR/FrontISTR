@@ -44,51 +44,51 @@ contains
 
     NDOF = hecMAT%NDOF
 
-      do ig0 = 1, fstrSOLID%ACCELERATION_ngrp_tot
-        ig   = fstrSOLID%ACCELERATION_ngrp_ID(ig0)
-        grpid = fstrSOLID%ACCELERATION_ngrp_GRPID(ig0)
-        if( .not. fstr_isBoundaryActive( fstrSOLID, grpid, cstep ) ) cycle
-        RHS  = fstrSOLID%ACCELERATION_ngrp_val(ig0)
+    do ig0 = 1, fstrSOLID%ACCELERATION_ngrp_tot
+      ig   = fstrSOLID%ACCELERATION_ngrp_ID(ig0)
+      grpid = fstrSOLID%ACCELERATION_ngrp_GRPID(ig0)
+      if( .not. fstr_isBoundaryActive( fstrSOLID, grpid, cstep ) ) cycle
+      RHS  = fstrSOLID%ACCELERATION_ngrp_val(ig0)
 
-        call fstr_get_amplitude_dyn(hecMESH, fstrSOLID, fstrDYNAMIC, ig0, t_curr, RHS, flag_u)
-        RHS0 = RHS
+      call fstr_get_amplitude_dyn(hecMESH, fstrSOLID, fstrDYNAMIC, ig0, t_curr, RHS, flag_u)
+      RHS0 = RHS
 
-        ityp = fstrSOLID%ACCELERATION_ngrp_type(ig0)
+      ityp = fstrSOLID%ACCELERATION_ngrp_type(ig0)
 
-        idofS = ityp/10
-        idofE = ityp - idofS*10
+      idofS = ityp/10
+      idofE = ityp - idofS*10
 
-        iS0 = hecMESH%node_group%grp_index(ig-1) + 1
-        iE0 = hecMESH%node_group%grp_index(ig  )
+      iS0 = hecMESH%node_group%grp_index(ig-1) + 1
+      iE0 = hecMESH%node_group%grp_index(ig  )
 
-        do ik = iS0, iE0
-          in = hecMESH%node_group%grp_item(ik)
-          do idof = idofS, min(idofE, NDOF)
+      do ik = iS0, iE0
+        in = hecMESH%node_group%grp_item(ik)
+        do idof = idofS, min(idofE, NDOF)
 
-            if( present(iter) ) then   ! increment
-              if( iter>1 ) then
-                RHS = 0.d0
-              else
-                RHS =              &
-                  + b2*fstrDYNAMIC%VEL (NDOF*in-(NDOF-idof),1)    &
-                  + b3*fstrDYNAMIC%ACC (NDOF*in-(NDOF-idof),1)    &
-                  + b4*RHS0
-              endif
+          if( present(iter) ) then   ! increment
+            if( iter>1 ) then
+              RHS = 0.d0
             else
-              RHS =    fstrDYNAMIC%DISP(NDOF*in-(NDOF-idof),1)    &
+              RHS =              &
                 + b2*fstrDYNAMIC%VEL (NDOF*in-(NDOF-idof),1)    &
                 + b3*fstrDYNAMIC%ACC (NDOF*in-(NDOF-idof),1)    &
                 + b4*RHS0
             endif
-            call hecmw_ebc_set(hecEBC, in, idof, RHS)
-            if( fstr_is_contact_active() .and. fstrPARAM%contact_algo == kcaSLagrange  &
-                .and. fstrPARAM%nlgeom .and. fstrDYNAMIC%idx_resp == 1 ) then
-              call hecmw_mat_ass_bc_contactlag(hecMAT,in,idof,RHS)
-            endif
-          enddo
+          else
+            RHS =    fstrDYNAMIC%DISP(NDOF*in-(NDOF-idof),1)    &
+              + b2*fstrDYNAMIC%VEL (NDOF*in-(NDOF-idof),1)    &
+              + b3*fstrDYNAMIC%ACC (NDOF*in-(NDOF-idof),1)    &
+              + b4*RHS0
+          endif
+          call hecmw_ebc_set(hecEBC, in, idof, RHS)
+          if( fstr_is_contact_active() .and. fstrPARAM%contact_algo == kcaSLagrange  &
+              .and. fstrPARAM%nlgeom .and. fstrDYNAMIC%idx_resp == 1 ) then
+            call hecmw_mat_ass_bc_contactlag(hecMAT,in,idof,RHS)
+          endif
         enddo
-
       enddo
+
+    enddo
     !
     return
   end subroutine DYNAMIC_MAT_ASS_BC_AC

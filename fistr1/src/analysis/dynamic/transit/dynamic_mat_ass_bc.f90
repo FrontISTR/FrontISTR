@@ -49,117 +49,117 @@ contains
 
     flag_u = 1
 
-      do ig0 = 1, fstrSOLID%BOUNDARY_ngrp_tot
-        ig   = fstrSOLID%BOUNDARY_ngrp_ID(ig0)
-        grpid = fstrSOLID%BOUNDARY_ngrp_GRPID(ig0)
-        if( .not. fstr_isBoundaryActive( fstrSOLID, grpid, cstep ) ) cycle
-        RHS  = fstrSOLID%BOUNDARY_ngrp_val(ig0)
+    do ig0 = 1, fstrSOLID%BOUNDARY_ngrp_tot
+      ig   = fstrSOLID%BOUNDARY_ngrp_ID(ig0)
+      grpid = fstrSOLID%BOUNDARY_ngrp_GRPID(ig0)
+      if( .not. fstr_isBoundaryActive( fstrSOLID, grpid, cstep ) ) cycle
+      RHS  = fstrSOLID%BOUNDARY_ngrp_val(ig0)
 
-        if( present(iter) ) then
-          if( iter>1 ) then
-            RHS=0.d0
-          else
-            f_t1 = RHS
-            call fstr_get_amplitude_dyn(hecMESH, fstrSOLID, fstrDYNAMIC, ig0, t_curr-fstrDYNAMIC%t_delta, f_t1, flag_u)
-            f_t = RHS
-            call fstr_get_amplitude_dyn(hecMESH, fstrSOLID, fstrDYNAMIC, ig0, t_curr, f_t, flag_u)
-            RHS = f_t - f_t1
-          endif
+      if( present(iter) ) then
+        if( iter>1 ) then
+          RHS=0.d0
         else
-          call fstr_get_amplitude_dyn(hecMESH, fstrSOLID, fstrDYNAMIC, ig0, t_curr, RHS, flag_u)
+          f_t1 = RHS
+          call fstr_get_amplitude_dyn(hecMESH, fstrSOLID, fstrDYNAMIC, ig0, t_curr-fstrDYNAMIC%t_delta, f_t1, flag_u)
+          f_t = RHS
+          call fstr_get_amplitude_dyn(hecMESH, fstrSOLID, fstrDYNAMIC, ig0, t_curr, f_t, flag_u)
+          RHS = f_t - f_t1
         endif
+      else
+        call fstr_get_amplitude_dyn(hecMESH, fstrSOLID, fstrDYNAMIC, ig0, t_curr, RHS, flag_u)
+      endif
 
-        ityp = fstrSOLID%BOUNDARY_ngrp_type(ig0)
-        idofS = ityp/10
-        idofE = ityp - idofS*10
+      ityp = fstrSOLID%BOUNDARY_ngrp_type(ig0)
+      idofS = ityp/10
+      idofE = ityp - idofS*10
 
-        iS0 = hecMESH%node_group%grp_index(ig-1) + 1
-        iE0 = hecMESH%node_group%grp_index(ig  )
+      iS0 = hecMESH%node_group%grp_index(ig-1) + 1
+      iE0 = hecMESH%node_group%grp_index(ig  )
 
-        if( fstrSOLID%BOUNDARY_ngrp_rotID(ig0) > 0 ) then ! setup rotation information
-          rid = fstrSOLID%BOUNDARY_ngrp_rotID(ig0)
-          if( .not. rinfo%conds(rid)%active ) then
-            rinfo%conds(rid)%active = .true.
-            rinfo%conds(rid)%center_ngrp_id = fstrSOLID%BOUNDARY_ngrp_centerID(ig0)
-            rinfo%conds(rid)%torque_ngrp_id = ig
-          endif
-          do idof=idofS,idofE
-            rinfo%conds(rid)%vec(mod(idof-1,3)+1) = RHS
-          enddo
-          cycle
+      if( fstrSOLID%BOUNDARY_ngrp_rotID(ig0) > 0 ) then ! setup rotation information
+        rid = fstrSOLID%BOUNDARY_ngrp_rotID(ig0)
+        if( .not. rinfo%conds(rid)%active ) then
+          rinfo%conds(rid)%active = .true.
+          rinfo%conds(rid)%center_ngrp_id = fstrSOLID%BOUNDARY_ngrp_centerID(ig0)
+          rinfo%conds(rid)%torque_ngrp_id = ig
         endif
-
-        do ik = iS0, iE0
-          in = hecMESH%node_group%grp_item(ik)
-          if( fstrSOLID%TRANSFORM_ngrp_tot > 0 ) then
-            iframe = fstrSOLID%node_frame(in)
-            if( iframe > 0 ) then
-              do idof = idofS, idofE
-                call hecmw_ebc_set_local(hecEBC, in, idof, RHS, fstrSOLID%frame_rot(:,:,iframe))
-              enddo
-              cycle
-            endif
-          endif
-
-          do idof = idofS, min(idofE, ndof)
-            call hecmw_ebc_set(hecEBC, in, idof, RHS)
-            if( fstr_is_contact_active() .and. fstrPARAM%contact_algo == kcaSLagrange  &
-                .and. fstrPARAM%nlgeom .and. fstrDYNAMIC%idx_resp == 1 )  then
-              call hecmw_mat_ass_bc_contactlag(hecMAT,in,idof,RHS)
-            endif
-          enddo
+        do idof=idofS,idofE
+          rinfo%conds(rid)%vec(mod(idof-1,3)+1) = RHS
         enddo
+        cycle
+      endif
 
+      do ik = iS0, iE0
+        in = hecMESH%node_group%grp_item(ik)
+        if( fstrSOLID%TRANSFORM_ngrp_tot > 0 ) then
+          iframe = fstrSOLID%node_frame(in)
+          if( iframe > 0 ) then
+            do idof = idofS, idofE
+              call hecmw_ebc_set_local(hecEBC, in, idof, RHS, fstrSOLID%frame_rot(:,:,iframe))
+            enddo
+            cycle
+          endif
+        endif
+
+        do idof = idofS, min(idofE, ndof)
+          call hecmw_ebc_set(hecEBC, in, idof, RHS)
+          if( fstr_is_contact_active() .and. fstrPARAM%contact_algo == kcaSLagrange  &
+              .and. fstrPARAM%nlgeom .and. fstrDYNAMIC%idx_resp == 1 )  then
+            call hecmw_mat_ass_bc_contactlag(hecMAT,in,idof,RHS)
+          endif
+        enddo
       enddo
 
-      !Apply rotational boundary condition
-      do rid = 1, n_rot
-        if( .not. rinfo%conds(rid)%active ) cycle
-        cdiff = 0.d0
-        cdiff0 = 0.d0
-        cddisp = 0.d0
+    enddo
 
-        if( present(iter) ) then
-          if( iter > 1 ) then
-            rotation_factor = 0.d0  ! No additional rotation for subsequent iterations
-          else
-            rotation_factor = 1.0d0  ! Use the rotation vector as-is (already contains increment)
-          endif
+    !Apply rotational boundary condition
+    do rid = 1, n_rot
+      if( .not. rinfo%conds(rid)%active ) cycle
+      cdiff = 0.d0
+      cdiff0 = 0.d0
+      cddisp = 0.d0
+
+      if( present(iter) ) then
+        if( iter > 1 ) then
+          rotation_factor = 0.d0  ! No additional rotation for subsequent iterations
         else
-          rotation_factor = 1.0d0  ! Use the rotation vector as-is
+          rotation_factor = 1.0d0  ! Use the rotation vector as-is (already contains increment)
         endif
+      else
+        rotation_factor = 1.0d0  ! Use the rotation vector as-is
+      endif
 
+      if( rotation_factor > 0.d0 ) then
+        ig = rinfo%conds(rid)%center_ngrp_id
+        do idof = 1, ntdof
+          ccoord(idof) = hecmw_ngrp_get_totalvalue(hecMESH, ig, 3, idof, hecMESH%node)
+          cdisp(idof) = hecmw_ngrp_get_totalvalue(hecMESH, ig, ndof, idof, fstrSOLID%unode)
+          cddisp(idof) = hecmw_ngrp_get_totalvalue(hecMESH, ig, ndof, idof, hecEBC%val)
+        enddo
+        ccoord(1:ntdof) = ccoord(1:ntdof) + cdisp(1:ntdof)
+      endif
+
+      ig = rinfo%conds(rid)%torque_ngrp_id
+      iS0 = hecMESH%node_group%grp_index(ig-1) + 1
+      iE0 = hecMESH%node_group%grp_index(ig  )
+      do ik = iS0, iE0
+        in = hecMESH%node_group%grp_item(ik)
         if( rotation_factor > 0.d0 ) then
-          ig = rinfo%conds(rid)%center_ngrp_id
-          do idof = 1, ntdof
-            ccoord(idof) = hecmw_ngrp_get_totalvalue(hecMESH, ig, 3, idof, hecMESH%node)
-            cdisp(idof) = hecmw_ngrp_get_totalvalue(hecMESH, ig, ndof, idof, fstrSOLID%unode)
-            cddisp(idof) = hecmw_ngrp_get_totalvalue(hecMESH, ig, ndof, idof, hecEBC%val)
-          enddo
-          ccoord(1:ntdof) = ccoord(1:ntdof) + cdisp(1:ntdof)
+          cdiff0(1:ntdof) = hecMESH%node(3*(in-1)+1:3*(in-1)+ntdof) &
+            + fstrSOLID%unode(ndof*(in-1)+1:ndof*(in-1)+ntdof) - ccoord(1:ntdof)
+          cdiff(1:3) = cdiff0(1:3)
+          call rotate_3dvector_by_Rodrigues_formula(rinfo%conds(rid)%vec(1:3),cdiff(1:3))
         endif
-
-        ig = rinfo%conds(rid)%torque_ngrp_id
-        iS0 = hecMESH%node_group%grp_index(ig-1) + 1
-        iE0 = hecMESH%node_group%grp_index(ig  )
-        do ik = iS0, iE0
-          in = hecMESH%node_group%grp_item(ik)
-          if( rotation_factor > 0.d0 ) then
-            cdiff0(1:ntdof) = hecMESH%node(3*(in-1)+1:3*(in-1)+ntdof) &
-              + fstrSOLID%unode(ndof*(in-1)+1:ndof*(in-1)+ntdof) - ccoord(1:ntdof)
-            cdiff(1:3) = cdiff0(1:3)
-            call rotate_3dvector_by_Rodrigues_formula(rinfo%conds(rid)%vec(1:3),cdiff(1:3))
+        do idof = 1, ntdof
+          RHS = cdiff(idof)-cdiff0(idof)+cddisp(idof)
+          call hecmw_ebc_set(hecEBC, in, idof, RHS)
+          if( fstr_is_contact_active() .and. fstrPARAM%solution_type == kstSTATIC   &
+              .and. fstrPARAM%contact_algo == kcaSLagrange ) then
+            call hecmw_mat_ass_bc_contactlag(hecMAT,in,idof,RHS)
           endif
-          do idof = 1, ntdof
-            RHS = cdiff(idof)-cdiff0(idof)+cddisp(idof)
-            call hecmw_ebc_set(hecEBC, in, idof, RHS)
-            if( fstr_is_contact_active() .and. fstrPARAM%solution_type == kstSTATIC   &
-                .and. fstrPARAM%contact_algo == kcaSLagrange ) then
-              call hecmw_mat_ass_bc_contactlag(hecMAT,in,idof,RHS)
-            endif
-          enddo
         enddo
       enddo
+    enddo
 
     if( n_rot > 0 ) call fstr_RotInfo_finalize(rinfo)
 

@@ -139,96 +139,96 @@ contains
       call gather_rotvel_info(hecMESH, fstrSOLID, fstrDYNAMIC, t_curr, NDOF, rinfo, cstep)
     endif
 
-      do ig0 = 1, fstrSOLID%VELOCITY_ngrp_tot
-        if( fstrSOLID%VELOCITY_ngrp_rotID(ig0) > 0 ) cycle
-        ig   = fstrSOLID%VELOCITY_ngrp_ID(ig0)
-        grpid = fstrSOLID%VELOCITY_ngrp_GRPID(ig0)
-        if( .not. fstr_isBoundaryActive( fstrSOLID, grpid, cstep ) ) cycle
-        RHS  = fstrSOLID%VELOCITY_ngrp_val(ig0)
+    do ig0 = 1, fstrSOLID%VELOCITY_ngrp_tot
+      if( fstrSOLID%VELOCITY_ngrp_rotID(ig0) > 0 ) cycle
+      ig   = fstrSOLID%VELOCITY_ngrp_ID(ig0)
+      grpid = fstrSOLID%VELOCITY_ngrp_GRPID(ig0)
+      if( .not. fstr_isBoundaryActive( fstrSOLID, grpid, cstep ) ) cycle
+      RHS  = fstrSOLID%VELOCITY_ngrp_val(ig0)
 
-        call fstr_get_amplitude_dyn(hecMESH, fstrSOLID, fstrDYNAMIC, ig0, t_curr, RHS, flag_u)
-        RHS0 = RHS
+      call fstr_get_amplitude_dyn(hecMESH, fstrSOLID, fstrDYNAMIC, ig0, t_curr, RHS, flag_u)
+      RHS0 = RHS
 
-        ityp = fstrSOLID%VELOCITY_ngrp_type(ig0)
+      ityp = fstrSOLID%VELOCITY_ngrp_type(ig0)
 
-        idofS = ityp/10
-        idofE = ityp - idofS*10
+      idofS = ityp/10
+      idofE = ityp - idofS*10
 
-        iS0 = hecMESH%node_group%grp_index(ig-1) + 1
-        iE0 = hecMESH%node_group%grp_index(ig  )
+      iS0 = hecMESH%node_group%grp_index(ig-1) + 1
+      iE0 = hecMESH%node_group%grp_index(ig  )
 
-        do ik = iS0, iE0
-          in = hecMESH%node_group%grp_item(ik)
-          do idof = idofS, min(idofE, NDOF)
+      do ik = iS0, iE0
+        in = hecMESH%node_group%grp_item(ik)
+        do idof = idofS, min(idofE, NDOF)
 
-            if( present(iter) ) then   ! increment
-              if( iter>1 ) then
-                RHS = 0.d0
-              else
-                RHS =              &
-                  + b2*fstrDYNAMIC%VEL (NDOF*in-(NDOF-idof),1)     &
-                  + b3*fstrDYNAMIC%ACC (NDOF*in-(NDOF-idof),1)     &
-                  + b4*RHS0
-              endif
+          if( present(iter) ) then   ! increment
+            if( iter>1 ) then
+              RHS = 0.d0
             else
-              RHS = fstrDYNAMIC%DISP(NDOF*in-(NDOF-idof),1)     &
+              RHS =              &
                 + b2*fstrDYNAMIC%VEL (NDOF*in-(NDOF-idof),1)     &
                 + b3*fstrDYNAMIC%ACC (NDOF*in-(NDOF-idof),1)     &
                 + b4*RHS0
             endif
-            call hecmw_ebc_set(hecEBC, in, idof, RHS)
-            if( fstr_is_contact_active() .and. fstrPARAM%contact_algo == kcaSLagrange  &
-                .and. fstrPARAM%nlgeom .and. fstrDYNAMIC%idx_resp == 1 ) then
-              call hecmw_mat_ass_bc_contactlag(hecMAT,in,idof,RHS)
-            endif
-          enddo
+          else
+            RHS = fstrDYNAMIC%DISP(NDOF*in-(NDOF-idof),1)     &
+              + b2*fstrDYNAMIC%VEL (NDOF*in-(NDOF-idof),1)     &
+              + b3*fstrDYNAMIC%ACC (NDOF*in-(NDOF-idof),1)     &
+              + b4*RHS0
+          endif
+          call hecmw_ebc_set(hecEBC, in, idof, RHS)
+          if( fstr_is_contact_active() .and. fstrPARAM%contact_algo == kcaSLagrange  &
+              .and. fstrPARAM%nlgeom .and. fstrDYNAMIC%idx_resp == 1 ) then
+            call hecmw_mat_ass_bc_contactlag(hecMAT,in,idof,RHS)
+          endif
         enddo
       enddo
+    enddo
 
-      !C-- rotational velocity boundary condition (implicit)
-      do rid = 1, n_rot
-        if( .not. rinfo%conds(rid)%active ) cycle
-        omega(1:3) = rinfo%conds(rid)%vec(1:3)
-        call get_rotcenter_coord(hecMESH, fstrSOLID, rinfo%conds(rid)%center_ngrp_id, NDOF, ccoord)
-        ig = rinfo%conds(rid)%torque_ngrp_id
-        iS0 = hecMESH%node_group%grp_index(ig-1) + 1
-        iE0 = hecMESH%node_group%grp_index(ig  )
-        do ik = iS0, iE0
-          in = hecMESH%node_group%grp_item(ik)
-          ! Solve v = omega x (x_end - x_center) with x_end = x + b2*VEL + b3*ACC + b4*v in closed form.
-          ! For constant omega about a fixed axis, the radius has no secular drift at gamma = 1/2, beta = 1/4;
-          ! HHT (alpha < 0) introduces a small numerical shrinkage.
-          cdiff = 0.d0
-          cdiff(1:ntdof) = hecMESH%node(3*(in-1)+1:3*(in-1)+ntdof) &
-            + fstrSOLID%unode(NDOF*(in-1)+1:NDOF*(in-1)+ntdof) - ccoord(1:ntdof) &
-            + b2*fstrDYNAMIC%VEL(NDOF*(in-1)+1:NDOF*(in-1)+ntdof,1) &
-            + b3*fstrDYNAMIC%ACC(NDOF*(in-1)+1:NDOF*(in-1)+ntdof,1)
-          call cross_product(omega, cdiff, wvec)
-          call cross_product(omega, wvec, vnode)
-          vnode(1:3) = (wvec(1:3) + b4*vnode(1:3))/(1.d0 + b4*b4*dot_product(omega, omega))
-          do idof = 1, ntdof
-            if( present(iter) ) then
-              if( iter>1 ) then
-                RHS = 0.d0
-              else
-                RHS = b2*fstrDYNAMIC%VEL(NDOF*in-(NDOF-idof),1)   &
-                  + b3*fstrDYNAMIC%ACC(NDOF*in-(NDOF-idof),1)     &
-                  + b4*vnode(idof)
-              endif
+    !C-- rotational velocity boundary condition (implicit)
+    do rid = 1, n_rot
+      if( .not. rinfo%conds(rid)%active ) cycle
+      omega(1:3) = rinfo%conds(rid)%vec(1:3)
+      call get_rotcenter_coord(hecMESH, fstrSOLID, rinfo%conds(rid)%center_ngrp_id, NDOF, ccoord)
+      ig = rinfo%conds(rid)%torque_ngrp_id
+      iS0 = hecMESH%node_group%grp_index(ig-1) + 1
+      iE0 = hecMESH%node_group%grp_index(ig  )
+      do ik = iS0, iE0
+        in = hecMESH%node_group%grp_item(ik)
+        ! Solve v = omega x (x_end - x_center) with x_end = x + b2*VEL + b3*ACC + b4*v in closed form.
+        ! For constant omega about a fixed axis, the radius has no secular drift at gamma = 1/2, beta = 1/4;
+        ! HHT (alpha < 0) introduces a small numerical shrinkage.
+        cdiff = 0.d0
+        cdiff(1:ntdof) = hecMESH%node(3*(in-1)+1:3*(in-1)+ntdof) &
+          + fstrSOLID%unode(NDOF*(in-1)+1:NDOF*(in-1)+ntdof) - ccoord(1:ntdof) &
+          + b2*fstrDYNAMIC%VEL(NDOF*(in-1)+1:NDOF*(in-1)+ntdof,1) &
+          + b3*fstrDYNAMIC%ACC(NDOF*(in-1)+1:NDOF*(in-1)+ntdof,1)
+        call cross_product(omega, cdiff, wvec)
+        call cross_product(omega, wvec, vnode)
+        vnode(1:3) = (wvec(1:3) + b4*vnode(1:3))/(1.d0 + b4*b4*dot_product(omega, omega))
+        do idof = 1, ntdof
+          if( present(iter) ) then
+            if( iter>1 ) then
+              RHS = 0.d0
             else
-              RHS = fstrDYNAMIC%DISP(NDOF*in-(NDOF-idof),1)       &
-                + b2*fstrDYNAMIC%VEL(NDOF*in-(NDOF-idof),1)       &
-                + b3*fstrDYNAMIC%ACC(NDOF*in-(NDOF-idof),1)       &
+              RHS = b2*fstrDYNAMIC%VEL(NDOF*in-(NDOF-idof),1)   &
+                + b3*fstrDYNAMIC%ACC(NDOF*in-(NDOF-idof),1)     &
                 + b4*vnode(idof)
             endif
-            call hecmw_ebc_set(hecEBC, in, idof, RHS)
-            if( fstr_is_contact_active() .and. fstrPARAM%contact_algo == kcaSLagrange  &
-                .and. fstrPARAM%nlgeom .and. fstrDYNAMIC%idx_resp == 1 ) then
-              call hecmw_mat_ass_bc_contactlag(hecMAT,in,idof,RHS)
-            endif
-          enddo
+          else
+            RHS = fstrDYNAMIC%DISP(NDOF*in-(NDOF-idof),1)       &
+              + b2*fstrDYNAMIC%VEL(NDOF*in-(NDOF-idof),1)       &
+              + b3*fstrDYNAMIC%ACC(NDOF*in-(NDOF-idof),1)       &
+              + b4*vnode(idof)
+          endif
+          call hecmw_ebc_set(hecEBC, in, idof, RHS)
+          if( fstr_is_contact_active() .and. fstrPARAM%contact_algo == kcaSLagrange  &
+              .and. fstrPARAM%nlgeom .and. fstrDYNAMIC%idx_resp == 1 ) then
+            call hecmw_mat_ass_bc_contactlag(hecMAT,in,idof,RHS)
+          endif
         enddo
       enddo
+    enddo
     !
     if( n_rot > 0 ) call fstr_RotInfo_finalize(rinfo)
 
