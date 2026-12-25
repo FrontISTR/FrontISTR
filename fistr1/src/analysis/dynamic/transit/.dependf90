@@ -1,6 +1,6 @@
 dynamic_bc_util.o : dynamic_bc_util.f90
 dynamic_mat_ass_bc.o : dynamic_mat_ass_bc.f90 table_dyn.o dynamic_bc_util.o
-dynamic_mat_ass_bc_ac.o : dynamic_mat_ass_bc_ac.f90 table_dyn.o
+dynamic_mat_ass_bc_ac.o : dynamic_mat_ass_bc_ac.f90 table_dyn.o dynamic_bc_util.o
 dynamic_mat_ass_bc_vl.o : dynamic_mat_ass_bc_vl.f90 table_dyn.o dynamic_bc_util.o
 dynamic_mat_ass_couple.o : dynamic_mat_ass_couple.f90 
 dynamic_mat_ass_load.o : dynamic_mat_ass_load.f90 table_dyn.o 
