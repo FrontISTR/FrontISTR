@@ -1,0 +1,38 @@
+##
+## Uniaxial tension of a unit cube of FORM361=IC to the stretch l1 = 1.3 in 4 equal increments,
+## free to contract sideways
+##   Material: E=1000, nu=0.3, hypoelastic (updated Lagrange)
+##
+## Purpose:
+##   Verify that the updated Lagrange method outputs the logarithmic strain of the total deformation,
+##   not that of the last increment.
+##
+## Reference results, confirmed by a hand calculation:
+##   d = 2 (l1' - l1) / (l1' + l1) is the strain increment at the midpoint of the stretches l1 -> l1'
+##   Cauchy stress       S' = S (1 - (1 - 2 nu) d) + E d, 252.14773 after the 4 increments
+##   lateral stretch     l2' = l2 (1 - nu d / 2) / (1 + nu d / 2)
+##   lateral contraction l2 - 1 = -0.07566729
+##   logarithmic strain  ln l1 = 0.26236426, ln l2 = -0.07868319
+##
+!VERSION
+ 3
+!SOLUTION, TYPE=NLSTATIC
+!BOUNDARY, GRPID=1
+ X0, 1, 1, 0.0
+ Y0, 2, 2, 0.0
+ Z0, 3, 3, 0.0
+ X1, 1, 1, 0.3
+!MATERIAL, NAME=ELASTIC
+!ELASTIC, CAUCHY
+ 1000.0, 0.3
+!SECTION, SECNUM=1, FORM361=IC
+!STEP, SUBSTEPS=4, CONVERG=1.0e-8
+ BOUNDARY, 1
+!SOLVER, METHOD=CG, PRECOND=1, ITERLOG=NO, TIMELOG=NO
+ 1000, 1
+ 1.0e-10, 1.0, 0.0
+!WRITE, RESULT, FREQUENCY=4
+!OUTPUT_RES
+ NSTRAIN, ON
+ NSTRESS, ON
+!END

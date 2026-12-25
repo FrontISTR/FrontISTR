@@ -473,7 +473,11 @@ contains
 
       if( hecMESH%elem_type(i)==361 ) then
         if( fstrSOLID%sections(isect)%elemopt361==kel361IC ) then
-          allocate( fstrSOLID%elements(i)%aux(3,3) )
+          if( fstrSOLID%materials(id)%nlgeom_flag == UPDATELAG ) then
+            allocate( fstrSOLID%elements(i)%aux(3,6) )
+          else
+            allocate( fstrSOLID%elements(i)%aux(3,3) )
+          endif
           fstrSOLID%elements(i)%aux = 0.0d0
         endif
         fstrSOLID%elements(i)%p(1) = 0.0d0
