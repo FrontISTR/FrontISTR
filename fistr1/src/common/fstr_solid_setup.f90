@@ -545,284 +545,52 @@ contains
     end if
   end subroutine
 
-  !> Finalizer of fstr_solid
-  subroutine fstr_solid_finalize( fstrSOLID )
+  !> Finalizer of an element
+  subroutine fstr_element_finalize( element )
     use mMechGauss, only: fstr_finalize_shell_layer_gausses
     implicit none
+    type(tElement), intent(inout) :: element
+    integer :: i
+
+    if(associated(element%gausses)) then
+      do i=1, size(element%gausses)
+        call fstr_finalize_gauss(element%gausses(i))
+      end do
+      deallocate(element%gausses)
+    end if
+    call fstr_finalize_shell_layer_gausses(element)
+    if(associated(element%equiForces)) deallocate(element%equiForces)
+    if(associated(element%aux)) deallocate(element%aux)
+  end subroutine
+
+  !> Finalizer of fstr_solid
+  subroutine fstr_solid_finalize( fstrSOLID )
+    implicit none
     type(fstr_solid) :: fstrSOLID
-    integer :: i, j, ierror
-    if( associated(fstrSOLID%materials) ) then
-      do j=1,size(fstrSOLID%materials)
-        call finalizeMaterial(fstrSOLID%materials(j))
-      enddo
-      deallocate( fstrSOLID%materials )
-    endif
-    if( associated(fstrSOLID%elements ) ) then
-      do i=1,size(fstrSOLID%elements)
-        if( associated(fstrSOLID%elements(i)%gausses) ) then
-          do j=1,size(fstrSOLID%elements(i)%gausses)
-            call fstr_finalize_gauss(fstrSOLID%elements(i)%gausses(j))
-          enddo
-          deallocate( fstrSOLID%elements(i)%gausses )
-        endif
-        call fstr_finalize_shell_layer_gausses( fstrSOLID%elements(i) )
-        if(associated(fstrSOLID%elements(i)%equiForces) ) then
-          deallocate(fstrSOLID%elements(i)%equiForces)
-        endif
-        if( associated(fstrSOLID%elements(i)%aux) ) then
-          deallocate(fstrSOLID%elements(i)%aux)
-        endif
-      enddo
-      deallocate( fstrSOLID%elements )
-    endif
+    integer :: i
 
-    if( associated( fstrSOLID%mpc_const ) ) then
-      deallocate( fstrSOLID%mpc_const )
-    endif
-    call free_stepInfo( fstrSOLID%step_ctrl_restart )
-    if( associated(fstrSOLID%step_ctrl) ) then
-      do i=1,size(fstrSOLID%step_ctrl)
-        call free_stepInfo( fstrSOLID%step_ctrl(i) )
-      enddo
-      deallocate( fstrSOLID%step_ctrl )
-    endif
-    if(associated(fstrSOLID%output_ctrl) ) then
-      do i=1,size(fstrSOLID%output_ctrl)
-        if( fstrSOLID%output_ctrl(i)%filenum==IUTB )  &
-          close(fstrSOLID%output_ctrl(i)%filenum)
-      enddo
+    if(associated(fstrSOLID%step_ctrl)) then
+      do i=1, size(fstrSOLID%step_ctrl)
+        call free_stepInfo(fstrSOLID%step_ctrl(i))
+      end do
+      deallocate(fstrSOLID%step_ctrl)
+    end if
+    call free_stepInfo(fstrSOLID%step_ctrl_restart)
+    if(associated(fstrSOLID%output_ctrl)) then
+      do i=1, size(fstrSOLID%output_ctrl)
+        if(fstrSOLID%output_ctrl(i)%filenum == IUTB) close(fstrSOLID%output_ctrl(i)%filenum)
+      end do
       deallocate(fstrSOLID%output_ctrl)
-    endif
-    if( associated( fstrSOLID%sections ) ) then
-      deallocate( fstrSOLID%sections )
-    endif
+    end if
 
-    if( associated(fstrSOLID%GL) ) then
-      deallocate(fstrSOLID%GL               ,stat=ierror)
-      if( ierror /= 0 ) then
-        write(idbg,*) 'stop due to deallocation error <FSTR_SOLID, GL>'
-        call flush(idbg)
-        call hecmw_abort( hecmw_comm_get_comm())
-      end if
-    endif
-    if( associated(fstrSOLID%EFORCE) ) then
-      deallocate(fstrSOLID%EFORCE           ,stat=ierror)
-      if( ierror /= 0 ) then
-        write(idbg,*) 'stop due to deallocation error <FSTR_SOLID, EFORCE>'
-        call flush(idbg)
-        call hecmw_abort( hecmw_comm_get_comm())
-      end if
-    endif
-    if( associated(fstrSOLID%unode) ) then
-      deallocate(fstrSOLID%unode       ,stat=ierror)
-      if( ierror /= 0 ) then
-        write(idbg,*) 'stop due to deallocation error <FSTR_SOLID, unode>'
-        call flush(idbg)
-        call hecmw_abort( hecmw_comm_get_comm())
-      end if
-    endif
-    if( associated(fstrSOLID%unode_bak) ) then
-      deallocate(fstrSOLID%unode_bak   ,stat=ierror)
-      if( ierror /= 0 ) then
-        write(idbg,*) 'stop due to deallocation error <FSTR_SOLID, unode_bak>'
-        call flush(idbg)
-        call hecmw_abort( hecmw_comm_get_comm())
-      end if
-    endif
-    if( associated(fstrSOLID%dunode) ) then
-      deallocate(fstrSOLID%dunode       ,stat=ierror)
-      if( ierror /= 0 ) then
-        write(idbg,*) 'stop due to deallocation error <FSTR_SOLID, dunode>'
-        call flush(idbg)
-        call hecmw_abort( hecmw_comm_get_comm())
-      end if
-    endif
-    if( associated(fstrSOLID%ddunode) ) then
-      deallocate(fstrSOLID%ddunode       ,stat=ierror)
-      if( ierror /= 0 ) then
-        write(idbg,*) 'stop due to deallocation error <FSTR_SOLID, ddunode>'
-        call flush(idbg)
-        call hecmw_abort( hecmw_comm_get_comm())
-      end if
-    endif
-    if( associated(fstrSOLID%shell_node_mode) ) then
-      deallocate(fstrSOLID%shell_node_mode       ,stat=ierror)
-      if( ierror /= 0 ) then
-        write(idbg,*) 'stop due to deallocation error <FSTR_SOLID, shell_node_mode>'
-        call flush(idbg)
-        call hecmw_abort( hecmw_comm_get_comm())
-      end if
-    endif
-    if( associated(fstrSOLID%shell_rot_state) ) then
-      deallocate(fstrSOLID%shell_rot_state       ,stat=ierror)
-      if( ierror /= 0 ) then
-        write(idbg,*) 'stop due to deallocation error <FSTR_SOLID, shell_rot_state>'
-        call flush(idbg)
-        call hecmw_abort( hecmw_comm_get_comm())
-      end if
-    endif
-    if( associated(fstrSOLID%shell_ref_triad) ) then
-      deallocate(fstrSOLID%shell_ref_triad       ,stat=ierror)
-      if( ierror /= 0 ) then
-        write(idbg,*) 'stop due to deallocation error <FSTR_SOLID, shell_ref_triad>'
-        call flush(idbg)
-        call hecmw_abort( hecmw_comm_get_comm())
-      end if
-    endif
-    if( associated(fstrSOLID%shell_triad) ) then
-      deallocate(fstrSOLID%shell_triad       ,stat=ierror)
-      if( ierror /= 0 ) then
-        write(idbg,*) 'stop due to deallocation error <FSTR_SOLID, shell_triad>'
-        call flush(idbg)
-        call hecmw_abort( hecmw_comm_get_comm())
-      end if
-    endif
-    if( associated(fstrSOLID%shell_triad_bak) ) then
-      deallocate(fstrSOLID%shell_triad_bak       ,stat=ierror)
-      if( ierror /= 0 ) then
-        write(idbg,*) 'stop due to deallocation error <FSTR_SOLID, shell_triad_bak>'
-        call flush(idbg)
-        call hecmw_abort( hecmw_comm_get_comm())
-      end if
-    endif
-    if( associated(fstrSOLID%shell_dtriad) ) then
-      deallocate(fstrSOLID%shell_dtriad       ,stat=ierror)
-      if( ierror /= 0 ) then
-        write(idbg,*) 'stop due to deallocation error <FSTR_SOLID, shell_dtriad>'
-        call flush(idbg)
-        call hecmw_abort( hecmw_comm_get_comm())
-      end if
-    endif
-    if( associated(fstrSOLID%shell_drill) ) then
-      deallocate(fstrSOLID%shell_drill       ,stat=ierror)
-      if( ierror /= 0 ) then
-        write(idbg,*) 'stop due to deallocation error <FSTR_SOLID, shell_drill>'
-        call flush(idbg)
-        call hecmw_abort( hecmw_comm_get_comm())
-      end if
-    endif
-    if( associated(fstrSOLID%shell_drill_bak) ) then
-      deallocate(fstrSOLID%shell_drill_bak       ,stat=ierror)
-      if( ierror /= 0 ) then
-        write(idbg,*) 'stop due to deallocation error <FSTR_SOLID, shell_drill_bak>'
-        call flush(idbg)
-        call hecmw_abort( hecmw_comm_get_comm())
-      end if
-    endif
-    if( associated(fstrSOLID%shell_ddrill) ) then
-      deallocate(fstrSOLID%shell_ddrill       ,stat=ierror)
-      if( ierror /= 0 ) then
-        write(idbg,*) 'stop due to deallocation error <FSTR_SOLID, shell_ddrill>'
-        call flush(idbg)
-        call hecmw_abort( hecmw_comm_get_comm())
-      end if
-    endif
-    if( associated(fstrSOLID%QFORCE) ) then
-      deallocate(fstrSOLID%QFORCE           ,stat=ierror)
-      if( ierror /= 0 ) then
-        write(idbg,*) 'stop due to deallocation error <FSTR_SOLID, QFORCE>'
-        call flush(idbg)
-        call hecmw_abort( hecmw_comm_get_comm())
-      end if
-    endif
-    if( associated(fstrSOLID%DFORCE) ) then
-      deallocate(fstrSOLID%DFORCE           ,stat=ierror)
-      if( ierror /= 0 ) then
-        write(idbg,*) 'stop due to deallocation error <FSTR_SOLID, DFORCE>'
-        call flush(idbg)
-        call hecmw_abort( hecmw_comm_get_comm())
-      end if
-    endif
-    if( associated(fstrSOLID%temperature) ) then
-      deallocate(fstrSOLID%temperature       ,stat=ierror)
-      if( ierror /= 0 ) then
-        write(idbg,*) 'stop due to deallocation error <FSTR_SOLID, temperature>'
-        call flush(idbg)
-        call hecmw_abort( hecmw_comm_get_comm())
-      end if
-    endif
-    if( associated(fstrSOLID%last_temp) ) then
-      deallocate(fstrSOLID%last_temp       ,stat=ierror)
-      if( ierror /= 0 ) then
-        write(idbg,*) 'stop due to deallocation error <FSTR_SOLID, last_temp>'
-        call flush(idbg)
-        call hecmw_abort( hecmw_comm_get_comm())
-      end if
-    endif
-    if( associated(fstrSOLID%temp_bak) ) then
-      deallocate(fstrSOLID%temp_bak       ,stat=ierror)
-      if( ierror /= 0 ) then
-        write(idbg,*) 'stop due to deallocation error <FSTR_SOLID, temp_bak>'
-        call flush(idbg)
-        call hecmw_abort( hecmw_comm_get_comm())
-      end if
-    endif
-
-    ! Allocated in fstr_solid_append_boundary
-    if( associated(fstrSOLID%BOUNDARY_ngrp_GRPID) ) then
-       deallocate(fstrSOLID%BOUNDARY_ngrp_GRPID, stat=ierror)
-       if( ierror /= 0 ) then
-          write(idbg,*) 'stop due to deallocation error <FSTR_SOLID, BOUNDARY_ngrp_GRPID>'
-          call flush(idbg)
-          call hecmw_abort( hecmw_comm_get_comm())
-       end if
-    endif
-    if( associated(fstrSOLID%BOUNDARY_ngrp_ID) ) then
-       deallocate(fstrSOLID%BOUNDARY_ngrp_ID, stat=ierror)
-       if( ierror /= 0 ) then
-          write(idbg,*) 'stop due to deallocation error <FSTR_SOLID, BOUNDARY_ngrp_ID>'
-          call flush(idbg)
-          call hecmw_abort( hecmw_comm_get_comm())
-       end if
-    endif
-    if( associated(fstrSOLID%BOUNDARY_ngrp_type) ) then
-       deallocate(fstrSOLID%BOUNDARY_ngrp_type, stat=ierror)
-       if( ierror /= 0 ) then
-          write(idbg,*) 'stop due to deallocation error <FSTR_SOLID, BOUNDARY_ngrp_type>'
-          call flush(idbg)
-          call hecmw_abort( hecmw_comm_get_comm())
-       end if
-    endif
-    if( associated(fstrSOLID%BOUNDARY_ngrp_val) ) then
-       deallocate(fstrSOLID%BOUNDARY_ngrp_val, stat=ierror)
-       if( ierror /= 0 ) then
-          write(idbg,*) 'stop due to deallocation error <FSTR_SOLID, BOUNDARY_ngrp_val>'
-          call flush(idbg)
-          call hecmw_abort( hecmw_comm_get_comm())
-       end if
-    endif
-    if( associated(fstrSOLID%BOUNDARY_ngrp_amp) ) then
-       deallocate(fstrSOLID%BOUNDARY_ngrp_amp, stat=ierror)
-       if( ierror /= 0 ) then
-          write(idbg,*) 'stop due to deallocation error <FSTR_SOLID, BOUNDARY_ngrp_amp>'
-          call flush(idbg)
-          call hecmw_abort( hecmw_comm_get_comm())
-       end if
-    endif
-    if( associated(fstrSOLID%BOUNDARY_ngrp_istot) ) then
-       deallocate(fstrSOLID%BOUNDARY_ngrp_istot, stat=ierror)
-       if( ierror /= 0 ) then
-          write(idbg,*) 'stop due to deallocation error <FSTR_SOLID, BOUNDARY_ngrp_istot>'
-          call flush(idbg)
-          call hecmw_abort( hecmw_comm_get_comm())
-       end if
-    endif
-    if( associated(fstrSOLID%BOUNDARY_ngrp_rotID) ) then
-       deallocate(fstrSOLID%BOUNDARY_ngrp_rotID, stat=ierror)
-       if( ierror /= 0 ) then
-          write(idbg,*) 'stop due to deallocation error <FSTR_SOLID, BOUNDARY_ngrp_rotID>'
-          call flush(idbg)
-          call hecmw_abort( hecmw_comm_get_comm())
-       end if
-    endif
-    if( associated(fstrSOLID%BOUNDARY_ngrp_centerID) ) then
-       deallocate(fstrSOLID%BOUNDARY_ngrp_centerID, stat=ierror)
-       if( ierror /= 0 ) then
-          write(idbg,*) 'stop due to deallocation error <FSTR_SOLID, BOUNDARY_ngrp_centerID>'
-          call flush(idbg)
-          call hecmw_abort( hecmw_comm_get_comm())
-       end if
-    endif
+    if(associated(fstrSOLID%BOUNDARY_ngrp_GRPID)) deallocate(fstrSOLID%BOUNDARY_ngrp_GRPID)
+    if(associated(fstrSOLID%BOUNDARY_ngrp_ID)) deallocate(fstrSOLID%BOUNDARY_ngrp_ID)
+    if(associated(fstrSOLID%BOUNDARY_ngrp_type)) deallocate(fstrSOLID%BOUNDARY_ngrp_type)
+    if(associated(fstrSOLID%BOUNDARY_ngrp_amp)) deallocate(fstrSOLID%BOUNDARY_ngrp_amp)
+    if(associated(fstrSOLID%BOUNDARY_ngrp_val)) deallocate(fstrSOLID%BOUNDARY_ngrp_val)
+    if(associated(fstrSOLID%BOUNDARY_ngrp_istot)) deallocate(fstrSOLID%BOUNDARY_ngrp_istot)
+    if(associated(fstrSOLID%BOUNDARY_ngrp_rotID)) deallocate(fstrSOLID%BOUNDARY_ngrp_rotID)
+    if(associated(fstrSOLID%BOUNDARY_ngrp_centerID)) deallocate(fstrSOLID%BOUNDARY_ngrp_centerID)
 
     if(associated(fstrSOLID%VELOCITY_ngrp_GRPID)) deallocate(fstrSOLID%VELOCITY_ngrp_GRPID)
     if(associated(fstrSOLID%VELOCITY_ngrp_ID)) deallocate(fstrSOLID%VELOCITY_ngrp_ID)
@@ -838,63 +606,13 @@ contains
     if(associated(fstrSOLID%ACCELERATION_ngrp_amp)) deallocate(fstrSOLID%ACCELERATION_ngrp_amp)
     if(associated(fstrSOLID%ACCELERATION_ngrp_val)) deallocate(fstrSOLID%ACCELERATION_ngrp_val)
 
-    ! Allocated in fstr_solid_append_cload
-    if( associated(fstrSOLID%CLOAD_ngrp_GRPID) ) then
-       deallocate(fstrSOLID%CLOAD_ngrp_GRPID, stat=ierror)
-       if( ierror /= 0 ) then
-          write(idbg,*) 'stop due to deallocation error <FSTR_SOLID, CLOAD_ngrp_GRPID>'
-          call flush(idbg)
-          call hecmw_abort( hecmw_comm_get_comm())
-       end if
-    endif
-    if( associated(fstrSOLID%CLOAD_ngrp_ID) ) then
-       deallocate(fstrSOLID%CLOAD_ngrp_ID, stat=ierror)
-       if( ierror /= 0 ) then
-          write(idbg,*) 'stop due to deallocation error <FSTR_SOLID, CLOAD_ngrp_ID>'
-          call flush(idbg)
-          call hecmw_abort( hecmw_comm_get_comm())
-       end if
-    endif
-    if( associated(fstrSOLID%CLOAD_ngrp_DOF) ) then
-       deallocate(fstrSOLID%CLOAD_ngrp_DOF, stat=ierror)
-       if( ierror /= 0 ) then
-          write(idbg,*) 'stop due to deallocation error <FSTR_SOLID, CLOAD_ngrp_DOF>'
-          call flush(idbg)
-          call hecmw_abort( hecmw_comm_get_comm())
-       end if
-    endif
-    if( associated(fstrSOLID%CLOAD_ngrp_val) ) then
-       deallocate(fstrSOLID%CLOAD_ngrp_val, stat=ierror)
-       if( ierror /= 0 ) then
-          write(idbg,*) 'stop due to deallocation error <FSTR_SOLID, CLOAD_ngrp_val>'
-          call flush(idbg)
-          call hecmw_abort( hecmw_comm_get_comm())
-       end if
-    endif
-    if( associated(fstrSOLID%CLOAD_ngrp_amp) ) then
-       deallocate(fstrSOLID%CLOAD_ngrp_amp, stat=ierror)
-       if( ierror /= 0 ) then
-          write(idbg,*) 'stop due to deallocation error <FSTR_SOLID, CLOAD_ngrp_amp>'
-          call flush(idbg)
-          call hecmw_abort( hecmw_comm_get_comm())
-       end if
-    endif
-    if( associated(fstrSOLID%CLOAD_ngrp_rotID) ) then
-       deallocate(fstrSOLID%CLOAD_ngrp_rotID, stat=ierror)
-       if( ierror /= 0 ) then
-          write(idbg,*) 'stop due to deallocation error <FSTR_SOLID, CLOAD_ngrp_rotID>'
-          call flush(idbg)
-          call hecmw_abort( hecmw_comm_get_comm())
-       end if
-    endif
-    if( associated(fstrSOLID%CLOAD_ngrp_centerID) ) then
-       deallocate(fstrSOLID%CLOAD_ngrp_centerID, stat=ierror)
-       if( ierror /= 0 ) then
-          write(idbg,*) 'stop due to deallocation error <FSTR_SOLID, CLOAD_ngrp_centerID>'
-          call flush(idbg)
-          call hecmw_abort( hecmw_comm_get_comm())
-       end if
-    endif
+    if(associated(fstrSOLID%CLOAD_ngrp_GRPID)) deallocate(fstrSOLID%CLOAD_ngrp_GRPID)
+    if(associated(fstrSOLID%CLOAD_ngrp_ID)) deallocate(fstrSOLID%CLOAD_ngrp_ID)
+    if(associated(fstrSOLID%CLOAD_ngrp_DOF)) deallocate(fstrSOLID%CLOAD_ngrp_DOF)
+    if(associated(fstrSOLID%CLOAD_ngrp_amp)) deallocate(fstrSOLID%CLOAD_ngrp_amp)
+    if(associated(fstrSOLID%CLOAD_ngrp_val)) deallocate(fstrSOLID%CLOAD_ngrp_val)
+    if(associated(fstrSOLID%CLOAD_ngrp_rotID)) deallocate(fstrSOLID%CLOAD_ngrp_rotID)
+    if(associated(fstrSOLID%CLOAD_ngrp_centerID)) deallocate(fstrSOLID%CLOAD_ngrp_centerID)
 
     if(associated(fstrSOLID%DLOAD_ngrp_GRPID)) deallocate(fstrSOLID%DLOAD_ngrp_GRPID)
     if(associated(fstrSOLID%DLOAD_ngrp_ID)) deallocate(fstrSOLID%DLOAD_ngrp_ID)
@@ -915,30 +633,10 @@ contains
 
     if(associated(fstrSOLID%COUPLE_ngrp_ID)) deallocate(fstrSOLID%COUPLE_ngrp_ID)
 
-!    if(associated(fstrSOLID%STRESS)) deallocate(fstrSOLID%STRESS)
-!    if(associated(fstrSOLID%STRAIN)) deallocate(fstrSOLID%STRAIN)
-!    if(associated(fstrSOLID%MISES)) deallocate(fstrSOLID%MISES)
-!    if(associated(fstrSOLID%PSTRESS)) deallocate(fstrSOLID%PSTRESS)
-!    if(associated(fstrSOLID%PSTRAIN)) deallocate(fstrSOLID%PSTRAIN)
-!    if(associated(fstrSOLID%PSTRESS_VECT)) deallocate(fstrSOLID%PSTRESS_VECT)
-!    if(associated(fstrSOLID%PSTRAIN_VECT)) deallocate(fstrSOLID%PSTRAIN_VECT)
-
-!    if(associated(fstrSOLID%ESTRESS)) deallocate(fstrSOLID%ESTRESS)
-!    if(associated(fstrSOLID%ESTRAIN)) deallocate(fstrSOLID%ESTRAIN)
-!    if(associated(fstrSOLID%EMISES)) deallocate(fstrSOLID%EMISES)
-!    if(associated(fstrSOLID%EPLSTRAIN)) deallocate(fstrSOLID%EPLSTRAIN)
-
-!    if(associated(fstrSOLID%EPSTRESS)) deallocate(fstrSOLID%EPLSTRAIN)
-!    if(associated(fstrSOLID%EPSTRAIN)) deallocate(fstrSOLID%EPLSTRAIN)
-!    if(associated(fstrSOLID%EPSTRESS_VECT)) deallocate(fstrSOLID%EPLSTRAIN)
-!    if(associated(fstrSOLID%EPSTRAIN_VECT)) deallocate(fstrSOLID%EPLSTRAIN)
-
+    ! The stress and strain pointers of fstrSOLID and ENQM share the arrays of SOLID or SHELL
     if(associated(fstrSOLID%TNSTRAIN)) deallocate(fstrSOLID%TNSTRAIN)
     if(associated(fstrSOLID%TESTRAIN)) deallocate(fstrSOLID%TESTRAIN)
-
     if(associated(fstrSOLID%YIELD_RATIO)) deallocate(fstrSOLID%YIELD_RATIO)
-
-!    if(associated(fstrSOLID%ENQM)) deallocate(fstrSOLID%ENQM)
     if(associated(fstrSOLID%REACTION)) deallocate(fstrSOLID%REACTION)
 
     if(associated(fstrSOLID%CONT_NFORCE)) deallocate(fstrSOLID%CONT_NFORCE)
@@ -956,9 +654,42 @@ contains
     if(associated(fstrSOLID%BEAM)) call fstr_solid_physic_val_finalize(fstrSOLID%BEAM)
 
     if(associated(fstrSOLID%is_rot)) deallocate(fstrSOLID%is_rot)
-    if(associated(fstrSOLID%GL0)) deallocate(fstrSOLID%GL0)
-    if(associated(fstrSOLID%QFORCE_bak)) deallocate(fstrSOLID%QFORCE_bak)
 
+    if(associated(fstrSOLID%GL)) deallocate(fstrSOLID%GL)
+    if(associated(fstrSOLID%GL0)) deallocate(fstrSOLID%GL0)
+    if(associated(fstrSOLID%EFORCE)) deallocate(fstrSOLID%EFORCE)
+    if(associated(fstrSOLID%QFORCE)) deallocate(fstrSOLID%QFORCE)
+    if(associated(fstrSOLID%QFORCE_bak)) deallocate(fstrSOLID%QFORCE_bak)
+    if(associated(fstrSOLID%DFORCE)) deallocate(fstrSOLID%DFORCE)
+    if(associated(fstrSOLID%unode)) deallocate(fstrSOLID%unode)
+    if(associated(fstrSOLID%unode_bak)) deallocate(fstrSOLID%unode_bak)
+    if(associated(fstrSOLID%dunode)) deallocate(fstrSOLID%dunode)
+    if(associated(fstrSOLID%ddunode)) deallocate(fstrSOLID%ddunode)
+    if(associated(fstrSOLID%shell_node_mode)) deallocate(fstrSOLID%shell_node_mode)
+    if(associated(fstrSOLID%shell_rot_state)) deallocate(fstrSOLID%shell_rot_state)
+    if(associated(fstrSOLID%shell_ref_triad)) deallocate(fstrSOLID%shell_ref_triad)
+    if(associated(fstrSOLID%shell_triad)) deallocate(fstrSOLID%shell_triad)
+    if(associated(fstrSOLID%shell_triad_bak)) deallocate(fstrSOLID%shell_triad_bak)
+    if(associated(fstrSOLID%shell_dtriad)) deallocate(fstrSOLID%shell_dtriad)
+    if(associated(fstrSOLID%shell_drill)) deallocate(fstrSOLID%shell_drill)
+    if(associated(fstrSOLID%shell_drill_bak)) deallocate(fstrSOLID%shell_drill_bak)
+    if(associated(fstrSOLID%shell_ddrill)) deallocate(fstrSOLID%shell_ddrill)
+    if(associated(fstrSOLID%temperature)) deallocate(fstrSOLID%temperature)
+    if(associated(fstrSOLID%temp_bak)) deallocate(fstrSOLID%temp_bak)
+    if(associated(fstrSOLID%last_temp)) deallocate(fstrSOLID%last_temp)
+
+    if(associated(fstrSOLID%elements)) then
+      do i=1, size(fstrSOLID%elements)
+        call fstr_element_finalize(fstrSOLID%elements(i))
+      end do
+      deallocate(fstrSOLID%elements)
+    end if
+    if(associated(fstrSOLID%materials)) then
+      do i=1, size(fstrSOLID%materials)
+        call finalizeMaterial(fstrSOLID%materials(i))
+      end do
+      deallocate(fstrSOLID%materials)
+    end if
     if(associated(fstrSOLID%contacts)) then
       do i=1, size(fstrSOLID%contacts)
         call fstr_contact_finalize(fstrSOLID%contacts(i))
@@ -971,6 +702,9 @@ contains
       end do
       deallocate(fstrSOLID%embeds)
     end if
+    if(associated(fstrSOLID%mpc_const)) deallocate(fstrSOLID%mpc_const)
+    if(associated(fstrSOLID%sections)) deallocate(fstrSOLID%sections)
+
     if(associated(fstrSOLID%unode_bkup)) deallocate(fstrSOLID%unode_bkup)
     if(associated(fstrSOLID%QFORCE_bkup)) deallocate(fstrSOLID%QFORCE_bkup)
     if(associated(fstrSOLID%DFORCE_bkup)) deallocate(fstrSOLID%DFORCE_bkup)
@@ -978,21 +712,9 @@ contains
     if(associated(fstrSOLID%shell_triad_bkup)) deallocate(fstrSOLID%shell_triad_bkup)
     if(associated(fstrSOLID%shell_drill_bkup)) deallocate(fstrSOLID%shell_drill_bkup)
     if(associated(fstrSOLID%elements_bkup)) then
-      do i=1,size(fstrSOLID%elements_bkup)
-        if( associated(fstrSOLID%elements_bkup(i)%gausses) ) then
-          do j=1,size(fstrSOLID%elements_bkup(i)%gausses)
-            call fstr_finalize_gauss(fstrSOLID%elements_bkup(i)%gausses(j))
-          enddo
-          deallocate( fstrSOLID%elements_bkup(i)%gausses )
-        endif
-        call fstr_finalize_shell_layer_gausses( fstrSOLID%elements_bkup(i) )
-        if(associated(fstrSOLID%elements_bkup(i)%equiForces) ) then
-          deallocate(fstrSOLID%elements_bkup(i)%equiForces)
-        endif
-        if( associated(fstrSOLID%elements_bkup(i)%aux) ) then
-          deallocate(fstrSOLID%elements_bkup(i)%aux)
-        endif
-      enddo
+      do i=1, size(fstrSOLID%elements_bkup)
+        call fstr_element_finalize(fstrSOLID%elements_bkup(i))
+      end do
       deallocate(fstrSOLID%elements_bkup)
     end if
     if(associated(fstrSOLID%contacts_bkup)) then
