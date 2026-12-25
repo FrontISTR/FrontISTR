@@ -1,0 +1,4 @@
+# the default threshold ends the augmentation, not AUGITER
+^ augm: +9, lag\.corr\.: 8\.3026E-04$
+no:Augmentation iter: +10
+no:Augmentation reached

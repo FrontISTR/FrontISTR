@@ -1,0 +1,35 @@
+###################################################################################
+##### The problem of ns_default.cnt with the mortar contact, whose multipliers are halved in
+##### error in the same way. They are held for each slave element, so that the criterion is
+##### sqrt(2/25) in place of sqrt(9/50) times 2^-n / (1 - 2^-n), and is met at n = 9 too.
+###################################################################################
+!VERSION
+ 3
+!SOLUTION, TYPE=STATIC
+!CONTACT_ALGO, TYPE=ALAGRANGE, AUGITER=50
+!WRITE,RESULT
+!WRITE,LOG
+!OUTPUT_RES
+DISP,ON
+REACTION,ON
+ESTRESS,ON
+CONTACT_NFORCE,ON
+!SOLVER,METHOD=CG,PRECOND=1,NSET=0,ITERLOG=NO,TIMELOG=NO
+ 5000, 1
+ 1.0e-10, 1.00, 0.0
+!BOUNDARY, GRPID=1
+ ALLN,   1, 2, 0.0
+ BOTTOM, 3, 3, 0.0
+ TOPN,   3, 3, -1.0E-3
+!INTERACTION_PROPERTY, NAME=IP1
+!PENALTY, TYPE=ABSOLUTE
+ 1.0E+3, 5.0E+2
+!CONTACT, GRPID=1, INTERACTION=FSLID, MORTAR=YES, INTERACTION_PROPERTY=IP1
+ CP1
+!MATERIAL, NAME=MAT1
+!ELASTIC
+ 1.0E+03, 0.0
+!STEP, SUBSTEPS=1, MAXITER=20, CONVERG=1.0E-8
+ BOUNDARY, 1
+ CONTACT, 1
+!END
