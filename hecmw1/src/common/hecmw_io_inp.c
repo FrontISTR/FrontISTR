@@ -728,6 +728,7 @@ static struct etype_conv {
     {HECMW_INPLEX_E_CPS4, 241, 0},    {HECMW_INPLEX_E_CPS4I, 241, 0},
     {HECMW_INPLEX_E_CPS4R, 241, 10},  {HECMW_INPLEX_E_CPS6, 232, 0},
     {HECMW_INPLEX_E_CPS8, 242, 0},    {HECMW_INPLEX_E_CPS8R, 242, 10},
+    {HECMW_INPLEX_E_DASHPOT2, 511, 0}, {HECMW_INPLEX_E_DASHPOTA, 511, 0},
     {HECMW_INPLEX_E_DC1D2, 111, 0},   {HECMW_INPLEX_E_DC1D3, 112, 0},
     {HECMW_INPLEX_E_DC2D3, 231, 0},   {HECMW_INPLEX_E_DC2D4, 241, 0},
     {HECMW_INPLEX_E_DC2D6, 232, 0},   {HECMW_INPLEX_E_DC2D8, 242, 0},
@@ -740,7 +741,8 @@ static struct etype_conv {
     {HECMW_INPLEX_E_DS4, 741, 0},     {HECMW_INPLEX_E_DS8, 742, 0},
     {HECMW_INPLEX_E_INTER4, 541, 0},  {HECMW_INPLEX_E_INTER8, 542, 0},
     {HECMW_INPLEX_E_S3R, 731, 0},     {HECMW_INPLEX_E_S4R, 741, 0},
-    {HECMW_INPLEX_E_S8R, 742, 0},     {HECMW_INPLEX_E_T3D2, 111, 0},
+    {HECMW_INPLEX_E_S8R, 742, 0},     {HECMW_INPLEX_E_SPRING2, 511, 0},
+    {HECMW_INPLEX_E_SPRINGA, 511, 0}, {HECMW_INPLEX_E_T3D2, 111, 0},
     {HECMW_INPLEX_E_T3D3, 112, 0},
 };
 
@@ -1594,6 +1596,100 @@ static int read_elset(void) {
 
 /*----------------------------------------------------------------------------*/
 
+/* TYPE of *ELEMENT of the springs and the dashpots, and the card that gives
+ * their constant. The types are told by the text, not by tokens of the lexer,
+ * so that a set can have the names. SPRING1 is a spring between a node and the
+ * ground, which is not an element of the mesh. */
+static const struct spring_type {
+  const char *name;
+  int inp_etype;
+  int card;
+} spring_type[] = {
+    {"SPRING1", HECMW_INPLEX_E_SPRING1, HECMW_INPLEX_H_SPRING},
+    {"SPRING2", HECMW_INPLEX_E_SPRING2, HECMW_INPLEX_H_SPRING},
+    {"SPRINGA", HECMW_INPLEX_E_SPRINGA, HECMW_INPLEX_H_SPRING},
+    {"DASHPOT2", HECMW_INPLEX_E_DASHPOT2, HECMW_INPLEX_H_DASHPOT},
+    {"DASHPOTA", HECMW_INPLEX_E_DASHPOTA, HECMW_INPLEX_H_DASHPOT}};
+
+#define N_SPRING_TYPE (sizeof(spring_type) / sizeof(spring_type[0]))
+
+/* *ELEMENT of the springs or the dashpots */
+static struct spring_block {
+  const struct spring_type *type;
+  char loc[HECMW_FILENAME_LEN + 32];
+  struct spring_block *next;
+} * springblock;
+
+struct spring_elem {
+  const struct spring_block *block;
+  int node;     /* the node of SPRING1 */
+  int is_given; /* a card gives the constant */
+};
+
+static struct hecmw_map_int *springelem;
+
+static void free_spring_elem(void *v) { HECMW_free(v); }
+
+/* Sets loc to the line being read and the name of the card in it */
+static void make_card_loc(const char *card, char *loc, size_t loc_len) {
+  snprintf(loc, loc_len, "%s:%d: %s",
+           HECMW_inplex_is_including() ? include_filename : grid_filename,
+           HECMW_inplex_get_lineno(), card);
+}
+
+/* Sets block to that of the type name, or to NULL for the other types */
+static int add_spring_block(const char *name, struct spring_block **block) {
+  int i;
+  char type[HECMW_NAME_LEN + 1];
+  struct spring_block *p;
+
+  *block = NULL;
+  snprintf(type, sizeof(type), "%s", name);
+  HECMW_toupper(type);
+  for (i = 0; i < (int)N_SPRING_TYPE; i++) {
+    if (strcmp(type, spring_type[i].name) == 0) break;
+  }
+  if (i == (int)N_SPRING_TYPE) return 0;
+
+  p = HECMW_malloc(sizeof(*p));
+  if (p == NULL) {
+    set_err(errno, "");
+    return -1;
+  }
+  p->type = &spring_type[i];
+  make_card_loc("*ELEMENT", p->loc, sizeof(p->loc));
+  p->next     = springblock;
+  springblock = p;
+  *block      = p;
+  return 0;
+}
+
+static int add_spring_elem(const struct spring_block *block, int id, int node) {
+  struct spring_elem *p;
+
+  if (springelem == NULL) {
+    springelem =
+        (struct hecmw_map_int *)HECMW_malloc(sizeof(struct hecmw_map_int));
+    if (springelem == NULL) {
+      set_err(errno, "");
+      return -1;
+    }
+    if (HECMW_map_int_init(springelem, free_spring_elem)) return -1;
+  }
+  p = HECMW_malloc(sizeof(*p));
+  if (p == NULL) {
+    set_err(errno, "");
+    return -1;
+  }
+  p->block    = block;
+  p->node     = node;
+  p->is_given = 0;
+  if (HECMW_map_int_add(springelem, id, p)) return -1;
+  return 0;
+}
+
+/*----------------------------------------------------------------------------*/
+
 static int read_element_header(void) {
   int token;
 
@@ -1612,7 +1708,8 @@ static int read_element_header(void) {
   return 0;
 }
 
-static int read_element_param_type(int *hecmw_etype, int *inp_etype) {
+static int read_element_param_type(int *hecmw_etype, int *inp_etype,
+                                   struct spring_block **spring) {
   int token;
 
   token = HECMW_inplex_next_token();
@@ -1622,7 +1719,12 @@ static int read_element_param_type(int *hecmw_etype, int *inp_etype) {
   }
   token         = HECMW_inplex_next_token();
   *inp_etype = token;
+  if (token == HECMW_INPLEX_NAME && is_control_input) {
+    if (add_spring_block(HECMW_inplex_get_text(), spring)) return -1;
+    if (*spring) *inp_etype = (*spring)->type->inp_etype;
+  }
   *hecmw_etype  = get_HECMW_etype(*inp_etype);
+  if (*inp_etype == HECMW_INPLEX_E_SPRING1) return 0;
   if (*hecmw_etype == -1) {
     set_err(HECMW_IO_INP_E0601, "Invalid type: %s", HECMW_inplex_get_text());
     return -1;
@@ -1754,6 +1856,7 @@ static int read_element(void) {
   int flag_elset  = 0;  /* flag for ELSET */
   int flag_input  = 0;  /* flag for INPUT */
   char elset[HECMW_NAME_LEN + 1] = "";
+  struct spring_block *spring    = NULL; /* of the springs or the dashpots */
   enum {
     ST_FINISHED,
     ST_KEYWORD_LINE,
@@ -1772,11 +1875,13 @@ static int read_element(void) {
       token = HECMW_inplex_next_token();
       if (token == HECMW_INPLEX_K_TYPE) {
         /* must */
-        if (read_element_param_type(&hecmw_etype, &type)) return -1;
+        if (read_element_param_type(&hecmw_etype, &type, &spring)) return -1;
         flag_type = 1;
 
         /* get # of connectivity */
-        nnode = HECMW_get_max_node(hecmw_etype);
+        nnode = type == HECMW_INPLEX_E_SPRING1
+                    ? 1
+                    : HECMW_get_max_node(hecmw_etype);
         HECMW_assert(nnode > 0);
         HECMW_assert(nnode <= HECMW_MAX_NODE_MAX);
       } else if (token == HECMW_INPLEX_K_ELSET) {
@@ -1821,30 +1926,35 @@ static int read_element(void) {
 
       HECMW_assert(flag_type);
 
-      /* convert connectivity */
-      if (HECMW_convert_connectivity(HECMW_CONNTYPE_INP, hecmw_etype, node))
-        return -1;
+      if (spring && add_spring_elem(spring, id, node[0])) return -1;
 
-      /* add element */
-      if (HECMW_io_add_elem(id, hecmw_etype, node, 0, NULL) == NULL) return -1;
+      if (type != HECMW_INPLEX_E_SPRING1) {
+        /* convert connectivity */
+        if (HECMW_convert_connectivity(HECMW_CONNTYPE_INP, hecmw_etype, node))
+          return -1;
 
-      /* save inp element type for secopt */
-      inp_type = HECMW_malloc(sizeof(*inp_type));
-      if (inp_type == NULL) {
-        set_err(errno, "");
-        return -1;
+        /* add element */
+        if (HECMW_io_add_elem(id, hecmw_etype, node, 0, NULL) == NULL)
+          return -1;
+
+        /* save inp element type for secopt */
+        inp_type = HECMW_malloc(sizeof(*inp_type));
+        if (inp_type == NULL) {
+          set_err(errno, "");
+          return -1;
+        }
+        inp_type->i = type;
+        if (elem_type == NULL) {
+          elem_type = (struct hecmw_map_int *)HECMW_malloc(
+              sizeof(struct hecmw_map_int));
+          if (elem_type == NULL) return -1;
+          if (HECMW_map_int_init(elem_type, free_Integer)) return -1;
+        }
+        if (HECMW_map_int_add(elem_type, id, inp_type) < 0) return -1;
+
+        /* add element to egroup */
+        if (HECMW_io_add_egrp("ALL", 1, &id) < 0) return -1;
       }
-      inp_type->i = type;
-      if (elem_type == NULL) {
-        elem_type =
-            (struct hecmw_map_int *)HECMW_malloc(sizeof(struct hecmw_map_int));
-        if (elem_type == NULL) return -1;
-        if (HECMW_map_int_init(elem_type, free_Integer)) return -1;
-      }
-      if (HECMW_map_int_add(elem_type, id, inp_type) < 0) return -1;
-
-      /* add element to egroup */
-      if (HECMW_io_add_egrp("ALL", 1, &id) < 0) return -1;
 
       if (flag_elset) {
         if (HECMW_io_add_egrp(elset, 1, &id) < 0) return -1;
@@ -4266,6 +4376,276 @@ problem:
 
 /*----------------------------------------------------------------------------*/
 
+/* *SPRING and *DASHPOT, which give the constants to the elements of ELSET in
+ * post_inp, so that the elements and the set defined after them are found too */
+static struct spring_card {
+  int card; /* HECMW_INPLEX_H_SPRING or HECMW_INPLEX_H_DASHPOT */
+  int id;   /* the number in the cards of the same keyword */
+  char elset[HECMW_NAME_LEN + 1];
+  char loc[HECMW_FILENAME_LEN + 32];
+  struct spring_card *next;
+} * springcard, *springcard_last;
+
+/* Only ELSET is read here. fistr1 reads the card again, checks the other
+ * parameters and stores the constant in the material, or gives it to the node
+ * group, that is made for the card in post_inp. */
+static int read_spring(void) {
+  int token;
+  char pname[HECMW_NAME_LEN + 1];
+  char *text;
+  struct spring_card *card, *p;
+
+  card = HECMW_calloc(1, sizeof(*card));
+  if (card == NULL) {
+    set_err(errno, "");
+    return -1;
+  }
+
+  /* *SPRING or *DASHPOT */
+  card->card = HECMW_inplex_next_token();
+  HECMW_assert(card->card == HECMW_INPLEX_H_SPRING ||
+               card->card == HECMW_INPLEX_H_DASHPOT);
+  make_card_loc(card->card == HECMW_INPLEX_H_SPRING ? "*SPRING" : "*DASHPOT",
+                card->loc, sizeof(card->loc));
+  token = HECMW_inplex_next_token();
+  while (token == ',') {
+    token = read_param_name(pname, sizeof(pname));
+    if (strcmp(pname, "ELSET") != 0) {
+      if (token == '=') token = skip_param_value();
+      continue;
+    }
+    if (token == '=') token = HECMW_inplex_next_token();
+    text = token ? HECMW_inplex_get_text() : "";
+    if (token == 0 || token == ',' || token == HECMW_INPLEX_NL) {
+      set_err_noloc(HECMW_IO_INP_E3300, "%s: '=' and a name required after ELSET",
+                    card->loc);
+      goto error;
+    }
+    if (strlen(text) > HECMW_NAME_LEN) {
+      set_err_noloc(HECMW_IO_INP_E3300, "%s: ELSET is too long: %s", card->loc,
+                    text);
+      goto error;
+    }
+    snprintf(card->elset, sizeof(card->elset), "%s", text);
+    HECMW_toupper(card->elset);
+    token = HECMW_inplex_next_token();
+  }
+  if (token != HECMW_INPLEX_NL) {
+    set_err_noloc(HECMW_IO_INP_E3300, "%s: ',' or NL required", card->loc);
+    goto error;
+  }
+  if (card->elset[0] == '\0') {
+    set_err_noloc(HECMW_IO_INP_E3301, "%s", card->loc);
+    goto error;
+  }
+
+  card->id = 1;
+  for (p = springcard; p; p = p->next) {
+    if (p->card == card->card) card->id++;
+  }
+  if (springcard_last) {
+    springcard_last->next = card;
+  } else {
+    springcard = card;
+  }
+  springcard_last = card;
+  skip_to_next_keyword();
+  return 0;
+error:
+  HECMW_free(card);
+  return -1;
+}
+
+static int compare_int(const void *a, const void *b) {
+  const int i = *(const int *)a;
+  const int j = *(const int *)b;
+
+  return (i > j) - (i < j);
+}
+
+/* Makes the material and the section of the elements of two nodes, or the node
+ * group of the nodes of SPRING1, for a card. Its name is of the type and the
+ * number of the card, by which fistr1 finds it also in a partitioned mesh. */
+static int set_spring_card(const struct spring_card *card) {
+  int i, *node = NULL;
+  char name[HECMW_NAME_LEN + 1];
+  const struct spring_type *type = NULL;
+  struct spring_elem *p;
+  struct hecmw_io_id_array *elem;
+  struct hecmw_io_section sect;
+
+  elem = HECMW_io_get_elem_in_egrp(card->elset);
+  if (elem == NULL) {
+    set_err_noloc(HECMW_IO_INP_E3302, "%s: element set %s is not defined",
+                  card->loc, card->elset);
+    return -1;
+  }
+  node = HECMW_malloc(sizeof(*node) * elem->n);
+  if (node == NULL) {
+    set_err(errno, "");
+    goto error;
+  }
+  for (i = 0; i < elem->n; i++) {
+    p = springelem ? HECMW_map_int_get(springelem, elem->id[i]) : NULL;
+    if (p == NULL || p->block->type->card != card->card) {
+      set_err_noloc(HECMW_IO_INP_E3302, "%s: element %d of ELSET=%s is not of %s",
+                    card->loc, elem->id[i], card->elset,
+                    card->card == HECMW_INPLEX_H_SPRING
+                        ? "SPRING1, SPRING2 or SPRINGA"
+                        : "DASHPOT2 or DASHPOTA");
+      goto error;
+    }
+    if (type && type != p->block->type) {
+      set_err_noloc(HECMW_IO_INP_E3302,
+                    "%s: ELSET=%s has the elements of both %s and %s", card->loc,
+                    card->elset, type->name, p->block->type->name);
+      goto error;
+    }
+    type = p->block->type;
+    if (p->is_given) {
+      set_err_noloc(HECMW_IO_INP_E3302,
+                    "%s: element %d of ELSET=%s has the constant of another "
+                    "card",
+                    card->loc, elem->id[i], card->elset);
+      goto error;
+    }
+    p->is_given = 1;
+    node[i]     = p->node;
+  }
+
+  snprintf(name, sizeof(name), "HECMW-%s-%d", type->name, card->id);
+  if (type->inp_etype == HECMW_INPLEX_E_SPRING1) {
+    qsort(node, elem->n, sizeof(*node), compare_int);
+    for (i = 1; i < elem->n; i++) {
+      if (node[i] != node[i - 1]) continue;
+      set_err_noloc(HECMW_IO_INP_E3302,
+                    "%s: two or more elements of ELSET=%s at node %d are not "
+                    "supported yet. Give them by different sets",
+                    card->loc, card->elset, node[i]);
+      goto error;
+    }
+    if (HECMW_io_add_ngrp(name, elem->n, node) < 0) goto error;
+  } else {
+    snprintf(matname, sizeof(matname), "%s", name);
+    if (regist_material()) goto error;
+    if (add_mat_name(&sect_mat, name)) goto error;
+    snprintf(sect.egrp, sizeof(sect.egrp), "%s", card->elset);
+    snprintf(sect.material, sizeof(sect.material), "%s", name);
+    sect.composite                = -1;
+    sect.secopt                   = 0;
+    sect.type                     = HECMW_SECT_TYPE_INTERFACE;
+    sect.sect.interface.thickness = 1.0;
+    sect.sect.interface.gapcon    = 0.0;
+    sect.sect.interface.gaprad1   = 0.0;
+    sect.sect.interface.gaprad2   = 0.0;
+    sect.split_from               = NULL;
+    sect.next                     = NULL;
+    if (HECMW_io_add_sect(&sect) == NULL) goto error;
+  }
+  HECMW_free(node);
+  HECMW_free(elem->id);
+  HECMW_free(elem);
+  return 0;
+error:
+  HECMW_free(node);
+  HECMW_free(elem->id);
+  HECMW_free(elem);
+  return -1;
+}
+
+/* An element of two nodes has the three displacements of a solid at its nodes */
+static int check_spring_mesh(const struct spring_block *block) {
+  int id, etype;
+  Integer *type;
+
+  HECMW_map_int_iter_init(elem_type);
+  while (HECMW_map_int_iter_next(elem_type, &id, (void **)&type)) {
+    etype = get_HECMW_etype(type->i);
+    if (!HECMW_is_etype_shell(etype) && !HECMW_is_etype_beam(etype) &&
+        !HECMW_is_etype_surface(etype))
+      continue;
+    set_err_noloc(HECMW_IO_INP_E3303,
+                  "%s: TYPE=%s in a model with a shell, a beam or a "
+                  "two-dimensional element, element %d, is not supported yet",
+                  block->loc, block->type->name, id);
+    return -1;
+  }
+  return 0;
+}
+
+/* Gives the constants of the cards to the springs and the dashpots, and takes
+ * the elements of SPRING1 out of the element groups. Called after the sections
+ * of the other cards are added, so that their section numbers do not change. */
+static int set_spring_data(void) {
+  int id, n_dup, is_ground, is_checked = 0;
+  struct spring_card *card;
+  struct spring_elem *p;
+  Integer *type;
+
+  if (springelem) {
+    n_dup = HECMW_map_int_check_dup(springelem);
+    if (n_dup > 0)
+      HECMW_print_msg(HECMW_LOG_WARN, HECMW_IO_W1001,
+                      "%d element(s) of the springs and the dashpots updated",
+                      n_dup);
+  }
+  for (card = springcard; card; card = card->next) {
+    if (set_spring_card(card)) return -1;
+  }
+  if (springelem == NULL) return 0;
+
+  HECMW_map_int_iter_init(springelem);
+  while (HECMW_map_int_iter_next(springelem, &id, (void **)&p)) {
+    is_ground = p->block->type->inp_etype == HECMW_INPLEX_E_SPRING1;
+    type      = elem_type ? HECMW_map_int_get(elem_type, id) : NULL;
+    if (is_ground ? type != NULL : type->i != p->block->type->inp_etype) {
+      set_err_noloc(HECMW_IO_INP_E3303,
+                    "%s: element %d of TYPE=%s is given also in another TYPE",
+                    p->block->loc, id, p->block->type->name);
+      return -1;
+    }
+    if (!p->is_given) {
+      set_err_noloc(HECMW_IO_INP_E3303,
+                    "%s: element %d of TYPE=%s needs its constant by %s",
+                    p->block->loc, id, p->block->type->name,
+                    p->block->type->card == HECMW_INPLEX_H_SPRING ? "*SPRING"
+                                                                  : "*DASHPOT");
+      return -1;
+    }
+    if (is_ground) {
+      HECMW_io_remove_elem_in_egrp(id);
+    } else if (!is_checked) {
+      if (check_spring_mesh(p->block)) return -1;
+      is_checked = 1;
+    }
+  }
+  return 0;
+}
+
+static void free_spring_data(void) {
+  struct spring_block *b, *b_next;
+  struct spring_card *c, *c_next;
+
+  for (b = springblock; b; b = b_next) {
+    b_next = b->next;
+    HECMW_free(b);
+  }
+  springblock = NULL;
+  for (c = springcard; c; c = c_next) {
+    c_next = c->next;
+    HECMW_free(c);
+  }
+  springcard      = NULL;
+  springcard_last = NULL;
+  if (springelem) {
+    HECMW_map_int_finalize(springelem);
+    HECMW_free(springelem);
+    springelem = NULL;
+  }
+}
+
+/*----------------------------------------------------------------------------*/
+
 /* *SURFACE of TYPE=NODE, added to the node groups in post_inp, so that a node
  * set of the same name defined after it is found too */
 static struct node_surf_data {
@@ -5243,6 +5623,7 @@ static struct read_func_table {
     {HECMW_INPLEX_H_CONDUCTIVITY, read_conductivity},
     {HECMW_INPLEX_H_CONTACT_PAIR, read_contact_pair},
     {HECMW_INPLEX_H_CLOAD, read_cload},
+    {HECMW_INPLEX_H_DASHPOT, read_spring},
     {HECMW_INPLEX_H_DLOAD, read_dload},
     {HECMW_INPLEX_H_DENSITY, read_density},
     {HECMW_INPLEX_H_ELASTIC, read_elastic},
@@ -5258,6 +5639,7 @@ static struct read_func_table {
     {HECMW_INPLEX_H_SHELL_SECTION, read_shell_section},
     {HECMW_INPLEX_H_SOLID_SECTION, read_solid_section},
     {HECMW_INPLEX_H_SPECIFIC_HEAT, read_specific_heat},
+    {HECMW_INPLEX_H_SPRING, read_spring},
     {HECMW_INPLEX_H_SURFACE, read_surface},
     {HECMW_INPLEX_H_TIE, read_tie},
 };
@@ -5284,6 +5666,8 @@ static int parse(void) {
     if (token == HECMW_INPLEX_NL) continue;
     head = token;
     func = get_read_func(token);
+    /* the springs of an analysis with a cnt file are given in it */
+    if (func == read_spring && !is_control_input) func = NULL;
     if (func == NULL) {
       char *p = HECMW_inplex_get_text();
       if (p[0] != '*') {
@@ -5338,6 +5722,8 @@ static int post_inp(void) {
   free_contact_pair_data();
   free_plane_surf_data();
   free_node_surf_data();
+  if (rtc == 0) rtc = set_spring_data();
+  free_spring_data();
   if (rtc == 0) rtc = regist_referred_materials();
   free_mat_names(&sect_mat);
 

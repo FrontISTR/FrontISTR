@@ -50,6 +50,8 @@ extern struct hecmw_io_egrp *HECMW_io_get_egrp(const char *name);
 
 extern int HECMW_io_add_egrp(const char *name, int nelem, int *elem);
 
+extern void HECMW_io_remove_elem_in_egrp(int elem);
+
 extern struct hecmw_io_node *HECMW_io_get_node(int id);
 
 extern int HECMW_io_get_n_node(void);
