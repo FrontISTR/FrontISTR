@@ -4,7 +4,8 @@
 !-------------------------------------------------------------------------------
 !> This module provide a function to prepare output of static analysis
 module m_make_result
-  use m_fstr, only: kint, HECMW_NAME_LEN, output_info, HECMW_RESULT_DTYPE_NODE, HECMW_RESULT_DTYPE_ELEM
+  use m_fstr, only: kint, HECMW_NAME_LEN, output_info, hecmwST_result_data, &
+    HECMW_RESULT_DTYPE_NODE, HECMW_RESULT_DTYPE_ELEM
   private
 
   public:: fstr_write_result
@@ -26,6 +27,13 @@ module m_make_result
     type(output_info)             :: info           !< items to be output
     integer(kind=kint)            :: ndof           !< number of DOF per node
     character(len=HECMW_NAME_LEN) :: label_suffix   !< appended to the labels of all the items
+    logical                       :: to_vis         !< to the visualization data, or to the result file
+    ! --- used for the visualization data
+    logical                       :: store          !< store the values in vis, or only count the items
+    type(hecmwST_result_data)     :: vis
+    integer(kind=kint)            :: ncomp(NODE:ELEM)       !< number of the items so far
+    integer(kind=kint)            :: nitem(NODE:ELEM)       !< number of the values for a node or an element so far
+    integer(kind=kint)            :: nitem_all(NODE:ELEM)   !< nitem after all the items
   end type t_item_dest
 
 contains
@@ -149,11 +157,13 @@ contains
     dest%info = fstrSOLID%output_ctrl(3)%outinfo
     dest%ndof = hecMESH%n_dof
     dest%label_suffix = label_suffix
+    dest%to_vis = .false.
     call add_items( dest, hecMESH, fstrSOLID, istep, fstrDYNAMIC )
   end subroutine fstr_write_result_add
 
   !> The output items of static and dynamic analysis, in the order of the output.
-  !> To add an item, add it here and to initOutInfo of m_out.
+  !> To add an item, add it here and to initOutInfo of m_out. dest%to_vis tells the items and the order
+  !> that differ between the result file and the visualization data.
   subroutine add_items( dest, hecMESH, fstrSOLID, istep, fstrDYNAMIC )
     use m_fstr
     use mCuring, only: cure_element_average
@@ -181,42 +191,51 @@ contains
       disp => fstrSOLID%unode
     endif
     call add_displacement( dest, hecMESH, fstrSOLID, disp )
-    call add_rotation( dest, hecMESH, fstrSOLID, disp )
+    if( .not. dest%to_vis ) call add_rotation( dest, hecMESH, fstrSOLID, disp )
     if( is_dynamic ) then
       val => fstrDYNAMIC%VEL(:,idx)
       call add_item( dest, NODE, 15, 'VELOCITY', val )
       val => fstrDYNAMIC%ACC(:,idx)
       call add_item( dest, NODE, 16, 'ACCELERATION', val )
     endif
+    if( dest%to_vis ) then
+      call add_item( dest, NODE, 17, 'TEMPERATURE', fstrSOLID%temperature )
+      call add_rotation( dest, hecMESH, fstrSOLID, disp )
+    endif
     call add_item( dest, NODE, 2, 'REACTION_FORCE', fstrSOLID%REACTION )
 
     if( fstrSOLID%is_33shell == 1 .or. dest%ndof == 6 ) then
-      call add_physic_items( dest, fstrSOLID%SHELL, "" )
+      call add_physic_items( dest, hecMESH, fstrSOLID, fstrSOLID%SHELL, "" )
     else
-      call add_physic_items( dest, fstrSOLID%SOLID, "" )
+      call add_physic_items( dest, hecMESH, fstrSOLID, fstrSOLID%SOLID, "" )
     endif
     ! laminated shell
-    if( associated(fstrSOLID%SHELL) .and. dest%info%on(27) ) then
+    if( associated(fstrSOLID%SHELL) .and. dest%info%on(27) .and. &
+        (.not. dest%to_vis .or. fstrSOLID%is_33shell == 1) ) then
       do i = 1, fstrSOLID%max_lyr
         write(cnum,'(i0)') i
-        call add_physic_items( dest, fstrSOLID%SHELL%LAYER(i)%PLUS,  "_L"//trim(cnum)//"+" )
-        call add_physic_items( dest, fstrSOLID%SHELL%LAYER(i)%MINUS, "_L"//trim(cnum)//"-" )
+        call add_physic_items( dest, hecMESH, fstrSOLID, fstrSOLID%SHELL%LAYER(i)%PLUS,  "_L"//trim(cnum)//"+" )
+        call add_physic_items( dest, hecMESH, fstrSOLID, fstrSOLID%SHELL%LAYER(i)%MINUS, "_L"//trim(cnum)//"-" )
       enddo
     endif
 
     call add_item( dest, NODE, 12, 'THERMAL_NodalSTRAIN', fstrSOLID%TNSTRAIN )
 
-    allocate( work(6*max(hecMESH%n_node, hecMESH%n_elem)) )
-    call add_gauss_items( dest, hecMESH, fstrSOLID, work )
-    call add_item( dest, ELEM, 13, 'THERMAL_ElementalSTRAIN', fstrSOLID%TESTRAIN )
-    if( associated(fstrSOLID%TESTRAIN) ) then
-      ! no values are set, as the thermal strain is not held at the integration points
-      do i = 1, fstrSOLID%maxn_gauss
-        write(cnum,'(i0)') i
-        call add_item( dest, ELEM, 14, 'THERMAL_GaussSTRAIN'//trim(cnum), work )
-      enddo
+    if( dest%to_vis ) then
+      allocate( work(max(hecMESH%n_node, hecMESH%n_elem)) )
+    else
+      allocate( work(6*max(hecMESH%n_node, hecMESH%n_elem)) )
+      call add_gauss_items( dest, hecMESH, fstrSOLID, work )
+      call add_item( dest, ELEM, 13, 'THERMAL_ElementalSTRAIN', fstrSOLID%TESTRAIN )
+      if( associated(fstrSOLID%TESTRAIN) ) then
+        ! no values are set, as the thermal strain is not held at the integration points
+        do i = 1, fstrSOLID%maxn_gauss
+          write(cnum,'(i0)') i
+          call add_item( dest, ELEM, 14, 'THERMAL_GaussSTRAIN'//trim(cnum), work )
+        enddo
+      endif
+      call add_item( dest, ELEM, 29, 'YIELD_RATIO', fstrSOLID%YIELD_RATIO )
     endif
-    call add_item( dest, ELEM, 29, 'YIELD_RATIO', fstrSOLID%YIELD_RATIO )
     call add_item( dest, NODE, 30, 'CONTACT_NFORCE', fstrSOLID%CONT_NFORCE )
     call add_item( dest, NODE, 31, 'CONTACT_FRICTION', fstrSOLID%CONT_FRIC )
     call add_item( dest, NODE, 32, 'CONTACT_RELVEL', fstrSOLID%CONT_RELVEL )
@@ -224,6 +243,7 @@ contains
     call add_item( dest, NODE, 36, 'CONTACT_NTRACTION', fstrSOLID%CONT_NTRAC )
     call add_item( dest, NODE, 37, 'CONTACT_FTRACTION', fstrSOLID%CONT_FTRAC )
 
+    if( dest%to_vis ) call add_ids( dest, hecMESH, work )
     if( dest%info%on(44) ) then
       do i = 1, hecMESH%n_elem
         work(i) = 0.d0
@@ -245,11 +265,13 @@ contains
   end subroutine add_items
 
   !> The items held in fstr_solid_physic_val: those of the solid, the shell or a surface of a layer of the shell
-  subroutine add_physic_items( dest, RES, clyr )
+  subroutine add_physic_items( dest, hecMESH, fstrSOLID, RES, clyr )
     use m_fstr
 
     implicit none
     type (t_item_dest), intent(inout)        :: dest
+    type (hecmwST_local_mesh)                :: hecMESH
+    type (fstr_solid)                        :: fstrSOLID
     type (fstr_solid_physic_val), intent(in) :: RES
     character(len=*), intent(in)             :: clyr   !< name of the surface of the layer, appended to the labels
 
@@ -257,20 +279,90 @@ contains
     call add_item( dest, NODE, 4, 'NodalSTRESS'//clyr, RES%STRESS )
     call add_item( dest, NODE, 5, 'NodalMISES'//clyr, RES%MISES )
     call add_item( dest, NODE, 19, 'NodalPrincipalSTRESS'//clyr, RES%PSTRESS )
-    call add_item( dest, NODE, 21, 'NodalPrincipalSTRAIN'//clyr, RES%PSTRAIN )
-    call add_vectors( dest, NODE, 23, 'NodalPrincipalSTRESSVector', clyr, RES%PSTRESS_VECT )
+    if( dest%to_vis ) then
+      call add_vectors( dest, NODE, 23, 'NodalPrincipalSTRESSVector', clyr, RES%PSTRESS_VECT )
+      call add_item( dest, NODE, 21, 'NodalPrincipalSTRAIN'//clyr, RES%PSTRAIN )
+    else
+      call add_item( dest, NODE, 21, 'NodalPrincipalSTRAIN'//clyr, RES%PSTRAIN )
+      call add_vectors( dest, NODE, 23, 'NodalPrincipalSTRESSVector', clyr, RES%PSTRESS_VECT )
+    endif
     call add_vectors( dest, NODE, 25, 'NodalPrincipalSTRAINVector', clyr, RES%PSTRAIN_VECT )
 
     call add_item( dest, ELEM, 6, 'ElementalSTRAIN'//clyr, RES%ESTRAIN )
     call add_item( dest, ELEM, 7, 'ElementalSTRESS'//clyr, RES%ESTRESS )
-    call add_item( dest, ELEM, 35, 'ElementalNQM'//clyr, RES%ENQM )
+    if( .not. dest%to_vis ) call add_item( dest, ELEM, 35, 'ElementalNQM'//clyr, RES%ENQM )
     call add_item( dest, ELEM, 8, 'ElementalMISES'//clyr, RES%EMISES )
     call add_item( dest, ELEM, 20, 'ElementalPrincipalSTRESS'//clyr, RES%EPSTRESS )
     call add_item( dest, ELEM, 22, 'ElementalPrincipalSTRAIN'//clyr, RES%EPSTRAIN )
     call add_vectors( dest, ELEM, 24, 'ElementalPrincipalSTRESSVector', clyr, RES%EPSTRESS_VECT )
     call add_vectors( dest, ELEM, 26, 'ElementalPrincipalSTRAINVector', clyr, RES%EPSTRAIN_VECT )
     call add_item( dest, ELEM, 43, 'ElementalPLSTRAIN'//clyr, RES%EPLSTRAIN )
+    if( dest%to_vis ) call add_orientation( dest, hecMESH, fstrSOLID, clyr )
   end subroutine add_physic_items
+
+  !> The axes of the local coordinate system of the elements, one item for each axis
+  subroutine add_orientation( dest, hecMESH, fstrSOLID, clyr )
+    use m_fstr
+
+    implicit none
+    type (t_item_dest), intent(inout) :: dest
+    type (hecmwST_local_mesh)         :: hecMESH
+    type (fstr_solid)                 :: fstrSOLID
+    character(len=*), intent(in)      :: clyr
+    integer(kind=kint) :: i, j, isect, cdsys_ID, serr
+    real(kind=kreal)   :: coords(3,3), coordsys(3,3)
+    real(kind=kreal), pointer :: axes(:,:)
+
+    if( .not. dest%info%on(42) ) return
+    allocate( axes(3*hecMESH%n_elem,3) )
+    ! hecMESH%section_ID holds the MPC or contact pair index for the pseudo
+    ! elements of HEC-MW, not a section ID
+    do i = 1, hecMESH%n_elem
+      isect = hecMESH%section_ID(i)
+      if( isect >= 1 .and. isect <= hecMESH%section%n_sect ) then
+        cdsys_ID = hecMESH%section%sect_orien_ID(isect)
+      else
+        cdsys_ID = -1
+      endif
+      if( cdsys_ID == -1 ) then
+        coordsys(:,:) = 0.0d0
+      else
+        call get_coordsys( cdsys_ID, hecMESH, fstrSOLID, coords, i )
+        call set_localcoordsys( coords, g_LocalCoordSys(cdsys_ID), coordsys, serr )
+      endif
+      do j = 1, 3
+        axes(3*i-2:3*i,j) = coordsys(j,:)
+      enddo
+    enddo
+    call add_vectors( dest, ELEM, 42, 'ORIENTATION', clyr, axes )
+    deallocate( axes )
+  end subroutine add_orientation
+
+  !> IDs of the nodes, and of the materials, the elements and the sections of the elements
+  subroutine add_ids( dest, hecMESH, work )
+    use m_fstr
+
+    implicit none
+    type (t_item_dest), intent(inout)     :: dest
+    type (hecmwST_local_mesh), intent(in) :: hecMESH
+    real(kind=kreal), pointer, intent(in) :: work(:)   !< values of an item
+    integer(kind=kint) :: i, isect
+
+    work(1:hecMESH%n_node) = hecMESH%global_node_ID(1:hecMESH%n_node)
+    call add_item( dest, NODE, 38, 'NODE_ID', work )
+    ! hecMESH%section_ID holds the MPC or contact pair index for the pseudo
+    ! elements of HEC-MW, not a section ID
+    do i = 1, hecMESH%n_elem
+      isect = hecMESH%section_ID(i)
+      work(i) = 0.d0
+      if( isect >= 1 .and. isect <= hecMESH%section%n_sect ) work(i) = hecMESH%section%sect_mat_ID_item(isect)
+    enddo
+    call add_item( dest, ELEM, 34, 'MATERIAL_ID', work )
+    work(1:hecMESH%n_elem) = hecMESH%global_elem_ID(1:hecMESH%n_elem)
+    call add_item( dest, ELEM, 39, 'ELEM_ID', work )
+    work(1:hecMESH%n_elem) = hecMESH%section_ID(1:hecMESH%n_elem)
+    call add_item( dest, ELEM, 40, 'SECTION_ID', work )
+  end subroutine add_ids
 
   !> Displacement, or velocity and pressure of the elements with 4 DOF per node
   subroutine add_displacement( dest, hecMESH, fstrSOLID, disp )
@@ -381,7 +473,8 @@ contains
     character(len=*), intent(in)             :: label
     real(kind=kreal), pointer, intent(in)    :: val(:)
     integer(kind=kint), intent(in), optional :: ndim     !< dimension that gives the number of components; ndof if absent
-    integer(kind=kint) :: nn
+    integer(kind=kint) :: i, j, nn, ic, is, stride
+    real(kind=kreal), pointer :: dst(:)
     character(len=HECMW_NAME_LEN) :: name
 
     if( .not. dest%info%on(no) .or. .not. associated(val) ) return
@@ -391,7 +484,32 @@ contains
       nn = n_comp_valtype( dest%info%vtype(no), dest%ndof )
     endif
     name = label//trim(dest%label_suffix)
-    call hecmw_result_add( dtype, nn, name, val )
+
+    if( .not. dest%to_vis ) then
+      call hecmw_result_add( dtype, nn, name, val )
+      return
+    endif
+
+    ic = dest%ncomp(dtype) + 1
+    is = dest%nitem(dtype)
+    dest%ncomp(dtype) = ic
+    dest%nitem(dtype) = is + nn
+    if( .not. dest%store ) return
+    if( dtype == NODE ) then
+      dest%vis%nn_dof(ic) = nn
+      dest%vis%node_label(ic) = name
+      dst => dest%vis%node_val_item
+    else
+      dest%vis%ne_dof(ic) = nn
+      dest%vis%elem_label(ic) = name
+      dst => dest%vis%elem_val_item
+    endif
+    stride = dest%nitem_all(dtype)
+    do i = 1, size(dst)/stride
+      do j = 1, nn
+        dst(stride*(i-1)+is+j) = val(nn*(i-1)+j)
+      enddo
+    enddo
   end subroutine add_item
 
   !> The strain, the stress and the plastic strain at the integration points, one item for each point
@@ -574,9 +692,6 @@ contains
   !C***
   subroutine fstr_make_result( hecMESH, fstrSOLID, fstrRESULT, istep, time, fstrDYNAMIC, label_suffix )
     use m_fstr
-    use mMechGauss, only: fstr_element_average_plstrain
-    use mCuring, only: cure_element_average
-    use hecmw_util
 
     implicit none
     character(len=*), intent(in), optional  :: label_suffix
@@ -586,704 +701,46 @@ contains
     integer(kind=kint)        :: istep
     real(kind=kreal) :: time
     type(fstr_dynamic), intent(in), optional  :: fstrDYNAMIC
-    integer(kind=kint) :: ntot_lyr, coef33, is_33shell, is_33beam
-    integer(kind=kint) :: i, j, ndof, mdof, gcomp, gitem, ncomp, nitem, iitem, ecomp, eitem, jitem, nn, mm
-    integer(kind=kint) :: idx
-    real(kind=kreal), pointer :: tnstrain(:), testrain(:)
-    real(kind=kreal), allocatable   ::unode(:)
-    character(len=12) :: cnum
-    character(len=16), allocatable   :: clyr(:)
-    logical :: is_dynamic
+    type (t_item_dest) :: dest
 
-    is_dynamic = present(fstrDYNAMIC)
+    dest%info = fstrSOLID%output_ctrl(4)%outinfo
+    dest%ndof = hecMESH%n_dof
+    dest%label_suffix = ''
+    if( present(label_suffix) ) dest%label_suffix = label_suffix
+    dest%to_vis = .true.
 
-    tnstrain => fstrSOLID%TNSTRAIN
-    testrain => fstrSOLID%TESTRAIN
-
-    ntot_lyr   = fstrSOLID%max_lyr
-    is_33shell = fstrSOLID%is_33shell
-    is_33beam  = fstrSOLID%is_33beam
-
-    mm = hecMESH%n_node
-    if( hecMESH%n_elem>hecMESH%n_node ) mm = hecMESH%n_elem
-
-    idx = 1
-    if( is_dynamic ) then
-      if( fstrDYNAMIC%idx_eqa/=11 .and. istep>0 ) idx = 2
-    endif
-
-    ndof = hecMESH%n_dof
-    if( ndof==2 ) mdof = 3
-    if( ndof==3 ) mdof = 6
-    if( ndof==4 ) mdof = 6
-    if( ndof==6 ) mdof = 6
-
-    if(is_33shell == 1 .and. fstrSOLID%output_ctrl(4)%outinfo%on(27) )then
-      coef33 = 1 + 2*ntot_lyr
-    else
-      coef33 = 1
-    endif
+    ! --- COUNT THE ITEMS AND THEIR COMPONENTS
+    dest%store = .false.
+    dest%ncomp(:) = 0
+    dest%nitem(:) = 0
+    call add_items( dest, hecMESH, fstrSOLID, istep, fstrDYNAMIC )
 
     call hecmw_nullify_result_data( fstrRESULT )
-    gcomp = 0
-    gitem = 0
-    ncomp = 0
-    nitem = 0
-    ecomp = 0
-    eitem = 0
-
-    ! --- COUNT SUM OF ALL NITEM
-    ! --- TIME
-    gcomp = gcomp + 1
-    gitem = gitem + 1
-    ! --- DISPLACEMENT
-    if( fstrSOLID%output_ctrl(4)%outinfo%on(1) ) then
-      if(ndof == 4) then
-        ncomp = ncomp + 1
-        nitem = nitem + n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(1), 3 )
-        ncomp = ncomp + 1
-        nitem = nitem + n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(1), 1 )
-      else if(ndof == 6) then
-        ncomp = ncomp + 1
-        nitem = nitem + n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(1), 3 )
-      else
-        ncomp = ncomp + 1
-        nitem = nitem + n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(1), ndof )
-      endif
-    endif
-    ! --- VELOCITY
-    if( is_dynamic .and. fstrSOLID%output_ctrl(4)%outinfo%on(15) ) then
-      ncomp = ncomp + 1
-      nitem = nitem + n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(15), ndof )
-    endif
-    ! --- ACCELERATION
-    if( is_dynamic .and. fstrSOLID%output_ctrl(4)%outinfo%on(16) ) then
-      ncomp = ncomp + 1
-      nitem = nitem + n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(16), ndof )
-    endif
-    ! --- TEMPERATURE @node
-    if( fstrSOLID%output_ctrl(4)%outinfo%on(17) .and. associated(fstrSOLID%temperature) ) then
-     ncomp = ncomp + 1
-     nitem = nitem + n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(17), ndof )
-    endif
-    ! --- ROTATION (6-DOF nodes, or the rotation nodes of 761/781 shells and 641 beams)
-    if( fstrSOLID%output_ctrl(4)%outinfo%on(18) ) then
-      if(ndof == 6) then
-        ncomp = ncomp + 1
-        nitem = nitem + n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(18), 3 )
-      else
-        if( is_33shell == 1 .or. is_33beam == 1 ) then
-          ncomp = ncomp + 1
-          nitem = nitem + n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(18), ndof )
-        endif
-      endif
-    endif
-    ! --- REACTION FORCE
-    if( fstrSOLID%output_ctrl(4)%outinfo%on(2) ) then
-      ncomp = ncomp + 1
-      nitem = nitem + n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(2), ndof )
-    endif
-    ! --- STRAIN @node
-    if( fstrSOLID%output_ctrl(4)%outinfo%on(3) ) then
-      ncomp = ncomp + 1*coef33
-      nitem = nitem + n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(3), ndof )*coef33
-    endif
-    ! --- STRESS @node
-    if( fstrSOLID%output_ctrl(4)%outinfo%on(4) ) then
-      ncomp = ncomp + 1*coef33
-      nitem = nitem + n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(4), ndof )*coef33
-    endif
-    ! --- MISES @node
-    if( fstrSOLID%output_ctrl(4)%outinfo%on(5) ) then
-      ncomp = ncomp + 1*coef33
-      nitem = nitem + n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(5), ndof )*coef33
-    endif
-    ! --- Principal Stress @node
-    if( fstrSOLID%output_ctrl(4)%outinfo%on(19) ) then
-      ncomp = ncomp + 1*coef33
-      nitem = nitem + n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(19), ndof )*coef33
-    endif
-    ! --- Principal Strain @node
-    if( fstrSOLID%output_ctrl(4)%outinfo%on(21) ) then
-      ncomp = ncomp + 1*coef33
-      nitem = nitem + n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(21), ndof )*coef33
-    endif
-    ! --- Principal Stress Vector @node
-    if( fstrSOLID%output_ctrl(4)%outinfo%on(23) ) then
-      ncomp = ncomp + 3*coef33
-      nitem = nitem + 3*n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(23), ndof )*coef33
-    endif
-    ! --- Principal Strain Vector @node
-    if( fstrSOLID%output_ctrl(4)%outinfo%on(25) ) then
-      ncomp = ncomp + 3*coef33
-      nitem = nitem + 3*n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(25), ndof )*coef33
-    endif
-    ! --- THERMAL STRAIN @node
-    if( fstrSOLID%output_ctrl(4)%outinfo%on(12) .and. associated(tnstrain) ) then
-      ncomp = ncomp + 1
-      nitem = nitem + n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(12), ndof )
-    endif
-    ! --- CONTACT NORMAL FORCE @node
-    if( fstrSOLID%output_ctrl(4)%outinfo%on(30) .and. associated(fstrSOLID%CONT_NFORCE) ) then
-      ncomp = ncomp + 1
-      nitem = nitem + n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(30), ndof )
-    endif
-    ! --- CONTACT FRICTION FORCE @node
-    if( fstrSOLID%output_ctrl(4)%outinfo%on(31) .and. associated(fstrSOLID%CONT_FRIC) ) then
-      ncomp = ncomp + 1
-      nitem = nitem + n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(31), ndof )
-    endif
-    ! --- CONTACT RELATIVE VELOCITY @node
-    if( fstrSOLID%output_ctrl(4)%outinfo%on(32) .and. associated(fstrSOLID%CONT_RELVEL) ) then
-      ncomp = ncomp + 1
-      nitem = nitem + n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(32), ndof )
-    endif
-    ! --- CONTACT STATE @node
-    if( fstrSOLID%output_ctrl(4)%outinfo%on(33) .and. associated(fstrSOLID%CONT_STATE) ) then
-      ncomp = ncomp + 1
-      nitem = nitem + n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(33), ndof )
-    endif
-    ! --- CONTACT NORMAL TRACTION @node
-    if( fstrSOLID%output_ctrl(4)%outinfo%on(36) .and. associated(fstrSOLID%CONT_NTRAC) ) then
-      ncomp = ncomp + 1
-      nitem = nitem + n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(36), ndof )
-    endif
-    ! --- CONTACT FRICTION TRACTION @node
-    if( fstrSOLID%output_ctrl(4)%outinfo%on(37) .and. associated(fstrSOLID%CONT_FTRAC) ) then
-      ncomp = ncomp + 1
-      nitem = nitem + n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(37), ndof )
-    endif
-    ! --- NODE ID @node
-    if( fstrSOLID%output_ctrl(4)%outinfo%on(38) ) then
-      ncomp = ncomp + 1
-      nitem = nitem + n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(38), ndof )
-    endif
-    ! --- DEGREE OF CURE @node
-    if( fstrSOLID%output_ctrl(4)%outinfo%on(45) ) then
-      ncomp = ncomp + 1
-      nitem = nitem + n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(45), ndof )
-    endif
-    ! --- TEMPERATURE @node
-    !if( fstrSOLID%output_ctrl(4)%outinfo%on(41) .and. associated(fstrSOLID%CONT_FTRAC) ) then
-    !  ncomp = ncomp + 1
-    !  nitem = nitem + n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(41), ndof )
-    !endif
-
-    ! --- STRAIN @element
-    if( fstrSOLID%output_ctrl(4)%outinfo%on(6) ) then
-      ecomp = ecomp + 1*coef33
-      eitem = eitem + n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(6), ndof )*coef33
-    endif
-    ! --- STRESS @element
-    if( fstrSOLID%output_ctrl(4)%outinfo%on(7) ) then
-      ecomp = ecomp + 1*coef33
-      eitem = eitem + n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(7), ndof )*coef33
-    endif
-    ! --- MISES @element
-    if( fstrSOLID%output_ctrl(4)%outinfo%on(8) ) then
-      ecomp = ecomp + 1*coef33
-      eitem = eitem + n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(8), ndof )*coef33
-    endif
-    ! --- Principal Stress @element
-    if( fstrSOLID%output_ctrl(4)%outinfo%on(20) ) then
-      ecomp = ecomp + 1*coef33
-      eitem = eitem + n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(20), ndof )*coef33
-    endif
-    ! --- Principal Strain @element
-    if( fstrSOLID%output_ctrl(4)%outinfo%on(22) ) then
-      ecomp = ecomp + 1*coef33
-      eitem = eitem + n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(22), ndof )*coef33
-    endif
-    ! --- Principal Stress Vector @element
-    if( fstrSOLID%output_ctrl(4)%outinfo%on(24) ) then
-      ecomp = ecomp + 3*coef33
-      eitem = eitem + 3*n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(24), ndof )*coef33
-    endif
-    ! --- Principal Strain Vector @element
-    if( fstrSOLID%output_ctrl(4)%outinfo%on(26) ) then
-      ecomp = ecomp + 3*coef33
-      eitem = eitem + 3*n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(26), ndof )*coef33
-    endif
-    ! --- PLASTIC STRAIN @element
-    if( fstrSOLID%output_ctrl(4)%outinfo%on(43) ) then
-      ecomp = ecomp + 1*coef33
-      eitem = eitem + n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(43), ndof )*coef33
-    endif
-    ! --- MATERIAL @element
-    if( fstrSOLID%output_ctrl(4)%outinfo%on(34) ) then
-      ecomp = ecomp + 1
-      eitem = eitem + n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(34), ndof )
-    endif
-    ! --- ORIENTATION @element
-    if( fstrSOLID%output_ctrl(4)%outinfo%on(42) ) then
-      ecomp = ecomp + 3*coef33
-      eitem = eitem + 3*n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(42), ndof )*coef33
-    endif
-    ! --- ELEM ID @element
-    if( fstrSOLID%output_ctrl(4)%outinfo%on(39) ) then
-      ecomp = ecomp + 1
-      eitem = eitem + n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(39), ndof )
-    endif
-    ! --- SECTION ID @element
-    if( fstrSOLID%output_ctrl(4)%outinfo%on(40) ) then
-      ecomp = ecomp + 1
-      eitem = eitem + n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(40), ndof )
-    endif
-    ! --- ELEMACT flag @element
-    if( fstrSOLID%output_ctrl(4)%outinfo%on(44) ) then
-      ecomp = ecomp + 1
-      eitem = eitem + n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(44), ndof )
-    endif
-    ! --- DEGREE OF CURE @element
-    if( fstrSOLID%output_ctrl(4)%outinfo%on(46) ) then
-      ecomp = ecomp + 1
-      eitem = eitem + n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(46), ndof )
-    endif
-
-    !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
-    fstrRESULT%ng_component = gcomp
-    fstrRESULT%nn_component = ncomp
-    fstrRESULT%ne_component = ecomp
-    allocate( fstrRESULT%ng_dof(gcomp) )
-    allocate( fstrRESULT%global_label(gcomp) )
-    allocate( fstrRESULT%global_val_item(gitem) )
-    allocate( fstrRESULT%nn_dof(ncomp) )
-    allocate( fstrRESULT%node_label(ncomp) )
-    allocate( fstrRESULT%node_val_item(nitem*hecMESH%n_node) )
-    allocate( fstrRESULT%ne_dof(ecomp) )
-    allocate( fstrRESULT%elem_label(ecomp) )
-    allocate( fstrRESULT%elem_val_item(eitem*hecMESH%n_elem) )
-    ncomp = 0
-    iitem = 0
-    ecomp = 0
-    jitem = 0
+    fstrRESULT%ng_component = 1
+    fstrRESULT%nn_component = dest%ncomp(NODE)
+    fstrRESULT%ne_component = dest%ncomp(ELEM)
+    allocate( fstrRESULT%ng_dof(1) )
+    allocate( fstrRESULT%global_label(1) )
+    allocate( fstrRESULT%global_val_item(1) )
+    allocate( fstrRESULT%nn_dof(dest%ncomp(NODE)) )
+    allocate( fstrRESULT%node_label(dest%ncomp(NODE)) )
+    allocate( fstrRESULT%node_val_item(dest%nitem(NODE)*hecMESH%n_node) )
+    allocate( fstrRESULT%ne_dof(dest%ncomp(ELEM)) )
+    allocate( fstrRESULT%elem_label(dest%ncomp(ELEM)) )
+    allocate( fstrRESULT%elem_val_item(dest%nitem(ELEM)*hecMESH%n_elem) )
 
     ! --- TIME
     fstrRESULT%ng_dof(1) = 1
     fstrRESULT%global_label(1) = "TOTALTIME"
     fstrRESULT%global_val_item(1) = time
 
-    ! --- DISPLACEMENT
-    if (fstrSOLID%output_ctrl(4)%outinfo%on(1) ) then
-      if(ndof == 4) then
-        ! DISPLACEMENT
-        ncomp = ncomp + 1
-        nn = n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(1), 3 )
-        fstrRESULT%nn_dof(ncomp) = nn
-        fstrRESULT%node_label(ncomp) = 'VELOCITY'
-        do i = 1, hecMESH%n_node
-          do j = 1, 3
-            fstrRESULT%node_val_item(nitem*(i-1)+j+iitem) = fstrDYNAMIC%DISP(4*(i-1)+j,idx)
-          enddo
-        enddo
-        iitem = iitem + nn
-        ! PRESSURE
-        ncomp = ncomp + 1
-        nn = n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(1), 1 )
-        fstrRESULT%nn_dof(ncomp) = nn
-        fstrRESULT%node_label(ncomp) = 'PRESSURE'
-        do i = 1, hecMESH%n_node
-          fstrRESULT%node_val_item(nitem*(i-1)+1+iitem) = fstrDYNAMIC%DISP(4*i,idx)
-        enddo
-        iitem = iitem + nn
-      else if(ndof == 6) then
-        ncomp = ncomp + 1
-        nn = n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(1), 3 )
-        fstrRESULT%nn_dof(ncomp) = nn
-        fstrRESULT%node_label(ncomp) = 'DISPLACEMENT'
-        allocate( unode(3*hecMESH%n_node) )
-        unode = 0.0d0
-        if( is_dynamic ) then
-          do i=1, hecMESH%n_node
-            unode((i-1)*3+1:(i-1)*3+3) = fstrDYNAMIC%DISP((i-1)*ndof+1:(i-1)*ndof+3, idx)
-          enddo
-        else
-          do i=1, hecMESH%n_node
-            unode((i-1)*3+1:(i-1)*3+3) = fstrSOLID%unode((i-1)*ndof+1:(i-1)*ndof+3)
-          enddo
-        endif
-        do i = 1, hecMESH%n_node
-          do j = 1, nn
-            fstrRESULT%node_val_item(nitem*(i-1)+j+iitem) = unode(nn*(i-1)+j)
-          enddo
-        enddo
-        deallocate( unode )
-        iitem = iitem + nn
-
-      else
-        ncomp = ncomp + 1
-        nn = n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(1), ndof )
-        fstrRESULT%nn_dof(ncomp) = nn
-        fstrRESULT%node_label(ncomp) = 'DISPLACEMENT'
-        allocate( unode(ndof*hecMESH%n_node) )
-        unode = 0.0d0
-        if( is_dynamic ) then
-          unode(:) = fstrDYNAMIC%DISP(:,idx)
-        else
-          unode(:) = fstrSOLID%unode(:)
-        endif
-        if(is_33beam == 1)then
-          call fstr_reorder_node_beam(hecMESH, unode)
-        endif
-        if(is_33shell == 1)then
-          call fstr_reorder_node_shell(hecMESH, unode)
-        endif
-        do i = 1, hecMESH%n_node
-          do j = 1, nn
-            fstrRESULT%node_val_item(nitem*(i-1)+j+iitem) = unode(nn*(i-1)+j)
-          enddo
-        enddo
-        deallocate( unode )
-        iitem = iitem + nn
-      endif
-    endif
-
-    ! --- VELOCITY
-    if( is_dynamic .and. fstrSOLID%output_ctrl(4)%outinfo%on(15) ) then
-      ncomp = ncomp + 1
-      nn = n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(15), ndof )
-      fstrRESULT%nn_dof(ncomp) = nn
-      fstrRESULT%node_label(ncomp) = 'VELOCITY'
-      do i = 1, hecMESH%n_node
-        do j = 1, nn
-          fstrRESULT%node_val_item(nitem*(i-1)+j+iitem) = fstrDYNAMIC%VEL(nn*(i-1)+j,idx)
-        enddo
-      enddo
-      iitem = iitem + nn
-    endif
-
-    ! --- ACCELERATION
-    if( is_dynamic .and. fstrSOLID%output_ctrl(4)%outinfo%on(16) ) then
-      ncomp = ncomp + 1
-      nn = n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(16), ndof )
-      fstrRESULT%nn_dof(ncomp) = nn
-      fstrRESULT%node_label(ncomp) = 'ACCELERATION'
-      do i = 1, hecMESH%n_node
-        do j = 1, nn
-          fstrRESULT%node_val_item(nitem*(i-1)+j+iitem) = fstrDYNAMIC%ACC(nn*(i-1)+j,idx)
-        enddo
-      enddo
-      iitem = iitem + nn
-    endif
-
-    ! --- TEMPERATURE
-    if( fstrSOLID%output_ctrl(4)%outinfo%on(17) .and. associated(fstrSOLID%temperature))then
-      ncomp = ncomp + 1
-      nn = n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(17), ndof )
-      fstrRESULT%nn_dof(ncomp) = nn
-      fstrRESULT%node_label(ncomp) = 'TEMPERATURE'
-      do i = 1, hecMESH%n_node
-        do j = 1, nn
-          fstrRESULT%node_val_item(nitem*(i-1)+j+iitem) = fstrSOLID%temperature(nn*(i-1)+j)
-        enddo
-      enddo
-      iitem = iitem + nn
-    endif
-
-    ! --- ROTATION
-    if( fstrSOLID%output_ctrl(4)%outinfo%on(18) ) then
-
-      if(ndof == 6) then
-        ncomp = ncomp + 1
-        nn = n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(1), 3 )
-        fstrRESULT%nn_dof(ncomp) = nn
-        fstrRESULT%node_label(ncomp) = 'ROTATION'
-        allocate( unode(3*hecMESH%n_node) )
-        unode = 0.0d0
-        if( is_dynamic ) then
-          do i=1, hecMESH%n_node
-            unode((i-1)*3+1:(i-1)*3+3) = fstrDYNAMIC%DISP((i-1)*ndof+4:(i-1)*ndof+6, idx)
-          enddo
-        else
-          do i=1, hecMESH%n_node
-            unode((i-1)*3+1:(i-1)*3+3) = fstrSOLID%unode((i-1)*ndof+4:(i-1)*ndof+6)
-          enddo
-        endif
-        do i = 1, hecMESH%n_node
-          do j = 1, nn
-            fstrRESULT%node_val_item(nitem*(i-1)+j+iitem) = unode(nn*(i-1)+j)
-          enddo
-        enddo
-        deallocate( unode )
-        iitem = iitem + nn
-      else
-        if ( is_33shell == 1 .or. is_33beam == 1 ) then
-          ncomp = ncomp + 1
-          nn = n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(1), ndof )
-          fstrRESULT%nn_dof(ncomp) = nn
-          fstrRESULT%node_label(ncomp) = 'ROTATION'
-          allocate( unode(ndof*hecMESH%n_node) )
-          unode = 0.0d0
-          if( is_33shell == 1 ) call fstr_reorder_rot_shell(fstrSOLID, hecMESH, unode)
-          if( is_33beam == 1 ) call fstr_reorder_rot_beam(fstrSOLID, hecMESH, unode)
-          do i = 1, hecMESH%n_node
-            do j = 1, nn
-              fstrRESULT%node_val_item(nitem*(i-1)+j+iitem) = unode(nn*(i-1)+j)
-            enddo
-          enddo
-          deallocate( unode )
-          iitem = iitem + nn
-        end if
-      end if
-    endif
-
-    ! --- REACTION FORCE
-    if( fstrSOLID%output_ctrl(4)%outinfo%on(2) ) then
-      ncomp = ncomp + 1
-      nn = n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(2), ndof )
-      fstrRESULT%nn_dof(ncomp) = nn
-      fstrRESULT%node_label(ncomp) = 'REACTION_FORCE'
-      do i = 1, hecMESH%n_node
-        do j = 1, nn
-          fstrRESULT%node_val_item(nitem*(i-1)+j+iitem) = fstrSOLID%REACTION(nn*(i-1)+j)
-        enddo
-      enddo
-      iitem = iitem + nn
-    endif
-    !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
-    if(is_33shell == 1 .or. ndof == 6)then
-      call fstr_make_result_main( hecMESH, fstrSOLID, fstrRESULT, &
-        & fstrSOLID%SHELL, nitem, iitem, ncomp, eitem, jitem, ecomp, "                " )
-    else
-      call fstr_make_result_main( hecMESH, fstrSOLID, fstrRESULT, &
-        & fstrSOLID%SOLID, nitem, iitem, ncomp, eitem, jitem, ecomp, "                " )
-    endif
-
-    !laminated shell
-    if( associated(fstrSOLID%SHELL) .and. fstrSOLID%output_ctrl(4)%outinfo%on(27) .and. is_33shell == 1 ) then
-      allocate(clyr(2*ntot_lyr))
-      do i=1,ntot_lyr
-        write(cnum,"(i0)")i
-        clyr(2*i-1)="_L"//trim(cnum)//"+"
-        clyr(2*i  )="_L"//trim(cnum)//"-"
-      enddo
-      do i=1,ntot_lyr
-        call fstr_make_result_main( hecMESH, fstrSOLID, fstrRESULT, &
-          & fstrSOLID%SHELL%LAYER(i)%PLUS,  nitem, iitem, ncomp, eitem, jitem, ecomp, clyr(2*i-1) )
-        call fstr_make_result_main( hecMESH, fstrSOLID, fstrRESULT, &
-          & fstrSOLID%SHELL%LAYER(i)%MINUS, nitem, iitem, ncomp, eitem, jitem, ecomp, clyr(2*i  ) )
-      enddo
-      deallocate(clyr)
-    endif
-
-    ! --- THERMAL STRAIN @node
-    if( fstrSOLID%output_ctrl(4)%outinfo%on(12) .and. associated(tnstrain) ) then
-      ncomp = ncomp + 1
-      nn = n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(12), ndof )
-      fstrRESULT%nn_dof(ncomp) = nn
-      fstrRESULT%node_label(ncomp) = 'THERMAL_NodalSTRAIN'
-      do i = 1, hecMESH%n_node
-        do j = 1, nn
-          fstrRESULT%node_val_item(nitem*(i-1)+j+iitem) = tnstrain(nn*(i-1)+j)
-        enddo
-      enddo
-      iitem = iitem + nn
-    endif
-
-    ! --- CONTACT NORMAL FORCE @node
-    if( fstrSOLID%output_ctrl(4)%outinfo%on(30) .and. associated(fstrSOLID%CONT_NFORCE) ) then
-      ncomp = ncomp + 1
-      nn = n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(30), ndof )
-      fstrRESULT%nn_dof(ncomp) = nn
-      fstrRESULT%node_label(ncomp) = 'CONTACT_NFORCE'
-      do i = 1, hecMESH%n_node
-        do j = 1, nn
-          fstrRESULT%node_val_item(nitem*(i-1)+j+iitem) = fstrSOLID%CONT_NFORCE(nn*(i-1)+j)
-        enddo
-      enddo
-      iitem = iitem + nn
-    endif
-
-    ! --- CONTACT FRICTION FORCE @node
-    if( fstrSOLID%output_ctrl(4)%outinfo%on(31) .and. associated(fstrSOLID%CONT_FRIC) ) then
-      ncomp = ncomp + 1
-      nn = n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(31), ndof )
-      fstrRESULT%nn_dof(ncomp) = nn
-      fstrRESULT%node_label(ncomp) = 'CONTACT_FRICTION'
-      do i = 1, hecMESH%n_node
-        do j = 1, nn
-          fstrRESULT%node_val_item(nitem*(i-1)+j+iitem) = fstrSOLID%CONT_FRIC(nn*(i-1)+j)
-        enddo
-      enddo
-      iitem = iitem + nn
-    endif
-
-    ! --- CONTACT RELATIVE VELOCITY @node
-    if( fstrSOLID%output_ctrl(4)%outinfo%on(32) .and. associated(fstrSOLID%CONT_RELVEL) ) then
-      ncomp = ncomp + 1
-      nn = n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(32), ndof )
-      fstrRESULT%nn_dof(ncomp) = nn
-      fstrRESULT%node_label(ncomp) = 'CONTACT_RELVEL'
-      do i = 1, hecMESH%n_node
-        do j = 1, nn
-          fstrRESULT%node_val_item(nitem*(i-1)+j+iitem) = fstrSOLID%CONT_RELVEL(nn*(i-1)+j)
-        enddo
-      enddo
-      iitem = iitem + nn
-    endif
-
-    ! --- CONTACT STATE @node
-    if( fstrSOLID%output_ctrl(4)%outinfo%on(33) .and. associated(fstrSOLID%CONT_STATE) ) then
-      ncomp = ncomp + 1
-      nn = n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(33), ndof )
-      fstrRESULT%nn_dof(ncomp) = nn
-      fstrRESULT%node_label(ncomp) = 'CONTACT_STATE'
-      do i = 1, hecMESH%n_node
-        do j = 1, nn
-          fstrRESULT%node_val_item(nitem*(i-1)+j+iitem) = fstrSOLID%CONT_STATE(nn*(i-1)+j)
-        enddo
-      enddo
-      iitem = iitem + nn
-    endif
-
-    ! --- CONTACT NORMAL TRACTION @node
-    if( fstrSOLID%output_ctrl(4)%outinfo%on(36) .and. associated(fstrSOLID%CONT_NTRAC) ) then
-      ncomp = ncomp + 1
-      nn = n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(36), ndof )
-      fstrRESULT%nn_dof(ncomp) = nn
-      fstrRESULT%node_label(ncomp) = 'CONTACT_NTRACTION'
-      do i = 1, hecMESH%n_node
-        do j = 1, nn
-          fstrRESULT%node_val_item(nitem*(i-1)+j+iitem) = fstrSOLID%CONT_NTRAC(nn*(i-1)+j)
-        enddo
-      enddo
-      iitem = iitem + nn
-    endif
-
-    ! --- CONTACT FRICTION TRACTION @node
-    if( fstrSOLID%output_ctrl(4)%outinfo%on(37) .and. associated(fstrSOLID%CONT_FTRAC) ) then
-      ncomp = ncomp + 1
-      nn = n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(37), ndof )
-      fstrRESULT%nn_dof(ncomp) = nn
-      fstrRESULT%node_label(ncomp) = 'CONTACT_FTRACTION'
-      do i = 1, hecMESH%n_node
-        do j = 1, nn
-          fstrRESULT%node_val_item(nitem*(i-1)+j+iitem) = fstrSOLID%CONT_FTRAC(nn*(i-1)+j)
-        enddo
-      enddo
-      iitem = iitem + nn
-    endif
-
-    ! --- NODE ID @node
-    if( fstrSOLID%output_ctrl(4)%outinfo%on(38) ) then
-      ncomp = ncomp + 1
-      nn = n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(38), ndof )
-      fstrRESULT%nn_dof(ncomp) = nn
-      fstrRESULT%node_label(ncomp) = 'NODE_ID'
-      do i = 1, hecMESH%n_node
-        fstrRESULT%node_val_item(nitem*(i-1)+1+iitem) = hecMESH%global_node_ID(i)
-      enddo
-      iitem = iitem + nn
-    endif
-
-    ! --- DEGREE OF CURE @node
-    if( fstrSOLID%output_ctrl(4)%outinfo%on(45) ) then
-      ncomp = ncomp + 1
-      nn = n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(45), ndof )
-      fstrRESULT%nn_dof(ncomp) = nn
-      fstrRESULT%node_label(ncomp) = 'NodalCUREDEGREE'
-      allocate( unode(hecMESH%n_node) )
-      call fstr_nodal_cure_degree( hecMESH, fstrSOLID, unode )
-      do i = 1, hecMESH%n_node
-        fstrRESULT%node_val_item(nitem*(i-1)+1+iitem) = unode(i)
-      enddo
-      deallocate( unode )
-      iitem = iitem + nn
-    endif
-
-    ! --- TEMPERATURE @node
-    !if( fstrSOLID%output_ctrl(4)%outinfo%on(41) .and. associated(fstrSOLID%CONT_FTRAC) ) then
-    !  ncomp = ncomp + 1
-    !  nn = n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(41), ndof )
-    !  fstrRESULT%nn_dof(ncomp) = nn
-    !  fstrRESULT%node_label(ncomp) = 'TEMPERATURE'
-    !  do i = 1, hecMESH%n_node
-    !    fstrRESULT%node_val_item(nitem*(i-1)+1+iitem) = fstrSOLID%global_node_ID(i)
-    !  enddo
-    !  iitem = iitem + nn
-    !endif
-
-
-    ! --- MATERIAL @elem
-    if(fstrSOLID%output_ctrl(4)%outinfo%on(34)) then
-      ecomp = ecomp + 1
-      nn = n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(34), ndof )
-      fstrRESULT%ne_dof(ecomp) = nn
-      fstrRESULT%elem_label(ecomp) = 'MATERIAL_ID'
-      ! hecMESH%section_ID holds the MPC or contact pair index for the pseudo
-      ! elements of HEC-MW, not a section ID
-      do i = 1, hecMESH%n_elem
-        j = hecMESH%section_ID(i)
-        if( j >= 1 .and. j <= hecMESH%section%n_sect ) then
-          fstrRESULT%elem_val_item(eitem*(i-1)+1+jitem) = hecMESH%section%sect_mat_ID_item(j)
-        else
-          fstrRESULT%elem_val_item(eitem*(i-1)+1+jitem) = 0.d0
-        endif
-      enddo
-      jitem = jitem + nn
-    endif
-
-    ! --- ELEM ID @elem
-    if(fstrSOLID%output_ctrl(4)%outinfo%on(39)) then
-      ecomp = ecomp + 1
-      nn = n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(39), ndof )
-      fstrRESULT%ne_dof(ecomp) = nn
-      fstrRESULT%elem_label(ecomp) = 'ELEM_ID'
-      do i = 1, hecMESH%n_elem
-        fstrRESULT%elem_val_item(eitem*(i-1)+1+jitem) = hecMESH%global_elem_ID(i)
-      enddo
-      jitem = jitem + nn
-    endif
-
-    ! --- SECTION ID @elem
-    if(fstrSOLID%output_ctrl(4)%outinfo%on(40)) then
-      ecomp = ecomp + 1
-      nn = n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(40), ndof )
-      fstrRESULT%ne_dof(ecomp) = nn
-      fstrRESULT%elem_label(ecomp) = 'SECTION_ID'
-      do i = 1, hecMESH%n_elem
-        fstrRESULT%elem_val_item(eitem*(i-1)+1+jitem) = hecMESH%section_ID(i)
-      enddo
-      jitem = jitem + nn
-    endif
-
-    ! --- ELEMACT flag @element
-    if( fstrSOLID%output_ctrl(4)%outinfo%on(44) ) then
-      ecomp = ecomp + 1
-      nn = n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(44), ndof )
-      fstrRESULT%ne_dof(ecomp) = nn
-      fstrRESULT%elem_label(ecomp) = 'ELEMACT'
-      do i = 1, hecMESH%n_elem
-        if( fstrSOLID%elements(i)%elemact_flag /= kELACT_INACTIVE ) then
-          fstrRESULT%elem_val_item(eitem*(i-1)+1+jitem) = 1.d0
-        else
-          fstrRESULT%elem_val_item(eitem*(i-1)+1+jitem) = 0.d0
-        end if
-      enddo
-      jitem = jitem + nn
-    endif
-
-    ! --- DEGREE OF CURE @element
-    if( fstrSOLID%output_ctrl(4)%outinfo%on(46) ) then
-      ecomp = ecomp + 1
-      nn = n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(46), ndof )
-      fstrRESULT%ne_dof(ecomp) = nn
-      fstrRESULT%elem_label(ecomp) = 'ElementalCUREDEGREE'
-      do i = 1, hecMESH%n_elem
-        fstrRESULT%elem_val_item(eitem*(i-1)+1+jitem) = cure_element_average( fstrSOLID%elements(i) )
-      enddo
-      jitem = jitem + nn
-    endif
-
-    if( present(label_suffix) ) then
-      do i = 1, fstrRESULT%nn_component
-        fstrRESULT%node_label(i) = trim(fstrRESULT%node_label(i))//trim(label_suffix)
-      enddo
-      do i = 1, fstrRESULT%ne_component
-        fstrRESULT%elem_label(i) = trim(fstrRESULT%elem_label(i))//trim(label_suffix)
-      enddo
-    endif
-
+    ! --- STORE THE VALUES
+    dest%store = .true.
+    dest%vis = fstrRESULT   ! refers to the arrays allocated above
+    dest%nitem_all(:) = dest%nitem(:)
+    dest%ncomp(:) = 0
+    dest%nitem(:) = 0
+    call add_items( dest, hecMESH, fstrSOLID, istep, fstrDYNAMIC )
   end subroutine fstr_make_result
 
   !C***
@@ -1353,286 +810,6 @@ contains
     call hecmw_result_free( fstrRESULT )
     fstrRESULT = res
   end subroutine fstr_merge_result
-
-  subroutine fstr_make_result_main( hecMESH, fstrSOLID, fstrRESULT, RES, nitem, &
-      &                              iitem, ncomp, eitem, jitem, ecomp, clyr )
-    use m_fstr
-    use m_out
-    use m_static_lib
-    use mMaterial
-    use hecmw_util
-
-    implicit none
-    type (hecmwST_local_mesh) :: hecMESH
-    type (fstr_solid)         :: fstrSOLID
-    type (hecmwST_result_data):: fstrRESULT
-    type (fstr_solid_physic_val) :: RES
-
-    character(len=16)                :: clyr
-    character(len=12)                :: cnum
-    integer(kind=kint) :: i, j, k, ndof, nitem, eitem, nn
-    integer(kind=kint) :: iitem, ncomp, jitem, ecomp
-    integer(kind=kint) :: isect, cdsys_ID, serr
-    real(kind=kreal) :: coords(3,3), coordsys(3, 3)
-    ndof = hecMESH%n_dof
-
-    ! --- STRAIN @node
-    if( fstrSOLID%output_ctrl(4)%outinfo%on(3)) then
-      nn = n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(3), ndof )
-      ncomp = ncomp + 1
-      fstrRESULT%nn_dof(ncomp) = nn
-      fstrRESULT%node_label(ncomp) = 'NodalSTRAIN'//trim(clyr)
-      do i = 1, hecMESH%n_node
-        do j = 1, nn
-          fstrRESULT%node_val_item(nitem*(i-1)+j+iitem) = RES%STRAIN(nn*(i-1)+j)
-        enddo
-      enddo
-      iitem = iitem + nn
-    endif
-
-    ! --- STRESS @node
-    if(fstrSOLID%output_ctrl(4)%outinfo%on(4)) then
-      ncomp = ncomp + 1
-      nn = n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(4), ndof )
-      fstrRESULT%nn_dof(ncomp) = nn
-      fstrRESULT%node_label(ncomp) = 'NodalSTRESS'//trim(clyr)
-      do i = 1, hecMESH%n_node
-        do j = 1, nn
-          fstrRESULT%node_val_item(nitem*(i-1)+j+iitem) = RES%STRESS((nn)*(i-1)+j)
-        enddo
-      enddo
-      iitem = iitem + nn
-    endif
-
-    ! --- MISES @node
-    if(fstrSOLID%output_ctrl(4)%outinfo%on(5)) then
-      ncomp = ncomp + 1
-      nn = n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(5), ndof )
-      fstrRESULT%nn_dof(ncomp) = nn
-      fstrRESULT%node_label(ncomp) = 'NodalMISES'//trim(clyr)
-      do i = 1, hecMESH%n_node
-        fstrRESULT%node_val_item(nitem*(i-1)+1+iitem) = RES%MISES(i)
-      enddo
-      iitem = iitem + nn
-    endif
-
-    ! --- Princ STRESS @node
-    if(fstrSOLID%output_ctrl(4)%outinfo%on(19)) then
-      ncomp = ncomp + 1
-      nn = n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(19), ndof )
-      fstrRESULT%nn_dof(ncomp) = nn
-      fstrRESULT%node_label(ncomp) = 'NodalPrincipalSTRESS'//trim(clyr)
-      do i = 1, hecMESH%n_node
-        do j = 1, nn
-          fstrRESULT%node_val_item(nitem*(i-1)+j+iitem) = RES%PSTRESS((nn)*(i-1)+j)
-        enddo
-      enddo
-      iitem = iitem + nn
-    endif
-
-    ! --- Princ STRESS Vector @node
-    if(fstrSOLID%output_ctrl(4)%outinfo%on(23)) then
-      do k=1,3
-        write(cnum, '(i0)') k
-        ncomp = ncomp + 1
-        nn = n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(23), ndof )
-        fstrRESULT%nn_dof(ncomp) = nn
-        fstrRESULT%node_label(ncomp) = 'NodalPrincipalSTRESSVector'//trim(cnum)//trim(clyr)
-        do i = 1, hecMESH%n_node
-          do j = 1, nn
-            fstrRESULT%node_val_item(nitem*(i-1)+j+iitem) = RES%PSTRESS_VECT((nn)*(i-1)+j,k)
-          enddo
-        enddo
-        iitem = iitem + nn
-      end do
-    endif
-
-    ! --- Princ STRAIN @node
-    if( fstrSOLID%output_ctrl(4)%outinfo%on(21)) then
-      nn = n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(21), ndof )
-      ncomp = ncomp + 1
-      fstrRESULT%nn_dof(ncomp) = nn
-      fstrRESULT%node_label(ncomp) = 'NodalPrincipalSTRAIN'//trim(clyr)
-      do i = 1, hecMESH%n_node
-        do j = 1, nn
-          fstrRESULT%node_val_item(nitem*(i-1)+j+iitem) = RES%PSTRAIN(nn*(i-1)+j)
-        enddo
-      enddo
-      iitem = iitem + nn
-    endif
-
-    ! --- Princ STRAIN Vector @node
-    if( fstrSOLID%output_ctrl(4)%outinfo%on(25)) then
-      do k=1,3
-        write(cnum, '(i0)') k
-        nn = n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(25), ndof )
-        ncomp = ncomp + 1
-        fstrRESULT%nn_dof(ncomp) = nn
-        fstrRESULT%node_label(ncomp) = 'NodalPrincipalSTRAINVector'//trim(cnum)//trim(clyr)
-        do i = 1, hecMESH%n_node
-          do j = 1, nn
-            fstrRESULT%node_val_item(nitem*(i-1)+j+iitem) = RES%PSTRAIN_VECT(nn*(i-1)+j,k)
-          enddo
-        enddo
-        iitem = iitem + nn
-      enddo
-    endif
-
-    ! --- STRAIN @elem
-    if( fstrSOLID%output_ctrl(4)%outinfo%on(6)) then
-      nn = n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(6), ndof )
-      ecomp = ecomp + 1
-      fstrRESULT%ne_dof(ecomp) = nn
-      fstrRESULT%elem_label(ecomp) = 'ElementalSTRAIN'//trim(clyr)
-      do i = 1, hecMESH%n_elem
-        do j = 1, nn
-          fstrRESULT%elem_val_item(eitem*(i-1)+j+jitem) = RES%ESTRAIN(nn*(i-1)+j)
-        enddo
-      enddo
-      jitem = jitem + nn
-    endif
-
-    ! --- STRESS @elem
-    if(fstrSOLID%output_ctrl(4)%outinfo%on(7)) then
-      ecomp = ecomp + 1
-      nn = n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(7), ndof )
-      fstrRESULT%ne_dof(ecomp) = nn
-      fstrRESULT%elem_label(ecomp) = 'ElementalSTRESS'//trim(clyr)
-      do i = 1, hecMESH%n_elem
-        do j = 1, nn
-          fstrRESULT%elem_val_item(eitem*(i-1)+j+jitem) = RES%ESTRESS((nn)*(i-1)+j)
-        enddo
-      enddo
-      jitem = jitem + nn
-    endif
-
-    ! --- MISES @elem
-    if(fstrSOLID%output_ctrl(4)%outinfo%on(8)) then
-      ecomp = ecomp + 1
-      nn = n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(8), ndof )
-      fstrRESULT%ne_dof(ecomp) = nn
-      fstrRESULT%elem_label(ecomp) = 'ElementalMISES'//trim(clyr)
-      do i = 1, hecMESH%n_elem
-        fstrRESULT%elem_val_item(eitem*(i-1)+1+jitem) = RES%EMISES(i)
-      enddo
-      jitem = jitem + nn
-    endif
-
-    ! --- Principal_STRESS @element
-    if(fstrSOLID%output_ctrl(4)%outinfo%on(20)) then
-      ecomp = ecomp + 1
-      nn = n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(20), ndof )
-      fstrRESULT%ne_dof(ecomp) = nn
-      fstrRESULT%elem_label(ecomp) = 'ElementalPrincipalSTRESS'//trim(clyr)
-      do i = 1, hecMESH%n_elem
-        do j = 1, nn
-          fstrRESULT%elem_val_item(eitem*(i-1)+j+jitem) = RES%EPSTRESS((nn)*(i-1)+j)
-        enddo
-      enddo
-      jitem = jitem + nn
-    endif
-
-    ! --- Principal_STRAIN @element
-    if(fstrSOLID%output_ctrl(4)%outinfo%on(22)) then
-      ecomp = ecomp + 1
-      nn = n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(22), ndof )
-      fstrRESULT%ne_dof(ecomp) = nn
-      fstrRESULT%elem_label(ecomp) = 'ElementalPrincipalSTRAIN'//trim(clyr)
-      do i = 1, hecMESH%n_elem
-        do j = 1, nn
-          fstrRESULT%elem_val_item(eitem*(i-1)+j+jitem) = RES%EPSTRAIN((nn)*(i-1)+j)
-        enddo
-      enddo
-      jitem = jitem + nn
-    endif
-
-    ! --- ELEM PRINC STRESS VECTOR
-    if(fstrSOLID%output_ctrl(4)%outinfo%on(24)) then
-      do k = 1, 3
-        write(cnum,'(i0)')k
-        ecomp = ecomp + 1
-        nn = n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(24), ndof )
-        fstrRESULT%ne_dof(ecomp) = nn
-        fstrRESULT%elem_label(ecomp) = 'ElementalPrincipalSTRESSVector'//trim(cnum)//trim(clyr)
-        do i = 1, hecMESH%n_elem
-          do j = 1, nn
-            fstrRESULT%elem_val_item(eitem*(i-1)+j+jitem) = RES%EPSTRESS_VECT((nn)*(i-1)+j,k)
-          enddo
-        enddo
-        jitem = jitem + nn
-      enddo
-    endif
-
-    ! --- ELEM PRINC STRAIN VECTOR
-    if(fstrSOLID%output_ctrl(4)%outinfo%on(26)) then
-      do k = 1, 3
-        write(cnum,'(i0)')k
-        ecomp = ecomp + 1
-        nn = n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(26), ndof )
-        fstrRESULT%ne_dof(ecomp) = nn
-        fstrRESULT%elem_label(ecomp) = 'ElementalPrincipalSTRAINVector'//trim(cnum)//trim(clyr)
-        do i = 1, hecMESH%n_elem
-          do j = 1, nn
-            fstrRESULT%elem_val_item(eitem*(i-1)+j+jitem) = RES%EPSTRAIN_VECT((nn)*(i-1)+j,k)
-          enddo
-        enddo
-        jitem = jitem + nn
-      enddo
-    endif
-
-    ! --- PLSTRAIN @elem
-    if(fstrSOLID%output_ctrl(4)%outinfo%on(43)) then
-      ecomp = ecomp + 1
-      nn = n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(43), ndof )
-      fstrRESULT%ne_dof(ecomp) = nn
-      fstrRESULT%elem_label(ecomp) = 'ElementalPLSTRAIN'//trim(clyr)
-      do i = 1, hecMESH%n_elem
-        if( len_trim(clyr) == 0 ) then
-          if( associated(fstrSOLID%elements(i)%shell_layer_gausses) ) then
-            RES%EPLSTRAIN(i) = fstrSOLID%EPLSTRAIN(i)
-          else
-            RES%EPLSTRAIN(i) = fstr_element_average_plstrain(fstrSOLID%elements(i))
-          endif
-        endif
-        fstrRESULT%elem_val_item(eitem*(i-1)+1+jitem) = RES%EPLSTRAIN(i)
-      enddo
-      jitem = jitem + nn
-    endif
-
-    ! --- ORIENTATION @elem
-    if(fstrSOLID%output_ctrl(4)%outinfo%on(42)) then
-      do i = 1, 3
-        write(cnum,'(i0)')i
-        ecomp = ecomp + 1
-        nn = n_comp_valtype( fstrSOLID%output_ctrl(4)%outinfo%vtype(42), ndof )
-        fstrRESULT%ne_dof(ecomp) = nn
-        fstrRESULT%elem_label(ecomp) = 'ORIENTATION'//trim(cnum)//trim(clyr)
-      enddo
-      ! hecMESH%section_ID holds the MPC or contact pair index for the pseudo
-      ! elements of HEC-MW, not a section ID
-      do i = 1, hecMESH%n_elem
-        isect = hecMESH%section_ID(i)
-        if( isect >= 1 .and. isect <= hecMESH%section%n_sect ) then
-          cdsys_ID = hecMESH%section%sect_orien_ID(isect)
-        else
-          cdsys_ID = -1
-        endif
-        if(cdsys_ID == -1) then
-          coordsys(:,:) = 0.0d0
-        else
-          call get_coordsys(cdsys_ID, hecMESH, fstrSOLID, coords, i)
-          call set_localcoordsys( coords, g_LocalCoordSys(cdsys_ID), coordsys(:, :), serr )
-        endif
-        do j = 1, 3
-          do k = 1, 3
-            fstrRESULT%elem_val_item(eitem*(i-1)+jitem+nn*(j-1)+k) = coordsys(j,k)
-          enddo
-        enddo
-      enddo
-      jitem = jitem + 3*nn
-    endif
-
-  end subroutine fstr_make_result_main
 
   subroutine fstr_reorder_node_shell(hecMESH, unode)
     use m_fstr
