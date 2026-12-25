@@ -178,7 +178,7 @@ contains
       enddo
     enddo
 
-    !C-- rotational velocity boundary condition (implicit)
+    !C-- rotational velocity boundary condition
     do rid = 1, n_rot
       if( .not. rinfo%conds(rid)%active ) cycle
       omega(1:3) = rinfo%conds(rid)%vec(1:3)
@@ -308,6 +308,9 @@ contains
     return
   end subroutine DYNAMIC_BC_INIT_VL
 
+  !C***
+  !> This subroutine set velocity boundary condition in explicit dynamic analysis
+  !C***
   subroutine DYNAMIC_EXPLICIT_ASS_VL(cstep, hecMESH, hecMAT, fstrSOLID, fstrDYNAMIC, t_curr)
     use m_fstr
     use m_table_dyn
@@ -324,7 +327,7 @@ contains
 
     integer(kind=kint) :: ig0, ig, ityp, NDOF, iS0, iE0, ik, in, idofS, idofE, idof, ntdof
     integer(kind=kint) :: flag_u, grpid
-    real(kind=kreal)   :: b2, b3, b4, c1
+    real(kind=kreal)   :: c1
     real(kind=kreal)   :: RHS, RHS0
 
     !for rotation
@@ -344,12 +347,6 @@ contains
       call fstr_abort( HECMW_EXIT_MODEL )
     end if
 
-    b2 = fstrDYNAMIC%t_delta   &
-      *(fstrDYNAMIC%gamma-fstrDYNAMIC%beta)/fstrDYNAMIC%gamma
-    b3 = fstrDYNAMIC%t_delta**2  &
-      *(fstrDYNAMIC%gamma-2.0*fstrDYNAMIC%beta)    &
-      /(2.0*fstrDYNAMIC%gamma)
-    b4 = fstrDYNAMIC%t_delta*fstrDYNAMIC%beta/fstrDYNAMIC%gamma
     c1 = 2.0*fstrDYNAMIC%t_delta
 
     NDOF = hecMAT%NDOF
@@ -385,12 +382,11 @@ contains
           RHS = fstrDYNAMIC%DISP(NDOF*in-(NDOF-idof),3)    &
             + c1*RHS0
           hecMAT%B(NDOF*in-(NDOF-idof)) = RHS* fstrDYNAMIC%VEC1(NDOF*in-(NDOF-idof))
-       !     fstrDYNAMIC%VEC1(NDOF*in-(NDOF-idof)) = 1.0d0
         end do
       enddo
     enddo
 
-    !C-- rotational velocity boundary condition (explicit)
+    !C-- rotational velocity boundary condition
     do rid = 1, n_rot
       if( .not. rinfo%conds(rid)%active ) cycle
       omega(1:3) = rinfo%conds(rid)%vec(1:3)
