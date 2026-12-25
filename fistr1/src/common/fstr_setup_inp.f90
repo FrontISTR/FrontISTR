@@ -2601,7 +2601,8 @@ contains
   !> The augmented Lagrangian adds K times the overclosure to the multipliers at each augmentation, contact iteration
   !> and increment, so LINEAR gets harder than the slope K. LINEAR alone is solved without the augmentation (AUGITER=1),
   !> which is the nearest to K, but HARD and the ties need it. The implicit dynamic analysis does not update the
-  !> multipliers of the augmented Lagrangian, so LINEAR keeps the slope K in it.
+  !> multipliers of the augmented Lagrangian: LINEAR alone keeps the slope K in it, but the friction of the increments
+  !> before is lost. So HARD, the ties and the friction of LINEAR stop, whether LINEAR or *CONTACT_ALGO chooses it.
   !> The Lagrange multipliers use the stiffnesses of the property only for the friction, and HARD without a friction
   !> can do without them in the augmented Lagrangian too, so its slave surface can be of nodes. All the pairs are
   !> active in all the steps.
@@ -2615,7 +2616,7 @@ contains
 
     integer(kind=kint) :: n, i, k
     integer(kind=kint), allocatable :: iprop(:), slave_sgrp(:)
-    logical :: hard, mortar, linear, tie, slag, explicit
+    logical :: hard, mortar, linear, linear_friction, tie, slag, explicit
     character(len=HECMW_NAME_LEN) :: ipname
     character(len=HECMW_NAME_LEN), allocatable :: header(:)
     character(len=HECMW_MSG_LEN) :: msg
@@ -2633,6 +2634,7 @@ contains
     hard = .false.
     mortar = .false.
     linear = .false.
+    linear_friction = .false.
     tie = n > P%STATE%n_contact_pair
     do i = 1, n
       iprop(i) = 0
@@ -2648,6 +2650,7 @@ contains
           tie = .true.
         case( kpoLINEAR )
           linear = .true.
+          if( P%PARAM%intprop(iprop(i))%fcoeff > 0.d0 ) linear_friction = .true.
         case default
           if( P%SOLID%contacts(i)%method == CONTACTS2S ) then
             mortar = .true.
@@ -2670,6 +2673,17 @@ contains
         'PRESSURE-OVERCLOSURE=TIED are not supported yet with EXPLICIT, which lets the tied surfaces separate' )
       if( explicit .and. linear ) call fstr_setup_util_err_stop( '### Error: *DYNAMIC : PRESSURE-OVERCLOSURE=LINEAR '// &
         'is not supported yet with EXPLICIT, which solves the contact as HARD without the slope K' )
+      if( .not. explicit .and. ( hard .or. tie ) ) then
+        if( algo_given .and. P%PARAM%contact_algo == kcaALagrange ) call fstr_setup_util_err_stop( &
+          '### Error: *CONTACT_ALGO : TYPE=ALAGRANGE solves only PRESSURE-OVERCLOSURE=LINEAR without *FRICTION in the '// &
+          'implicit integration of *DYNAMIC. HARD and the ties need TYPE=SLAGRANGE, which solves LINEAR as HARD' )
+        if( .not. algo_given .and. linear ) call fstr_setup_util_err_stop( &
+          '### Error: *DYNAMIC : PRESSURE-OVERCLOSURE=LINEAR is not solved together with HARD or the ties in the '// &
+          'implicit integration. *CONTACT_ALGO, TYPE=SLAGRANGE solves them together, with LINEAR as HARD' )
+      endif
+      if( .not. explicit .and. linear_friction .and. .not. ( algo_given .and. P%PARAM%contact_algo == kcaSLagrange ) ) &
+        call fstr_setup_util_err_stop( '### Error: *FRICTION : the friction of PRESSURE-OVERCLOSURE=LINEAR is not kept '// &
+        'over the increments of the implicit *DYNAMIC. *CONTACT_ALGO, TYPE=SLAGRANGE solves it, with LINEAR as HARD' )
     endif
     if( .not. algo_given .and. n > 0 ) then
       P%PARAM%contact_algo = kcaSLagrange
@@ -2678,8 +2692,7 @@ contains
       if( ( linear .or. mortar ) .and. ( hard .or. tie ) .and. P%MESH%my_rank == 0 ) &
         write(*,'(a)') ' Warning: *CONTACT PAIR, *TIE : all the contact is solved by the augmented Lagrangian, as '// &
         'TYPE=MORTAR and LINEAR need, so a small penetration remains in HARD and a small gap in the ties'
-      if( linear .and. ( hard .or. mortar .or. tie ) .and. P%PARAM%solution_type /= kstDYNAMIC &
-        .and. P%MESH%my_rank == 0 ) write(*,'(a)') &
+      if( linear .and. ( hard .or. mortar .or. tie ) .and. P%MESH%my_rank == 0 ) write(*,'(a)') &
         ' Warning: *CONTACT PAIR : PRESSURE-OVERCLOSURE=LINEAR is harder than in a model of LINEAR alone, since HARD '// &
         'and the ties need the augmentation'
     endif
