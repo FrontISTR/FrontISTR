@@ -352,6 +352,7 @@ contains
 
     type(tElement), allocatable :: elements_bak(:)
     integer(kind=kint) :: i, j, ng
+    logical            :: first_update
 
     allocate( elements_bak(size(fstrSOLID%elements)) )
     do i = 1, size(fstrSOLID%elements)
@@ -374,7 +375,10 @@ contains
     enddo
 
     hecMAT%X = 0.0d0
+    ! the stress is put back below, so the next update is still the first one of the increment
+    first_update = fstrSOLID%first_update
     call fstr_UpdateNewton( hecMESH, hecMAT, fstrSOLID, fstrPARAM, time, tincr, 0 )
+    fstrSOLID%first_update = first_update
 
     do i = 1, size(fstrSOLID%elements)
       if( .not. associated( fstrSOLID%elements(i)%gausses ) ) cycle
