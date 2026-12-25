@@ -348,6 +348,8 @@ contains
     else
       call node_grp_name_to_id_ex( hecMESH, '!INITIAL CONDITION', n, grp_id_name, grp_id )
       do i=1,n
+        ! skipped here, since a node holds one dof and a later line replaces the earlier one
+        if( dof(i) > hecMESH%n_dof ) cycle
         gid = grp_id(i)
         iS = hecMESH%node_group%grp_index(gid-1) + 1
         iE = hecMESH%node_group%grp_index(gid  )

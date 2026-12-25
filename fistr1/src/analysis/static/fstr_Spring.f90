@@ -26,6 +26,7 @@ contains
       if( .not. fstr_isLoadActive( fstrSOLID, grpid, cstep ) ) cycle
       ig= fstrSOLID%SPRING_ngrp_ID(ig0)
       ityp= fstrSOLID%SPRING_ngrp_DOF(ig0)
+      if( ityp > ndof ) cycle
       fval= fstrSOLID%SPRING_ngrp_val(ig0)
       jj_n_amp = fstrSOLID%SPRING_ngrp_amp(ig0)
       if (jj_n_amp <= 0) then  ! Amplitude not defined
@@ -71,6 +72,7 @@ contains
       incremental = fstrSOLID%SPRING_incremental(ig0)
       ig= fstrSOLID%SPRING_ngrp_ID(ig0)
       ityp= fstrSOLID%SPRING_ngrp_DOF(ig0)
+      if( ityp > ndof ) cycle
       fval= fstrSOLID%SPRING_ngrp_val(ig0)
       jj_n_amp = fstrSOLID%SPRING_ngrp_amp(ig0)
       if (jj_n_amp <= 0) then  ! Amplitude not defined
