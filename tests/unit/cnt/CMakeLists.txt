@@ -28,7 +28,7 @@ foreach(case embed_smoothing hyperelastic_cauchy contact_algo_augiter contact_al
     displacement_dynamic_further displacement_dynamic_released displacement_dynamic_step_time displacement_explicit
     dynamic_nonlinear_241 heat_itmax heat_dtmin heat_delmax contact_master_241 eigen_maxiter
     heat_itmax_converged heat_line_112 freq_nonlinear thermal_load_shell uload_no_file visual_font_size
-    visual_no_value visual_shell_layer
+    visual_no_value visual_shell_layer visual_orientation_2d
     section_kappa_y_euler section_kappa_z_euler section_kappa_y_nonpositive section_kappa_z_nonpositive
     section_nsm_negative section_nsm_solid eigen_beam_mix_total_mass eigen_beam_mix_effective_mass
     step_dalpha_max_no_curing step_dalpha_max_negative
