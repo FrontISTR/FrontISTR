@@ -1,0 +1,64 @@
+** Two elastic cubes, read from this inp file alone without NLGEOM, with two materials of *HYPERELASTIC that no section
+** refers to. The analysis stays in the infinitesimal strains, as without the two materials. RUBBER is not in the mesh,
+** and THERMAL is in the mesh, for its *SPECIFIC HEAT.
+** The cubes have the side 1, E = 200000 and nu = 0.3, and the symmetry conditions on their faces at the minimum
+** coordinates. The values by hand are:
+** E1, stretched by 0.3 in x: sxx = E*0.3 = 60000, uy = uz = -nu*0.3 = -0.09 (113115 and -0.1095 with NLGEOM)
+** E2, pulled by the pressures -20000 on x = 1 and -10000 on y = 1: ux = (20000 - nu*10000)/E = 0.085,
+** uy = (10000 - nu*20000)/E = 0.02, uz = -nu*30000/E = -0.045 (0.0734, 0.0226 and -0.0434 with NLGEOM)
+*HEADING
+two unit cubes, one C3D8 element each
+*NODE, NSET=NALL
+1, 0., 0., 0.
+2, 1., 0., 0.
+3, 1., 1., 0.
+4, 0., 1., 0.
+5, 0., 0., 1.
+6, 1., 0., 1.
+7, 1., 1., 1.
+8, 0., 1., 1.
+9, 2., 0., 0.
+10, 3., 0., 0.
+11, 3., 1., 0.
+12, 2., 1., 0.
+13, 2., 0., 1.
+14, 3., 0., 1.
+15, 3., 1., 1.
+16, 2., 1., 1.
+*ELEMENT, TYPE=C3D8, ELSET=E1
+1, 1, 2, 3, 4, 5, 6, 7, 8
+*ELEMENT, TYPE=C3D8, ELSET=E2
+2, 9, 10, 11, 12, 13, 14, 15, 16
+*NSET, NSET=XMIN
+1, 4, 5, 8, 9, 12, 13, 16
+*NSET, NSET=XMAX
+2, 3, 6, 7
+*NSET, NSET=Y0
+1, 2, 5, 6, 9, 10, 13, 14
+*NSET, NSET=Z0
+1, 2, 3, 4, 9, 10, 11, 12
+*MATERIAL, NAME=RUBBER
+*HYPERELASTIC, NEO HOOKE
+0.5, 0.2
+*MATERIAL, NAME=STEEL
+*ELASTIC
+200000., 0.3
+*MATERIAL, NAME=THERMAL
+*HYPERELASTIC, NEO HOOKE
+0.5, 0.2
+*SPECIFIC HEAT
+0.3
+*SOLID SECTION, ELSET=E1, MATERIAL=STEEL
+*SOLID SECTION, ELSET=E2, MATERIAL=STEEL
+*BOUNDARY
+XMIN, 1
+Y0, 2
+Z0, 3
+*STEP
+*STATIC
+*BOUNDARY
+XMAX, 1, 1, 0.3
+*DLOAD
+E2, P4, -20000.
+E2, P5, -10000.
+*END STEP

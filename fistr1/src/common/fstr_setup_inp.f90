@@ -110,7 +110,7 @@ contains
     P%STATE%in_step = .false.
     call fstr_setup_inp_read_cards( ctrl, T, 1, total, P )
     ! *HYPERELASTIC is solved only in a geometrically nonlinear analysis, with or without NLGEOM
-    is_hyperelastic = P%PARAM%solution_type == kstSTATIC .and. fstr_card_total( T, total, 'HYPERELASTIC' ) > 0
+    is_hyperelastic = P%PARAM%solution_type == kstSTATIC .and. P%STATE%hyperelastic
     if( P%STATE%nlgeom_later > 0 .and. .not. is_hyperelastic ) then
       write( msg, '(a,i0,a)' ) '### Error: *STEP (line:', P%STATE%nlgeom_later, &
         ') : NLGEOM given first in a later step is not supported yet'
@@ -160,6 +160,7 @@ contains
     ! -----
     rcode = fstr_ctrl_rewind( ctrl )
     P%STATE%step = 0
+    P%STATE%cid = 0
     P%STATE%initial_velocities = 0
     P%STATE%ipid = 0
     call fstr_setup_inp_read_cards( ctrl, T, 2, total, P )
@@ -209,7 +210,7 @@ contains
     call fstr_card_add( T, 'DENSITY',   second=fstr_setup_inp_DENSITY )
     call fstr_card_add( T, 'EXPANSION', second=fstr_setup_inp_EXPANSION )
     call fstr_card_add( T, 'DAMPING',   second=fstr_setup_inp_DAMPING )
-    call fstr_card_add( T, 'HYPERELASTIC', second=fstr_setup_inp_HYPERELASTIC )
+    call fstr_card_add( T, 'HYPERELASTIC', first=fstr_setup_inp_HYPERELASTIC_first, second=fstr_setup_inp_HYPERELASTIC )
     call fstr_card_add( T, 'PLASTIC',   second=fstr_setup_inp_PLASTIC )
     call fstr_card_add( T, 'CYCLIC HARDENING', second=fstr_setup_inp_CYCLIC_HARDENING )
     call fstr_card_add( T, 'CREEP',     second=fstr_setup_inp_CREEP )
@@ -502,7 +503,7 @@ contains
   !> (fstr_setup_inp_replace). NLGEOM given in the first step makes the analysis geometrically nonlinear,
   !> as NLSTATIC of !SOLUTION, and stays in the later steps as in the inp format. Since a FrontISTR analysis is
   !> geometrically nonlinear in all the steps or in none, NLGEOM given first in a later step stops after the cards
-  !> are read, unless *HYPERELASTIC makes all the steps so (fstr_setup_inp).
+  !> are read, unless *HYPERELASTIC of a section makes all the steps so (fstr_setup_inp).
   !> AMPLITUDE= of a condition stops with more than one step, since FrontISTR takes the amplitude again in each step
   !> a condition is active, while the inp format keeps the value at the end of the step in the later steps.
   !> *FREQUENCY stops with more than one step, since an eigen analysis takes the default step. So does *TEMPERATURE,
@@ -1576,10 +1577,8 @@ contains
     integer(kind=kint) :: ctrl
     type(fstr_param_pack) :: P
 
-    if( P%STATE%first_cid /= 0 ) return
     call fstr_setup_inp_MATERIAL( ctrl, P )
-    P%STATE%first_cid = P%STATE%cid
-    P%STATE%cid = 0
+    if( P%STATE%first_cid == 0 ) P%STATE%first_cid = P%STATE%cid
   end subroutine fstr_setup_inp_MATERIAL_first
 
   !-----------------------------------------------------------------------------!
@@ -1818,6 +1817,20 @@ contains
     rcode = fstr_ctrl_set_HYPERELASTIC( P%SOLID%materials(cid)%mtype, P%SOLID%materials(cid)%dict, ipt, fval )
     if( rcode /= 0 ) call fstr_setup_inp_err_stop( ctrl, 'the data lines are not stored' )
   end subroutine fstr_setup_inp_HYPERELASTIC
+
+  !> In the first reading, P%STATE%hyperelastic is set if a section refers to the material of the card. A material that
+  !> no section refers to can also be in the mesh. The sections of the mesh are the same on all the ranks.
+  subroutine fstr_setup_inp_HYPERELASTIC_first( ctrl, P )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+
+    integer(kind=kint) :: i
+
+    do i = 1, P%MESH%section%n_sect
+      if( P%MESH%section%sect_mat_ID_item(i) == P%STATE%cid ) P%STATE%hyperelastic = .true.
+    enddo
+  end subroutine fstr_setup_inp_HYPERELASTIC_first
 
   !-----------------------------------------------------------------------------!
   !> Read in *PLASTIC                                                           !

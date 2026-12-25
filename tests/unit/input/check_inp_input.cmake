@@ -47,6 +47,7 @@ set(cnt_analysis "!VERSION\n 3\n!SOLUTION, TYPE=NLSTATIC\n!BOUNDARY, GRPID=1\n F
 string(APPEND cnt_analysis "!STEP\n BOUNDARY, 1\n LOAD, 1\n!SOLVER, METHOD=DIRECT\n")
 set(shell_elastic "*ELASTIC\n 4000., 0.3\n")
 set(engineering "*Elastic, TYPE=ENGINEERING CONSTANTS\n210000., 70000., 70000., 0.3, 0.3, 0.3, 80000., 80000.\n27000.\n")
+set(unused_rubber "*MATERIAL, NAME=RUBBER\n*HYPERELASTIC, NEO HOOKE\n0.5, 0.2\n")
 
 # The k-th line after the mesh of INPUT is the line n+k of the inp file.
 set(analysis "*BOUNDARY\nFIX, 1, 3\n*STEP\n*STATIC\n*CLOAD\nTIP, 3, -1\n*END STEP\n")
@@ -548,6 +549,29 @@ elseif(CASE STREQUAL "hyperelastic_nlgeom_later")
   replace_material("*Hyperelastic, NEO HOOKE\n40000., 1.e-5\n")
   string(APPEND analysis "*STEP, NLGEOM\n*STATIC\n*END STEP\n")
   set(absent "Warning: *STEP")
+elseif(CASE STREQUAL "hyperelastic_unused_nlgeom_no")
+  # a material that no section refers to does not make the analysis geometrically nonlinear
+  string(APPEND mesh "${unused_rubber}")
+  string(REPLACE "*STEP\n" "*STEP, NLGEOM=NO\n" analysis "${analysis}")
+  set(absent "Warning: *STEP")
+elseif(CASE STREQUAL "hyperelastic_unused_nlgeom_later")
+  string(APPEND mesh "${unused_rubber}")
+  string(APPEND analysis "*STEP, NLGEOM\n*STATIC\n*END STEP\n")
+  math(EXPR line "${n} + 11")
+  set(status 2)
+  set(found "*STEP (line:${line}) : NLGEOM given first in a later step is not supported yet")
+elseif(CASE STREQUAL "hyperelastic_unused_no_step")
+  # the default step is taken only in the infinitesimal strains
+  string(APPEND mesh "${unused_rubber}")
+  set(analysis "*BOUNDARY\nFIX, 1, 3\n*CLOAD\nTIP, 3, -1\n")
+elseif(CASE STREQUAL "hyperelastic_used_unused")
+  # the material of the section still makes it so with an unused one after it
+  replace_material("*Hyperelastic, NEO HOOKE\n40000., 1.e-5\n")
+  string(APPEND mesh "${unused_rubber}")
+  string(REPLACE "*STEP\n" "*STEP, NLGEOM=NO\n" analysis "${analysis}")
+  math(EXPR line "${n} + 6")
+  list(APPEND found
+    "Warning: *STEP (line:${line}) : NLGEOM=NO is not used, since *HYPERELASTIC makes the analysis geometrically nonlinear")
 elseif(CASE STREQUAL "hyperelastic_table")
   replace_material("*Hyperelastic, MOONEY-RIVLIN\n0.3, 0.2, 0.2, 0.\n0.3, 0.2, 0.2, 100.\n")
   set(status 2)
