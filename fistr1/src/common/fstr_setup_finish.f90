@@ -83,6 +83,7 @@ contains
     call fstr_setup_TRANSFORM_post( hecMESH, fstrSOLID )
     call fstr_convert_rotation_dof( P )
     call fstr_convert_beam_section( P%MESH )
+    call fstr_check_beam_reference( hecMESH, fstrPARAM%solution_type )
     fstrSOLID%n_embeds = counts%embed_pairs
     if( counts%embed_pairs>0 )  allocate( fstrSOLID%embeds( counts%embed_pairs ) )
     if( counts%weld_lines>0 ) allocate( fstrHEAT%weldline( counts%weld_lines ) )
@@ -1605,7 +1606,6 @@ contains
       ire = sect%sect_R_index(i)
       if( beam_shape(i) > 0 ) then
         R_item(R_index(i-1)+1:R_index(i-1)+3) = sect%sect_R_item(ir+1:ir+3)
-        call check_beam_section_dims( i, beam_shape(i), sect%sect_R_item(ir+4:ire) )
         call get_beam_section_constants( beam_shape(i), sect%sect_R_item(ir+4:ire), R_item(R_index(i-1)+4:R_index(i)) )
       else
         if( ie > is ) I_item(I_index(i-1)+1:I_index(i)) = sect%sect_I_item(is+1:ie)
@@ -1621,36 +1621,36 @@ contains
     sect%sect_R_item => R_item
   end subroutine fstr_convert_beam_section
 
-  !> Stop at the shape of a BEAM section, or at its dimensions dim, that get_beam_section_constants does not take.
-  !> The reader of the mesh has checked the number of the dimensions and that they are positive.
-  subroutine check_beam_section_dims( isect, ishape, dim )
+  !> Stop at a beam element whose reference axis is parallel to its axis, in the analyses that use the reference axis
+  subroutine fstr_check_beam_reference( hecMESH, solution_type )
+    use m_static_LIB_beam, only: is_beam_reference_parallel
     implicit none
-    integer(kind=kint), intent(in) :: isect, ishape
-    real(kind=kreal), intent(in) :: dim(:)
+    type(hecmwST_local_mesh), intent(in) :: hecMESH  !< mesh definition
+    integer(kind=kint), intent(in) :: solution_type
+    integer(kind=kint) :: itype, ic_type, icel, is, ir, j, nod(2)
+    real(kind=kreal) :: ecoord(3,2)
+    character(len=256) :: msg
 
-    select case( ishape )
-    case( HECMW_SECT_BEAM_RECT, HECMW_SECT_BEAM_CIRC )
-    case( HECMW_SECT_BEAM_PIPE )
-      if( dim(2) > dim(1) ) call beam_section_err_stop( isect, 'the thickness of PIPE must not exceed the outer radius' )
-    case( HECMW_SECT_BEAM_BOX )
-      ! the centroid must be on the line of the nodes
-      if( abs(dim(5) - dim(3)) > 0.0d0 .or. abs(dim(6) - dim(4)) > 0.0d0 ) call beam_section_err_stop( isect, &
-        'a wall of BOX of a thickness other than that of the opposite wall is not supported' )
-      if( dim(1) - 2.0d0*dim(3) <= 0.0d0 .or. dim(2) - 2.0d0*dim(4) <= 0.0d0 ) &
-        call beam_section_err_stop( isect, 'the walls of BOX must leave a hollow' )
-    case default
-      call beam_section_err_stop( isect, 'unknown shape of the cross-section' )
-    end select
-  end subroutine check_beam_section_dims
+    if( solution_type /= kstSTATIC .and. solution_type /= kstDYNAMIC .and. &
+      solution_type /= kstEIGEN .and. solution_type /= kstSTATICEIGEN ) return
 
-  subroutine beam_section_err_stop( isect, msg )
-    implicit none
-    integer(kind=kint), intent(in) :: isect
-    character(len=*), intent(in) :: msg
-    character(len=256) :: line
-
-    write( line, '(a,i0,2a)' ) '### Error: !SECTION ', isect, ' : ', msg
-    call fstr_setup_util_err_stop( trim(line) )
-  end subroutine beam_section_err_stop
+    do itype = 1, hecMESH%n_elem_type
+      ic_type = hecMESH%elem_type_item(itype)
+      if( ic_type /= 611 .and. ic_type /= 641 ) cycle
+      do icel = hecMESH%elem_type_index(itype-1)+1, hecMESH%elem_type_index(itype)
+        is = hecMESH%elem_node_index(icel-1)
+        nod(1:2) = hecMESH%elem_node_item(is+1:is+2)
+        do j = 1, 2
+          ecoord(1:3,j) = hecMESH%node(3*nod(j)-2:3*nod(j))
+        enddo
+        ir = hecMESH%section%sect_R_index(hecMESH%section_ID(icel)-1)
+        if( .not. is_beam_reference_parallel( hecMESH%section%sect_R_item(ir+1:ir+3), ecoord ) ) cycle
+        write( msg, '(a,i0,a)' ) '### Error: element ', hecMESH%global_elem_ID(icel), &
+          ' : the reference axis of the beam section (the 1-direction of *BEAM SECTION in an inp file)' // &
+          ' is parallel to the axis of the beam'
+        call fstr_setup_util_err_stop( trim(msg) )
+      enddo
+    enddo
+  end subroutine fstr_check_beam_reference
 
 end module m_fstr_setup_finish
