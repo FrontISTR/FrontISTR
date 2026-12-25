@@ -612,12 +612,9 @@ contains
     real(kind=kreal), intent(in)            :: ttn
     integer(kind=kint), intent(in), optional :: hdflag  !> return only hyd and dev term if specified
 
-    integer(kind=kint) :: mtype, i, j, k
-    integer(kind=kint) :: isEp, hdflag_in, log_valid
-    real(kind=kreal)   :: D(6,6), dstress(6), dumstress(3,3), dum(3,3), trD, det
-    real(kind=kreal)   :: tensor(6)     !< tensor
-    real(kind=kreal)   :: eigval(3)     !< vector containing the eigvalches
-    real(kind=kreal)   :: princ(3,3), norm !< matrix containing the three principal column vectors
+    integer(kind=kint) :: mtype
+    integer(kind=kint) :: isEp, hdflag_in
+    real(kind=kreal)   :: D(6,6), dstress(6), dumstress(3,3), dum(3,3), trD
 
     mtype = gauss%pMaterial%mtype
 
@@ -712,6 +709,26 @@ contains
       call StressUpdate( gauss, D3, dstrain, gauss%stress, coordsys, time, tincr, ttc, ttn, hdflag=hdflag_in )
       gauss%strain_energy = gauss%strain_energy+gauss%plpotential
     end if
+
+    call Update_StressStrain_Out3D( flag, gauss, F )
+
+  end subroutine
+
+  !> Set the stress and strain for output, converted by the deformation gradient
+  subroutine Update_StressStrain_Out3D( flag, gauss, F )
+    use m_fstr
+    use mMechGauss
+    use m_utilities
+
+    integer(kind=kint), intent(in)          :: flag
+    type(tGaussStatus), intent(inout)       :: gauss
+    real(kind=kreal), intent(in)            :: F(3,3)        !deformation gradient
+
+    integer(kind=kint) :: i, j, k, log_valid
+    real(kind=kreal)   :: dumstress(3,3), dum(3,3), det
+    real(kind=kreal)   :: tensor(6)     !< tensor
+    real(kind=kreal)   :: eigval(3)     !< vector containing the eigvalches
+    real(kind=kreal)   :: princ(3,3), norm !< matrix containing the three principal column vectors
 
     !convert stress/strain measure for output
     if( OPSSTYPE == kOPSS_SOLUTION ) then
