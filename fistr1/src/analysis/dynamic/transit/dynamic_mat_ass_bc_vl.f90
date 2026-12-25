@@ -15,7 +15,6 @@ contains
     use m_fstr
     use m_table_dyn
     use m_dynamic_bc_util
-    use mContact
     use m_utilities
     use hecmw_ebc_defer
 
@@ -87,16 +86,12 @@ contains
           else
             RHS = b2*fstrDYNAMIC%VEL(k,1) + b3*fstrDYNAMIC%ACC(k,1) + b4*bc%val
           endif
-          call hecmw_ebc_set(hecEBC, in, idof, RHS)
-          if( fstr_is_contact_active() .and. fstrPARAM%contact_algo == kcaSLagrange  &
-              .and. fstrPARAM%nlgeom .and. fstrDYNAMIC%idx_resp == 1 ) then
-            call hecmw_mat_ass_bc_contactlag(hecMAT,in,idof,RHS)
-          endif
+          call set_dynamic_ebc(hecMAT, fstrPARAM, fstrDYNAMIC, hecEBC, in, idof, RHS)
         enddo
       enddo
     enddo
 
-    !C-- rotational velocity boundary condition
+    !C-- rotational velocity boundary condition. rinfo%conds%vec is the angular velocity (rad/s)
     do rid = 1, n_rot
       if( .not. rinfo%conds(rid)%active ) cycle
       omega(1:3) = rinfo%conds(rid)%vec(1:3)
@@ -124,11 +119,7 @@ contains
           else
             RHS = b2*fstrDYNAMIC%VEL(k,1) + b3*fstrDYNAMIC%ACC(k,1) + b4*vnode(idof)
           endif
-          call hecmw_ebc_set(hecEBC, in, idof, RHS)
-          if( fstr_is_contact_active() .and. fstrPARAM%contact_algo == kcaSLagrange  &
-              .and. fstrPARAM%nlgeom .and. fstrDYNAMIC%idx_resp == 1 ) then
-            call hecmw_mat_ass_bc_contactlag(hecMAT,in,idof,RHS)
-          endif
+          call set_dynamic_ebc(hecMAT, fstrPARAM, fstrDYNAMIC, hecEBC, in, idof, RHS)
         enddo
       enddo
     enddo
@@ -191,7 +182,7 @@ contains
       enddo
     enddo
 
-    !C-- rotational velocity initial condition
+    !C-- rotational velocity initial condition. rinfo%conds%vec is the angular velocity (rad/s)
     do rid = 1, n_rot
       if( .not. rinfo%conds(rid)%active ) cycle
       omega(1:3) = rinfo%conds(rid)%vec(1:3)
@@ -284,7 +275,7 @@ contains
       enddo
     enddo
 
-    !C-- rotational velocity boundary condition
+    !C-- rotational velocity boundary condition. rinfo%conds%vec is the angular velocity (rad/s)
     do rid = 1, n_rot
       if( .not. rinfo%conds(rid)%active ) cycle
       omega(1:3) = rinfo%conds(rid)%vec(1:3)

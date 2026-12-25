@@ -83,14 +83,9 @@ contains
         endif
 
         do idof = bc%idofS, bc%idofE
-          call hecmw_ebc_set(hecEBC, in, idof, RHS)
-          if( fstr_is_contact_active() .and. fstrPARAM%contact_algo == kcaSLagrange  &
-              .and. fstrPARAM%nlgeom .and. fstrDYNAMIC%idx_resp == 1 )  then
-            call hecmw_mat_ass_bc_contactlag(hecMAT,in,idof,RHS)
-          endif
+          call set_dynamic_ebc(hecMAT, fstrPARAM, fstrDYNAMIC, hecEBC, in, idof, RHS)
         enddo
       enddo
-
     enddo
 
     !Apply rotational boundary condition
