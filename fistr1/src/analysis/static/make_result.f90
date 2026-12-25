@@ -2056,8 +2056,8 @@ contains
     ! Force threshold (|F|^2) below which an output contact force counts as zero.
     real(kind=kreal), parameter :: cont_force_eps2 = 1.d-40
     logical, save :: updated(nval) = .false.
-    integer(kind=kint) :: ndof, i, ic, is, jn, slave
-    real(kind=kreal) :: area, dt_use
+    integer(kind=kint) :: ndof, ic, is, jn, slave
+    real(kind=kreal) :: dt_use
 
     ndof = hecMESH%n_dof
 
@@ -2164,12 +2164,7 @@ contains
       if( paraContactFlag .and. .not. updated(6)) then
         if( .not. updated(1)) call fstr_setup_parancon_contactvalue(hecMESH,ndof,fstrSOLID%CONT_NFORCE,1)
       end if
-      fstrSOLID%CONT_NTRAC(:) = 0.d0
-      do i=1,hecMESH%nn_internal
-        area = fstrSOLID%CONT_AREA(i)
-        if( area < 1.d-16 ) cycle
-        fstrSOLID%CONT_NTRAC(3*i-2:3*i) = fstrSOLID%CONT_NFORCE(3*i-2:3*i)/area
-      end do
+      call calc_contact_traction( hecMESH, fstrSOLID, fstrSOLID%CONT_NFORCE, fstrSOLID%CONT_NTRAC )
       if( paraContactFlag ) call fstr_setup_parancon_contactvalue(hecMESH,ndof,fstrSOLID%CONT_NTRAC,1)
       updated(6) = .true.
     endif
@@ -2179,12 +2174,7 @@ contains
       if( paraContactFlag .and. .not. updated(7)) then
         if( .not. updated(1)) call fstr_setup_parancon_contactvalue(hecMESH,ndof,fstrSOLID%CONT_FRIC,1)
       end if
-      fstrSOLID%CONT_FTRAC(:) = 0.d0
-      do i=1,hecMESH%nn_internal
-        area = fstrSOLID%CONT_AREA(i)
-        if( area < 1.d-16 ) cycle
-        fstrSOLID%CONT_FTRAC(3*i-2:3*i) = fstrSOLID%CONT_FRIC(3*i-2:3*i)/area
-      end do
+      call calc_contact_traction( hecMESH, fstrSOLID, fstrSOLID%CONT_FRIC, fstrSOLID%CONT_FTRAC )
       if( paraContactFlag ) call fstr_setup_parancon_contactvalue(hecMESH,ndof,fstrSOLID%CONT_FTRAC,1)
       updated(7) = .true.
     endif

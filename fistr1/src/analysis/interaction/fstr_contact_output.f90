@@ -6,7 +6,7 @@
 !>
 !> This module provides:
 !>   - Initialization of contact output vectors (CONT_NFORCE, CONT_FRIC, CONT_AREA, etc.)
-!>   - Contact area calculation
+!>   - Contact area and contact traction calculation
 !>   - Parallel processing setup for contact values
 module m_fstr_contact_output
   use hecmw
@@ -19,6 +19,7 @@ module m_fstr_contact_output
   public :: initialize_embed_vectors
   public :: setup_contact_elesurf_for_area
   public :: calc_contact_area
+  public :: calc_contact_traction
   public :: fstr_setup_parancon_contactvalue
   public :: update_contact_state_vectors
 
@@ -132,14 +133,16 @@ contains
 
   end subroutine
 
+  !> Contact area of each node (CONT_AREA). A first-order face is divided equally among its nodes. A second-order
+  !> face is shared among its corner nodes, and a node that is a midside node of all its faces has no area.
   subroutine calc_contact_area( hecMESH, fstrSOLID, flag )
     type( hecmwST_local_mesh ), intent(in)       :: hecMESH       !< type mesh
     type(fstr_solid), intent(inout)              :: fstrSOLID     !< type fstr_solid
     integer(kind=kint), intent(in)               :: flag          !< set 1 if called in NR iteration
 
     integer(kind=kint), parameter :: NDOF=3
-    integer(kind=kint) :: i, isuf, icel, sid, etype, nn, iS, idx
-    integer(kind=kint) :: ndlocal(l_max_elem_node)
+    integer(kind=kint) :: i, isuf, icel, sid, etype, stype, nn, iS, idx
+    integer(kind=kint) :: ndlocal(l_max_elem_node), nod(l_max_surface_node)
     real(kind=kreal), allocatable :: coord(:)
     real(kind=kreal)   :: ecoord(NDOF,l_max_elem_node), vect(l_max_elem_node)
 
@@ -171,7 +174,12 @@ contains
         ecoord(1:NDOF,i) = coord(idx+1:idx+NDOF)
       end do
 
-      call calc_nodalarea_surfelement( etype, ecoord, sid, vect )
+      call getSubFace( etype, sid, stype, nod )
+      if( is_second_order_surface( stype ) ) then
+        call calc_cornerarea_surfelement( etype, ecoord, sid, vect )
+      else
+        call calc_nodalarea_surfelement( etype, ecoord, sid, vect )
+      endif
 
       do i=1,nn
         idx = ndlocal(i)
@@ -181,6 +189,83 @@ contains
     end do
 
     deallocate(coord)
+  end subroutine
+
+  !> Contact traction of each node from the contact force, which must be summed over the ranks beforehand, and
+  !> CONT_AREA. On a second-order face the nodal forces of a uniform pressure are not proportional to an area
+  !> (zero at the corner nodes of a 6-node triangle), so the traction is the first-order distribution over the
+  !> corner nodes: a corner node takes half of the force of the midside nodes next to it, and a midside node
+  !> has the mean of its two corner nodes. trac is set on the internal nodes and is 0 on the others.
+  subroutine calc_contact_traction( hecMESH, fstrSOLID, force, trac )
+    type( hecmwST_local_mesh ), intent(in)       :: hecMESH       !< type mesh
+    type(fstr_solid), intent(in)                 :: fstrSOLID     !< type fstr_solid
+    real(kind=kreal), intent(in)                 :: force(:)      !< contact force of the nodes
+    real(kind=kreal), intent(inout)              :: trac(:)       !< contact traction of the nodes
+
+    integer(kind=kint) :: i, n_mid, nd, n1, n2
+    integer(kind=kint), allocatable :: midside(:,:)
+    real(kind=kreal), allocatable :: cforce(:)
+    real(kind=kreal)   :: area
+
+    trac(:) = 0.d0
+    if( .not. associated(fstrSOLID%CONT_SGRP_ID) ) return
+
+    call get_midside_nodes( hecMESH, fstrSOLID%CONT_SGRP_ID, n_mid, midside )
+
+    allocate( cforce(size(force)) )
+    cforce(:) = force(:)
+    do i=1,n_mid
+      nd = midside(1,i); n1 = midside(2,i); n2 = midside(3,i)
+      cforce(3*n1-2:3*n1) = cforce(3*n1-2:3*n1) + 0.5d0*force(3*nd-2:3*nd)
+      cforce(3*n2-2:3*n2) = cforce(3*n2-2:3*n2) + 0.5d0*force(3*nd-2:3*nd)
+    end do
+
+    do i=1,hecMESH%nn_internal
+      area = fstrSOLID%CONT_AREA(i)
+      if( area < 1.d-16 ) cycle
+      trac(3*i-2:3*i) = cforce(3*i-2:3*i)/area
+    end do
+    deallocate( cforce )
+
+    ! the corner nodes of an internal midside node can be external
+    call hecmw_update_R( hecMESH, trac, hecMESH%n_node, 3 )
+    do i=1,n_mid
+      nd = midside(1,i); n1 = midside(2,i); n2 = midside(3,i)
+      trac(3*nd-2:3*nd) = 0.5d0*( trac(3*n1-2:3*n1) + trac(3*n2-2:3*n2) )
+    end do
+    trac(3*hecMESH%nn_internal+1:) = 0.d0
+  end subroutine
+
+  !> Midside nodes of the second-order faces among the given ones, each listed once
+  subroutine get_midside_nodes( hecMESH, surf, n_mid, midside )
+    type( hecmwST_local_mesh ), intent(in)       :: hecMESH       !< type mesh
+    integer(kind=kint), intent(in)               :: surf(:)       !< element and face numbers of the faces
+    integer(kind=kint), intent(out)              :: n_mid         !< number of midside nodes
+    integer(kind=kint), allocatable, intent(out) :: midside(:,:)  !< (1,:):midside node, (2:3,:):its two corner nodes
+
+    integer(kind=kint) :: isuf, icel, stype, ltype, iS, i
+    integer(kind=kint) :: nod(l_max_surface_node), edge(l_max_surface_node)
+    logical, allocatable :: found(:)
+
+    allocate( midside(3,4*(size(surf)/2)), found(hecMESH%n_node) )
+    found(:) = .false.
+    n_mid = 0
+    do isuf=1,size(surf)/2
+      icel = surf(2*isuf-1)
+      call getSubFace( hecMESH%elem_type(icel), surf(2*isuf), stype, nod )
+      if( .not. is_second_order_surface( stype ) ) cycle
+      iS = hecMESH%elem_node_index(icel-1)
+      do i=1,getNumberOfSubface( stype )
+        call getSubFace( stype, i, ltype, edge ) ! edge(1:2): corner nodes, edge(3): midside node
+        if( found(hecMESH%elem_node_item(iS+nod(edge(3)))) ) cycle
+        found(hecMESH%elem_node_item(iS+nod(edge(3)))) = .true.
+        n_mid = n_mid + 1
+        midside(1,n_mid) = hecMESH%elem_node_item(iS+nod(edge(3)))
+        midside(2,n_mid) = hecMESH%elem_node_item(iS+nod(edge(1)))
+        midside(3,n_mid) = hecMESH%elem_node_item(iS+nod(edge(2)))
+      end do
+    end do
+    deallocate( found )
   end subroutine
 
   subroutine fstr_setup_parancon_contactvalue(hecMESH,ndof,vec,vtype)
