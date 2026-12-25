@@ -14,6 +14,7 @@ contains
       t_curr, iter)
     use m_fstr
     use m_table_dyn
+    use m_dynamic_bc_util
     use mContact
     use m_utilities
     use hecmw_ebc_defer
@@ -38,7 +39,7 @@ contains
     integer(kind=kint) :: n_rot, rid
     type(tRotInfo)     :: rinfo
     real(kind=kreal)   :: ccoord(3), cdiff(3), cdiff0(3)
-    real(kind=kreal)   :: cdisp(3), cddisp(3)
+    real(kind=kreal)   :: cddisp(3)
     integer(kind=kint) :: ntdof
     !
     ndof = hecMAT%NDOF
@@ -72,15 +73,8 @@ contains
       iE0 = hecMESH%node_group%grp_index(ig  )
 
       if( fstrSOLID%BOUNDARY_ngrp_rotID(ig0) > 0 ) then ! setup rotation information
-        rid = fstrSOLID%BOUNDARY_ngrp_rotID(ig0)
-        if( .not. rinfo%conds(rid)%active ) then
-          rinfo%conds(rid)%active = .true.
-          rinfo%conds(rid)%center_ngrp_id = fstrSOLID%BOUNDARY_ngrp_centerID(ig0)
-          rinfo%conds(rid)%torque_ngrp_id = ig
-        endif
-        do idof=idofS,idofE
-          rinfo%conds(rid)%vec(mod(idof-1,3)+1) = RHS
-        enddo
+        call fstr_RotInfo_set(rinfo, fstrSOLID%BOUNDARY_ngrp_rotID(ig0), &
+          fstrSOLID%BOUNDARY_ngrp_centerID(ig0), ig, ityp, RHS)
         cycle
       endif
 
@@ -116,12 +110,10 @@ contains
 
       if( iter<=1 ) then
         ig = rinfo%conds(rid)%center_ngrp_id
+        call get_rotcenter_coord(hecMESH, fstrSOLID, ig, ndof, ccoord)
         do idof = 1, ntdof
-          ccoord(idof) = hecmw_ngrp_get_totalvalue(hecMESH, ig, 3, idof, hecMESH%node)
-          cdisp(idof) = hecmw_ngrp_get_totalvalue(hecMESH, ig, ndof, idof, fstrSOLID%unode)
           cddisp(idof) = hecmw_ngrp_get_totalvalue(hecMESH, ig, ndof, idof, hecEBC%val)
         enddo
-        ccoord(1:ntdof) = ccoord(1:ntdof) + cdisp(1:ntdof)
       endif
 
       ig = rinfo%conds(rid)%torque_ngrp_id
@@ -263,15 +255,8 @@ contains
       idofE = ityp - idofS*10
 
       if( fstrSOLID%BOUNDARY_ngrp_rotID(ig0) > 0 ) then ! setup rotation information
-        rid = fstrSOLID%BOUNDARY_ngrp_rotID(ig0)
-        if( .not. rinfo%conds(rid)%active ) then
-          rinfo%conds(rid)%active = .true.
-          rinfo%conds(rid)%center_ngrp_id = fstrSOLID%BOUNDARY_ngrp_centerID(ig0)
-          rinfo%conds(rid)%torque_ngrp_id = ig
-        endif
-        do idof=idofS,idofE
-          rinfo%conds(rid)%vec(mod(idof-1,3)+1) = RHS
-        enddo
+        call fstr_RotInfo_set(rinfo, fstrSOLID%BOUNDARY_ngrp_rotID(ig0), &
+          fstrSOLID%BOUNDARY_ngrp_centerID(ig0), ig, ityp, RHS)
         cycle
       endif
 

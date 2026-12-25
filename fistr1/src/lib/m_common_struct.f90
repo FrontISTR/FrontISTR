@@ -88,6 +88,27 @@ contains
     enddo
   end subroutine
 
+  !> Put the value of a group with ROT_CENTER into the rotation rid. Its DOFs give the axis
+  subroutine fstr_RotInfo_set(rinfo, rid, center_ngrp_id, torque_ngrp_id, ityp, val)
+    type(tRotInfo), intent(inout) :: rinfo
+    integer, intent(in)           :: rid
+    integer, intent(in)           :: center_ngrp_id
+    integer, intent(in)           :: torque_ngrp_id
+    integer, intent(in)           :: ityp !< first DOF*10 + last DOF
+    real(kind=kreal), intent(in)  :: val
+
+    integer :: idof
+
+    if( .not. rinfo%conds(rid)%active ) then
+      rinfo%conds(rid)%active = .true.
+      rinfo%conds(rid)%center_ngrp_id = center_ngrp_id
+      rinfo%conds(rid)%torque_ngrp_id = torque_ngrp_id
+    endif
+    do idof = ityp/10, mod(ityp,10)
+      rinfo%conds(rid)%vec(mod(idof-1,3)+1) = val
+    enddo
+  end subroutine
+
   subroutine fstr_RotInfo_finalize(rinfo)
     type(tRotInfo), intent(inout) :: rinfo
 
