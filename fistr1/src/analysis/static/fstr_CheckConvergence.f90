@@ -25,6 +25,7 @@ module m_fstr_IterationControl
   public :: fstr_check_convergence
   public :: fstr_check_convergence_main
   public :: fstr_check_linear_solver
+  public :: fstr_check_cure_increment
 
   !> One convergence criterion: a normalized value compared with its threshold.
   type fstr_convergence_measure
@@ -598,5 +599,47 @@ contains
     fstrSOLID%CutBack_stat = fstrSOLID%CutBack_stat + 1
 
   end subroutine fstr_check_linear_solver
+
+  !> Check the change of the degree of cure of the increment against DALPHA_MAX of the step, after the first update of
+  !> the increment, which gives the degree of cure at its end. The increment fails with automatic increments and goes
+  !> on with a warning with fixed increments.
+  subroutine fstr_check_cure_increment( hecMESH, fstrSOLID, cstep, time, iterStatus )
+    use mCuring, only: cure_increment_max
+    implicit none
+
+    type(hecmwST_local_mesh), intent(in)     :: hecMESH
+    type(fstr_solid), intent(inout)          :: fstrSOLID
+    integer(kind=kint), intent(in)           :: cstep
+    real(kind=kreal), intent(in)             :: time        !< time at the end of the increment
+    integer(kind=kint), intent(out)          :: iterStatus  !< kitrContinue unless the increment fails
+
+    real(kind=kreal) :: dalpha
+
+    iterStatus = kitrContinue
+    if( fstrSOLID%step_ctrl(cstep)%dalpha_max < epsilon(1.d0) ) return
+
+    dalpha = cure_increment_max( fstrSOLID%elements )
+    call hecmw_allreduce_R1( hecMESH, dalpha, HECMW_MAX )
+    if( dalpha <= fstrSOLID%step_ctrl(cstep)%dalpha_max ) return
+
+    if( fstrSOLID%step_ctrl(cstep)%inc_type == stepFixedInc ) then
+      if( hecMESH%my_rank == 0 ) then
+        write(*,'(a,i5,a,1pe12.4,a,1pe12.4,a,1pe12.4)') ' ### WARNING: change of the degree of cure at total_step=', &
+          cstep, '  time=', time, ' : ', dalpha, ' > DALPHA_MAX=', fstrSOLID%step_ctrl(cstep)%dalpha_max
+        write(ILOG,'(a,i5,a,1pe12.4,a,1pe12.4,a,1pe12.4)') '### WARNING: change of the degree of cure at total_step=', &
+          cstep, '  time=', time, ' : ', dalpha, ' > DALPHA_MAX=', fstrSOLID%step_ctrl(cstep)%dalpha_max
+      endif
+      return
+    endif
+
+    if( hecMESH%my_rank == 0 ) then
+      write(*,'(a,i5,a,1pe12.4,a,1pe12.4)') '     ### Change of the degree of cure exceeded DALPHA_MAX: at total_step=', &
+        cstep, '  time=', time, ' : ', dalpha
+    endif
+    iterStatus = kitrDiverged
+    fstrSOLID%NRstat_i(knstDRESN) = 7
+    fstrSOLID%CutBack_stat = fstrSOLID%CutBack_stat + 1
+
+  end subroutine fstr_check_cure_increment
 
 end module m_fstr_IterationControl

@@ -1,0 +1,4 @@
+# an increment is cut back by DALPHA_MAX
+Change of the degree of cure exceeded DALPHA_MAX
+# the process without an element of the resin does not take DALPHA_MAX as ignored
+no:DALPHA_MAX of !STEP is ignored

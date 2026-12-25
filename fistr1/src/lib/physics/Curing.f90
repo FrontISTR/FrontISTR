@@ -18,11 +18,12 @@ module mCuring
   public :: updateCureStress
   public :: cure_stiffness_degree
   public :: cure_element_average
+  public :: cure_increment_max
 
   integer(kind=kint), parameter :: MAX_SUBSTEPS = 1000000
   integer(kind=kint), parameter :: MAX_ITERS = 100
   !> bound of the change of the degree of cure in a substep, which sets the accuracy of the first order integration
-  real(kind=kreal), parameter :: DALPHA_MAX = 1.d-3
+  real(kind=kreal), parameter :: DALPHA_SUBSTEP_MAX = 1.d-3
 
 contains
 
@@ -39,7 +40,7 @@ contains
 
     call fetch_TableData( MC_CURE_KINETICS, gauss%pMaterial%dict, kinetics, lerr )
     if( lerr ) stop "Cure kinetics not defined"
-    call cure_integrate( kinetics(1:6), kinetics(7), tempn, temp, dtime, DALPHA_MAX, &
+    call cure_integrate( kinetics(1:6), kinetics(7), tempn, temp, dtime, DALPHA_SUBSTEP_MAX, &
       gauss%fstatus(1), gauss%fstatus(2), ierr )
     if( ierr /= 0 ) stop "Integration of the degree of cure failed"
   end subroutine updateCureTrial
@@ -99,6 +100,23 @@ contains
     enddo
     cure_element_average = cure_element_average/size(element%gausses)
   end function cure_element_average
+
+  !> Largest change of the degree of cure over the quadrature points in the increment, counted after the gel point
+  real(kind=kreal) function cure_increment_max( elements )
+    type(tElement), intent(in) :: elements(:)
+    integer(kind=kint) :: i, j
+    real(kind=kreal) :: alpha_gel
+    cure_increment_max = 0.d0
+    do i = 1, size(elements)
+      if( .not. associated(elements(i)%gausses) ) cycle
+      if( .not. elements(i)%gausses(1)%pMaterial%is_curing ) cycle
+      alpha_gel = cure_material_value( elements(i)%gausses(1)%pMaterial, MC_CURE_GEL_POINT )
+      do j = 1, size(elements(i)%gausses)
+        cure_increment_max = max( cure_increment_max, &
+          abs( max(elements(i)%gausses(j)%fstatus(2), alpha_gel)-max(elements(i)%gausses(j)%fstatus(1), alpha_gel) ) )
+      enddo
+    enddo
+  end function cure_increment_max
 
   !> Kamal's rate (k1+k2*alpha^m)*(1-alpha)^n with Arrhenius k1 and k2, and its derivative with respect to alpha
   subroutine cure_rate( kinetics, toffset, temp, alpha, rate, drate )

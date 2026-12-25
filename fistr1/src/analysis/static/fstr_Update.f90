@@ -204,7 +204,8 @@ contains
           else if( fstrSOLID%sections(isect)%elemopt361 == kel361IC ) then ! incompatible element
             call UPDATE_C3D8IC( ic_type,nn,ecoord(:,1:nn), total_disp(1:3,1:nn), du(1:3,1:nn), ddu(1:3,1:nn), cdsys_ID, coords,&
               qf(1:nn*ndof), fstrSOLID%elements(icel)%gausses(:), iter, time, tincr, &
-              fstrSOLID%elements(icel)%aux, ddaux(1:3,1:3), tt(1:nn), tt0(1:nn), ttn(1:nn), fstrSOLID%ref_temp )
+              fstrSOLID%elements(icel)%aux, ddaux(1:3,1:3), tt(1:nn), tt0(1:nn), ttn(1:nn), fstrSOLID%ref_temp, &
+              fstrSOLID%first_update )
             fstrSOLID%elements(icel)%aux(1:3,1:3) = fstrSOLID%elements(icel)%aux(1:3,1:3) + ddaux(1:3,1:3)
           else if( fstrSOLID%sections(isect)%elemopt361 == kel361FBAR ) then ! F-bar element
             call UPDATE_C3D8Fbar( ic_type, nn, ecoord(:,1:nn), total_disp(1:3,1:nn), du(1:3,1:nn), cdsys_ID, coords,    &
@@ -334,6 +335,7 @@ contains
     !C Update for fstrSOLID%QFORCE
     !C
     call hecmw_update_R(hecMESH,fstrSOLID%QFORCE,hecMESH%n_node, ndof)
+    fstrSOLID%first_update = .false.
   end subroutine fstr_UpdateNewton
 
   !> Calculate the internal force at the beginning of an increment, where the temperature and
@@ -350,6 +352,7 @@ contains
 
     type(tElement), allocatable :: elements_bak(:)
     integer(kind=kint) :: i, j, ng
+    logical            :: first_update
 
     allocate( elements_bak(size(fstrSOLID%elements)) )
     do i = 1, size(fstrSOLID%elements)
@@ -372,7 +375,10 @@ contains
     enddo
 
     hecMAT%X = 0.0d0
+    ! the stress is put back below, so the next update is still the first one of the increment
+    first_update = fstrSOLID%first_update
     call fstr_UpdateNewton( hecMESH, hecMAT, fstrSOLID, fstrPARAM, time, tincr, 0 )
+    fstrSOLID%first_update = first_update
 
     do i = 1, size(fstrSOLID%elements)
       if( .not. associated( fstrSOLID%elements(i)%gausses ) ) cycle
