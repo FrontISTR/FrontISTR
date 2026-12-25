@@ -245,89 +245,89 @@ contains
 
     flag_u = 1
 
-      !C
-      NDOF = hecMAT%NDOF
-      do ig0 = 1, fstrSOLID%BOUNDARY_ngrp_tot
-        ig   = fstrSOLID%BOUNDARY_ngrp_ID(ig0)
-        grpid = fstrSOLID%BOUNDARY_ngrp_GRPID(ig0)
-        if( .not. fstr_isBoundaryActive( fstrSOLID, grpid, cstep ) ) cycle
-        RHS  = fstrSOLID%BOUNDARY_ngrp_val(ig0)
+    !C
+    NDOF = hecMAT%NDOF
+    do ig0 = 1, fstrSOLID%BOUNDARY_ngrp_tot
+      ig   = fstrSOLID%BOUNDARY_ngrp_ID(ig0)
+      grpid = fstrSOLID%BOUNDARY_ngrp_GRPID(ig0)
+      if( .not. fstr_isBoundaryActive( fstrSOLID, grpid, cstep ) ) cycle
+      RHS  = fstrSOLID%BOUNDARY_ngrp_val(ig0)
 
-        call fstr_get_amplitude_dyn(hecMESH, fstrSOLID, fstrDYNAMIC, ig0, t_curr, RHS, flag_u)
+      call fstr_get_amplitude_dyn(hecMESH, fstrSOLID, fstrDYNAMIC, ig0, t_curr, RHS, flag_u)
 
-        ityp = fstrSOLID%BOUNDARY_ngrp_type(ig0)
+      ityp = fstrSOLID%BOUNDARY_ngrp_type(ig0)
 
-        iS0 = hecMESH%node_group%grp_index(ig-1) + 1
-        iE0 = hecMESH%node_group%grp_index(ig  )
-        idofS = ityp/10
-        idofE = ityp - idofS*10
+      iS0 = hecMESH%node_group%grp_index(ig-1) + 1
+      iE0 = hecMESH%node_group%grp_index(ig  )
+      idofS = ityp/10
+      idofE = ityp - idofS*10
 
-        if( fstrSOLID%BOUNDARY_ngrp_rotID(ig0) > 0 ) then ! setup rotation information
-          rid = fstrSOLID%BOUNDARY_ngrp_rotID(ig0)
-          if( .not. rinfo%conds(rid)%active ) then
-            rinfo%conds(rid)%active = .true.
-            rinfo%conds(rid)%center_ngrp_id = fstrSOLID%BOUNDARY_ngrp_centerID(ig0)
-            rinfo%conds(rid)%torque_ngrp_id = ig
+      if( fstrSOLID%BOUNDARY_ngrp_rotID(ig0) > 0 ) then ! setup rotation information
+        rid = fstrSOLID%BOUNDARY_ngrp_rotID(ig0)
+        if( .not. rinfo%conds(rid)%active ) then
+          rinfo%conds(rid)%active = .true.
+          rinfo%conds(rid)%center_ngrp_id = fstrSOLID%BOUNDARY_ngrp_centerID(ig0)
+          rinfo%conds(rid)%torque_ngrp_id = ig
+        endif
+        do idof=idofS,idofE
+          rinfo%conds(rid)%vec(mod(idof-1,3)+1) = RHS
+        enddo
+        cycle
+      endif
+
+      do ik = iS0, iE0
+        in = hecMESH%node_group%grp_item(ik)
+        ! VEC1 of a node with a frame is the same in the three directions (fstr_prepare_dynamic_explicit)
+        if( fstrSOLID%TRANSFORM_ngrp_tot > 0 ) then
+          iframe = fstrSOLID%node_frame(in)
+          if( iframe > 0 ) then
+            do idof = idofS, idofE
+              t(:) = fstrSOLID%frame_rot(idof,:,iframe)
+              hecMAT%B(NDOF*in-2:NDOF*in) = hecMAT%B(NDOF*in-2:NDOF*in) &
+                & + t(:)*( RHS*fstrDYNAMIC%VEC1(NDOF*in-2) - dot_product(t(:), hecMAT%B(NDOF*in-2:NDOF*in)) )
+            end do
+            cycle
           endif
-          do idof=idofS,idofE
-            rinfo%conds(rid)%vec(mod(idof-1,3)+1) = RHS
-          enddo
-          cycle
         endif
 
-        do ik = iS0, iE0
-          in = hecMESH%node_group%grp_item(ik)
-          ! VEC1 of a node with a frame is the same in the three directions (fstr_prepare_dynamic_explicit)
-          if( fstrSOLID%TRANSFORM_ngrp_tot > 0 ) then
-            iframe = fstrSOLID%node_frame(in)
-            if( iframe > 0 ) then
-              do idof = idofS, idofE
-                t(:) = fstrSOLID%frame_rot(idof,:,iframe)
-                hecMAT%B(NDOF*in-2:NDOF*in) = hecMAT%B(NDOF*in-2:NDOF*in) &
-                  & + t(:)*( RHS*fstrDYNAMIC%VEC1(NDOF*in-2) - dot_product(t(:), hecMAT%B(NDOF*in-2:NDOF*in)) )
-              end do
-              cycle
-            endif
-          endif
-
-          do idof = idofS, min(idofE, NDOF)
-            hecMAT%B(NDOF*in-(NDOF-idof)) = RHS*fstrDYNAMIC%VEC1(NDOF*in-(NDOF-idof))
+        do idof = idofS, min(idofE, NDOF)
+          hecMAT%B(NDOF*in-(NDOF-idof)) = RHS*fstrDYNAMIC%VEC1(NDOF*in-(NDOF-idof))
         !    fstrDYNAMIC%VEC1(NDOF*in-(NDOF-idof)) = 1.0d0
-          end do
-        enddo
+        end do
+      enddo
+    enddo
+
+    !Apply rotational boundary condition (prescribed absolute displacement)
+    !  The explicit scheme stores the absolute prescribed displacement in hecMAT%B
+    !  (B = u*VEC1, so that X = B/VEC1 = u). The rotation factor in rinfo%vec is the
+    !  total rotation at t_curr (val*f_t), hence the original offset r0 = x0 - c is
+    !  rotated and u = (R*r0 - r0) + c_disp.
+    do rid = 1, n_rot
+      if( .not. rinfo%conds(rid)%active ) cycle
+      cdiff = 0.d0
+      cdiff0 = 0.d0
+      cdisp = 0.d0
+
+      ig = rinfo%conds(rid)%center_ngrp_id
+      do idof = 1, ntdof
+        ccoord(idof) = hecmw_ngrp_get_totalvalue(hecMESH, ig, 3, idof, hecMESH%node)
+        cdisp(idof)  = hecmw_ngrp_get_totalvalue(hecMESH, ig, ndof, idof, fstrSOLID%unode)
       enddo
 
-      !Apply rotational boundary condition (prescribed absolute displacement)
-      !  The explicit scheme stores the absolute prescribed displacement in hecMAT%B
-      !  (B = u*VEC1, so that X = B/VEC1 = u). The rotation factor in rinfo%vec is the
-      !  total rotation at t_curr (val*f_t), hence the original offset r0 = x0 - c is
-      !  rotated and u = (R*r0 - r0) + c_disp.
-      do rid = 1, n_rot
-        if( .not. rinfo%conds(rid)%active ) cycle
-        cdiff = 0.d0
-        cdiff0 = 0.d0
-        cdisp = 0.d0
-
-        ig = rinfo%conds(rid)%center_ngrp_id
+      ig = rinfo%conds(rid)%torque_ngrp_id
+      iS0 = hecMESH%node_group%grp_index(ig-1) + 1
+      iE0 = hecMESH%node_group%grp_index(ig  )
+      do ik = iS0, iE0
+        in = hecMESH%node_group%grp_item(ik)
+        cdiff0(1:ntdof) = hecMESH%node(3*(in-1)+1:3*(in-1)+ntdof) - ccoord(1:ntdof)
+        cdiff(1:3) = cdiff0(1:3)
+        call rotate_3dvector_by_Rodrigues_formula(rinfo%conds(rid)%vec(1:3),cdiff(1:3))
         do idof = 1, ntdof
-          ccoord(idof) = hecmw_ngrp_get_totalvalue(hecMESH, ig, 3, idof, hecMESH%node)
-          cdisp(idof)  = hecmw_ngrp_get_totalvalue(hecMESH, ig, ndof, idof, fstrSOLID%unode)
-        enddo
-
-        ig = rinfo%conds(rid)%torque_ngrp_id
-        iS0 = hecMESH%node_group%grp_index(ig-1) + 1
-        iE0 = hecMESH%node_group%grp_index(ig  )
-        do ik = iS0, iE0
-          in = hecMESH%node_group%grp_item(ik)
-          cdiff0(1:ntdof) = hecMESH%node(3*(in-1)+1:3*(in-1)+ntdof) - ccoord(1:ntdof)
-          cdiff(1:3) = cdiff0(1:3)
-          call rotate_3dvector_by_Rodrigues_formula(rinfo%conds(rid)%vec(1:3),cdiff(1:3))
-          do idof = 1, ntdof
-            RHS = cdiff(idof) - cdiff0(idof) + cdisp(idof)
-            hecMAT%B(NDOF*in-(NDOF-idof)) = RHS*fstrDYNAMIC%VEC1(NDOF*in-(NDOF-idof))
-          enddo
+          RHS = cdiff(idof) - cdiff0(idof) + cdisp(idof)
+          hecMAT%B(NDOF*in-(NDOF-idof)) = RHS*fstrDYNAMIC%VEC1(NDOF*in-(NDOF-idof))
         enddo
       enddo
+    enddo
 
     if( n_rot > 0 ) call fstr_RotInfo_finalize(rinfo)
 

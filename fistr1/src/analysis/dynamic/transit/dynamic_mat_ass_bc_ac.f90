@@ -169,34 +169,34 @@ contains
 
     NDOF = hecMAT%NDOF
 
-      do ig0 = 1, fstrSOLID%ACCELERATION_ngrp_tot
-        ig   = fstrSOLID%ACCELERATION_ngrp_ID(ig0)
-        grpid = fstrSOLID%ACCELERATION_ngrp_GRPID(ig0)
-        if( .not. fstr_isBoundaryActive( fstrSOLID, grpid, cstep ) ) cycle
-        RHS  = fstrSOLID%ACCELERATION_ngrp_val(ig0)
+    do ig0 = 1, fstrSOLID%ACCELERATION_ngrp_tot
+      ig   = fstrSOLID%ACCELERATION_ngrp_ID(ig0)
+      grpid = fstrSOLID%ACCELERATION_ngrp_GRPID(ig0)
+      if( .not. fstr_isBoundaryActive( fstrSOLID, grpid, cstep ) ) cycle
+      RHS  = fstrSOLID%ACCELERATION_ngrp_val(ig0)
 
-        call fstr_get_amplitude_dyn(hecMESH, fstrSOLID, fstrDYNAMIC, ig0, t_curr, RHS, flag_u)
-        RHS0 = RHS
+      call fstr_get_amplitude_dyn(hecMESH, fstrSOLID, fstrDYNAMIC, ig0, t_curr, RHS, flag_u)
+      RHS0 = RHS
 
-        ityp = fstrSOLID%ACCELERATION_ngrp_type(ig0)
+      ityp = fstrSOLID%ACCELERATION_ngrp_type(ig0)
 
-        iS0 = hecMESH%node_group%grp_index(ig-1) + 1
-        iE0 = hecMESH%node_group%grp_index(ig  )
-        idofS = ityp/10
-        idofE = ityp - idofS*10
+      iS0 = hecMESH%node_group%grp_index(ig-1) + 1
+      iE0 = hecMESH%node_group%grp_index(ig  )
+      idofS = ityp/10
+      idofE = ityp - idofS*10
 
-        do ik = iS0, iE0
-          in = hecMESH%node_group%grp_item(ik)
+      do ik = iS0, iE0
+        in = hecMESH%node_group%grp_item(ik)
 
-          do idof = idofS, min(idofE, NDOF)
-            RHS = 2.0*fstrDYNAMIC%DISP(NDOF*in-(NDOF-idof),1)    &
-              -     fstrDYNAMIC%DISP(NDOF*in-(NDOF-idof),3)    &
-              +  c1*RHS0
-            hecMAT%B(NDOF*in-(NDOF-idof)) = RHS* fstrDYNAMIC%VEC1(NDOF*in-(NDOF-idof))
+        do idof = idofS, min(idofE, NDOF)
+          RHS = 2.0*fstrDYNAMIC%DISP(NDOF*in-(NDOF-idof),1)    &
+            -     fstrDYNAMIC%DISP(NDOF*in-(NDOF-idof),3)    &
+            +  c1*RHS0
+          hecMAT%B(NDOF*in-(NDOF-idof)) = RHS* fstrDYNAMIC%VEC1(NDOF*in-(NDOF-idof))
          !   fstrDYNAMIC%VEC1(NDOF*in-(NDOF-idof)) = 1.0d0
-          end do
-        enddo
+        end do
       enddo
+    enddo
   end subroutine DYNAMIC_EXPLICIT_ASS_AC
 
 end module m_dynamic_mat_ass_bc_ac
