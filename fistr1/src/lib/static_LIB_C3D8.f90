@@ -295,13 +295,13 @@ contains
       ! ========================================================
       ! calculate the internal force ( equivalent nodal force )
       ! ========================================================
-      call Cal_Bmat_C3D8Bbar( nn, gderiv, Bbar, B )
-      if( flag == TOTALLAG ) then
-        call Add_Bmat_TL_C3( nn, gderiv, gdispderiv, B )
-      else if( flag == UPDATELAG ) then
+      if( flag == UPDATELAG ) then
         call getGlobalDeriv(etype, nn, naturalcoord, elem1, det, gderiv)
         call Cal_Bmat_C3D8Bbar( nn, gderiv, Bbar2, B )
+      else
+        call Cal_Bmat_C3D8Bbar( nn, gderiv, Bbar, B )
       end if
+      if( flag == TOTALLAG ) call Add_Bmat_TL_C3( nn, gderiv, gdispderiv, B )
 
       !!  calculate the Internal Force
       wg = getWeight(etype, LX)*det

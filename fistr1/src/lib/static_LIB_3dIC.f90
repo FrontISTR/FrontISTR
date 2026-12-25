@@ -435,12 +435,7 @@ contains
       ! ========================================================
       ! calculate the internal force ( equivalent nodal force )
       ! ========================================================
-      call Cal_Bmat_C3( nn+3, gderiv, B )
-      if( flag == TOTALLAG ) then
-        gdispderiv(1:ndof, 1:ndof) = matmul( totaldisp(1:ndof, 1:nn+3), gderiv(1:nn+3, 1:ndof) )
-        call Add_Bmat_TL_C3( nn+3, gderiv, gdispderiv, B )
-      else if( flag == UPDATELAG ) then
-
+      if( flag == UPDATELAG ) then
         call getGlobalDeriv(etype, nn, naturalcoord, elem1, det, gderiv(1:nn,1:3))
 
         ! -- Derivative of shape function of incompatible mode --
@@ -451,9 +446,9 @@ contains
         gderiv(nn+1, :) = -2.0D0*naturalcoord(1)*inverse1(1, :)/det
         gderiv(nn+2, :) = -2.0D0*naturalcoord(2)*inverse1(2, :)/det
         gderiv(nn+3, :) = -2.0D0*naturalcoord(3)*inverse1(3, :)/det
-
-        call Cal_Bmat_C3( nn+3, gderiv, B )
       end if
+      call Cal_Bmat_C3( nn+3, gderiv, B )
+      if( flag == TOTALLAG ) call Add_Bmat_TL_C3( nn+3, gderiv, gdispderiv, B )
 
       WG=getWeight( etype, LX )*DET
 

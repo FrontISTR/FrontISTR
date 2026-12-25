@@ -268,14 +268,9 @@ contains
       ! ========================================================
       ! calculate the internal force ( equivalent nodal force )
       ! ========================================================
+      if( flag == UPDATELAG ) call getMeanDeriv(etype, nn, ecoord, elem1, det, gderiv)
       call Cal_Bmat_C3( nn, gderiv, B )
-      if( flag == TOTALLAG ) then
-        gdispderiv(1:ndof, 1:ndof) = matmul( totaldisp(1:ndof, 1:nn), gderiv(1:nn, 1:ndof) )
-        call Add_Bmat_TL_C3( nn, gderiv, gdispderiv, B )
-      else if( flag == UPDATELAG ) then
-        call getMeanDeriv(etype, nn, ecoord, elem1, det, gderiv)
-        call Cal_Bmat_C3( nn, gderiv, B )
-      end if
+      if( flag == TOTALLAG ) call Add_Bmat_TL_C3( nn, gderiv, gdispderiv, B )
 
       ! calculate the Internal Force
       WG=quad%weights(LX)*DET

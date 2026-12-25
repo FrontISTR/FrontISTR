@@ -502,6 +502,7 @@ contains
       ! ========================================================
       ! calculate the internal force ( equivalent nodal force )
       ! ========================================================
+      if( flag == UPDATELAG ) call getGlobalDeriv(etype, nn, naturalcoord, elem1, det, gderiv)
       call Cal_Bmat_C3( nn, gderiv, B )
 
       WG=getWeight( etype, LX )*DET
@@ -545,9 +546,7 @@ contains
 
       else if( flag == UPDATELAG ) then
 
-        call getGlobalDeriv(etype, nn, naturalcoord, elem1, det, gderiv)
         wg = (Jratio(LX)**3.d0)*getWeight(etype, LX)*det
-        call Cal_Bmat_C3( nn, gderiv, B )
 
         B2(1:3, 1:nn*ndof) = 0.0D0
         do j = 1, nn
