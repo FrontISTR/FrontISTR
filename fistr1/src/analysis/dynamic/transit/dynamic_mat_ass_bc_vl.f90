@@ -361,55 +361,55 @@ contains
       call gather_rotvel_info(hecMESH, fstrSOLID, fstrDYNAMIC, t_curr, NDOF, rinfo, cstep)
     endif
 
-      !C
-      do ig0 = 1, fstrSOLID%VELOCITY_ngrp_tot
-        if( fstrSOLID%VELOCITY_ngrp_rotID(ig0) > 0 ) cycle
-        ig   = fstrSOLID%VELOCITY_ngrp_ID(ig0)
-        grpid = fstrSOLID%VELOCITY_ngrp_GRPID(ig0)
-        if( .not. fstr_isBoundaryActive( fstrSOLID, grpid, cstep ) ) cycle
-        RHS  = fstrSOLID%VELOCITY_ngrp_val(ig0)
+    !C
+    do ig0 = 1, fstrSOLID%VELOCITY_ngrp_tot
+      if( fstrSOLID%VELOCITY_ngrp_rotID(ig0) > 0 ) cycle
+      ig   = fstrSOLID%VELOCITY_ngrp_ID(ig0)
+      grpid = fstrSOLID%VELOCITY_ngrp_GRPID(ig0)
+      if( .not. fstr_isBoundaryActive( fstrSOLID, grpid, cstep ) ) cycle
+      RHS  = fstrSOLID%VELOCITY_ngrp_val(ig0)
 
-        call fstr_get_amplitude_dyn(hecMESH, fstrSOLID, fstrDYNAMIC, ig0, t_curr, RHS, flag_u)
-        RHS0 = RHS
+      call fstr_get_amplitude_dyn(hecMESH, fstrSOLID, fstrDYNAMIC, ig0, t_curr, RHS, flag_u)
+      RHS0 = RHS
 
-        ityp = fstrSOLID%VELOCITY_ngrp_type(ig0)
+      ityp = fstrSOLID%VELOCITY_ngrp_type(ig0)
 
-        iS0 = hecMESH%node_group%grp_index(ig-1) + 1
-        iE0 = hecMESH%node_group%grp_index(ig  )
-        idofS = ityp/10
-        idofE = ityp - idofS*10
+      iS0 = hecMESH%node_group%grp_index(ig-1) + 1
+      iE0 = hecMESH%node_group%grp_index(ig  )
+      idofS = ityp/10
+      idofE = ityp - idofS*10
 
-        do ik = iS0, iE0
-          in = hecMESH%node_group%grp_item(ik)
-          do idof = idofS, min(idofE, NDOF)
-            RHS = fstrDYNAMIC%DISP(NDOF*in-(NDOF-idof),3)    &
-              + c1*RHS0
-            hecMAT%B(NDOF*in-(NDOF-idof)) = RHS* fstrDYNAMIC%VEC1(NDOF*in-(NDOF-idof))
+      do ik = iS0, iE0
+        in = hecMESH%node_group%grp_item(ik)
+        do idof = idofS, min(idofE, NDOF)
+          RHS = fstrDYNAMIC%DISP(NDOF*in-(NDOF-idof),3)    &
+            + c1*RHS0
+          hecMAT%B(NDOF*in-(NDOF-idof)) = RHS* fstrDYNAMIC%VEC1(NDOF*in-(NDOF-idof))
        !     fstrDYNAMIC%VEC1(NDOF*in-(NDOF-idof)) = 1.0d0
-          end do
-        enddo
+        end do
       enddo
+    enddo
 
-      !C-- rotational velocity boundary condition (explicit)
-      do rid = 1, n_rot
-        if( .not. rinfo%conds(rid)%active ) cycle
-        omega(1:3) = rinfo%conds(rid)%vec(1:3)
-        call get_rotcenter_coord(hecMESH, fstrSOLID, rinfo%conds(rid)%center_ngrp_id, NDOF, ccoord)
-        ig = rinfo%conds(rid)%torque_ngrp_id
-        iS0 = hecMESH%node_group%grp_index(ig-1) + 1
-        iE0 = hecMESH%node_group%grp_index(ig  )
-        do ik = iS0, iE0
-          in = hecMESH%node_group%grp_item(ik)
-          cdiff = 0.d0
-          cdiff(1:ntdof) = hecMESH%node(3*(in-1)+1:3*(in-1)+ntdof) &
-            + fstrSOLID%unode(NDOF*(in-1)+1:NDOF*(in-1)+ntdof) - ccoord(1:ntdof)
-          call cross_product(omega, cdiff, vnode)
-          do idof = 1, ntdof
-            RHS = fstrDYNAMIC%DISP(NDOF*in-(NDOF-idof),3) + c1*vnode(idof)
-            hecMAT%B(NDOF*in-(NDOF-idof)) = RHS* fstrDYNAMIC%VEC1(NDOF*in-(NDOF-idof))
-          enddo
+    !C-- rotational velocity boundary condition (explicit)
+    do rid = 1, n_rot
+      if( .not. rinfo%conds(rid)%active ) cycle
+      omega(1:3) = rinfo%conds(rid)%vec(1:3)
+      call get_rotcenter_coord(hecMESH, fstrSOLID, rinfo%conds(rid)%center_ngrp_id, NDOF, ccoord)
+      ig = rinfo%conds(rid)%torque_ngrp_id
+      iS0 = hecMESH%node_group%grp_index(ig-1) + 1
+      iE0 = hecMESH%node_group%grp_index(ig  )
+      do ik = iS0, iE0
+        in = hecMESH%node_group%grp_item(ik)
+        cdiff = 0.d0
+        cdiff(1:ntdof) = hecMESH%node(3*(in-1)+1:3*(in-1)+ntdof) &
+          + fstrSOLID%unode(NDOF*(in-1)+1:NDOF*(in-1)+ntdof) - ccoord(1:ntdof)
+        call cross_product(omega, cdiff, vnode)
+        do idof = 1, ntdof
+          RHS = fstrDYNAMIC%DISP(NDOF*in-(NDOF-idof),3) + c1*vnode(idof)
+          hecMAT%B(NDOF*in-(NDOF-idof)) = RHS* fstrDYNAMIC%VEC1(NDOF*in-(NDOF-idof))
         enddo
       enddo
+    enddo
 
     if( n_rot > 0 ) call fstr_RotInfo_finalize(rinfo)
 
