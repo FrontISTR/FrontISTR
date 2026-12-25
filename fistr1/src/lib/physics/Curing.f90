@@ -16,6 +16,9 @@ module mCuring
   public :: updateCureTrial
   public :: updateCureState
   public :: updateCureStress
+  public :: updateCureStretch
+  public :: updateCureStressTL
+  public :: cure_stretch
   public :: cure_stiffness_degree
   public :: cure_element_average
   public :: cure_increment_max
@@ -45,10 +48,11 @@ contains
     if( ierr /= 0 ) stop "Integration of the degree of cure failed"
   end subroutine updateCureTrial
 
-  !> Commit the trial degree of cure of a converged increment
+  !> Commit the trial degree of cure and the trial stretch of a converged increment
   subroutine updateCureState( gauss )
     type(tGaussStatus), intent(inout) :: gauss
     gauss%fstatus(1) = gauss%fstatus(2)
+    if( gauss%pMaterial%nlgeom_flag == TOTALLAG ) gauss%fstatus(3) = gauss%fstatus(4)
   end subroutine updateCureState
 
   !> Update the stress of the infinitesimal deformation incrementally from the converged state, so that a stiffness
@@ -68,6 +72,44 @@ contains
     gauss%stress(1:6) = gauss%stress_bak(1:6)+dstress(1:6)
     gauss%strain_energy = gauss%strain_energy_bak+dot_product( gauss%stress_bak(1:6)+0.5d0*dstress(1:6), dstrain(1:6) )
   end subroutine updateCureStress
+
+  !> Advance the trial logarithm of the isotropic stretch of TOTALLAG from the converged state by the thermal strain
+  !> and the cure shrinkage of the increment. The cure shrinkage counts after the gel point.
+  subroutine updateCureStretch( gauss, dthermal )
+    type(tGaussStatus), intent(inout) :: gauss
+    real(kind=kreal), intent(in)      :: dthermal  !< thermal strain of the increment
+
+    real(kind=kreal) :: alpha_gel
+
+    alpha_gel = cure_material_value( gauss%pMaterial, MC_CURE_GEL_POINT )
+    gauss%fstatus(4) = gauss%fstatus(3)+dthermal+cure_ln_theta_sh( max(gauss%fstatus(2), alpha_gel), &
+      max(gauss%fstatus(1), alpha_gel), cure_material_value( gauss%pMaterial, MC_CURE_SHRINKAGE ) )
+  end subroutine updateCureStretch
+
+  !> Trial isotropic stretch of TOTALLAG by the thermal expansion and the cure shrinkage
+  real(kind=kreal) function cure_stretch( gauss )
+    type(tGaussStatus), intent(in) :: gauss
+    cure_stretch = exp( gauss%fstatus(4) )
+  end function cure_stretch
+
+  !> Update the 2nd Piola-Kirchhoff stress of TOTALLAG incrementally from the converged state. With the isotropic
+  !> stretch theta, the elastic Green-Lagrange strain is Ee = (E+I/2)/theta**2-I/2, and the stress is theta times
+  !> that on the stress-free intermediate configuration, which advances by C:(Ee-Ee_n) with the elastic matrix C.
+  !> The elastic strain is assumed small. The strain energy is per unit volume of the initial configuration.
+  subroutine updateCureStressTL( gauss, D )
+    type(tGaussStatus), intent(inout) :: gauss  !< its strain is the total Green-Lagrange strain
+    real(kind=kreal), intent(in)      :: D(6,6) !< elastic matrix at the midpoint of the increment over the trial stretch
+
+    real(kind=kreal) :: theta, theta_n, dstrain(6)
+
+    theta_n = exp( gauss%fstatus(3) )
+    theta   = exp( gauss%fstatus(4) )
+    dstrain(1:6) = gauss%strain(1:6)/theta**2-gauss%strain_bak(1:6)/theta_n**2
+    dstrain(1:3) = dstrain(1:3)+0.5d0/theta**2-0.5d0/theta_n**2
+    gauss%stress(1:6) = (theta/theta_n)*gauss%stress_bak(1:6)+theta**2*matmul( D(1:6, 1:6), dstrain(1:6) )
+    gauss%strain_energy = gauss%strain_energy_bak &
+      +0.5d0*dot_product( theta_n**2*gauss%stress_bak(1:6)+theta**2*gauss%stress(1:6), dstrain(1:6) )
+  end subroutine updateCureStressTL
 
   !> Degree of cure at the midpoint of the increment for the elastic constants, which do not change before the gel point
   real(kind=kreal) function cure_stiffness_degree( gauss )

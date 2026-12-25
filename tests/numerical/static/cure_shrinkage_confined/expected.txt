@@ -1,0 +1,43 @@
+# Cure shrinkage and cooling of a confined resin block, total Lagrangian formulation
+#   unit cube, all nodes fixed
+#   E = 3000, nu = 0.35 (K = E / (3 (1 - 2 nu)) = 3333.33), thermal expansion 5e-4
+#   volume shrinkage of the full cure s = 0.2, gel point a_gel = 0.3
+#   reaction of the first order, d(alpha)/dt = k (1 - alpha), k = 4000, alpha(0) = 0
+#   cooled linearly from 150 to 110 over the time 1 (4 increments of 0.25)
+#
+# Degree of cure
+#   alpha = 1 - exp(-k t), which is 1 from the first result on (t = 0.25, exp(-1000))
+#
+# Stress
+#   The thermal expansion and the cure shrinkage after the gel point make the isotropic stretch
+#     theta = exp(5e-4 (T - 150)) ((1 - s) / (1 - s a_gel))^(1/3)
+#   Without deformation, the elastic Green-Lagrange strain is (theta^-2 - 1) / 2 I, and the 2nd
+#   Piola-Kirchhoff stress, which is also the Cauchy stress, is
+#     S = 3/2 K theta (theta^-2 - 1) I
+#   step 1  T = 140  theta = 0.94293677  S = 587.89862
+#   step 4  T = 110  theta = 0.92889827  S = 738.22939
+#
+# Tolerances
+#   The state is uniform and no node moves, so nothing is discretized in space, and the degree
+#   of cure has reached 1. Only the rounding remains. 0.001 % is far above it and far below
+#   the 0.06 % (step 1) and 0.09 % (step 4) by which -3 K ln(theta), the stress of the
+#   infinitesimal deformation, differs from S. The shear stress and the degree of cure are
+#   compared within 1e-6 in absolute value.
+#
+# variant  step  item                 at      reference  tolerance
+*          1     ElementalCUREDEGREE  min     1.0        1.0e-6
+*          1     NodalSTRESS.1        max     587.89862  0.001%
+*          1     NodalSTRESS.1        min     587.89862  0.001%
+*          1     NodalSTRESS.2        max     587.89862  0.001%
+*          1     NodalSTRESS.2        min     587.89862  0.001%
+*          1     NodalSTRESS.3        max     587.89862  0.001%
+*          1     NodalSTRESS.3        min     587.89862  0.001%
+*          4     NodalSTRESS.1        max     738.22939  0.001%
+*          4     NodalSTRESS.1        min     738.22939  0.001%
+*          4     NodalSTRESS.2        max     738.22939  0.001%
+*          4     NodalSTRESS.2        min     738.22939  0.001%
+*          4     NodalSTRESS.3        max     738.22939  0.001%
+*          4     NodalSTRESS.3        min     738.22939  0.001%
+*          4     NodalSTRESS.4        maxabs  0.0        1.0e-6
+*          4     NodalSTRESS.5        maxabs  0.0        1.0e-6
+*          4     NodalSTRESS.6        maxabs  0.0        1.0e-6

@@ -1044,8 +1044,12 @@ contains
       endif
       if( fstrSOLID%materials(i)%mtype /= ELASTIC ) &
         call curing_input_error( '!CURE_KINETICS is supported only with isotropic !ELASTIC' )
-      if( fstrSOLID%materials(i)%nlgeom_flag /= INFINITESIMAL ) &
-        call curing_input_error( 'curing materials require !ELASTIC, INFINITESIMAL' )
+      if( fstrSOLID%materials(i)%nlgeom_flag == UPDATELAG ) &
+        call curing_input_error( 'curing materials are not supported by !ELASTIC, CAUCHY' )
+      ! TOTALLAG puts the thermal expansion and the cure shrinkage together into an isotropic stretch
+      call fetch_Table( MC_ORTHOEXP, fstrSOLID%materials(i)%dict, table, ierr )
+      if( .not.ierr .and. fstrSOLID%materials(i)%nlgeom_flag == TOTALLAG ) call curing_input_error( &
+        'curing materials without !ELASTIC, INFINITESIMAL are not supported by !EXPANSION_COEFF, TYPE=ORTHOTROPIC' )
       call fetch_TableData( MC_CURE_KINETICS, fstrSOLID%materials(i)%dict, kinetics, ierr )
       ! the rate is 0 at any temperature with A1=0, unless A2>0 and alpha0^m>0
       if( kinetics(1) >= tiny(1.d0) ) cycle

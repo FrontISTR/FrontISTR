@@ -1,0 +1,65 @@
+###############################################################################
+## Warpage of a resin plate by cure shrinkage in the total Lagrangian
+## formulation (!ELASTIC without INFINITESIMAL), with incompatible elements
+## (FORM361=IC). The plate of length 2, width 0.4 and thickness 0.2 is clamped
+## at x=0 and heated from 150 to 130 at the bottom and 170 at the top, linearly
+## in the thickness, so that the temperature, the degree of cure and the
+## stretch by the thermal expansion and the cure shrinkage vary inside the
+## elements. The top cures faster and shrinks more, and the plate bends up.
+## The stiffness depends on the temperature and the degree of cure.
+## The stress of the results is the 2nd Piola-Kirchhoff stress
+## (!OUTPUT_SSTYPE, TYPE=MATERIAL).
+## The reference results were checked as follows. The deflection of the free
+## end, 0.0980, is within 1 % of that of the quadratic element 362 on the same
+## divisions with the same temperature, 0.0971. It is near 0.089, the estimate
+## k L^2/2 of a plate bending freely with the curvature
+## k = (ln theta(bottom) - ln theta(top))/0.2 of the stretch theta by the
+## thermal expansion and the cure shrinkage, with the degree of cure
+## integrated apart from FrontISTR at the temperatures of the bottom and the
+## top (0.548 and 0.864). The reaction forces sum to 0 within 1e-11 of the
+## largest of them.
+###############################################################################
+!VERSION
+ 3
+!SOLUTION, TYPE=NLSTATIC
+!WRITE,RESULT,FREQUENCY=1
+!OUTPUT_SSTYPE, TYPE=MATERIAL
+!OUTPUT_RES
+DISP,ON
+REACTION,ON
+NSTRESS,ON
+ESTRESS,ON
+ECURE_DEGREE,ON
+!SOLVER,METHOD=CG,PRECOND=1,ITERLOG=NO,TIMELOG=NO
+ 10000, 1
+ 1.0e-10, 1.0, 0.0
+!SECTION, SECNUM=1, FORM361=IC
+!INITIAL_CONDITION, TYPE=TEMPERATURE
+ ALL, 150.0
+!INITIAL_CONDITION, TYPE=CURE
+ ALL, 0.01
+!BOUNDARY, GRPID=1
+ X0, 1, 3, 0.0
+!TEMPERATURE, GRPID=2
+ ALL, 150.0
+ Z0, 130.0
+ Z1, 170.0
+!MATERIAL, NAME=RESIN
+!ELASTIC, DEPENDENCIES=2
+  500.0, 0.35, 100.0, 0.3
+  300.0, 0.35, 150.0, 0.3
+ 3500.0, 0.35, 100.0, 1.0
+ 3000.0, 0.35, 150.0, 1.0
+!EXPANSION_COEFF
+ 6.0E-5
+!CURE_KINETICS, TYPE=KAMAL
+ 8.2E7, 8000.0, 2.7E8, 8000.0, 1.0, 1.5
+!CURE_GEL_POINT
+ 0.3
+!CURE_SHRINKAGE
+ 0.1
+!STEP, TYPE=VISCO, CONVERG=1.0E-8
+ 0.25, 1.5
+BOUNDARY, 1
+LOAD, 2
+!END
