@@ -211,7 +211,7 @@ contains
     return
   end subroutine DYNAMIC_BC_INIT
 
-  !>  This subroutine setup disp boundary condition
+  !>  This subroutine setup disp boundary condition in explicit dynamic analysis
   subroutine DYNAMIC_EXPLICIT_ASS_BC(cstep, hecMESH, hecMAT, fstrSOLID ,fstrDYNAMIC, t_curr)
     use m_fstr
     use m_table_dyn
@@ -277,7 +277,7 @@ contains
 
       do ik = iS0, iE0
         in = hecMESH%node_group%grp_item(ik)
-        ! VEC1 of a node with a frame is the same in the three directions (fstr_prepare_dynamic_explicit)
+        ! VEC1 of a node with a frame is the same in the three directions (fstr_set_explicit_mass)
         if( fstrSOLID%TRANSFORM_ngrp_tot > 0 ) then
           iframe = fstrSOLID%node_frame(in)
           if( iframe > 0 ) then
@@ -292,7 +292,6 @@ contains
 
         do idof = idofS, min(idofE, NDOF)
           hecMAT%B(NDOF*in-(NDOF-idof)) = RHS*fstrDYNAMIC%VEC1(NDOF*in-(NDOF-idof))
-        !    fstrDYNAMIC%VEC1(NDOF*in-(NDOF-idof)) = 1.0d0
         end do
       enddo
     enddo

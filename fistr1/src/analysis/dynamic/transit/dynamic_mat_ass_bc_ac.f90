@@ -142,6 +142,9 @@ contains
     return
   end subroutine DYNAMIC_BC_INIT_AC
 
+  !C***
+  !> This subroutine set acceleration boundary condition in explicit dynamic analysis
+  !C***
   subroutine DYNAMIC_EXPLICIT_ASS_AC(cstep, hecMESH, hecMAT, fstrSOLID ,fstrDYNAMIC, t_curr)
     use m_fstr
     use m_table_dyn
@@ -155,16 +158,13 @@ contains
 
     integer(kind=kint) :: ig0, ig, ityp, NDOF, iS0, iE0, ik, in, idofS, idofE, idof
     integer(kind=kint) :: flag_u, grpid
-    real(kind=kreal)   :: b2, b3, b4, c1
+    real(kind=kreal)   :: c1
     real(kind=kreal)   :: RHS, RHS0
 
     if( fstrSOLID%ACCELERATION_type == kbcInitial )return
 
     flag_u = 3
 
-    b2 = fstrDYNAMIC%t_delta
-    b3 = fstrDYNAMIC%t_delta**2*(0.5d0-fstrDYNAMIC%beta)
-    b4 = fstrDYNAMIC%t_delta**2*fstrDYNAMIC%beta
     c1 = fstrDYNAMIC%t_delta**2
 
     NDOF = hecMAT%NDOF
@@ -193,7 +193,6 @@ contains
             -     fstrDYNAMIC%DISP(NDOF*in-(NDOF-idof),3)    &
             +  c1*RHS0
           hecMAT%B(NDOF*in-(NDOF-idof)) = RHS* fstrDYNAMIC%VEC1(NDOF*in-(NDOF-idof))
-         !   fstrDYNAMIC%VEC1(NDOF*in-(NDOF-idof)) = 1.0d0
         end do
       enddo
     enddo
