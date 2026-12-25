@@ -454,13 +454,13 @@ contains
     !---------------------------------------------------------------------
 
     type(tSolidQuad) :: quad
-    real(kind=kreal) :: ALP, ALP0, D(6, 6), B(6, ndof*nn)
+    real(kind=kreal) :: D(6, 6), B(6, ndof*nn)
     real(kind=kreal) :: det, ecoord(3, nn)
-    integer(kind=kint) :: j, LX, serr
-    real(kind=kreal) :: EPSTH(6),SGM(6), H(nn), alpo(3), alpo0(3), coordsys(3, 3)
+    integer(kind=kint) :: LX, serr
+    real(kind=kreal) :: EPSTH(6),SGM(6), H(nn), alpo(3), coordsys(3, 3)
     real(kind=kreal) :: naturalcoord(3), gderiv(nn, 3)
-    real(kind=kreal) :: wg, outa(1), ina(1)
-    real(kind=kreal) :: TEMPC, TEMP0, THERMAL_EPS, tm(6, 6)
+    real(kind=kreal) :: wg, ina(1)
+    real(kind=kreal) :: TEMPC, TEMP0
     logical :: ierr, matlaniso
 
     !---------------------------------------------------------------------
@@ -504,41 +504,7 @@ contains
 
       call MatlMatrix( gausses(LX), D3, D, 1.d0, 0.0D0, coordsys, tempc )
 
-      ina(1) = TEMPC
-      if( matlaniso ) then
-        call fetch_TableData( MC_ORTHOEXP, gausses(LX)%pMaterial%dict, alpo(:), ierr, ina )
-        if( ierr ) stop "Fails in fetching orthotropic expansion coefficient!"
-      else
-        call fetch_TableData( MC_THERMOEXP, gausses(LX)%pMaterial%dict, outa(:), ierr, ina )
-        if( ierr ) outa(1) = gausses(LX)%pMaterial%variables(M_EXPANSION)
-        alp = outa(1)
-      end if
-      ina(1) = TEMP0
-      if( matlaniso  ) then
-        call fetch_TableData( MC_ORTHOEXP, gausses(LX)%pMaterial%dict, alpo0(:), ierr, ina )
-        if( ierr ) stop "Fails in fetching orthotropic expansion coefficient!"
-      else
-        call fetch_TableData( MC_THERMOEXP, gausses(LX)%pMaterial%dict, outa(:), ierr, ina )
-        if( ierr ) outa(1) = gausses(LX)%pMaterial%variables(M_EXPANSION)
-        alp0 = outa(1)
-      end if
-
-      !**
-      !** THERMAL strain
-      !**
-      if( matlaniso ) then
-        do j=1,3
-          EPSTH(j) = ALPO(j)*(TEMPC-reftemp)-alpo0(j)*(TEMP0-reftemp)
-        end do
-        EPSTH(4:6) = 0.0D0
-        call transformation(coordsys, tm)
-        EPSTH(:) = matmul( EPSTH(:), tm  )      ! to global coord
-        EPSTH(4:6) = EPSTH(4:6)*2.0D0
-      else
-        THERMAL_EPS=ALP*(TEMPC-reftemp)-alp0*(TEMP0-reftemp)
-        EPSTH(1:3) = THERMAL_EPS
-        EPSTH(4:6) = 0.0D0
-      end if
+      call Cal_Thermal_expansion_C3( TEMP0, TEMPC, reftemp, gausses(LX)%pMaterial, coordsys, matlaniso, EPSTH )
 
       !**
       !** SET SGM  {s}=[D]{e}
@@ -553,6 +519,7 @@ contains
 
   end subroutine TLOAD_C3
 
+  !> Thermal strain from the temperature tt0 to ttc, in the global coordinates
   subroutine Cal_Thermal_expansion_C3( tt0, ttc, reftemp, material, coordsys, matlaniso, EPSTH )
     use m_fstr
     use m_utilities

@@ -583,7 +583,7 @@ contains
     use mMechGauss
     use m_MatMatrix
     use m_utilities
-    use m_static_LIB_3d, only: Cal_Bmat_C3
+    use m_static_LIB_3d, only: Cal_Bmat_C3, Cal_Thermal_expansion_C3
 
     !---------------------------------------------------------------------
 
@@ -598,13 +598,13 @@ contains
 
     !---------------------------------------------------------------------
 
-    real(kind=kreal) :: ALP, alp0, D(6, 6), B(6, ndof*nn)
+    real(kind=kreal) :: D(6, 6), B(6, ndof*nn)
     real(kind=kreal) :: Z1(3), det, ecoord(3, nn)
     integer(kind=kint) :: j, LX, serr
     real(kind=kreal) :: estrain(6), SGM(6), H(nn)
     real(kind=kreal) :: naturalcoord(3), gderiv(nn, 3)
-    real(kind=kreal) :: wg, outa(1), ina(1), gderiv1_ave(nn, 3), alpo(3), alpo0(3), coordsys(3, 3)
-    real(kind=kreal) :: TEMPC, TEMP0, V0, jacob_ave, THERMAL_EPS, tm(6,6)
+    real(kind=kreal) :: wg, ina(1), gderiv1_ave(nn, 3), alpo(3), coordsys(3, 3)
+    real(kind=kreal) :: TEMPC, TEMP0, V0, jacob_ave
     logical :: ierr, matlaniso
 
     !---------------------------------------------------------------------
@@ -674,41 +674,7 @@ contains
 
       call MatlMatrix( gausses(LX), D3, D, 1.d0, 0.0D0, coordsys, TEMPC )
 
-      ina(1) = TEMPC
-      if( matlaniso ) then
-        call fetch_TableData( MC_ORTHOEXP, gausses(LX)%pMaterial%dict, alpo(:), ierr, ina )
-        if( ierr ) stop "Fails in fetching orthotropic expansion coefficient!"
-      else
-        call fetch_TableData( MC_THERMOEXP, gausses(LX)%pMaterial%dict, outa(:), ierr, ina )
-        if( ierr ) outa(1) = gausses(LX)%pMaterial%variables(M_EXPANSION)
-        alp = outa(1)
-      end if
-      ina(1) = TEMP0
-      if( matlaniso ) then
-        call fetch_TableData( MC_ORTHOEXP, gausses(LX)%pMaterial%dict, alpo0(:), ierr, ina )
-        if( ierr ) stop "Fails in fetching orthotropic expansion coefficient!"
-      else
-        call fetch_TableData( MC_THERMOEXP, gausses(LX)%pMaterial%dict, outa(:), ierr, ina )
-        if( ierr ) outa(1) = gausses(LX)%pMaterial%variables(M_EXPANSION)
-        alp0 = outa(1)
-      end if
-
-      !**
-      !** THERMAL strain
-      !**
-      if( matlaniso ) then
-        do j = 1, 3
-          estrain(j) = ALPO(j)*(TEMPC-reftemp)-alpo0(j)*(TEMP0-reftemp)
-        end do
-        estrain(4:6) = 0.0D0
-        call transformation(coordsys, tm)
-        estrain(:) = matmul( estrain(:), tm  )      ! to global coord
-        estrain(4:6) = estrain(4:6)*2.0D0
-      else
-        THERMAL_EPS = ALP*(TEMPC-reftemp)-alp0*(TEMP0-reftemp)
-        estrain(1:3) = THERMAL_EPS
-        estrain(4:6) = 0.0D0
-      end if
+      call Cal_Thermal_expansion_C3( TEMP0, TEMPC, reftemp, gausses(LX)%pMaterial, coordsys, matlaniso, estrain )
 
       !**
       !** SET SGM  {s}=[D]{e}
