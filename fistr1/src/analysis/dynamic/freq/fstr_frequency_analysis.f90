@@ -643,6 +643,7 @@ contains
       if(freqData%FLOAD_ngrp_TYPE(i) == kFLOADTYPE_SURF) then  !FLOAD type=surface
         sgrpID     = freqData%FLOAD_ngrp_ID(i)
         dof_index  = freqData%FLOAD_ngrp_DOF(i)
+        if(dof_index > ndof) cycle
         forcere(:) = 0.0D0
         forceim(:) = 0.0D0
         forcere(dof_index) = freqData%FLOAD_ngrp_valre(i)
@@ -741,12 +742,13 @@ contains
 
     do i=1, freqData%FLOAD_ngrp_tot
       if(freqData%FLOAD_ngrp_TYPE(i) == kFLOADTYPE_NODE) then
+        dof_index = freqData%FLOAD_ngrp_DOF(i)
+        if(dof_index > numdof) cycle
         ig = freqData%FLOAD_ngrp_ID(i)
         is = hecMESH%node_group%grp_index(ig-1) + 1
         ie = hecMESH%node_group%grp_index(ig)
         do in=is, ie
           nodeid    = hecMESH%node_group%grp_item(in)
-          dof_index = freqData%FLOAD_ngrp_DOF(i)
           loadvecRe((nodeid-1)*numdof + dof_index) = loadvecRe((nodeid-1)*numdof + dof_index) + freqData%FLOAD_ngrp_valre(i)
           loadvecIm((nodeid-1)*numdof + dof_index) = loadvecIm((nodeid-1)*numdof + dof_index) + freqData%FLOAD_ngrp_valim(i)
         end do

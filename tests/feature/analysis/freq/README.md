@@ -8,7 +8,7 @@ Every case changes only one condition from the base configuration below, and a n
 | Folder | Varied condition | Cases |
 |:--|:--|:--|
 | `element`  | element type     | `FQ341` `FQ342` `FQ351` `FQ352` `FQ361` `FQ362` |
-| `load`     | `!FLOAD`         | `FQL01` real, `FQL02` imaginary, `FQL03` complex on several groups and DOFs, `FQL04` traction on a surface group |
+| `load`     | `!FLOAD`         | `FQL01` real, `FQL02` imaginary, `FQL03` complex on several groups and DOFs, `FQL04` traction on a surface group, `FQL05` DOFs beyond the nodal DOF, which are ignored |
 | `boundary` | `!BOUNDARY`, `!FACCELERATION` | `FQB01` cantilever, `FQB02` additional sliding support, `FQB03` both ends fixed, `FQB04` acceleration at the free end, `FQB05` acceleration at the fixed end, `FQB06` the imaginary part also given to the DOFs of FQB05 |
 | `modal`    | damping and mode range | `FQM01` mass proportional, `FQM02` mass and stiffness proportional, `FQM03` `!EIGENREAD` from the 2nd mode, `FQM04` modal damping added by `!MODAL_DAMPING` |
 | `output`   | `!OUTPUT_RES`    | `FQO01` nodal strain and principal values, `FQO02` elemental values |
