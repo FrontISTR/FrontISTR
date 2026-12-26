@@ -86,6 +86,7 @@ contains
       call initialize_contact_output_vectors(fstrSOLID,hecMAT)
       call setup_contact_elesurf_for_area( hecMESH, fstrSOLID )
     endif
+    if( fstrSOLID%n_embeds > 0 ) call initialize_embed_vectors(fstrSOLID,hecMAT)
 
     !!-- initial value
     time_1 = hecmw_Wtime()
@@ -583,6 +584,11 @@ contains
 
     call fstr_UpdateState( hecMESH, fstrSOLID, t_delta )
     call fstr_update_contact_TangentForce( cstep, fstrSOLID )
+    if( fstrSOLID%n_embeds > 0 ) then
+      if( paraContactFlag ) call fstr_setup_parancon_contactvalue(hecMESH,ndof,fstrSOLID%EMBED_NFORCE,1)
+      ! the reaction includes EMBED_NFORCE, which is computed after the iterations
+      call fstr_Update_REACTION_SPC( cstep, hecMESH, fstrSOLID, fstrDYNAMIC )
+    endif
 
     deallocate(coord)
     deallocate(resid_work)
