@@ -1708,6 +1708,38 @@ static int read_element_header(void) {
   return 0;
 }
 
+/* The elements solved by a formulation other than that of their names */
+static struct other_formulation {
+  const char *type;
+  const char *solved;
+  int warned;
+} other_formulation[] = {
+    {"CPS4I", "solved as CPS4, without the incompatible modes", 0},
+    {"CPE4I", "solved as CPE4, without the incompatible modes", 0},
+    {"CAX4I", "solved as CAX4, without the incompatible modes", 0},
+    {"S3R", "solved as the MITC3 element, not by the reduced integration", 0},
+    {"S4R", "solved as the MITC4 element, not by the reduced integration", 0},
+};
+
+#define N_OTHER_FORMULATION \
+  (sizeof(other_formulation) / sizeof(other_formulation[0]))
+
+/* Warns once in a file, since a set of elements may be given by many cards */
+static void warn_other_formulation(const char *text) {
+  char type[HECMW_NAME_LEN + 1];
+  size_t i;
+
+  snprintf(type, sizeof(type), "%s", text);
+  HECMW_toupper(type);
+  for (i = 0; i < N_OTHER_FORMULATION; i++) {
+    if (other_formulation[i].warned) continue;
+    if (strcmp(other_formulation[i].type, type)) continue;
+    log_warn(HECMW_IO_INP_W0097, "*ELEMENT: TYPE=%s is %s", type,
+             other_formulation[i].solved);
+    other_formulation[i].warned = 1;
+  }
+}
+
 static int read_element_param_type(int *hecmw_etype, int *inp_etype,
                                    struct spring_block **spring) {
   int token;
@@ -1733,6 +1765,7 @@ static int read_element_param_type(int *hecmw_etype, int *inp_etype,
     set_err(HECMW_IO_INP_E0601, "Invalid type: %s", HECMW_inplex_get_text());
     return -1;
   }
+  if (is_control_input) warn_other_formulation(HECMW_inplex_get_text());
   return 0;
 }
 
@@ -5738,6 +5771,7 @@ static int post_inp(void) {
 /* read only. Not make hecmwST_local_mesh */
 int HECMW_read_inp_mesh(const char *filename) {
   FILE *fp;
+  size_t i;
 
   is_control_input = 0;
   HECMW_log(HECMW_LOG_DEBUG, "Start to read INP mesh");
@@ -5756,6 +5790,7 @@ int HECMW_read_inp_mesh(const char *filename) {
 
   snprintf(grid_filename, sizeof(grid_filename), "%s", filename);
   is_control_input = HECMW_ctrl_is_control_file(filename);
+  for (i = 0; i < N_OTHER_FORMULATION; i++) other_formulation[i].warned = 0;
   HECMW_io_set_gridfile(grid_filename);
 
   if ((fp = fopen(filename, "r")) == NULL) {
