@@ -629,6 +629,8 @@ contains
     real(kind=kreal), intent(out), optional :: shapefunc(:)
     real(kind=kreal), intent(out), optional :: weightfunc(:)  !< weights of the multipliers of the corner nodes
 
+    integer :: ks, kq
+
     select case (fetype)
       case ( fe_tri3n, fe_tri6n )
         select case(n_intp)
@@ -643,6 +645,12 @@ contains
           pos(1:2)=gauss2d3(:,np)
         case(16)
           pos(1:2)=gauss2d16(:,np)
+        case(64)
+          ! the 16 points on each of the 2x2 subquadrilaterals
+          ks = (np-1)/16
+          kq = np - 16*ks
+          pos(1) = 0.5d0*gauss2d16(1,kq) + merge( 0.5d0, -0.5d0, mod(ks,2) == 1 )
+          pos(2) = 0.5d0*gauss2d16(2,kq) + merge( 0.5d0, -0.5d0, ks >= 2 )
         end select
       case default
         ! error message
@@ -690,6 +698,8 @@ contains
           getWeight_ss = weight2d3(np)
         case(16)
           getWeight_ss = weight2d16(np)
+        case(64)
+          getWeight_ss = 0.25d0*weight2d16(mod(np-1,16)+1)
         case default
           stop "number of quadrature points not defined-qp"
         end select

@@ -764,6 +764,7 @@ contains
     n=getNumberOfNodes( outtype )
     if(surf%etype == fe_quad4n .or. surf%etype == fe_quad8n )then
       surf%n_intp = 16
+      if( surf%etype == fe_quad8n ) surf%n_intp = 64
       surf%n_lam_node = 4
     else if(surf%etype == fe_tri3n .or. surf%etype == fe_tri6n )then
       surf%n_intp = 27
