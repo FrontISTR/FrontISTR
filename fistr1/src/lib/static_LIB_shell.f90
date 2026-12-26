@@ -33,6 +33,7 @@ module m_static_LIB_shell
   public :: UPDATE_Shell_MITC33
   public :: mass_Shell
   public :: ShellSupportsFiniteRotation
+  public :: ShellRotationNodes
   public :: ShellUsesFiniteRotation
   public :: ShellUsesPlaneStressJ2
   public :: ShellReferenceTriad
@@ -128,6 +129,30 @@ contains
   end function ShellSupportsFiniteRotation
 
   !--------------------------------------------------------------------
+  !> Surface of an element of the finite-rotation formulation: its element type and number of nodes, and the offset to
+  !> its nodes with the rotations, which 761 and 781 have after the nodes of the surface. nnode is 0 for other elements.
+  subroutine ShellRotationNodes( etype, surface_etype, nnode, offset )
+    integer(kind=kint), intent(in)  :: etype
+    integer(kind=kint), intent(out) :: surface_etype, nnode, offset
+
+    surface_etype = etype
+    nnode = 0
+    offset = 0
+    select case( etype )
+    case( fe_mitc3_shell, fe_mitc4_shell, fe_mitc9_shell )
+      nnode = getNumberOfNodes( etype )
+    case( fe_mitc3_shell361 )
+      surface_etype = fe_mitc3_shell
+      nnode = 3
+      offset = 3
+    case( fe_mitc4_shell361 )
+      surface_etype = fe_mitc4_shell
+      nnode = 4
+      offset = 4
+    end select
+  end subroutine ShellRotationNodes
+
+  !--------------------------------------------------------------------
   !> Return whether the element with the material is computed by the finite-rotation formulation.
   logical function ShellUsesFiniteRotation( etype, nn, material )
     use mMaterial, only: tMaterial, TOTALLAG, UPDATELAG, isElastic
@@ -168,7 +193,7 @@ contains
       has_element_state, require_layer_state, kinematics, ndof_shell, finite_rotation, &
       use_director_tangent, use_green_lagrange, add_geometric_stiffness, update_state)
     use mMechGauss, only: tGaussStatus
-    use mMaterial, only: INFINITESIMAL, TOTALLAG, UPDATELAG, isElastic, isElastoplastic
+    use mMaterial, only: INFINITESIMAL, TOTALLAG, isElastoplastic
     implicit none
 
     integer(kind=kint), intent(in) :: etype, nn, ndof
@@ -182,8 +207,7 @@ contains
     kinematics = gauss%pMaterial%nlgeom_flag
     if( .not. has_nodal_state ) kinematics = INFINITESIMAL
     ndof_shell = min(ndof, 6_kint)
-    finite_rotation = (kinematics == TOTALLAG .or. kinematics == UPDATELAG) &
-      .and. ndof_shell >= 6 .and. ShellSupportsFiniteRotation(etype, nn) .and. isElastic(gauss%pMaterial%mtype)
+    finite_rotation = has_nodal_state .and. ndof_shell >= 6 .and. ShellUsesFiniteRotation(etype, nn, gauss%pMaterial)
     plane_stress_j2 = ShellUsesPlaneStressJ2(etype, nn, gauss%pMaterial)
     use_director_tangent = finite_rotation
     use_green_lagrange = kinematics == TOTALLAG .and. finite_rotation

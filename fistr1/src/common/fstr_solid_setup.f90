@@ -350,15 +350,14 @@ contains
   !> Mark the nodes that have the rotations of the finite-rotation elements: 1 for the nodes with 6 DOF, 2 for the
   !> nodes that have only the rotations.
   subroutine fstr_mark_finite_rotation_nodes( hecMESH, fstrSOLID, ndof, shell_node_mode )
-    use elementInfo, only: fe_mitc3_shell, fe_mitc3_shell361, fe_mitc4_shell, fe_mitc4_shell361, fe_mitc9_shell
-    use m_static_LIB_shell, only: ShellSupportsFiniteRotation, ShellUsesFiniteRotation
+    use m_static_LIB_shell, only: ShellRotationNodes, ShellSupportsFiniteRotation, ShellUsesFiniteRotation
     type (hecmwST_local_mesh), intent(in) :: hecMESH
     type (fstr_solid), intent(in)         :: fstrSOLID
     integer(kind=kint), intent(in)        :: ndof
     integer(kind=kint), intent(out)       :: shell_node_mode(:)
 
     integer(kind=kint) :: itype, is, iE, ic_type, icel, iiS, nn, j, node_id
-    integer(kind=kint) :: node_offset, node_mode, shell_nnode
+    integer(kind=kint) :: node_offset, node_mode, shell_nnode, surface_etype
 
     shell_node_mode(:) = 0
     if( ndof < 3 ) return
@@ -368,29 +367,10 @@ contains
       is = hecMESH%elem_type_index(itype-1) + 1
       iE = hecMESH%elem_type_index(itype)
       ic_type = hecMESH%elem_type_item(itype)
-      if( ic_type == fe_mitc3_shell ) then
-        shell_nnode = 3
-        node_offset = 0
-        node_mode = 1
-      else if( ic_type == fe_mitc3_shell361 ) then
-        shell_nnode = 3
-        node_offset = 3
-        node_mode = 2
-      else if( ic_type == fe_mitc4_shell ) then
-        shell_nnode = 4
-        node_offset = 0
-        node_mode = 1
-      else if( ic_type == fe_mitc4_shell361 ) then
-        shell_nnode = 4
-        node_offset = 4
-        node_mode = 2
-      else if( ic_type == fe_mitc9_shell ) then
-        shell_nnode = 9
-        node_offset = 0
-        node_mode = 1
-      else
-        cycle
-      endif
+      call ShellRotationNodes( ic_type, surface_etype, shell_nnode, node_offset )
+      if( shell_nnode == 0 ) cycle
+      node_mode = 1
+      if( node_offset > 0 ) node_mode = 2
       if( node_mode == 1 .and. ndof < 6 ) cycle
       do icel = is, iE
         iiS = hecMESH%elem_node_index(icel-1)
