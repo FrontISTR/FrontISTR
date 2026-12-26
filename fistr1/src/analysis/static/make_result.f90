@@ -2129,8 +2129,9 @@ contains
       updated(1) = .true.
     endif
 
-    ! --- CONTACT FRICTION FORCE @node
-    if( fstrSOLID%output_ctrl(phase)%outinfo%on(31) .and. associated(fstrSOLID%CONT_FRIC) ) then
+    ! --- CONTACT FRICTION FORCE @node, also used by CONTACT FRICTION TRACTION
+    if( ( fstrSOLID%output_ctrl(phase)%outinfo%on(31) .or. fstrSOLID%output_ctrl(phase)%outinfo%on(37) ) &
+      & .and. associated(fstrSOLID%CONT_FRIC) ) then
       if( paraContactFlag .and. .not. updated(2)) then
         call fstr_setup_parancon_contactvalue(hecMESH,ndof,fstrSOLID%CONT_FRIC,1)
       end if
@@ -2170,9 +2171,6 @@ contains
 
     ! --- CONTACT FRICTION TRACTION @node
     if( fstrSOLID%output_ctrl(phase)%outinfo%on(37) .and. associated(fstrSOLID%CONT_FTRAC) ) then
-      if( paraContactFlag .and. .not. updated(7)) then
-        if( .not. updated(1)) call fstr_setup_parancon_contactvalue(hecMESH,ndof,fstrSOLID%CONT_FRIC,1)
-      end if
       call calc_contact_traction( hecMESH, fstrSOLID, fstrSOLID%CONT_FRIC, fstrSOLID%CONT_FTRAC )
       if( paraContactFlag ) call fstr_setup_parancon_contactvalue(hecMESH,ndof,fstrSOLID%CONT_FTRAC,1)
       updated(7) = .true.
