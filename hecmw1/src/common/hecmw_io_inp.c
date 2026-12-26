@@ -3784,6 +3784,8 @@ static int read_shellsect_param_material(char *material, size_t material_len) {
   return 0;
 }
 
+/* THICKNESS[, INTEGPOINTS]. INTEGPOINTS is 5 if not given, the default of the
+ * Simpson's rule in the inp format. */
 static int read_shellsect_data(double *thickness, int *integpoints) {
   int token;
 
@@ -3804,23 +3806,22 @@ static int read_shellsect_data(double *thickness, int *integpoints) {
   }
 
   /* ',' */
-  token = HECMW_inplex_next_token();
+  *integpoints = 5;
+  token        = HECMW_inplex_next_token();
+  if (token == HECMW_INPLEX_NL) return 0;
   if (token != ',') {
     set_err_token(token, HECMW_IO_INP_E1700, "',' required after THICKNESS");
     return -1;
   }
 
   /* INTEGPOINTS */
-  *integpoints = 0;
-  token        = HECMW_inplex_next_token();
-  if (token == HECMW_INPLEX_NL) {
-    HECMW_inplex_unput_token();
-  } else if (token == HECMW_INPLEX_INT) {
-    *integpoints = HECMW_inplex_get_number();
-  } else {
+  token = HECMW_inplex_next_token();
+  if (token == HECMW_INPLEX_NL) return 0;
+  if (token != HECMW_INPLEX_INT) {
     set_err_token(token, HECMW_IO_INP_E1700, "INTEGPOINTS required");
     return -1;
   }
+  *integpoints = HECMW_inplex_get_number();
   if (*integpoints <= 0) {
     set_err(HECMW_IO_INP_E1706, "");
     return -1;

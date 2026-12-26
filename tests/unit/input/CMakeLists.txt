@@ -77,7 +77,7 @@ foreach(case data_line solver_twice parameters unknown_card static_frequency fre
     LABELS unit/input,serial)
 endforeach()
 
-foreach(case shell_plastic shell_cnt_no_elastic shell_formulation)
+foreach(case shell_plastic shell_cnt_no_elastic shell_thickness shell_thickness_comma shell_no_points shell_formulation)
   add_test(NAME test_serial_unit/input/${case}
     COMMAND ${CMAKE_COMMAND}
       -DPROGRAM=$<TARGET_FILE:fistr1>
