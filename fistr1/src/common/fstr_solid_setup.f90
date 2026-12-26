@@ -2642,6 +2642,8 @@ contains
 
     call amp_name_to_id( hecMESH, header_name, amp_name, amp_id )
     do i=1,n
+      if( dofs(i) < 1 .or. 6 < dofs(i) ) call fstr_setup_util_err_stop( &
+        'fstr control file error : '//header_name//' : range of dof_id is from 1 to 6' )
       if( n_rotc > 0 .and. hecMESH%n_dof == 2 .and. mod(dofs(i),3) /= 0 ) call fstr_setup_util_err_stop( &
         'fstr control file error : '//header_name//' : ROT_CENTER of a 2D model takes only dof 3 or 6 (about the z-axis)' )
       fstrSOLID%CLOAD_ngrp_amp(old_size+i) = amp_id
@@ -2815,6 +2817,8 @@ contains
 
     call amp_name_to_id( hecMESH, header_name, amp_name, amp_id )
     do i=1,n
+      if( dofs(i) < 1 .or. 6 < dofs(i) ) call fstr_setup_util_err_stop( &
+        'fstr control file error : '//header_name//' : range of dof_id is from 1 to 6' )
       fstrSOLID%SPRING_ngrp_amp(old_size+i) = amp_id
       fstrSOLID%SPRING_ngrp_DOF(old_size+i) = dofs(i)
       fstrSOLID%SPRING_ngrp_val(old_size+i) = vals(i)

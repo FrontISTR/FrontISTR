@@ -68,6 +68,7 @@ contains
     endif
 
     do ig0 = 1, fstrSOLID%SPRING_ngrp_tot
+      if( fstrSOLID%SPRING_ngrp_DOF(ig0) > NDOF ) cycle
       ig = fstrSOLID%SPRING_ngrp_ID(ig0)
       iS0 = hecMESH%node_group%grp_index(ig-1) + 1
       iE0 = hecMESH%node_group%grp_index(ig  )

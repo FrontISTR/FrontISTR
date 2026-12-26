@@ -92,6 +92,7 @@ contains
         rinfo%conds(rid)%vec(mod(ityp-1,3)+1) = val
         cycle
       endif
+      if( ityp > ndof ) cycle
 
       do ik = iS0, iE0
         in = hecMESH%node_group%grp_item(ik)
