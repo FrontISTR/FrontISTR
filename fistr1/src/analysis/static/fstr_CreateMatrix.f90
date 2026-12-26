@@ -39,7 +39,7 @@ contains
     use mMechGauss
     use m_dynamic_mass
     use m_elemact
-    use m_fstr_NodalKinematics, only: fstr_ensure_finite_rotation_state
+    use m_fstr_NodalKinematics, only: fstr_ensure_finite_rotation_state, fstr_get_shell_nodal_state
     use m_static_LIB_shell_rotation, only: ShellComposeNodalDisplacement
 
     type(hecmwST_local_mesh)              :: hecMESH      !< mesh information
@@ -131,33 +131,14 @@ contains
           if( fstrSOLID%TEMP_ngrp_tot > 0 .or. fstrSOLID%TEMP_irres > 0 ) then
             tt(j) = fstrSOLID%temperature( nodLOCAL(j) )
           endif
-          if( ic_type == 741 .or. ic_type == 743 .or. ic_type == 731 ) then
-            triad_tri(1:9,j) = 0.0D0
-            triad_cur(1:9,j) = 0.0D0
-            triad_ref(1:9,j) = 0.0D0
-            shell_drill(j) = 0.0D0
-            if( associated(fstrSOLID%shell_dtriad) )    triad_tri(1:9,j) = fstrSOLID%shell_dtriad(9*(in-1)+1:9*(in-1)+9)
-            if( associated(fstrSOLID%shell_triad) )     triad_cur(1:9,j) = fstrSOLID%shell_triad(9*(in-1)+1:9*(in-1)+9)
-            if( associated(fstrSOLID%shell_ref_triad) ) triad_ref(1:9,j) = fstrSOLID%shell_ref_triad(9*(in-1)+1:9*(in-1)+9)
-            if( associated(fstrSOLID%shell_ddrill) )    shell_drill(j) = fstrSOLID%shell_ddrill(in)
-          endif
         enddo
 
         if( ic_type == 761 .or. ic_type == 781 ) then
-          do j = 1, nn/2
-            in = nodLOCAL(j+nn/2)
-            triad_tri(1:9,j) = 0.0D0
-            triad_cur(1:9,j) = 0.0D0
-            triad_ref(1:9,j) = 0.0D0
-            shell_drill(j) = 0.0D0
-            if( associated(fstrSOLID%shell_dtriad) )    triad_tri(1:9,j) = fstrSOLID%shell_dtriad(9*(in-1)+1:9*(in-1)+9)
-            if( associated(fstrSOLID%shell_triad) )     triad_cur(1:9,j) = fstrSOLID%shell_triad(9*(in-1)+1:9*(in-1)+9)
-            if( associated(fstrSOLID%shell_ref_triad) ) triad_ref(1:9,j) = fstrSOLID%shell_ref_triad(9*(in-1)+1:9*(in-1)+9)
-            if( associated(fstrSOLID%shell_ddrill) )    shell_drill(j) = fstrSOLID%shell_ddrill(in)
-          enddo
-        endif
-
-        if( ic_type == 741 .or. ic_type == 743 .or. ic_type == 731 ) then
+          call fstr_get_shell_nodal_state( fstrSOLID, nodLOCAL(nn/2+1:nn), &
+            triad_ref, triad_cur, triad_tri, shell_drill )
+        else if( ic_type == 741 .or. ic_type == 743 .or. ic_type == 731 ) then
+          call fstr_get_shell_nodal_state( fstrSOLID, nodLOCAL(1:nn), &
+            triad_ref, triad_cur, triad_tri, shell_drill )
           material => fstrSOLID%elements(icel)%gausses(1)%pMaterial
           if( ShellUsesFiniteRotation(ic_type, nn, material) ) then
             call ShellComposeNodalDisplacement(ndof, nn, u_prev(1:6,1:nn), u_inc(1:6,1:nn), u(1:6,1:nn))

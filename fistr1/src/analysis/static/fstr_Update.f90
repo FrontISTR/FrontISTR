@@ -28,7 +28,7 @@ contains
     !=====================================================================*
     use m_static_lib
     use m_elemact
-    use m_fstr_NodalKinematics, only: fstr_ensure_finite_rotation_state
+    use m_fstr_NodalKinematics, only: fstr_ensure_finite_rotation_state, fstr_get_shell_nodal_state
 
     type (hecmwST_matrix)       :: hecMAT    !< linear equation, its right side modified here
     type (hecmwST_local_mesh)   :: hecMESH   !< mesh information
@@ -41,7 +41,7 @@ contains
     integer(kind=kint) :: nodLOCAL(fstrSOLID%max_ncon)
     real(kind=kreal)   :: ecoord(3, fstrSOLID%max_ncon)
     real(kind=kreal)   :: thick
-    integer(kind=kint) :: ndof, itype, is, iE, ic_type, nn, icel, iiS, i, j, nbase
+    integer(kind=kint) :: ndof, itype, is, iE, ic_type, nn, icel, iiS, i, j
 
     real(kind=kreal)   :: total_disp(6, fstrSOLID%max_ncon), du(6, fstrSOLID%max_ncon), ddu(6, fstrSOLID%max_ncon)
     real(kind=kreal)   :: triad_tri(9, fstrSOLID%max_ncon)
@@ -97,7 +97,7 @@ contains
 
       !element loop
       !$omp parallel default(none), &
-        !$omp&  private(icel,iiS,j,nn,nodLOCAL,i,nbase,ecoord,ddu,du,total_disp,triad_tri,triad_cur, &
+        !$omp&  private(icel,iiS,j,nn,nodLOCAL,i,ecoord,ddu,du,total_disp,triad_tri,triad_cur, &
         !$omp&  triad_ref, &
         !$omp&  shell_drill, &
         !$omp&  cdsys_ID,coords,thick,qf,isect,ihead,tmp,ndim,ddaux, &
@@ -147,31 +147,13 @@ contains
         if( cdsys_ID > 0 ) call get_coordsys(cdsys_ID, hecMESH, fstrSOLID, coords, icel)
 
         if (ic_type == 741 .or. ic_type == 743 .or. ic_type == 731) then
-          do j = 1, nn
-            nbase = 9*(nodLOCAL(j)-1)
-            triad_tri(1:9,j) = 0.0D0
-            triad_cur(1:9,j) = 0.0D0
-            triad_ref(1:9,j) = 0.0D0
-            shell_drill(j) = 0.0D0
-            if( associated(fstrSOLID%shell_dtriad) )    triad_tri(1:9,j) = fstrSOLID%shell_dtriad(nbase+1:nbase+9)
-            if( associated(fstrSOLID%shell_triad) )     triad_cur(1:9,j) = fstrSOLID%shell_triad(nbase+1:nbase+9)
-            if( associated(fstrSOLID%shell_ref_triad) ) triad_ref(1:9,j) = fstrSOLID%shell_ref_triad(nbase+1:nbase+9)
-            if( associated(fstrSOLID%shell_ddrill) )    shell_drill(j) = fstrSOLID%shell_ddrill(nodLOCAL(j))
-          enddo
+          call fstr_get_shell_nodal_state( fstrSOLID, nodLOCAL(1:nn), &
+            triad_ref, triad_cur, triad_tri, shell_drill )
         endif
 
         if( ic_type == 761 .or. ic_type == 781 ) then
-          do j = 1, nn/2
-            nbase = 9*(nodLOCAL(j+nn/2)-1)
-            triad_tri(1:9,j) = 0.0D0
-            triad_cur(1:9,j) = 0.0D0
-            triad_ref(1:9,j) = 0.0D0
-            shell_drill(j) = 0.0D0
-            if( associated(fstrSOLID%shell_dtriad) )    triad_tri(1:9,j) = fstrSOLID%shell_dtriad(nbase+1:nbase+9)
-            if( associated(fstrSOLID%shell_triad) )     triad_cur(1:9,j) = fstrSOLID%shell_triad(nbase+1:nbase+9)
-            if( associated(fstrSOLID%shell_ref_triad) ) triad_ref(1:9,j) = fstrSOLID%shell_ref_triad(nbase+1:nbase+9)
-            if( associated(fstrSOLID%shell_ddrill) )    shell_drill(j) = fstrSOLID%shell_ddrill(nodLOCAL(j+nn/2))
-          enddo
+          call fstr_get_shell_nodal_state( fstrSOLID, nodLOCAL(nn/2+1:nn), &
+            triad_ref, triad_cur, triad_tri, shell_drill )
         endif
 
         ! ===== calculate the Internal Force

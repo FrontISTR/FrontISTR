@@ -13,7 +13,8 @@
 !> m_static_LIB_shell_rotation; this module stores and advances the nodal frame state.
 module m_fstr_NodalKinematics
   use m_fstr
-  use m_static_LIB_shell, only: ShellSupportsFiniteRotation, ShellUsesFiniteRotation, ShellReferenceTriad
+  use m_static_LIB_shell, only: ShellRotationNodes, ShellSupportsFiniteRotation, ShellUsesFiniteRotation, &
+    ShellReferenceTriad
   use m_static_LIB_shell_rotation, only: ShellIdentityTriad, ShellOrthonormalizeTriad, &
     ShellUpdateTriadWithIncrement, ShellComposeRotationVector
   implicit none
@@ -21,6 +22,7 @@ module m_fstr_NodalKinematics
   private
 
   public :: fstr_ensure_finite_rotation_state
+  public :: fstr_get_shell_nodal_state
   public :: fstr_begin_nodal_kinematics_step
   public :: fstr_apply_solution_increment
   public :: fstr_commit_solution_increment
@@ -31,7 +33,6 @@ contains
   !> by adjacent local shell elements. Already-initialized nodes are left untouched,
   !> so repeated calls are idempotent.
   subroutine fstr_ensure_finite_rotation_state( hecMESH, fstrSOLID, ndof )
-    use elementInfo, only: fe_mitc3_shell, fe_mitc3_shell361, fe_mitc4_shell, fe_mitc4_shell361, fe_mitc9_shell
     implicit none
 
     type (hecmwST_local_mesh), intent(in) :: hecMESH
@@ -62,34 +63,10 @@ contains
       is = hecMESH%elem_type_index(itype-1) + 1
       iE = hecMESH%elem_type_index(itype)
       ic_type = hecMESH%elem_type_item(itype)
-      if( ic_type == fe_mitc3_shell ) then
-        shell_nnode = 3
-        node_offset = 0
-        rotation_mode = 1
-        triad_etype = fe_mitc3_shell
-      else if( ic_type == fe_mitc3_shell361 ) then
-        shell_nnode = 3
-        node_offset = 3
-        rotation_mode = 2
-        triad_etype = fe_mitc3_shell
-      else if( ic_type == fe_mitc4_shell ) then
-        shell_nnode = 4
-        node_offset = 0
-        rotation_mode = 1
-        triad_etype = fe_mitc4_shell
-      else if( ic_type == fe_mitc4_shell361 ) then
-        shell_nnode = 4
-        node_offset = 4
-        rotation_mode = 2
-        triad_etype = fe_mitc4_shell
-      else if( ic_type == fe_mitc9_shell ) then
-        shell_nnode = 9
-        node_offset = 0
-        rotation_mode = 1
-        triad_etype = fe_mitc9_shell
-      else
-        cycle
-      endif
+      call ShellRotationNodes( ic_type, triad_etype, shell_nnode, node_offset )
+      if( shell_nnode == 0 ) cycle
+      rotation_mode = 1
+      if( node_offset > 0 ) rotation_mode = 2
       do icel = is, iE
         iiS = hecMESH%elem_node_index(icel-1)
         nn = hecMESH%elem_node_index(icel) - iiS
@@ -161,6 +138,35 @@ contains
     fstrSOLID%finite_rotation_state_ready = .true.
 
   end subroutine fstr_ensure_finite_rotation_state
+
+  !> Gather the nodal frames of a shell element at its nodes with the rotations: those of the reference configuration,
+  !> of the converged state and of the current Newton trial, and the trial drilling scalar. They are zero in a model
+  !> without the finite-rotation formulation.
+  subroutine fstr_get_shell_nodal_state( fstrSOLID, nodes, triad_ref, triad_cur, triad_tri, drill )
+    type (fstr_solid), intent(in)            :: fstrSOLID
+    integer(kind=kint), intent(in)           :: nodes(:)
+    real(kind=kreal), intent(out)            :: triad_ref(:,:), triad_cur(:,:)
+    real(kind=kreal), intent(out), optional  :: triad_tri(:,:), drill(:)
+
+    integer(kind=kint) :: j, base
+
+    do j = 1, size(nodes)
+      base = 9*(nodes(j)-1)
+      triad_ref(1:9,j) = 0.0D0
+      triad_cur(1:9,j) = 0.0D0
+      if( associated(fstrSOLID%shell_ref_triad) ) triad_ref(1:9,j) = fstrSOLID%shell_ref_triad(base+1:base+9)
+      if( associated(fstrSOLID%shell_triad) )     triad_cur(1:9,j) = fstrSOLID%shell_triad(base+1:base+9)
+      if( present(triad_tri) ) then
+        triad_tri(1:9,j) = 0.0D0
+        if( associated(fstrSOLID%shell_dtriad) )  triad_tri(1:9,j) = fstrSOLID%shell_dtriad(base+1:base+9)
+      endif
+      if( present(drill) ) then
+        drill(j) = 0.0D0
+        if( associated(fstrSOLID%shell_ddrill) )  drill(j) = fstrSOLID%shell_ddrill(nodes(j))
+      endif
+    end do
+
+  end subroutine fstr_get_shell_nodal_state
 
   !> Snapshot the converged rotation state at the start of a load step and reset
   !> the Newton trial state to it.

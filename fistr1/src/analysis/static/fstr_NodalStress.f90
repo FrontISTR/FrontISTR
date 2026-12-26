@@ -83,13 +83,13 @@ contains
   subroutine fstr_NodalStress3D( hecMESH, fstrSOLID )
     !----------------------------------------------------------------------*
     use m_static_lib
-    use m_fstr_NodalKinematics, only: fstr_ensure_finite_rotation_state
+    use m_fstr_NodalKinematics, only: fstr_ensure_finite_rotation_state, fstr_get_shell_nodal_state
     type(hecmwST_local_mesh) :: hecMESH
     type(fstr_solid)         :: fstrSOLID
     real(kind=kreal), pointer   :: tnstrain(:), testrain(:), yield_ratio(:)
     integer(kind=kint), pointer :: is_rot(:)
     !C** local variables
-    integer(kind=kint) :: itype, icel, ic, is, iE, jS, i, j, ic_type, nn, ni, ID_area, nbase
+    integer(kind=kint) :: itype, icel, ic, is, iE, jS, i, j, ic_type, nn, ni, ID_area
     integer(kind=kint) :: nodlocal(20), ntemp
     integer(kind=kint), allocatable :: nnumber(:)
     real(kind=kreal)   :: estrain(6), estress(6), naturalCoord(3)
@@ -216,8 +216,6 @@ contains
 
 
         elseif( ic_type == 781) then !<3*3 shell section
-          triad_cur = 0.0D0
-          triad_ref = 0.0D0
           do j = 1, 4
             nodLOCAL(j  ) = hecMESH%elem_node_item(jS+j  )
             nodLOCAL(j+4) = hecMESH%elem_node_item(jS+j+4)
@@ -226,10 +224,8 @@ contains
             ecoord(1:3,j+4) = hecMESH%node(3*nodLOCAL(j+4)-2:3*nodLOCAL(j+4))
             edisp(6*j-5:6*j-3) = fstrSOLID%unode(3*nodLOCAL(j  )-2:3*nodLOCAL(j  ))
             edisp(6*j-2:6*j  ) = fstrSOLID%unode(3*nodLOCAL(j+4)-2:3*nodLOCAL(j+4))
-            nbase = 9*(nodLOCAL(j+4)-1)
-            if( associated(fstrSOLID%shell_triad) )     triad_cur(1:9,j) = fstrSOLID%shell_triad(nbase+1:nbase+9)
-            if( associated(fstrSOLID%shell_ref_triad) ) triad_ref(1:9,j) = fstrSOLID%shell_ref_triad(nbase+1:nbase+9)
           enddo
+          call fstr_get_shell_nodal_state( fstrSOLID, nodLOCAL(5:8), triad_ref, triad_cur )
           ntot_lyr = fstrSOLID%elements(icel)%gausses(1)%pMaterial%totallyr
           mid_strain = 0.0d0
           mid_stress = 0.0d0
@@ -261,8 +257,6 @@ contains
           call fstr_getavg_shell(fstrSOLID,icel,estrain,estress)
 
         elseif( ic_type == 761) then !<3*3 shell section
-          triad_cur = 0.0D0
-          triad_ref = 0.0D0
           do j = 1, 3
             nodLOCAL(j  ) = hecMESH%elem_node_item(jS+j  )
             nodLOCAL(j+3) = hecMESH%elem_node_item(jS+j+3)
@@ -271,10 +265,8 @@ contains
             ecoord(1:3,j+3) = hecMESH%node(3*nodLOCAL(j+3)-2:3*nodLOCAL(j+3))
             edisp(6*j-5:6*j-3) = fstrSOLID%unode(3*nodLOCAL(j  )-2:3*nodLOCAL(j  ))
             edisp(6*j-2:6*j  ) = fstrSOLID%unode(3*nodLOCAL(j+3)-2:3*nodLOCAL(j+3))
-            nbase = 9*(nodLOCAL(j+3)-1)
-            if( associated(fstrSOLID%shell_triad) )     triad_cur(1:9,j) = fstrSOLID%shell_triad(nbase+1:nbase+9)
-            if( associated(fstrSOLID%shell_ref_triad) ) triad_ref(1:9,j) = fstrSOLID%shell_ref_triad(nbase+1:nbase+9)
           enddo
+          call fstr_get_shell_nodal_state( fstrSOLID, nodLOCAL(4:6), triad_ref, triad_cur )
           ntot_lyr = fstrSOLID%elements(icel)%gausses(1)%pMaterial%totallyr
           mid_strain = 0.0d0
           mid_stress = 0.0d0
@@ -1299,11 +1291,11 @@ contains
   subroutine fstr_NodalStress6D( hecMESH, fstrSOLID )
     !----------------------------------------------------------------------*
     use m_static_lib
-    use m_fstr_NodalKinematics, only: fstr_ensure_finite_rotation_state
+    use m_fstr_NodalKinematics, only: fstr_ensure_finite_rotation_state, fstr_get_shell_nodal_state
     type (hecmwST_local_mesh) :: hecMESH
     type (fstr_solid)         :: fstrSOLID
     !C** local variables
-    integer(kind=kint) :: itype, icel, is, iE, jS, i, j, k, ic, ic_type, nn, isect, ihead, ID_area, nbase
+    integer(kind=kint) :: itype, icel, is, iE, jS, i, j, k, ic, ic_type, nn, isect, ihead, ID_area
     integer(kind=kint) :: nodLOCAL(20), ntot_lyr, nlyr, n_totlyr
     real(kind=kreal)   :: ecoord(3,9), edisp(6,9), estrain(6), estress(6), ndstrain(9,6), ndstress(9,6)
     real(kind=kreal)   :: enqm(12)
@@ -1378,13 +1370,7 @@ contains
             ndstrain(1:nn,1:6), ndstress(1:nn,1:6), estrain, estress)
         else if( ic_type == 731 .or. ic_type == 741 .or. ic_type == 743 ) then
           ntot_lyr = fstrSOLID%elements(icel)%gausses(1)%pMaterial%totallyr
-          do j = 1, nn
-            nbase = 9*(nodLOCAL(j)-1)
-            triad_cur(1:9,j) = 0.0D0
-            triad_ref(1:9,j) = 0.0D0
-            if( associated(fstrSOLID%shell_triad) )     triad_cur(1:9,j) = fstrSOLID%shell_triad(nbase+1:nbase+9)
-            if( associated(fstrSOLID%shell_ref_triad) ) triad_ref(1:9,j) = fstrSOLID%shell_ref_triad(nbase+1:nbase+9)
-          enddo
+          call fstr_get_shell_nodal_state( fstrSOLID, nodLOCAL(1:nn), triad_ref, triad_cur )
           mid_strain = 0.0d0
           mid_stress = 0.0d0
           do nlyr=1,ntot_lyr
