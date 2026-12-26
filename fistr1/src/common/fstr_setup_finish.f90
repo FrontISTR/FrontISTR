@@ -294,20 +294,10 @@ contains
       enddo
     endif
 
-    call fstr_check_material_inputs(hecMESH, fstrSOLID)
-    call fstr_check_explicit_step_inputs(fstrSOLID, fstrDYNAMIC, p%PARAM%solution_type)
-    call fstr_check_freq_damping_inputs(fstrSOLID, P%FREQ, fstrDYNAMIC, p%PARAM%solution_type)
-    call fstr_check_curing_inputs(hecMESH, fstrSOLID, fstrPARAM)
-    call fstr_check_TRANSFORM( hecMESH, fstrSOLID, fstrPARAM, P%FREQ )
+    call fstr_check_before_element_init( hecMESH, fstrSOLID, fstrPARAM, fstrDYNAMIC, P%FREQ )
     call fstr_element_init( hecMESH, fstrSOLID, p%PARAM%solution_type )
-    call fstr_check_connector_orientation( hecMESH, fstrSOLID )
     call fstr_init_cure_degree( hecMESH, fstrSOLID )
-    call fstr_check_shell_j2_inputs(hecMESH, fstrSOLID, fstrPARAM)
-    call fstr_check_up_inputs(hecMESH, fstrSOLID)
-    call fstr_check_reduced_inputs(hecMESH, fstrSOLID)
-    call fstr_check_ndof4_inputs(hecMESH, p%PARAM%solution_type)
-    call fstr_check_shell_gauss_output(hecMESH, fstrSOLID)
-    call fstr_check_secopt_inputs(hecMESH, p%PARAM%solution_type)
+    call fstr_check_after_element_init( hecMESH, fstrSOLID, fstrPARAM )
     call fstr_mat_resolve_recyclepre( hecMESH, P%MAT, fstrPARAM, fstrDYNAMIC )
     if( p%PARAM%solution_type==kstSTATIC .or. p%PARAM%solution_type==kstDYNAMIC .or.   &
       p%PARAM%solution_type==kstEIGEN  .or. p%PARAM%solution_type==kstSTATICEIGEN )  &

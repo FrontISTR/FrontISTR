@@ -6,7 +6,8 @@
 !! independently of the input file format. A subroutine that only looks at the data read from the cards and the mesh,
 !! and stops or warns if they cannot be used together, belongs here, with the functions it uses.
 !! The allocations, the conversions and the defaults, and the checks made in the middle of them, are in
-!! m_fstr_setup_finish. The checks that look at fstrSOLID%elements are called after fstr_element_init.
+!! m_fstr_setup_finish. fstr_setup_finish calls its checks by fstr_check_before_element_init and
+!! fstr_check_after_element_init. A check that looks at fstrSOLID%elements belongs to the latter.
 module m_fstr_setup_check
   use m_fstr
   use fstr_setup_util, only &
@@ -14,6 +15,48 @@ module m_fstr_setup_check
   implicit none
 
 contains
+
+  !> The checks made before fstr_element_init, after the materials, the sections, the conditions and the steps are set,
+  !> and after fstr_setup_TRANSFORM_post if there is a !TRANSFORM.
+  !> Without fstrDYNAMIC, fstr_check_explicit_step_inputs and fstr_check_freq_damping_inputs are skipped.
+  !> Without fstrFREQ, fstr_check_freq_damping_inputs is skipped, and fstr_check_TRANSFORM is made as if there were
+  !> no !FLOAD and no !FACCELERATION.
+  subroutine fstr_check_before_element_init( hecMESH, fstrSOLID, fstrPARAM, fstrDYNAMIC, fstrFREQ )
+    type(hecmwST_local_mesh), intent(in) :: hecMESH
+    type(fstr_solid), intent(in) :: fstrSOLID
+    type(fstr_param), intent(in) :: fstrPARAM
+    type(fstr_dynamic), intent(in), optional :: fstrDYNAMIC   !< needed in the dynamic analysis
+    type(fstr_freqanalysis), intent(in), optional :: fstrFREQ !< needed in the frequency response analysis
+    type(fstr_freqanalysis) :: no_freq
+
+    call fstr_check_material_inputs( hecMESH, fstrSOLID )
+    if( present(fstrDYNAMIC) ) then
+      call fstr_check_explicit_step_inputs( fstrSOLID, fstrDYNAMIC, fstrPARAM%solution_type )
+      if( present(fstrFREQ) ) &
+        call fstr_check_freq_damping_inputs( fstrSOLID, fstrFREQ, fstrDYNAMIC, fstrPARAM%solution_type )
+    endif
+    call fstr_check_curing_inputs( hecMESH, fstrSOLID, fstrPARAM )
+    if( present(fstrFREQ) ) then
+      call fstr_check_TRANSFORM( hecMESH, fstrSOLID, fstrPARAM, fstrFREQ )
+    else
+      call fstr_check_TRANSFORM( hecMESH, fstrSOLID, fstrPARAM, no_freq )
+    endif
+  end subroutine fstr_check_before_element_init
+
+  !> The checks made after fstr_element_init
+  subroutine fstr_check_after_element_init( hecMESH, fstrSOLID, fstrPARAM )
+    type(hecmwST_local_mesh), intent(in) :: hecMESH
+    type(fstr_solid), intent(in) :: fstrSOLID
+    type(fstr_param), intent(in) :: fstrPARAM
+
+    call fstr_check_connector_orientation( hecMESH, fstrSOLID )
+    call fstr_check_shell_j2_inputs( hecMESH, fstrSOLID, fstrPARAM )
+    call fstr_check_up_inputs( hecMESH, fstrSOLID )
+    call fstr_check_reduced_inputs( hecMESH, fstrSOLID )
+    call fstr_check_ndof4_inputs( hecMESH, fstrPARAM%solution_type )
+    call fstr_check_shell_gauss_output( hecMESH, fstrSOLID )
+    call fstr_check_secopt_inputs( hecMESH, fstrPARAM%solution_type )
+  end subroutine fstr_check_after_element_init
 
   !> Warn about each node group of a card (!BOUNDARY or !CLOAD) that has both nodes with a
   !> local coordinate system and nodes without: the card is then taken in the local axes on
