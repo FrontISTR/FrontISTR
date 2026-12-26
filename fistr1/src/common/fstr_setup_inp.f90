@@ -384,10 +384,10 @@ contains
               supported = param == 'ELSET' .or. param == 'ORIENTATION'
               if( .not. supported ) call fstr_setup_inp_err_stop( ctrl, trim(param)//' is not supported yet' )
             end select
-            ! FrontISTR cannot shift the time of an amplitude
-            if( param == 'TIME DELAY' .and. ( header_name == '*BOUNDARY' .or. header_name == '*CLOAD' &
-              .or. header_name == '*DLOAD' .or. header_name == '*DSLOAD' ) ) &
-              call fstr_setup_inp_err_stop( ctrl, 'TIME DELAY is not supported yet' )
+            ! FrontISTR cannot shift the time of an amplitude, and does not read the conditions of another file
+            if( ( param == 'TIME DELAY' .or. param == 'INPUT' ) .and. ( header_name == '*BOUNDARY' &
+              .or. header_name == '*CLOAD' .or. header_name == '*DLOAD' .or. header_name == '*DSLOAD' ) ) &
+              call fstr_setup_inp_err_stop( ctrl, trim(param)//' is not supported yet' )
             if( ( header_name == '*DLOAD' .and. ( param == 'LOAD CASE' .or. param == 'SECTOR' ) ) .or. &
               ( header_name == '*DSLOAD' .and. param == 'SUBMODEL' ) .or. &
               ( header_name == '*DYNAMIC' .and. param == 'RELATIVE TO ABSOLUTE' ) ) &
