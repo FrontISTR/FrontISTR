@@ -1107,14 +1107,16 @@ contains
     integer(kind=kint)  :: nnode !< number of nodes of master segment
     real(kind=kreal)   :: ndu(:) !< nodal total displacement (disp+ddisp)
     real(kind=kreal), intent(in) :: mu !< penalty parameter
-    real(kind=kreal)   :: ctNForce(:)  !< contact force vector
-    real(kind=kreal)   :: ctTForce(:)  !< contact force vector (not used for tied)
+    real(kind=kreal)   :: ctNForce(:)  !< normal component of the tied force vector
+    real(kind=kreal)   :: ctTForce(:)  !< tangential component of the tied force vector
 
     integer(kind=kint) :: edof
     real(kind=kreal)   :: Tm(3, 3*(l_max_surface_node+1))  !< relative displacement mapping matrix
     real(kind=kreal)   :: Tt(3, 3*(l_max_surface_node+1))  !< unused, required by computeTm_Tt interface
     real(kind=kreal)   :: dg(3) !< gap vector
     real(kind=kreal)   :: nrlforce(3) !< nodal force (3 components)
+    real(kind=kreal)   :: normal(3)   !< normal vector at target point
+    real(kind=kreal)   :: nforce(3)   !< normal component of nrlforce
 
     nnode = size(tSurf%nodes)
     edof = nnode*3+3
@@ -1131,8 +1133,12 @@ contains
     ! Force: multiplier + penalty * gap (3 components)
     nrlforce(1:3) = ctState%multiplier(1:3) + mu*dg(1:3)
 
-    ! Distribute force: ctNForce = -Tm^T * nrlforce
-    ctNForce(1:edof) = -matmul(transpose(Tm(1:3, 1:edof)), nrlforce(1:3))
+    normal(1:3) = ctState%direction(1:3)
+    nforce(1:3) = normal(1:3) * dot_product(nrlforce, normal)
+
+    ! Distribute force: -Tm^T * (normal and tangential components of nrlforce)
+    ctNForce(1:edof) = -matmul(transpose(Tm(1:3, 1:edof)), nforce(1:3))
+    ctTForce(1:edof) = -matmul(transpose(Tm(1:3, 1:edof)), nrlforce(1:3) - nforce(1:3))
 
     ! Lagrange row (not used in ALagrange, set to 0)
     ctNForce((nnode+1)*3+1) = 0.d0

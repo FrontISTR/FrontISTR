@@ -1,3 +1,11 @@
+##############################################################
+## The displacement is given at one end (SET_2) and the other
+## end (SET_1) is fixed. The elements of both ends hold embedded
+## nodes, so REACTION_FORCE includes the force of !EMBED.
+##
+## Reference: no load is applied, so the sum of REACTION_FORCE
+## is 0 in every direction.
+##############################################################
 ###################################
 #####   SOLVER INFORMATION    #####
 ###################################
@@ -7,6 +15,8 @@
 !CONTACT_ALGO, TYPE=SLAGRANGE
 !WRITE,LOG
 !WRITE,RESULT,FREQUENCY=5
+!OUTPUT_RES
+REACTION,ON
 !WRITE,VISUAL
 #!SOLVER,METHOD=MUMPS,TIMELOG=YES
 !SOLVER,METHOD=CG,PRECOND=1,NSET=0,ITERLOG=NO,TIMELOG=YES

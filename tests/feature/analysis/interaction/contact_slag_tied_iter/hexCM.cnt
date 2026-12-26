@@ -1,3 +1,15 @@
+##############################################################
+## Two bars of length 2 and section 1 x 1, tied at x=2. The end
+## x=0 is fixed, and a pressure of 1.0 acts on the top (y=1).
+## The normal component of the tied force is CONTACT_NFORCE and
+## the tangential component is CONTACT_FRICTION.
+##
+## Reference, from the balance of the free bar (x=2 to 4): the
+## pressure follows the deformed surface, and its resultant is
+## (-0.294411, -2.013589, 0) with the nodal displacement of the
+## result. The sum of CONTACT_NFORCE and CONTACT_FRICTION over
+## the slave nodes (21 to 24) is (0.294411, 2.013589, 0).
+##############################################################
 ###################################
 #####   SOLVER INFORMATION    #####
 ###################################
@@ -7,6 +19,9 @@
 !CONTACT_ALGO,TYPE=SLAGRANGE
 !WRITE,LOG
 !WRITE,RESULT,FREQUENCY=5
+!OUTPUT_RES
+CONTACT_NFORCE,ON
+CONTACT_FRICTION,ON
 !SOLVER,METHOD=CG,PRECOND=1,NSET=0,ITERLOG=NO,TIMELOG=NO
  5000, 1
  1.0e-06, 1.00, 0.0

@@ -441,6 +441,8 @@ contains
 
     call fstr_UpdateState( hecMESH, fstrSOLID, tincr )
 
+    if( fstrSOLID%n_embeds > 0 .and. paraContactFlag ) &
+      call fstr_setup_parancon_contactvalue(hecMESH,ndof,fstrSOLID%EMBED_NFORCE,1)
     !    Update REACTION using current QFORCE
     call fstr_Update_REACTION_SPC( cstep, hecMESH, fstrSOLID )
 
