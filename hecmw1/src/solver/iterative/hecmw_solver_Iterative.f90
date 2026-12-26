@@ -452,6 +452,7 @@ contains
       case default
         msg_precond="Unlabeled"
     end select
+    if (iterPREmax <= 0) msg_precond="no preconditioning"   ! whatever PRECOND is
     if (hecMESH%my_rank.eq.0 .and. (ITERlog.eq.1 .or. TIMElog.ge.1)) then
       write (*,'(a,i0,a,i0,a,a,a,a,a,i0)') '### ',hecMAT%NDOF,'x',hecMAT%NDOF,' BLOCK ', &
         &   trim(msg_method),", ",trim(msg_precond),", ", iterPREmax

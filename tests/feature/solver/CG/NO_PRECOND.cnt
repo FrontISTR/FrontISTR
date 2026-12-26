@@ -1,0 +1,19 @@
+!!
+!! CG test : iterPREmax=0 solves without a preconditioner, whatever PRECOND is
+!! The tetrahedron has no stiffness, so the diagonal of the matrix is 0 at its four nodes.
+!! With iterPREmax=1 the analysis stops with HEC-MW-SOLVER-E-2001 before the iterations.
+!! NO_PRECOND.chk checks that the log tells that no preconditioner is used.
+!! Reference: a column of the length 4 and the section 1 under the tension 4 and without the
+!! Poisson effect. By hand, uz = F*z/(E*A) = 0.004*z, that is 0.016 at the top, and ux = uy = 0.
+!! The tetrahedron does not move. MUMPS gives the same for the column alone.
+!!
+!SOLUTION, TYPE=STATIC
+!BOUNDARY
+  BOTTOM, 1, 3, 0.0
+!CLOAD
+  TOP, 3, 1.0
+!SOLVER,METHOD=CG,PRECOND=1,ITERLOG=NO,TIMELOG=YES
+ 100, 0
+ 1.0e-8, 1.0, 1.0
+!WRITE,RESULT
+!END
