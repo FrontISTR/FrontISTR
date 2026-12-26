@@ -54,10 +54,10 @@ contains
       allocate( fstrSOLID%elements_bkup(i)%gausses(ng) )
       do j=1,ng
         fstrSOLID%elements_bkup(i)%gausses(j)%pMaterial => fstrSOLID%elements(i)%gausses(j)%pMaterial
-        call fstr_init_gauss( fstrSOLID%elements_bkup(i)%gausses(j) )
+        call initGauss( fstrSOLID%elements_bkup(i)%gausses(j) )
       end do
       nthick = fstrSOLID%elements(i)%shell_nthick
-      if( nthick > 0 ) call fstr_init_shell_layer_gausses( fstrSOLID%elements_bkup(i), ng, &
+      if( nthick > 0 ) call initShellLayerGausses( fstrSOLID%elements_bkup(i), ng, &
         fstrSOLID%elements(i)%shell_nlayer, nthick )
       if( associated( fstrSOLID%elements(i)%aux ) ) then
         allocate( fstrSOLID%elements_bkup(i)%aux(3,size(fstrSOLID%elements(i)%aux,2)) )
@@ -120,10 +120,10 @@ contains
       if (hecmw_is_etype_patch( fstrSOLID%elements(i)%etype )) cycle
       ng = size( fstrSOLID%elements_bkup(i)%gausses )
       do j=1,ng
-        call fstr_finalize_gauss( fstrSOLID%elements_bkup(i)%gausses(j) )
+        call finalizeGauss( fstrSOLID%elements_bkup(i)%gausses(j) )
       end do
       deallocate( fstrSOLID%elements_bkup(i)%gausses )
-      call fstr_finalize_shell_layer_gausses( fstrSOLID%elements_bkup(i) )
+      call finalizeShellLayerGausses( fstrSOLID%elements_bkup(i) )
       if( associated( fstrSOLID%elements_bkup(i)%aux ) ) then
         deallocate( fstrSOLID%elements_bkup(i)%aux )
       endif
@@ -198,9 +198,9 @@ contains
       if (hecmw_is_etype_patch( fstrSOLID%elements(i)%etype )) cycle
       ng = size( fstrSOLID%elements(i)%gausses )
       do j=1,ng
-        call fstr_copy_gauss( fstrSOLID%elements(i)%gausses(j), fstrSOLID%elements_bkup(i)%gausses(j) )
+        call copyGauss( fstrSOLID%elements(i)%gausses(j), fstrSOLID%elements_bkup(i)%gausses(j) )
       end do
-      call fstr_copy_shell_layer_gausses( fstrSOLID%elements(i), fstrSOLID%elements_bkup(i) )
+      call copyShellLayerGausses( fstrSOLID%elements(i), fstrSOLID%elements_bkup(i) )
       fstrSOLID%elements_bkup(i)%elemact_flag = fstrSOLID%elements(i)%elemact_flag
       if( associated( fstrSOLID%elements(i)%aux ) ) then
         fstrSOLID%elements_bkup(i)%aux(:,:) = fstrSOLID%elements(i)%aux(:,:)
@@ -286,9 +286,9 @@ contains
       if (hecmw_is_etype_patch( fstrSOLID%elements(i)%etype )) cycle
       ng = size( fstrSOLID%elements(i)%gausses )
       do j=1,ng
-        call fstr_copy_gauss( fstrSOLID%elements_bkup(i)%gausses(j), fstrSOLID%elements(i)%gausses(j) )
+        call copyGauss( fstrSOLID%elements_bkup(i)%gausses(j), fstrSOLID%elements(i)%gausses(j) )
       end do
-      call fstr_copy_shell_layer_gausses( fstrSOLID%elements_bkup(i), fstrSOLID%elements(i) )
+      call copyShellLayerGausses( fstrSOLID%elements_bkup(i), fstrSOLID%elements(i) )
       fstrSOLID%elements(i)%elemact_flag = fstrSOLID%elements_bkup(i)%elemact_flag
       if( associated( fstrSOLID%elements(i)%aux ) ) then
         fstrSOLID%elements(i)%aux(:,:) = fstrSOLID%elements_bkup(i)%aux(:,:)

@@ -12,6 +12,11 @@
 !  5) If initial values are necessary, set the value                   !
 !     in subroutine fstr_setup_init in fstr_setup.f90                  !
 !> \brief  This module defines common data and basic structures for analysis
+!>
+!> The prefix fstr_ stands for FrontISTR, as hecmw_ does for HEC-MW. It marks the data of the whole model, such as
+!> fstr_solid and fstr_param, and the routines that work on the model, the mesh or the control file.
+!> Name new routines for a single element, integration point or material without it, as in lib/element, lib/physics
+!> and static_LIB_*.
 module m_fstr
   use hecmw
   use m_common_struct
