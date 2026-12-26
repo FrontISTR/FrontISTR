@@ -83,6 +83,8 @@ module hecmw_matrix_misc
 
   public :: hecmw_mat_set_method2
   public :: hecmw_mat_get_method2
+  public :: hecmw_mat_set_method_sym
+  public :: hecmw_mat_get_method_sym
   public :: hecmw_mat_set_flag_converged
   public :: hecmw_mat_get_flag_converged
   public :: hecmw_mat_set_flag_diverged
@@ -156,6 +158,7 @@ module hecmw_matrix_misc
   integer, parameter :: IDX_I_SOLVER_TYPE        = 99
 
   integer, parameter :: IDX_I_METHOD2            = 8
+  integer, parameter :: IDX_I_METHOD_SYM         = 9    ! 0 = unset: METHOD solves symmetric matrices too
   integer, parameter :: IDX_I_FLAG_CONVERGED     = 81
   integer, parameter :: IDX_I_FLAG_DIVERGED      = 82
 
@@ -421,6 +424,20 @@ contains
 
     hecmw_mat_get_method2 = hecMAT%Iarray(IDX_I_METHOD2)
   end function hecmw_mat_get_method2
+
+  subroutine hecmw_mat_set_method_sym( hecMAT, method_sym )
+    type(hecmwST_matrix) :: hecMAT
+    integer(kind=kint) :: method_sym
+
+    hecMAT%Iarray(IDX_I_METHOD_SYM) = method_sym
+  end subroutine hecmw_mat_set_method_sym
+
+  function hecmw_mat_get_method_sym( hecMAT )
+    integer(kind=kint) :: hecmw_mat_get_method_sym
+    type(hecmwST_matrix) :: hecMAT
+
+    hecmw_mat_get_method_sym = hecMAT%Iarray(IDX_I_METHOD_SYM)
+  end function hecmw_mat_get_method_sym
 
   subroutine hecmw_mat_set_precond( hecMAT, precond )
     type(hecmwST_matrix) :: hecMAT

@@ -61,7 +61,7 @@ contains
   !> Read in !SOLVER
   function fstr_ctrl_get_SOLVER( ctrl, method, precond, nset, iterlog, timelog, steplog, nier, &
       iterpremax, nrest, nBFGS, scaling, &
-      dumptype, dumpexit, usejad, ncolor_in, mpc_method, estcond, method2, recyclepre, &
+      dumptype, dumpexit, usejad, ncolor_in, mpc_method, estcond, method2, method_sym, recyclepre, &
       solver_opt, contact_elim, &
       resid, sigma_diag, omega, thresh, filter, solver_ropt, loglevel, &
       matvec_impl, precond_impl, recompute_residual )
@@ -85,6 +85,7 @@ contains
     integer(kind=kint) :: mpc_method
     integer(kind=kint) :: estcond
     integer(kind=kint) :: method2
+    integer(kind=kint) :: method_sym
     integer(kind=kint) :: recyclepre
     integer(kind=kint) :: solver_opt(10)
     integer(kind=kint) :: contact_elim
@@ -106,6 +107,10 @@ contains
       fstr_ctrl_choice('CG', 1), fstr_ctrl_choice('BiCGSTAB', 2), fstr_ctrl_choice('GMRES', 3), &
       fstr_ctrl_choice('GPBiCG', 4), fstr_ctrl_choice('GMRESR', 5), fstr_ctrl_choice('GMRESREN', 6), &
       fstr_ctrl_choice('CR', 7), fstr_ctrl_choice('PipeCG', 8), fstr_ctrl_choice('GroppCG', 9) ]
+    ! METHOD_SYM takes only a method for symmetric matrices
+    type(fstr_ctrl_choice), parameter :: SYMMETRIC_METHODS(*) = [ &
+      fstr_ctrl_choice('CG', 1), fstr_ctrl_choice('CR', 7), fstr_ctrl_choice('PipeCG', 8), &
+      fstr_ctrl_choice('GroppCG', 9) ]
     ! DIRECT, DIRECTlag and 101 are other names of DIRECTmf, accepted for the control files written with them
     type(fstr_ctrl_choice), parameter :: DIRECT_METHODS(*) = [ &
       fstr_ctrl_choice('101', 106), &
@@ -145,6 +150,7 @@ contains
     if( fstr_ctrl_get_param_ex( ctrl, 'ESTCOND '  ,'# ',               0,   'I',estcond ) /= 0) return
     if( fstr_ctrl_get_param_ex( ctrl, 'RECOMPUTE_RESIDUAL ','# ',      0,   'I',recompute_residual ) /= 0) return
     if( fstr_ctrl_get_param_choice( ctrl, 'METHOD2 ', ITERATIVE_METHODS, 0, method2 ) /= 0) return
+    if( fstr_ctrl_get_param_choice( ctrl, 'METHOD_SYM ', SYMMETRIC_METHODS, 0, method_sym ) /= 0) return
     if( fstr_ctrl_get_param_ex( ctrl, 'CONTACT_ELIM ','# ',            0,   'I',contact_elim ) /= 0) return
     ! diagnostic verbosity, independent of TIMELOG.  -1 = "unset": each consumer
     ! (ML / SA-AMG) then falls back to its previous default, so behavior is

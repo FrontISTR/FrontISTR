@@ -1218,7 +1218,7 @@ BILU や ML と同じ取り決めで、`hecMAT%Iarray(98)`（構造の変化）�
 回転した後の行列には、使い回した前処理が合わなくなるからである（issue #1057）。
 
 `hecmw_mat_recycle_precond_setting` は反復法の入口（`hecmw_solve_iterative`）で 1 回だけ呼ばれ、入口の中の
-解き直しでは呼ばれない。解き直しは次の 2 つで、この順に試す。
+解き直しでは呼ばれない。解き直しは次の 3 つで、この順に試す。
 
 - **階層を更新しての解き直し**: そのまま再利用した階層で解けなかったときに、階層を今の行列に合わせて更新し、同じ
   解法で解き直す。入口は、値が変わったのに階層をそのまま再利用した求解
@@ -1227,15 +1227,18 @@ BILU や ML と同じ取り決めで、`hecMAT%Iarray(98)`（構造の変化）�
   打ち切られたときと、最大反復数での不収束・前処理の不定・NaN で終わったときは、`Iarray(97)` を 1 にして再利用の
   回数を 0 に戻し、初期値から 1 回だけ解き直す。設定を呼び直さないので、SA-AMG ではこの解き直しは数値だけの更新に
   なる。ランク 0 は `ITERLOG` によらず `reused preconditioner set up again` の行を出す
-- **`METHOD2` での解き直し**: CG・PipeCG・GroppCG が前処理の不定・行列の不定・NaN で止まり、`METHOD2` の指定があるときは、
-  その解法に切り替えて初期値から解き直す。階層はそのまま使う。指定がなければ、解き直さずに求解を終える
+- **`METHOD` での解き直し**: `METHOD_SYM` の解法が前処理の不定・行列の不定・NaN で止まったときは、`METHOD` の解法に
+  切り替えて初期値から解き直す。階層はそのまま使う
+- **`METHOD2` での解き直し**: `METHOD` に指定した CG・PipeCG・GroppCG が前処理の不定・行列の不定・NaN で止まり、
+  `METHOD2` の指定があるときは、その解法に切り替えて初期値から解き直す。階層はそのまま使う。指定がなければ、解き直さずに
+  求解を終える
 
-例外として、CG・PipeCG・GroppCG が行列の不定で止まったときは、階層を更新しての解き直しの条件に当たらず、`METHOD2` の
-指定があれば先に切り替わる。そのまま再利用した階層を使っていれば、切り替えた後の求解が最大反復数での不収束・
+例外として、行列の不定で止まったときは、階層を更新しての解き直しの条件に当たらず、`METHOD` か `METHOD2` の解法への
+切り替えが先になる。そのまま再利用した階層を使っていれば、切り替えた後の求解が最大反復数での不収束・
 前処理の不定・NaN で終わったときに、階層を更新して、切り替えた後の解法で解き直す。
 
 最粗の分解の種類（LDLᵀ か LU）は、階層を作ったときの `sym` で決まる。再利用の判定は `sym` を見ないので、そのままの
-再利用でも数値だけの更新でも変わらない。CG で作った階層を `METHOD2` の BiCGSTAB が使うときは、次に全部作り直すまで
+再利用でも数値だけの更新でも変わらない。CG で作った階層を、切り替えた後の BiCGSTAB が使うときは、次に全部作り直すまで
 LDLᵀ のままである。
 
 初回（`INITIALIZED` が偽）は `Iarray` によらず全部作り直す。`Iarray(98)` が 0 でも、行列の大きさが変わって
@@ -1536,8 +1539,9 @@ A_c = PᵀAP が非対称でも、`ac_global_triplets` と `hecmw_saamg_galerkin
 推定は D 内積で対称であることを前提にしているので、非対称の系では推定の精度に保証がない。
 
 対称性のある解析でも、非対称の系も解ける Krylov 法（BiCGSTAB・GMRES など。「前処理の枠組みとの接続」）を使えば
-`sym=0` で扱われる。例外として、接触の消去経路（`solve_LINEQ_contact_elim`）は、接触が未発生で対称な問題のとき、
-指定の解法によらず CG に置き換えるので、`sym=1` になる。陰解法の動解析は、接触を定義しないモデルでもこの経路を通る。
+`sym=0` で扱われる。`METHOD_SYM` を指定すると、解析の側が対称と判定した行列は `METHOD_SYM` の解法（CG など）で解くので
+`sym=1`、それ以外の行列は `METHOD` の解法で解くので、BiCGSTAB などなら `sym=0` になる。摩擦接触では、接触が起きているか
+どうかで対称と非対称が入れ替わる。そのときは構造の変化が通知されて全部作り直すので、最粗の分解も切り替わる。
 
 ### 接触の消去経路との約束
 
@@ -1922,6 +1926,7 @@ MPI と hybrid の構成は 2 プロセスで流れる。
 | issue #1131 | SA_Verify の検査が、複数プロセスの接触解析で配列の範囲外を読み、大変形では正しい計算を異常と示す（<https://gitlab.com/FrontISTR-Commons/FrontISTR/-/issues/1131>） | `SA_Verify` の近カーネルが、袖の節点の座標を直接読んでいた不具合（「SA_Verify の検査」） |
 | issue #1153 | SA-AMG 前処理と接触の自由度の消去は、行列の値が原因で失敗すると、カットバックせずに解析を止める（<https://gitlab.com/FrontISTR-Commons/FrontISTR/-/issues/1153>） | 行列の値が原因の失敗の伝え方（「セットアップの失敗」） |
 | issue #1154 | 前処理の設定の誤りで止まるときの終了コードが、マニュアルの 4 でなく 20 になる（<https://gitlab.com/FrontISTR-Commons/FrontISTR/-/issues/1154>） | 中止するときの終了コード（「core と backend の分け方」） |
+| issue #1188 | 陰解法の動解析と接触解析で、!SOLVER の METHOD に指定した反復法が CG に置き換えられ、解ける解析が止まることがある（<https://gitlab.com/FrontISTR-Commons/FrontISTR/-/issues/1188>） | 接触の消去経路で `sym` がどう決まるか（「対称系と非対称系」） |
 | MR !573 | Implement smoothed aggregation AMG preconditioner（<https://gitlab.com/FrontISTR-Commons/FrontISTR/-/merge_requests/573>） | 機能の絞り方、オプションの並びの議論（「設計方針と理由」） |
 | MR !574 | SA-AMG の単体テストを tests/unit/saamg に置き ctest に登録する（<https://gitlab.com/FrontISTR-Commons/FrontISTR/-/merge_requests/574>） | `tests/unit/saamg`（「テスト」） |
 | MR !674 | Add METHOD=DIRECTmf running the multifrontal symbolic stage（題名は先頭コミットの名前で、`SA_CoarseSolver=4` の追加を含む。<https://gitlab.com/FrontISTR-Commons/FrontISTR/-/merge_requests/674>） | 最粗ソルバの DIRECTmf 経路（「最粗ソルバを複数持つ理由」「最粗ソルバ」） |
@@ -1934,4 +1939,5 @@ MPI と hybrid の構成は 2 プロセスで流れる。
 | MR !832 | 反復法が残差 0 で止まる不具合と、行列の対称性の判定の誤りを直す（<https://gitlab.com/FrontISTR-Commons/FrontISTR/-/merge_requests/832>） | 非対称な行列を CG などで解くときの警告 W-1002（「既知の制限と拡張余地」） |
 | MR !853 | SA-AMG 前処理と接触の自由度の消去が失敗しても、カットバックして解析を続けられるようにする（<https://gitlab.com/FrontISTR-Commons/FrontISTR/-/merge_requests/853>） | #1153 と #1154 の修正（「セットアップの失敗」「core と backend の分け方」） |
 | MR !855 | SA-AMG 前処理の自己検査が、複数プロセスで正しい前処理を異常と示すことがある不具合を直す（<https://gitlab.com/FrontISTR-Commons/FrontISTR/-/merge_requests/855>） | #1131 の修正。F4b-2 の近カーネルの、袖の節点の行を所有者から受け取る。回帰テスト hexfric_verify・shell741_verify（「SA_Verify の検査」「テスト」） |
+| MR !870 | 指定した反復法が CG に替わらないようにし、対称な行列に使う解法の指定 METHOD_SYM を足す（<https://gitlab.com/FrontISTR-Commons/FrontISTR/-/merge_requests/870>） | #1188 の修正と `METHOD_SYM`。解法を切り替えての解き直し（「3 つの場合の分岐」）、`sym` の決まり方（「対称系と非対称系」） |
 | MR frontistr_documents!125 | SA_MaxLevels に 1 を指定したときの扱いを書く（<https://gitlab.com/FrontISTR-Commons/frontistr_documents/-/merge_requests/125>） | マニュアルの `SA_MaxLevels` の説明（「停止の条件」） |
