@@ -33,6 +33,7 @@ foreach(case data_line solver_twice parameters unknown_card static_frequency fre
     expansion_zero dynamic_warnings dynamic_alpha dynamic_relative dynamic_time static_dynamic
     dynamic_steps dynamic_later damping_twice damping_before_material damping_material_twice damping_structural
     damping_explicit static_dynamic_cards velocity_static boundary_type velocity_op_new op_new_after_velocity
+    boundary_user boundary_submodel
     velocity_input velocity_dof temperature_dynamic dynamic_no_step dynamic_after_end_step
     displacement_dynamic displacement_dynamic_model displacement_dynamic_amplitude displacement_dynamic_read
     displacement_dynamic_replaced displacement_explicit absolute_zero
@@ -103,12 +104,33 @@ foreach(case ortho_plane plane_formulation axisym_formulation)
     LABELS unit/input,serial)
 endforeach()
 
-foreach(case heat_conductivity_only)
+foreach(case heat_conductivity_only heat_transfer_cnt heat_transfer_cnt_material)
   add_test(NAME test_serial_unit/input/${case}
     COMMAND ${CMAKE_COMMAND}
       -DPROGRAM=$<TARGET_FILE:fistr1>
       -DINPUT=${FrontISTR_SOURCE_DIR}/tests/feature/analysis/inp/heat_material/heat_material.inp
       -DCNT=${FrontISTR_SOURCE_DIR}/tests/feature/analysis/inp/heat_material/heat_material.cnt
+      -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/${case}
+      -DCASE=${case}
+      -P ${CMAKE_CURRENT_SOURCE_DIR}/check_inp_input.cmake)
+  set_tests_properties(test_serial_unit/input/${case} PROPERTIES
+    LABELS unit/input,serial)
+endforeach()
+
+foreach(case heat_transfer_warnings heat_transfer_no_conductivity heat_transfer_no_density
+    heat_transfer_conductivity_ortho heat_transfer_shell_solid heat_transfer_wedge_flux heat_transfer_face_films
+    heat_transfer_face_amplitudes heat_transfer_frequency heat_transfer_step_ramp heat_transfer_max_increment
+    heat_transfer_outside heat_transfer_static heat_transfer_later_condition heat_transfer_steady_amplitude
+    heat_transfer_later_steady_amplitude heat_transfer_boundary_dof heat_transfer_boundary_new
+    heat_transfer_cflux_dof heat_transfer_undefined_set heat_transfer_film_label heat_transfer_no_stefan_boltzmann
+    heat_transfer_op_new
+    heat_transfer_radiation_amplitude heat_transfer_line heat_transfer_axisymmetric heat_transfer_equation
+    heat_transfer_equation_temperature heat_transfer_names heat_transfer_cflux_amplitudes heat_transfer_parameter
+    heat_transfer_boundary_parameter heat_transfer_constants_parameter heat_transfer_no_absolute_zero)
+  add_test(NAME test_serial_unit/input/${case}
+    COMMAND ${CMAKE_COMMAND}
+      -DPROGRAM=$<TARGET_FILE:fistr1>
+      -DINPUT=${FrontISTR_SOURCE_DIR}/tests/feature/analysis/inp/heat_material/heat_material.inp
       -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/${case}
       -DCASE=${case}
       -P ${CMAKE_CURRENT_SOURCE_DIR}/check_inp_input.cmake)

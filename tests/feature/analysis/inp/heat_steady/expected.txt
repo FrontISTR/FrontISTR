@@ -1,0 +1,19 @@
+# Steady heat conduction of the bars of heat_steady.inp, solutions by hand (L = 1, A = 1, k = 2, T = 0 at x = 0)
+#
+#   BA   two materials, k = 2 and 1, 100 at x = 1    T(1/2) = 100 (1/4) / (1/4 + 1/2)
+#   BB, BC, BE   the flux q at x = 1                 T(1) = q L / k
+#   BD   the body flux Q                             T(1) = Q L^2 / (2 k)
+#   BF1, BG   film of h and Ts                       T(1) = h Ts / (h + k / L)
+#   BH, BI    radiation of the emissivity e and Ts   k T / L = e s ((Ts - T0)^4 - (T - T0)^4)
+#             (the root by the bisection, s = 5.669e-08, T0 = -273.15)
+#
+# variant  step  item         at        reference  tolerance
+*          1     TEMPERATURE  0.5,0,0   33.33333333  1.0e-5
+*          1     TEMPERATURE  1,2,0     5.0  1.0e-6
+*          1     TEMPERATURE  1,4,0     5.0  1.0e-6
+*          1     TEMPERATURE  1,6,0     2.5  1.0e-6
+*          1     TEMPERATURE  1,8,0     -5.0  1.0e-6
+*          1     TEMPERATURE  1,10,0    66.66666667  1.0e-5
+*          1     TEMPERATURE  1,12,0    50.0  1.0e-5
+*          1     TEMPERATURE  1,14,0    994.652592  1.0e-3
+*          1     TEMPERATURE  1,16,0    480.950415  1.0e-3

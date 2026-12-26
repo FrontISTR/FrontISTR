@@ -1,0 +1,51 @@
+**
+** Two steps of a heat analysis read from this inp file alone: a transient step of two fixed increments (DIRECT), and
+** a steady step, in which the conditions of the first step stay. A strip of S4 elements of the thickness 0.1 and the
+** length 1 in x has the temperature 0 and 100 at its ends, and the flux 10 on its side SPOS.
+**
+*NODE, NSET=NALL
+1, 0, 0.0, 0.0
+2, 0.2, 0.0, 0.0
+3, 0.4, 0.0, 0.0
+4, 0.6, 0.0, 0.0
+5, 0.8, 0.0, 0.0
+6, 1, 0.0, 0.0
+7, 0, 1.0, 0.0
+8, 0.2, 1.0, 0.0
+9, 0.4, 1.0, 0.0
+10, 0.6, 1.0, 0.0
+11, 0.8, 1.0, 0.0
+12, 1, 1.0, 0.0
+*ELEMENT, TYPE=S4, ELSET=EALL
+1, 1, 2, 8, 7
+2, 2, 3, 9, 8
+3, 3, 4, 10, 9
+4, 4, 5, 11, 10
+5, 5, 6, 12, 11
+*NSET, NSET=LEFT
+1, 7
+*NSET, NSET=RIGHT
+6, 12
+*MATERIAL, NAME=M1
+*CONDUCTIVITY
+2.
+*DENSITY
+1.
+*SPECIFIC HEAT
+1.
+*SHELL SECTION, ELSET=EALL, MATERIAL=M1
+0.1
+*INITIAL CONDITIONS, TYPE=TEMPERATURE
+NALL, 0.
+*STEP
+*HEAT TRANSFER, DIRECT
+0.005, 0.01
+*BOUNDARY
+LEFT, 11, 11, 0.
+RIGHT, 11, 11, 100.
+*DFLUX
+EALL, SPOS, 10.
+*END STEP
+*STEP
+*HEAT TRANSFER, STEADY STATE
+*END STEP
