@@ -12,6 +12,7 @@ foreach(case embed_smoothing hyperelastic_cauchy contact_algo_augiter contact_al
     dynamic_scheme step_no_grpid boundary_grpid write_frequency
     contact_second_order_slave contact_pair_node_elem embed_pair_node_surf embed_pair_node_elem friction_after_contact
     contact_on_embed_pair embed_on_contact_pair dload_type dload_type_dynamic dload_type_prefix
+    contact_dynamic_alagrange contact_dynamic_no_algo contact_explicit_alagrange embed_dynamic_no_algo
     solver_twice unknown_card unknown_parameter card_after_visual visual_exponent_d
     extra_value unread_data_line unknown_output_item dflux_type film_type radiate_type dynamic_type
     modal_damping_negative modal_damping_range modal_damping_overlap modal_damping_not_freq
