@@ -13,9 +13,9 @@
 !> m_static_LIB_shell_rotation; this module stores and advances the nodal frame state.
 module m_fstr_NodalKinematics
   use m_fstr
-  use m_static_LIB_shell, only: ShellSupportsFiniteRotation, ShellUsesFiniteRotation
-  use m_static_LIB_shell_rotation, only: ShellOrthonormalizeTriad, ShellUpdateTriadWithIncrement, &
-    ShellComposeRotationVector
+  use m_static_LIB_shell, only: ShellSupportsFiniteRotation, ShellUsesFiniteRotation, ShellReferenceTriad
+  use m_static_LIB_shell_rotation, only: ShellIdentityTriad, ShellOrthonormalizeTriad, &
+    ShellUpdateTriadWithIncrement, ShellComposeRotationVector
   implicit none
 
   private
@@ -105,7 +105,7 @@ contains
 
         if( (rotation_mode == 1 .and. ndof >= 6) .or. rotation_mode == 2 ) then
           do j = 1, shell_nnode
-            call fstr_reference_shell_triad( triad_etype, shell_nnode, ecoord(1:3, 1:shell_nnode), j, triad )
+            call ShellReferenceTriad( triad_etype, shell_nnode, ecoord(1:3, 1:shell_nnode), j, triad )
             node_id = hecMESH%elem_node_item(iiS+node_offset+j)
             if( node_id <= 0 .or. node_id > hecMESH%n_node ) cycle
             if( fstrSOLID%shell_rot_state(node_id) /= 0 ) cycle
@@ -126,7 +126,7 @@ contains
       director(1:3) = director_sum(1:3, node_id)
       normv = dsqrt( dot_product( director(1:3), director(1:3) ) )
       if( normv <= 1.0D-14 ) then
-        call fstr_set_identity_triad( triad )
+        call ShellIdentityTriad( triad )
         call fstr_store_shell_triad_node( fstrSOLID, node_id, triad, node_mode(node_id) )
         cycle
       endif
@@ -145,7 +145,7 @@ contains
       endif
       tangent(1:3) = tangent(1:3)/normv
 
-      call fstr_set_identity_triad( trial )
+      call ShellIdentityTriad( trial )
       trial(1:3, 1) = tangent(1:3)
       trial(1:3, 3) = director(1:3)
       call ShellOrthonormalizeTriad( trial, triad )
@@ -311,82 +311,6 @@ contains
     end do
 
   end subroutine fstr_commit_solution_increment
-
-  ! ---------------------------------------------------------------------------
-  ! Private helpers: reference-frame construction at element nodes.
-  ! ---------------------------------------------------------------------------
-
-  subroutine fstr_set_identity_triad( triad )
-    implicit none
-
-    real(kind=kreal), intent(out) :: triad(3, 3)
-
-    triad(:, :) = 0.0D0
-    triad(1, 1) = 1.0D0
-    triad(2, 2) = 1.0D0
-    triad(3, 3) = 1.0D0
-
-  end subroutine fstr_set_identity_triad
-
-  !> Reference nodal frame at a MITC3/MITC4/MITC9 node: e3 from the surface
-  !> normal (g1 x g2), e2 = e3 x e0, e1 = e2 x e3, then orthonormalized.
-  subroutine fstr_reference_shell_triad( etype, nn, ecoord, inode, triad )
-    use elementInfo, only: fe_mitc3_shell, fe_mitc4_shell, fe_mitc9_shell, getShapeDeriv, getNodalNaturalCoord
-    implicit none
-
-    integer(kind=kint), intent(in) :: etype
-    integer(kind=kint), intent(in) :: nn
-    integer(kind=kint), intent(in) :: inode
-    real(kind=kreal), intent(in)  :: ecoord(3, nn)
-    real(kind=kreal), intent(out) :: triad(3, 3)
-
-    real(kind=kreal) :: center(2), nncoord(nn, 2), shapederiv(nn, 2)
-    real(kind=kreal) :: g1(3), g2(3), e0(3), trial(3, 3), normv
-    integer(kind=kint) :: i
-
-    call fstr_set_identity_triad( trial )
-    if( .not. ((etype == fe_mitc3_shell .and. nn == 3) .or. &
-        (etype == fe_mitc4_shell .and. nn == 4) .or. &
-        (etype == fe_mitc9_shell .and. nn == 9)) .or. &
-        inode < 1 .or. inode > nn ) then
-      triad(1:3, 1:3) = trial(1:3, 1:3)
-      return
-    endif
-
-    center = 0.0D0
-    if( etype == fe_mitc3_shell ) center = 1.0D0/3.0D0
-    call getShapeDeriv( etype, center, shapederiv )
-    e0(1:3) = 0.0D0
-    do i = 1, nn
-      e0(1:3) = e0(1:3) + shapederiv(i, 1)*ecoord(1:3, i)
-    end do
-
-    call getNodalNaturalCoord( etype, nncoord )
-    call getShapeDeriv( etype, nncoord(inode, 1:2), shapederiv )
-    g1(1:3) = 0.0D0
-    g2(1:3) = 0.0D0
-    do i = 1, nn
-      g1(1:3) = g1(1:3) + shapederiv(i, 1)*ecoord(1:3, i)
-      g2(1:3) = g2(1:3) + shapederiv(i, 2)*ecoord(1:3, i)
-    end do
-
-    trial(1, 3) = g1(2)*g2(3) - g1(3)*g2(2)
-    trial(2, 3) = g1(3)*g2(1) - g1(1)*g2(3)
-    trial(3, 3) = g1(1)*g2(2) - g1(2)*g2(1)
-
-    trial(1, 2) = trial(2, 3)*e0(3) - trial(3, 3)*e0(2)
-    trial(2, 2) = trial(3, 3)*e0(1) - trial(1, 3)*e0(3)
-    trial(3, 2) = trial(1, 3)*e0(2) - trial(2, 3)*e0(1)
-    normv = dsqrt( dot_product( trial(1:3, 2), trial(1:3, 2) ) )
-    if( normv > 1.0D-14 ) trial(1:3, 2) = trial(1:3, 2)/normv
-
-    trial(1, 1) = trial(2, 2)*trial(3, 3) - trial(3, 2)*trial(2, 3)
-    trial(2, 1) = trial(3, 2)*trial(1, 3) - trial(1, 2)*trial(3, 3)
-    trial(3, 1) = trial(1, 2)*trial(2, 3) - trial(2, 2)*trial(1, 3)
-
-    call ShellOrthonormalizeTriad( trial, triad )
-
-  end subroutine fstr_reference_shell_triad
 
   !> Store the reference frame into all rotation-state arrays for a fresh node.
   subroutine fstr_store_shell_triad_node( fstrSOLID, node_id, triad, mode )

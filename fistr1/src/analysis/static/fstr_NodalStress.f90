@@ -1372,7 +1372,7 @@ contains
             &     fstrSOLID%sections(isect)%kappa )
           call ElementalStress_Beam( fstrSOLID%elements(icel)%gausses, estrain, estress, enqm )
           fstrSOLID%ENQM(icel*12-11:icel*12) = enqm(1:12)
-        else if( fstr_uses_plane_stress_j2_shell(ic_type, nn, fstrSOLID%elements(icel)%gausses(1)%pMaterial) ) then
+        else if( ShellUsesPlaneStressJ2(ic_type, nn, fstrSOLID%elements(icel)%gausses(1)%pMaterial) ) then
           ntot_lyr = fstrSOLID%elements(icel)%shell_nlayer
           call NodalStress_ShellJ2(fstrSOLID%elements(icel), nn, fstrSOLID, icel, nodLOCAL, &
             ndstrain(1:nn,1:6), ndstress(1:nn,1:6), estrain, estress)

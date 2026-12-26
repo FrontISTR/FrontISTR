@@ -1185,6 +1185,7 @@ contains
 
   subroutine fstr_check_shell_j2_inputs(hecMESH, fstrSOLID, fstrPARAM)
     use m_ElastoPlastic, only: checkPlaneStressJ2Material, PlaneStressJ2ErrorMessage
+    use m_static_LIB_shell, only: ShellUsesPlaneStressJ2
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     type(hecmwST_local_mesh), intent(in) :: hecMESH
     type(fstr_solid), intent(in) :: fstrSOLID
@@ -1205,7 +1206,7 @@ contains
       call checkPlaneStressJ2Material(material, ierr)
       if( ierr /= 0 ) then
         message = PlaneStressJ2ErrorMessage(ierr)
-      else if( .not.fstr_uses_plane_stress_j2_shell(741, nn, material) ) then
+      else if( .not.ShellUsesPlaneStressJ2(741, nn, material) ) then
         message = 'Elastoplastic MITC4 shells require INFINITESIMAL material kinematics'
       else if( fstrPARAM%solution_type /= kstSTATIC .or. .not.fstrPARAM%nlgeom ) then
         message = 'Elastoplastic MITC4 shells require !SOLUTION, TYPE=STATIC, NONLINEAR'
