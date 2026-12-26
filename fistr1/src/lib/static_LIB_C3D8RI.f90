@@ -4,63 +4,27 @@
 !-------------------------------------------------------------------------------
 !> \brief  Uniform strain, reduced integration of the 8 node hexahedron (FORM361=RI).
 !>
-!> STF_C3D8RI, UPDATE_C3D8RI and TLOAD_C3D8RI are written as STF_C3, UPDATE_C3 and
-!> TLOAD_C3 on the single point of the rule. They differ in two places only:
-!> getMeanDeriv replaces getGlobalDeriv, and the hourglass control is added after
-!> the loop of the points.
+!> STF_C3, UPDATE_C3 and TLOAD_C3 take the single point of the rule from the size of
+!> gausses, and use getMeanDeriv in the place of getGlobalDeriv on it. The routines of
+!> this module add the hourglass control. The thermal load has none, and is TLOAD_C3.
 module m_static_LIB_C3D8RI
 
   use hecmw, only : kint, kreal
-  use elementInfo
-  use m_static_LIB_3d, only: Cal_Bmat_C3, Add_Bmat_TL_C3, Add_Stiff_C3, Update_Stress3D, Cal_Thermal_expansion_C3
+  use mMechGauss
+  use m_static_LIB_3d, only: STF_C3, UPDATE_C3
   use m_static_LIB_hourglass
 
   implicit none
 
   private
-  public :: STF_C3D8RI, UPDATE_C3D8RI, TLOAD_C3D8RI
+  public :: STF_C3D8RI, UPDATE_C3D8RI
 
 contains
-
-  !> Counterpart of getGlobalDeriv for the uniform strain: the gradient of the shape
-  !> functions on the configuration elem and the Jacobian determinant of the point.
-  !> The mean gradient g0 over ecoord is mapped with F = I + sum_I (elem_I - ecoord_I) g0_I,
-  !> and the weight of the point times det is the volume V0 det F.
-  subroutine getMeanDeriv( etype, nn, ecoord, elem, det, gderiv )
-    use Quadrature, only: weight3d1
-    use m_utilities, only: Determinant33, calInverse
-
-    integer(kind=kint), intent(in) :: etype, nn
-    real(kind=kreal), intent(in)   :: ecoord(3,nn), elem(3,nn)
-    real(kind=kreal), intent(out)  :: det, gderiv(nn,3)
-
-    real(kind=kreal)   :: V0, g0(nn,3), F(3,3), detF
-    integer(kind=kint) :: i
-
-    call mean_gradient( etype, nn, 3, ecoord, V0, g0 )
-    F = matmul( elem-ecoord, g0 )
-    do i = 1, 3
-      F(i,i) = F(i,i) + 1.d0
-    enddo
-    detF = Determinant33( F )
-    if( detF == 0.d0 ) stop "Error in C3D8RI: the deformation gradient is singular"
-    call calInverse( 3, F )
-    gderiv = matmul( g0, F )
-    det = V0*detF/weight3d1(1)
-  end subroutine getMeanDeriv
 
   !> Tangent stiffness: STF_C3 on the single point, with the hourglass stiffness.
   subroutine STF_C3D8RI                                            &
       (etype, nn, ecoord, gausses, stiff, cdsys_ID, coords, &
       time, tincr, u ,temperature, hg_shear)
-    !----------------------------------------------------------------------*
-
-    use m_fstr, only: tSolidQuad, fstr_get_solid_quad
-    use mMechGauss
-    use m_MatMatrix
-    use m_common_struct
-
-    !---------------------------------------------------------------------
 
     integer(kind=kint), intent(in)  :: etype                  !< element type
     integer(kind=kint), intent(in)  :: nn                     !< number of elemental nodes
@@ -75,59 +39,8 @@ contains
     real(kind=kreal), intent(in), optional :: u(:,:)          !< nodal displacement
     real(kind=kreal), intent(in)    :: hg_shear               !< initial shear modulus
 
-    !---------------------------------------------------------------------
-
-    type(tSolidQuad) :: quad
-    integer(kind=kint) :: flag
-    integer(kind=kint), parameter :: ndof = 3
-    real(kind=kreal) :: D(6, 6), B(6, NDOF*nn)
-    real(kind=kreal) :: gderiv(nn, 3)
-    real(kind=kreal) :: det, wg
-    integer(kind=kint) :: LX, serr
-    real(kind=kreal) :: temp, naturalCoord(3)
-    real(kind=kreal) :: spfunc(nn), gdispderiv(3, 3)
-    real(kind=kreal) :: coordsys(3, 3), elem(3, nn)
-
-    !---------------------------------------------------------------------
-
-    stiff(:, :) = 0.0D0
-    ! we suppose the same material type in the element
-    flag = gausses(1)%pMaterial%nlgeom_flag
-    if( .not. present(u) ) flag = INFINITESIMAL    ! enforce to infinitesimal deformation analysis
-    elem(:, :) = ecoord(:, :)
-    if( flag == UPDATELAG ) elem(:, :) = ecoord(:, :)+u(:, :)
-
-    call fstr_get_solid_quad( etype, size(gausses, kind=kint), quad )
-    do LX = 1, quad%npoints
-
-      naturalCoord(:) = quad%points(:, LX)
-      call getMeanDeriv(etype, nn, ecoord, elem, det, gderiv)
-
-      if( cdsys_ID > 0 ) then
-        call set_localcoordsys( coords, g_LocalCoordSys(cdsys_ID), coordsys(:, :), serr )
-        if( serr == -1 ) stop "Fail to setup local coordinate"
-        if( serr == -2 ) then
-          !$omp critical
-          write(*, *) "WARNING! Cannot setup local coordinate, it is modified automatically"
-          !$omp end critical
-        end if
-      end if
-
-      call getShapeFunc(etype, naturalcoord, spfunc)
-      temp = dot_product(temperature, spfunc)
-      call MatlMatrix( gausses(LX), D3, D, time, tincr, coordsys, temp )
-
-      wg = quad%weights(LX)*det
-      call Cal_Bmat_C3( nn, gderiv, B )
-      if( flag == TOTALLAG ) then
-        gdispderiv(1:ndof, 1:ndof) = matmul( u(1:ndof, 1:nn), gderiv(1:nn, 1:ndof) )
-        call Add_Bmat_TL_C3( nn, gderiv, gdispderiv, B )
-      end if
-      call Add_Stiff_C3( flag, nn, gderiv, B, D, gausses(LX)%stress, wg, stiff )
-
-    enddo ! gauss loop
-
-    call add_hourglass_stiffness( etype, nn, ndof, ecoord, 1.d0, hg_shear, stiff )
+    call STF_C3( etype, nn, ecoord, gausses, stiff, cdsys_ID, coords, time, tincr, u, temperature )
+    call add_hourglass_stiffness( etype, nn, 3, ecoord, 1.d0, hg_shear, stiff )
 
   end subroutine STF_C3D8RI
 
@@ -135,14 +48,6 @@ contains
   subroutine UPDATE_C3D8RI                                   &
       (etype,nn,ecoord, u, ddu, cdsys_ID, coords, qf, &
       gausses, time, tincr, TT, T0, TN, reftemp, hg_shear)
-    !---------------------------------------------------------------------*
-
-    use m_fstr
-    use mMaterial
-    use mMechGauss
-    use m_MatMatrix
-    use m_ElastoPlastic
-    use m_utilities
 
     integer(kind=kint), intent(in)    :: etype         !< \param [in] element type
     integer(kind=kint), intent(in)    :: nn            !< \param [in] number of elemental nodes
@@ -161,219 +66,9 @@ contains
     real(kind=kreal), intent(in)      :: reftemp  !< reference temperature
     real(kind=kreal), intent(in)      :: hg_shear !< initial shear modulus
 
-    ! LOCAL VARIABLES
-    type(tSolidQuad)   :: quad
-    integer(kind=kint) :: flag
-    integer(kind=kint), parameter :: ndof = 3
-    real(kind=kreal)   :: B(6,ndof*nn), spfunc(nn), ina(1)
-    real(kind=kreal)   :: gderiv(nn,3), gderiv1(nn,3), gdispderiv(3,3), F(3,3), det, det1, WG, ttc, tt0, ttn
-    integer(kind=kint) :: LX, serr
-    real(kind=kreal)   :: naturalCoord(3), rot(3,3), EPSTH(6)
-    real(kind=kreal)   :: totaldisp(3,nn), elem(3,nn), elem1(3,nn), coordsys(3,3)
-    real(kind=kreal)   :: dstrain(6)
-    real(kind=kreal)   :: alpo(3)
-    logical            :: ierr, matlaniso
-
-    qf(:) = 0.0D0
-    ! we suppose the same material type in the element
-    flag = gausses(1)%pMaterial%nlgeom_flag
-    elem(:,:) = ecoord(:,:)
-    totaldisp(:,:) = u(:,:)+ ddu(:,:)
-    if( flag == UPDATELAG ) then
-      elem(:,:) = (0.5D0*ddu(:,:)+u(:,:) ) +ecoord(:,:)
-      elem1(:,:) = (ddu(:,:)+u(:,:) ) +ecoord(:,:)
-      ! elem = elem1
-      totaldisp(:,:) = ddu(:,:)
-    end if
-
-    matlaniso = .FALSE.
-    ina = TT(1)
-    call fetch_TableData( MC_ORTHOEXP, gausses(1)%pMaterial%dict, alpo(:), ierr, ina )
-    if( .not. ierr ) matlaniso = .true.
-
-    call fstr_get_solid_quad( etype, size(gausses, kind=kint), quad )
-    do LX = 1, quad%npoints
-
-      naturalCoord(:) = quad%points(:, LX)
-      call getMeanDeriv(etype, nn, ecoord, elem, det, gderiv)
-
-      if( cdsys_ID > 0 ) then
-        call set_localcoordsys( coords, g_LocalCoordSys(cdsys_ID), coordsys(:,:), serr )
-        if( serr == -1 ) stop "Fail to setup local coordinate"
-        if( serr == -2 ) then
-          !$omp critical
-          write(*, *) "WARNING! Cannot setup local coordinate, it is modified automatically"
-          !$omp end critical
-        end if
-      end if
-
-      ! ========================================================
-      ! UPDATE STRAIN and STRESS
-      ! ========================================================
-
-      ! Thermal Strain
-      EPSTH = 0.0D0
-      call getShapeFunc(etype, naturalcoord, spfunc)
-      ttc = dot_product(TT, spfunc)
-      tt0 = dot_product(T0, spfunc)
-      ttn = dot_product(TN, spfunc)
-      call Cal_Thermal_expansion_C3( tt0, ttc, reftemp, gausses(LX)%pMaterial, coordsys, matlaniso, EPSTH )
-
-      ! Update strain
-      ! Small strain
-      gdispderiv(1:ndof, 1:ndof) = matmul( totaldisp(1:ndof, 1:nn), gderiv(1:nn, 1:ndof) )
-      dstrain(1) = gdispderiv(1, 1)
-      dstrain(2) = gdispderiv(2, 2)
-      dstrain(3) = gdispderiv(3, 3)
-      dstrain(4) = ( gdispderiv(1, 2)+gdispderiv(2, 1) )
-      dstrain(5) = ( gdispderiv(2, 3)+gdispderiv(3, 2) )
-      dstrain(6) = ( gdispderiv(3, 1)+gdispderiv(1, 3) )
-      dstrain(:) = dstrain(:)-EPSTH(:)   ! alright?
-
-      F(1:3,1:3) = 0.d0; F(1,1)=1.d0; F(2,2)=1.d0; F(3,3)=1.d0; !deformation gradient
-      if( flag == INFINITESIMAL ) then
-        gausses(LX)%strain(1:6) = dstrain(1:6)+EPSTH(1:6)
-
-      else if( flag == TOTALLAG ) then
-        ! Green-Lagrange strain
-        dstrain(1) = dstrain(1)+0.5d0*dot_product( gdispderiv(:, 1), gdispderiv(:, 1) )
-        dstrain(2) = dstrain(2)+0.5d0*dot_product( gdispderiv(:, 2), gdispderiv(:, 2) )
-        dstrain(3) = dstrain(3)+0.5d0*dot_product( gdispderiv(:, 3), gdispderiv(:, 3) )
-        dstrain(4) = dstrain(4)+( gdispderiv(1, 1)*gdispderiv(1, 2)                                     &
-          +gdispderiv(2, 1)*gdispderiv(2, 2)+gdispderiv(3, 1)*gdispderiv(3, 2) )
-        dstrain(5) = dstrain(5)+( gdispderiv(1, 2)*gdispderiv(1, 3)                                     &
-          +gdispderiv(2, 2)*gdispderiv(2, 3)+gdispderiv(3, 2)*gdispderiv(3, 3) )
-        dstrain(6) = dstrain(6)+( gdispderiv(1, 1)*gdispderiv(1, 3)                                     &
-          +gdispderiv(2, 1)*gdispderiv(2, 3)+gdispderiv(3, 1)*gdispderiv(3, 3) )
-
-        gausses(LX)%strain(1:6) = dstrain(1:6)+EPSTH(:)
-        F(1:3,1:3) = F(1:3,1:3) + gdispderiv(1:3,1:3)
-
-      else if( flag == UPDATELAG ) then
-        rot = 0.0D0
-        rot(1, 2)= 0.5d0*(gdispderiv(1, 2)-gdispderiv(2, 1) );  rot(2, 1) = -rot(1, 2)
-        rot(2, 3)= 0.5d0*(gdispderiv(2, 3)-gdispderiv(3, 2) );  rot(3, 2) = -rot(2, 3)
-        rot(1, 3)= 0.5d0*(gdispderiv(1, 3)-gdispderiv(3, 1) );  rot(3, 1) = -rot(1, 3)
-
-        gausses(LX)%strain(1:6) = gausses(LX)%strain_bak(1:6)+dstrain(1:6)+EPSTH(:)
-
-        call getMeanDeriv(etype, nn, ecoord, ecoord, det1, gderiv1)
-        F(1:3,1:3) = F(1:3,1:3) + matmul( u(1:ndof, 1:nn)+ddu(1:ndof, 1:nn), gderiv1(1:nn, 1:ndof) )
-
-      end if
-
-      ! Update stress
-      call Update_Stress3D( flag, gausses(LX), rot, dstrain, F, coordsys, time, tincr, ttc, tt0, ttn )
-
-      ! ========================================================
-      ! calculate the internal force ( equivalent nodal force )
-      ! ========================================================
-      if( flag == UPDATELAG ) call getMeanDeriv(etype, nn, ecoord, elem1, det, gderiv)
-      call Cal_Bmat_C3( nn, gderiv, B )
-      if( flag == TOTALLAG ) call Add_Bmat_TL_C3( nn, gderiv, gdispderiv, B )
-
-      ! calculate the Internal Force
-      WG=quad%weights(LX)*DET
-      qf(1:nn*ndof)                                                          &
-        = qf(1:nn*ndof)+matmul( gausses(LX)%stress(1:6), B(1:6,1:nn*ndof) )*WG
-
-      ! integrate strain energy
-      gausses(LX)%strain_energy = gausses(LX)%strain_energy*WG
-    end do
-
-    call add_hourglass_force( etype, nn, ndof, ecoord, 1.d0, hg_shear, u+ddu, qf )
+    call UPDATE_C3( etype, nn, ecoord, u, ddu, cdsys_ID, coords, qf, gausses, time, tincr, TT, T0, TN, reftemp )
+    call add_hourglass_force( etype, nn, 3, ecoord, 1.d0, hg_shear, u+ddu, qf )
 
   end subroutine UPDATE_C3D8RI
-
-  !> Equivalent nodal force of the thermal strain: TLOAD_C3 on the single point.
-  subroutine TLOAD_C3D8RI                             &
-      (etype, nn, XX, YY, ZZ, TT, T0, reftemp, gausses, &
-      VECT, cdsys_ID, coords)
-    !----------------------------------------------------------------------*
-
-    use m_fstr
-    use mMechGauss
-    use m_MatMatrix
-    use m_utilities
-
-    !---------------------------------------------------------------------
-
-    integer(kind=kint), parameter   :: ndof = 3
-    integer(kind=kint), intent(in)  :: etype, nn
-    type(tGaussStatus), intent(in)  :: gausses(:)             !< status of quadrature points
-    real(kind=kreal), intent(in)    :: XX(nn), YY(nn), ZZ(nn)
-    real(kind=kreal), intent(in)    :: TT(nn),T0(nn)
-    real(kind=kreal), intent(in)    :: reftemp
-    real(kind=kreal), intent(out)   :: VECT(nn*NDOF)
-    integer(kind=kint), intent(in)  :: cdsys_ID
-    real(kind=kreal), intent(inout) :: coords(3, 3)           !< variables to define material coordinate system
-
-    !---------------------------------------------------------------------
-
-    type(tSolidQuad) :: quad
-    real(kind=kreal) :: D(6, 6), B(6, ndof*nn)
-    real(kind=kreal) :: det, ecoord(3, nn)
-    integer(kind=kint) :: LX, serr
-    real(kind=kreal) :: EPSTH(6),SGM(6), H(nn), alpo(3), coordsys(3, 3)
-    real(kind=kreal) :: naturalcoord(3), gderiv(nn, 3)
-    real(kind=kreal) :: wg, ina(1)
-    real(kind=kreal) :: TEMPC, TEMP0
-    logical :: ierr, matlaniso
-
-    !---------------------------------------------------------------------
-
-    matlaniso = .FALSE.
-
-    if( cdsys_ID > 0 ) then   ! cannot define aniso expansion when no local coord defined
-      ina = TT(1)
-      call fetch_TableData( MC_ORTHOEXP, gausses(1)%pMaterial%dict, alpo(:), ierr, ina )
-      if( .not. ierr ) matlaniso = .TRUE.
-    end if
-
-    VECT(:) = 0.0D0
-
-    ecoord(1, :) = XX(:)
-    ecoord(2, :) = YY(:)
-    ecoord(3, :) = ZZ(:)
-
-    ! LOOP FOR INTEGRATION POINTS
-    call fstr_get_solid_quad( etype, size(gausses, kind=kint), quad )
-    do LX = 1, quad%npoints
-
-      naturalCoord(:) = quad%points(:, LX)
-      call getShapeFunc( ETYPE, naturalcoord, H(1:nn) )
-      call getMeanDeriv( etype, nn, ecoord, ecoord, det, gderiv )
-
-      if( cdsys_ID > 0 ) then
-        call set_localcoordsys( coords, g_LocalCoordSys(cdsys_ID), coordsys, serr )
-        if( serr == -1 ) stop "Fail to setup local coordinate"
-        if( serr == -2 ) then
-          write(*, *) "WARNING! Cannot setup local coordinate, it is modified automatically"
-        end if
-      end if
-
-      ! WEIGHT VALUE AT GAUSSIAN POINT
-      wg = quad%weights(LX)*det
-      call Cal_Bmat_C3( nn, gderiv, B )
-
-      TEMPC = dot_product( H(1:nn), TT(1:nn) )
-      TEMP0 = dot_product( H(1:nn), T0(1:nn) )
-
-      call MatlMatrix( gausses(LX), D3, D, 1.d0, 0.0D0, coordsys, tempc )
-
-      call Cal_Thermal_expansion_C3( TEMP0, TEMPC, reftemp, gausses(LX)%pMaterial, coordsys, matlaniso, EPSTH )
-
-      !**
-      !** SET SGM  {s}=[D]{e}
-      !**
-      SGM(:) = matmul( D(:, :), EPSTH(:) )
-      !**
-      !** CALCULATE LOAD {F}=[B]T{e}
-      !**
-      VECT(1:nn*NDOF) = VECT(1:nn*NDOF)+matmul( SGM(:),B(:, :) )*wg
-
-    end do
-
-  end subroutine TLOAD_C3D8RI
 
 end module m_static_LIB_C3D8RI

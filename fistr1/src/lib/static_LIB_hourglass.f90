@@ -17,7 +17,7 @@ module m_static_LIB_hourglass
   implicit none
 
   private
-  public :: mean_gradient, hourglass_shear_modulus
+  public :: getMeanDeriv, hourglass_shear_modulus
   public :: add_hourglass_stiffness, add_hourglass_force
 
   real(kind=kreal), parameter :: hourglass_ratio = 0.005d0
@@ -48,6 +48,33 @@ contains
     enddo
     gbar = gbar/volume
   end subroutine mean_gradient
+
+  !> Counterpart of getGlobalDeriv for the uniform strain of 361: the gradient of the shape
+  !> functions on the configuration elem and the Jacobian determinant of the point.
+  !> The mean gradient g0 over ecoord is mapped with F = I + sum_I (elem_I - ecoord_I) g0_I,
+  !> and the weight of the point times det is the volume V0 det F.
+  subroutine getMeanDeriv( etype, nn, ecoord, elem, det, gderiv )
+    use Quadrature, only: weight3d1
+    use m_utilities, only: Determinant33, calInverse
+
+    integer(kind=kint), intent(in) :: etype, nn
+    real(kind=kreal), intent(in)   :: ecoord(3,nn), elem(3,nn)
+    real(kind=kreal), intent(out)  :: det, gderiv(nn,3)
+
+    real(kind=kreal)   :: V0, g0(nn,3), F(3,3), detF
+    integer(kind=kint) :: i
+
+    call mean_gradient( etype, nn, 3, ecoord, V0, g0 )
+    F = matmul( elem-ecoord, g0 )
+    do i = 1, 3
+      F(i,i) = F(i,i) + 1.d0
+    enddo
+    detF = Determinant33( F )
+    if( detF == 0.d0 ) stop "Error in C3D8RI: the deformation gradient is singular"
+    call calInverse( 3, F )
+    gderiv = matmul( g0, F )
+    det = V0*detF/weight3d1(1)
+  end subroutine getMeanDeriv
 
   !> Shear modulus of the undeformed, unyielded material at the given temperature.
   real(kind=kreal) function hourglass_shear_modulus( material, temperature )

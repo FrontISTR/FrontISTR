@@ -39,6 +39,27 @@ contains
 
   end subroutine
 
+  !> Derivative of the shape functions on the configuration elem, and the Jacobian determinant of the point.
+  !> STF_C3, UPDATE_C3 and TLOAD_C3 also serve FORM361=RI, whose single point takes the mean over the element.
+  !> They call this routine so that the condition of FORM361=RI is not repeated in them
+  subroutine Cal_Gderiv_C3( etype, nn, npoints, naturalcoord, ecoord, elem, det, gderiv )
+    use m_static_LIB_hourglass, only: getMeanDeriv
+    integer(kind=kint), intent(in) :: etype            !< element type
+    integer(kind=kint), intent(in) :: nn               !< number of elemental nodes
+    integer(kind=kint), intent(in) :: npoints          !< number of quadrature points of the element
+    real(kind=kreal), intent(in)   :: naturalcoord(3)
+    real(kind=kreal), intent(in)   :: ecoord(3, nn)    !< coordinates of elemental nodes
+    real(kind=kreal), intent(in)   :: elem(3, nn)      !< coordinates on the configuration
+    real(kind=kreal), intent(out)  :: det
+    real(kind=kreal), intent(out)  :: gderiv(nn, 3)
+
+    if( etype == fe_hex8n .and. npoints == 1 ) then
+      call getMeanDeriv( etype, nn, ecoord, elem, det, gderiv )
+    else
+      call getGlobalDeriv( etype, nn, naturalcoord, elem, det, gderiv )
+    end if
+  end subroutine Cal_Gderiv_C3
+
   !> B matrix of the linear strain
   subroutine Cal_Bmat_C3( nn, gderiv, B )
     integer(kind=kint), intent(in) :: nn             !< number of nodes, including the incompatible modes if any
@@ -225,7 +246,7 @@ contains
     do LX = 1, quad%npoints
 
       naturalCoord(:) = quad%points(:, LX)
-      call getGlobalDeriv(etype, nn, naturalcoord, elem, det, gderiv)
+      call Cal_Gderiv_C3( etype, nn, quad%npoints, naturalcoord, ecoord, elem, det, gderiv )
 
       if( cdsys_ID > 0 ) then
         call set_localcoordsys( coords, g_LocalCoordSys(cdsys_ID), coordsys(:, :), serr )
@@ -485,7 +506,7 @@ contains
 
       naturalCoord(:) = quad%points(:, LX)
       call getShapeFunc( ETYPE, naturalcoord, H(1:nn) )
-      call getGlobalDeriv( etype, nn, naturalcoord, ecoord, det, gderiv )
+      call Cal_Gderiv_C3( etype, nn, quad%npoints, naturalcoord, ecoord, ecoord, det, gderiv )
 
       if( cdsys_ID > 0 ) then
         call set_localcoordsys( coords, g_LocalCoordSys(cdsys_ID), coordsys, serr )
@@ -878,7 +899,7 @@ contains
     do LX = 1, quad%npoints
 
       naturalCoord(:) = quad%points(:, LX)
-      call getGlobalDeriv(etype, nn, naturalcoord, elem, det, gderiv)
+      call Cal_Gderiv_C3( etype, nn, quad%npoints, naturalcoord, ecoord, elem, det, gderiv )
 
       if( cdsys_ID > 0 ) then
         call set_localcoordsys( coords, g_LocalCoordSys(cdsys_ID), coordsys(:,:), serr )
@@ -940,7 +961,7 @@ contains
 
         gausses(LX)%strain(1:6) = gausses(LX)%strain_bak(1:6)+dstrain(1:6)+EPSTH(:)
 
-        call getGlobalDeriv(etype, nn, naturalcoord, ecoord, det1, gderiv1)
+        call Cal_Gderiv_C3( etype, nn, quad%npoints, naturalcoord, ecoord, ecoord, det1, gderiv1 )
         F(1:3,1:3) = F(1:3,1:3) + matmul( u(1:ndof, 1:nn)+ddu(1:ndof, 1:nn), gderiv1(1:nn, 1:ndof) )
 
       end if
@@ -951,7 +972,7 @@ contains
       ! ========================================================
       ! calculate the internal force ( equivalent nodal force )
       ! ========================================================
-      if( flag == UPDATELAG ) call getGlobalDeriv(etype, nn, naturalcoord, elem1, det, gderiv)
+      if( flag == UPDATELAG ) call Cal_Gderiv_C3( etype, nn, quad%npoints, naturalcoord, ecoord, elem1, det, gderiv )
       call Cal_Bmat_C3( nn, gderiv, B )
       if( flag == TOTALLAG ) call Add_Bmat_TL_C3( nn, gderiv, gdispderiv, B )
 
