@@ -32,6 +32,9 @@ module m_fstr_solid_setup
   use fstr_ctrl_util_f
   implicit none
 
+  private :: fstr_has_finite_rotation_kinematics
+  private :: fstr_mark_finite_rotation_nodes
+
 contains
 
   !> Initializer of structure fstr_solid
@@ -81,8 +84,6 @@ contains
   !> Initializer of structure fstr_solid
   subroutine fstr_solid_alloc( hecMESH, fstrSOLID )
     use m_fstr
-    use m_fstr_FiniteRotationKinematics, only: fstr_has_finite_rotation_kinematics, &
-      fstr_mark_finite_rotation_nodes
     implicit none
     type(hecmwST_local_mesh),target :: hecMESH
     type(fstr_solid)                :: fstrSOLID
@@ -309,6 +310,104 @@ contains
     fstrSOLID%FACTOR(1)=0.d0
   end subroutine fstr_solid_alloc
 
+  !> Return whether any rank has an element computed by the finite-rotation formulation.
+  logical function fstr_has_finite_rotation_kinematics( hecMESH, fstrSOLID )
+    use m_hecmw_comm_f, only: hecmw_allreduce_L1
+    use m_static_LIB_shell, only: ShellSupportsFiniteRotation, ShellUsesFiniteRotation
+    type (hecmwST_local_mesh), intent(in) :: hecMESH
+    type (fstr_solid), intent(in)         :: fstrSOLID
+
+    integer(kind=kint) :: itype, is, iE, ic_type, icel, iiS, nn
+    logical :: local_has_finite_rotation_kinematics
+
+    local_has_finite_rotation_kinematics = .false.
+    if( hecMESH%n_dof >= 3 .and. associated( fstrSOLID%elements ) ) then
+      element_type_loop: do itype = 1, hecMESH%n_elem_type
+        is = hecMESH%elem_type_index(itype-1) + 1
+        iE = hecMESH%elem_type_index(itype)
+        ic_type = hecMESH%elem_type_item(itype)
+        do icel = is, iE
+          iiS = hecMESH%elem_node_index(icel-1)
+          nn = hecMESH%elem_node_index(icel) - iiS
+          if( .not. ShellSupportsFiniteRotation(ic_type, nn) ) cycle
+          if( .not. associated( fstrSOLID%elements(icel)%gausses ) ) cycle
+          if( ShellUsesFiniteRotation( ic_type, nn, &
+              fstrSOLID%elements(icel)%gausses(1)%pMaterial ) ) then
+            local_has_finite_rotation_kinematics = .true.
+            exit element_type_loop
+          endif
+        end do
+      end do element_type_loop
+    endif
+
+    ! Keep allocation and communication paths rank-uniform. Ranks without a
+    ! local finite-rotation shell element must still participate in shell state
+    ! communication when another rank contains one.
+    call hecmw_allreduce_L1( hecMESH, local_has_finite_rotation_kinematics, HECMW_LOR )
+    fstr_has_finite_rotation_kinematics = local_has_finite_rotation_kinematics
+  end function fstr_has_finite_rotation_kinematics
+
+  !> Mark the nodes that have the rotations of the finite-rotation elements: 1 for the nodes with 6 DOF, 2 for the
+  !> nodes that have only the rotations.
+  subroutine fstr_mark_finite_rotation_nodes( hecMESH, fstrSOLID, ndof, shell_node_mode )
+    use elementInfo, only: fe_mitc3_shell, fe_mitc3_shell361, fe_mitc4_shell, fe_mitc4_shell361, fe_mitc9_shell
+    use m_static_LIB_shell, only: ShellSupportsFiniteRotation, ShellUsesFiniteRotation
+    type (hecmwST_local_mesh), intent(in) :: hecMESH
+    type (fstr_solid), intent(in)         :: fstrSOLID
+    integer(kind=kint), intent(in)        :: ndof
+    integer(kind=kint), intent(out)       :: shell_node_mode(:)
+
+    integer(kind=kint) :: itype, is, iE, ic_type, icel, iiS, nn, j, node_id
+    integer(kind=kint) :: node_offset, node_mode, shell_nnode
+
+    shell_node_mode(:) = 0
+    if( ndof < 3 ) return
+    if( .not. associated( fstrSOLID%elements ) ) return
+
+    do itype = 1, hecMESH%n_elem_type
+      is = hecMESH%elem_type_index(itype-1) + 1
+      iE = hecMESH%elem_type_index(itype)
+      ic_type = hecMESH%elem_type_item(itype)
+      if( ic_type == fe_mitc3_shell ) then
+        shell_nnode = 3
+        node_offset = 0
+        node_mode = 1
+      else if( ic_type == fe_mitc3_shell361 ) then
+        shell_nnode = 3
+        node_offset = 3
+        node_mode = 2
+      else if( ic_type == fe_mitc4_shell ) then
+        shell_nnode = 4
+        node_offset = 0
+        node_mode = 1
+      else if( ic_type == fe_mitc4_shell361 ) then
+        shell_nnode = 4
+        node_offset = 4
+        node_mode = 2
+      else if( ic_type == fe_mitc9_shell ) then
+        shell_nnode = 9
+        node_offset = 0
+        node_mode = 1
+      else
+        cycle
+      endif
+      if( node_mode == 1 .and. ndof < 6 ) cycle
+      do icel = is, iE
+        iiS = hecMESH%elem_node_index(icel-1)
+        nn = hecMESH%elem_node_index(icel) - iiS
+        if( .not. ShellSupportsFiniteRotation(ic_type, nn) ) cycle
+        if( .not. associated( fstrSOLID%elements(icel)%gausses ) ) cycle
+        if( .not. ShellUsesFiniteRotation( ic_type, nn, &
+            fstrSOLID%elements(icel)%gausses(1)%pMaterial ) ) cycle
+
+        do j = 1, shell_nnode
+          node_id = hecMESH%elem_node_item(iiS+node_offset+j)
+          if( node_id > 0 .and. node_id <= size(shell_node_mode) ) shell_node_mode(node_id) = node_mode
+        end do
+      end do
+    end do
+  end subroutine fstr_mark_finite_rotation_nodes
+
   subroutine fstr_smoothed_element_init( hecMESH, fstrSOLID )
     type(hecmwST_local_mesh),target :: hecMESH
     type(fstr_solid)                :: fstrSOLID
@@ -394,7 +493,7 @@ contains
   subroutine fstr_element_init( hecMESH, fstrSOLID, solution_type )
     use elementInfo
     use mMechGauss
-    use m_fstr_FiniteRotationKinematics, only: fstr_uses_finite_rotation_kinematics
+    use m_static_LIB_shell, only: ShellUsesFiniteRotation
     use m_static_LIB_hourglass, only: hourglass_shear_modulus
     use m_fstr
     type(hecmwST_local_mesh),target :: hecMESH
@@ -461,7 +560,7 @@ contains
           write(ILOG,'(a,i0,a,i0,a)') ' ###ERROR### : '//j2_points_error//' ', isect, ' (INTEGPOINTS=', nthick, ')'
           call fstr_abort(HECMW_EXIT_MODEL)
         endif
-      else if( fstr_uses_finite_rotation_kinematics(fstrSOLID%elements(i)%etype, nn, fstrSOLID%materials(id)) ) then
+      else if( ShellUsesFiniteRotation(fstrSOLID%elements(i)%etype, nn, fstrSOLID%materials(id)) ) then
         nthick = fstr_shell_num_thickness_points( fstrSOLID%elements(i)%etype )
       endif
       if( nthick > 0 ) call fstr_init_shell_layer_gausses( fstrSOLID%elements(i), ng, &

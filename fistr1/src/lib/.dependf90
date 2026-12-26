@@ -1,6 +1,5 @@
 dynamic_mass.o : dynamic_mass.f90 m_fstr.o 
 eigen_LIB.o : eigen_LIB.f90 dynamic_mass.o solve_LINEQ.o 
-fstr_FiniteRotationKinematics.o : fstr_FiniteRotationKinematics.f90 m_fstr.o
 heat_LIB.o : heat_LIB.f90 heat_LIB_RADIATE.o heat_LIB_FILM.o heat_LIB_DFLUX.o heat_LIB_CAPACITY.o heat_LIB_CONDUCTIVITY.o 
 heat_LIB_CAPACITY.o : heat_LIB_CAPACITY.f90 dynamic_mass.o 
 heat_LIB_CONDUCTIVITY.o : heat_LIB_CONDUCTIVITY.f90 dynamic_mass.o 
@@ -27,4 +26,5 @@ static_LIB_C3D8RI.o : static_LIB_C3D8RI.f90 static_LIB_hourglass.o m_fstr.o stat
 static_LIB_Fbar.o : static_LIB_Fbar.f90 m_fstr.o static_LIB_3d.o m_common_struct.o 
 static_LIB_beam.o : static_LIB_beam.f90 m_fstr.o 
 static_LIB_hourglass.o : static_LIB_hourglass.f90
-static_LIB_shell.o : static_LIB_shell.f90 m_common_struct.o m_fstr.o fstr_FiniteRotationKinematics.o 
+static_LIB_shell.o : static_LIB_shell.f90 m_common_struct.o m_fstr.o static_LIB_shell_rotation.o 
+static_LIB_shell_rotation.o : static_LIB_shell_rotation.f90 
