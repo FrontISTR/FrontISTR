@@ -308,4 +308,54 @@ contains
 
   end subroutine calc_nodalarea_surfelement
 
+  !> Area of the second-order face sid of an element of type etype, shared among the corner nodes of the face:
+  !> the integral of the first-order shape function of the corner, which is the sum of the shape function of the
+  !> corner and half of those of the midside nodes next to it.
+  !> vect(i) is the share of the i-th node of the element, and 0 for the midside nodes and the nodes not on the face.
+  subroutine calc_cornerarea_surfelement( etype, ecoord, sid, vect )
+    integer(kind=kint), intent(in)   :: etype
+    real(kind=kreal), intent(in)     :: ecoord(:,:)
+    integer(kind=kint), intent(in)   :: sid
+    real(kind=kreal), intent(out)    :: vect(:)
+
+    integer(kind=kint), parameter :: NDOF=3
+    integer(kind=kint) :: nod(l_max_surface_node), edge(l_max_surface_node)
+    integer(kind=kint) :: nsur, stype, ltype, ig0, i
+    real(kind=kreal)   :: localcoord(2), normal(3), wg
+    real(kind=kreal)   :: scoord(NDOF,l_max_surface_node), H(l_max_surface_node), area(l_max_surface_node)
+
+    vect(:) = 0.d0
+
+    call getSubFace( etype, sid, stype, nod )
+    nsur = getNumberOfNodes( stype )
+    do i=1,nsur
+      scoord(1:NDOF,i) = ecoord(1:NDOF,nod(i))
+    end do
+
+    area(:) = 0.d0
+    do ig0=1,NumOfQuadPoints( stype )
+      call getQuadPoint( stype, ig0, localcoord(1:2) )
+      call getShapeFunc( stype, localcoord(1:2), H(1:nsur) )
+
+      wg=getWeight( stype, ig0 )
+      ! normal = dx/dr_1 \times dx/dr_2
+      normal(1:3) = SurfaceNormal( stype, nsur, localcoord(1:2), scoord(1:NDOF,1:nsur) )
+      area(1:nsur) = area(1:nsur) + H(1:nsur)*dsqrt(dot_product(normal,normal))*wg
+    enddo
+
+    do i=1,getNumberOfSubface( stype )
+      call getSubFace( stype, i, ltype, edge ) ! edge(1:2): corner nodes, edge(3): midside node
+      vect(nod(edge(1))) = vect(nod(edge(1))) + area(edge(1)) + 0.5d0*area(edge(3))
+      vect(nod(edge(2))) = vect(nod(edge(2))) + 0.5d0*area(edge(3))
+    end do
+
+  end subroutine calc_cornerarea_surfelement
+
+  !> Whether a surface has midside nodes
+  logical function is_second_order_surface( stype )
+    integer(kind=kint), intent(in)   :: stype  !< type of surface element
+
+    is_second_order_surface = ( stype == fe_tri6n .or. stype == fe_tri6nc .or. stype == fe_quad8n )
+  end function is_second_order_surface
+
 end module mSurfElement

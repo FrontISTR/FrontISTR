@@ -51,8 +51,10 @@ module mContact
   public :: initialize_embed_vectors
   public :: setup_contact_elesurf_for_area
   public :: calc_contact_area
+  public :: calc_contact_traction
   public :: fstr_setup_parancon_contactvalue
   public :: update_contact_state_vectors
+  public :: update_midside_contact_state
   public :: fstr_update_contact_state_vectors
   public :: fstr_calc_contact_output_force_exp
 
