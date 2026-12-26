@@ -8,7 +8,7 @@ module m_dynamic_mat_ass_bc_ac
 contains
 
   !C***
-  !> This subroutine set acceleration boundary condition in dynamic analysis
+  !> This subroutine set acceleration boundary condition in implicit dynamic analysis
   !C***
 
   subroutine DYNAMIC_MAT_ASS_BC_AC(cstep, hecMESH, hecMAT, fstrSOLID ,fstrDYNAMIC, fstrPARAM, hecEBC, &
@@ -31,7 +31,7 @@ contains
 
     integer(kind=kint) :: ig0, ig, ityp, NDOF, iS0, iE0, ik, in, idofS, idofE, idof
     integer(kind=kint) :: flag_u, grpid
-    real(kind=kreal)   :: b2, b3, b4, c1
+    real(kind=kreal)   :: b2, b3, b4
     real(kind=kreal)   :: RHS, RHS0
 
     if( fstrSOLID%ACCELERATION_type == kbcInitial )return
@@ -41,99 +41,54 @@ contains
     b2 = fstrDYNAMIC%t_delta
     b3 = fstrDYNAMIC%t_delta**2*(0.5d0-fstrDYNAMIC%beta)
     b4 = fstrDYNAMIC%t_delta**2*fstrDYNAMIC%beta
-    c1 = fstrDYNAMIC%t_delta**2
 
     NDOF = hecMAT%NDOF
 
-    !C=============================C
-    !C-- implicit dynamic analysis
-    !C=============================C
-    if( fstrDYNAMIC%idx_eqa /= 11 ) then
+    do ig0 = 1, fstrSOLID%ACCELERATION_ngrp_tot
+      ig   = fstrSOLID%ACCELERATION_ngrp_ID(ig0)
+      grpid = fstrSOLID%ACCELERATION_ngrp_GRPID(ig0)
+      if( .not. fstr_isBoundaryActive( fstrSOLID, grpid, cstep ) ) cycle
+      RHS  = fstrSOLID%ACCELERATION_ngrp_val(ig0)
 
-      do ig0 = 1, fstrSOLID%ACCELERATION_ngrp_tot
-        ig   = fstrSOLID%ACCELERATION_ngrp_ID(ig0)
-        grpid = fstrSOLID%ACCELERATION_ngrp_GRPID(ig0)
-        if( .not. fstr_isBoundaryActive( fstrSOLID, grpid, cstep ) ) cycle
-        RHS  = fstrSOLID%ACCELERATION_ngrp_val(ig0)
+      call fstr_get_amplitude_dyn(hecMESH, fstrSOLID, fstrDYNAMIC, ig0, t_curr, RHS, flag_u)
+      RHS0 = RHS
 
-        call fstr_get_amplitude_dyn(hecMESH, fstrSOLID, fstrDYNAMIC, ig0, t_curr, RHS, flag_u)
-        RHS0 = RHS
+      ityp = fstrSOLID%ACCELERATION_ngrp_type(ig0)
 
-        ityp = fstrSOLID%ACCELERATION_ngrp_type(ig0)
+      idofS = ityp/10
+      idofE = ityp - idofS*10
 
-        idofS = ityp/10
-        idofE = ityp - idofS*10
+      iS0 = hecMESH%node_group%grp_index(ig-1) + 1
+      iE0 = hecMESH%node_group%grp_index(ig  )
 
-        iS0 = hecMESH%node_group%grp_index(ig-1) + 1
-        iE0 = hecMESH%node_group%grp_index(ig  )
+      do ik = iS0, iE0
+        in = hecMESH%node_group%grp_item(ik)
+        do idof = idofS, min(idofE, NDOF)
 
-        do ik = iS0, iE0
-          in = hecMESH%node_group%grp_item(ik)
-          do idof = idofS, min(idofE, NDOF)
-
-            if( present(iter) ) then   ! increment
-              if( iter>1 ) then
-                RHS = 0.d0
-              else
-                RHS =              &
-                  + b2*fstrDYNAMIC%VEL (NDOF*in-(NDOF-idof),1)    &
-                  + b3*fstrDYNAMIC%ACC (NDOF*in-(NDOF-idof),1)    &
-                  + b4*RHS0
-              endif
+          if( present(iter) ) then   ! increment
+            if( iter>1 ) then
+              RHS = 0.d0
             else
-              RHS =    fstrDYNAMIC%DISP(NDOF*in-(NDOF-idof),1)    &
+              RHS =              &
                 + b2*fstrDYNAMIC%VEL (NDOF*in-(NDOF-idof),1)    &
                 + b3*fstrDYNAMIC%ACC (NDOF*in-(NDOF-idof),1)    &
                 + b4*RHS0
             endif
-            call hecmw_ebc_set(hecEBC, in, idof, RHS)
-            if( fstr_is_contact_active() .and. fstrPARAM%contact_algo == kcaSLagrange  &
-                .and. fstrPARAM%nlgeom .and. fstrDYNAMIC%idx_resp == 1 ) then
-              call hecmw_mat_ass_bc_contactlag(hecMAT,in,idof,RHS)
-            endif
-          enddo
-        enddo
-
-      enddo
-      !C
-      !C-- end of implicit dynamic analysis
-      !C
-
-      !C=============================C
-      !C-- explicit dynamic analysis
-      !C=============================C
-    else if( fstrDYNAMIC%idx_eqa == 11 ) then
-      !C
-      do ig0 = 1, fstrSOLID%ACCELERATION_ngrp_tot
-        ig   = fstrSOLID%ACCELERATION_ngrp_ID(ig0)
-        RHS  = fstrSOLID%ACCELERATION_ngrp_val(ig0)
-
-        call fstr_get_amplitude_dyn(hecMESH, fstrSOLID, fstrDYNAMIC, ig0, t_curr, RHS, flag_u)
-        RHS0 = RHS
-
-        ityp = fstrSOLID%ACCELERATION_ngrp_type(ig0)
-
-        iS0 = hecMESH%node_group%grp_index(ig-1) + 1
-        iE0 = hecMESH%node_group%grp_index(ig  )
-        idofS = ityp/10
-        idofE = ityp - idofS*10
-
-        do ik = iS0, iE0
-          in = hecMESH%node_group%grp_item(ik)
-
-          do idof = idofS, min(idofE, NDOF)
-            RHS = 2.0*fstrDYNAMIC%DISP(NDOF*in-(NDOF-idof),1)    &
-              -     fstrDYNAMIC%DISP(NDOF*in-(NDOF-idof),3)    &
-              +  c1*RHS0
-            hecMAT%B        (NDOF*in-(NDOF-idof)) = RHS
-            fstrDYNAMIC%VEC1(NDOF*in-(NDOF-idof)) = 1.0d0
-          end do
+          else
+            RHS =    fstrDYNAMIC%DISP(NDOF*in-(NDOF-idof),1)    &
+              + b2*fstrDYNAMIC%VEL (NDOF*in-(NDOF-idof),1)    &
+              + b3*fstrDYNAMIC%ACC (NDOF*in-(NDOF-idof),1)    &
+              + b4*RHS0
+          endif
+          call hecmw_ebc_set(hecEBC, in, idof, RHS)
+          if( fstr_is_contact_active() .and. fstrPARAM%contact_algo == kcaSLagrange  &
+              .and. fstrPARAM%nlgeom .and. fstrDYNAMIC%idx_resp == 1 ) then
+            call hecmw_mat_ass_bc_contactlag(hecMAT,in,idof,RHS)
+          endif
         enddo
       enddo
-      !C
-      !C-- end of explicit dynamic analysis
-      !C
-    end if
+
+    enddo
     !
     return
   end subroutine DYNAMIC_MAT_ASS_BC_AC
