@@ -2060,7 +2060,7 @@ contains
       return
     endif
     step = max( P%STATE%step, 1 )
-    if( op == 2 .and. P%STATE%step > 1 ) &
+    if( op == 2 .and. P%STATE%step > 0 ) &
       call fstr_setup_inp_first_op( ctrl, P, '*CLOAD', P%SOLID%CLOAD_ngrp_GRPID, P%SOLID%CLOAD_ngrp_tot, step, op )
     if( op == 2 .and. P%STATE%step > 1 ) P%STATE%cload_new = step
     old_size = P%SOLID%CLOAD_ngrp_tot
@@ -2199,7 +2199,7 @@ contains
     step = max( P%STATE%step, 1 )
     follow = P%SOLID%DLOAD_follow  ! set after the cards are read (fstr_setup_inp)
     old_size = P%SOLID%DLOAD_ngrp_tot
-    if( op == 2 .and. P%STATE%step > 1 ) &
+    if( op == 2 .and. P%STATE%step > 0 ) &
       call fstr_setup_inp_first_op( ctrl, P, '*DLOAD or *DSLOAD', P%SOLID%DLOAD_ngrp_GRPID, old_size, step, op )
     if( op == 2 .and. P%STATE%step > 1 ) P%STATE%dload_new = step
     call fstr_solid_append_dload( P%MESH, P%SOLID, header_name, step, follow, amp, n, grp_names, lids, params )

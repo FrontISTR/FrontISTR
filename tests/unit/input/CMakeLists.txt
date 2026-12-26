@@ -22,7 +22,7 @@ foreach(case data_line solver_twice parameters unknown_card static_frequency fre
     nset_instance contact_equation initial_condition_cnt card_names card_name_short card_name_space
     elastic_ortho_cnt elastic_ortho_cnt_material beam_ortho_cnt beam_ortho_cnt_material
     frequency_matrixstorage frequency_no_data frequency_zero step_warnings nonlinear_solver step_amplitude time_delay
-    nlgeom_later static_missing op_new_later frequency_nlgeom frequency_steps
+    nlgeom_later static_missing op_new_later op_new_first_step frequency_nlgeom frequency_steps
     frequency_later temperature_steps temperature_later node_fifth_value nset_undefined_set
     auto_group_before auto_group_after auto_group_undefined auto_group_surface
     elset_undefined_set equation_continued equation_short_keyword equation_short_equation
