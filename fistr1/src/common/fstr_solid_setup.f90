@@ -493,7 +493,7 @@ contains
   subroutine fstr_element_init( hecMESH, fstrSOLID, solution_type )
     use elementInfo
     use mMechGauss
-    use m_static_LIB_shell, only: ShellUsesFiniteRotation
+    use m_static_LIB_shell, only: ShellUsesFiniteRotation, ShellUsesPlaneStressJ2
     use m_static_LIB_hourglass, only: hourglass_shear_modulus
     use m_fstr
     type(hecmwST_local_mesh),target :: hecMESH
@@ -552,7 +552,7 @@ contains
         call fstr_init_gauss( fstrSOLID%elements(i)%gausses( j )  )
       enddo
       nthick = 0
-      if( fstr_uses_plane_stress_j2_shell(fstrSOLID%elements(i)%etype, nn, fstrSOLID%materials(id)) ) then
+      if( ShellUsesPlaneStressJ2(fstrSOLID%elements(i)%etype, nn, fstrSOLID%materials(id)) ) then
         ihead = hecMESH%section%sect_I_index(isect-1)
         if( hecMESH%section%sect_I_index(isect)-ihead == 1 ) nthick = hecMESH%section%sect_I_item(ihead+1)
         if( nthick < 2 .or. nthick > max_shell_thickness_points ) then

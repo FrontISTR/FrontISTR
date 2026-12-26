@@ -13,6 +13,7 @@ module m_static_LIB_shell_rotation
   public :: ShellRotationMatrixToVector
   public :: ShellSkewMatrix
   public :: ShellComposeRotationVector
+  public :: ShellIdentityTriad
   public :: ShellOrthonormalizeTriad
   public :: ShellUpdateTriadWithIncrement
   public :: ShellComposeNodalDisplacement
@@ -108,6 +109,15 @@ contains
     call ShellRotationMatrixToVector(rot_new, theta_new)
   end subroutine ShellComposeRotationVector
 
+  pure subroutine ShellIdentityTriad( triad )
+    real(kind=kreal), intent(out) :: triad(3, 3)
+
+    triad(:, :) = 0.0D0
+    triad(1, 1) = 1.0D0
+    triad(2, 2) = 1.0D0
+    triad(3, 3) = 1.0D0
+
+  end subroutine ShellIdentityTriad
 
   pure subroutine ShellOrthonormalizeTriad(triad_in, triad_out)
     real(kind=kreal), intent(in) :: triad_in(3, 3)

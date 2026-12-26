@@ -69,24 +69,6 @@ contains
     end select
   end function fstr_shell_output_point_count
 
-  !> Return whether the element and material are supported by the
-  !> plane-stress J2 shell path.
-  logical function fstr_uses_plane_stress_j2_shell( etype, nn, material )
-    integer(kind=kint), intent(in) :: etype
-    integer(kind=kint), intent(in) :: nn
-    type(tMaterial), intent(in)    :: material
-
-    fstr_uses_plane_stress_j2_shell = .false.
-    if( etype /= fe_mitc4_shell .or. nn /= 4 ) return
-    if( material%nlgeom_flag /= INFINITESIMAL ) return
-    if( .not. isElastoplastic(material%mtype) ) return
-    if( getElasticType(material%mtype) /= 0 ) return
-    if( getYieldFunction(material%mtype) /= 0 ) return
-    if( getHardenType(material%mtype) /= 0 ) return
-    if( abs(material%variables(M_PLCONST2)) > tiny(1.0d0) ) return
-    fstr_uses_plane_stress_j2_shell = .true.
-  end function fstr_uses_plane_stress_j2_shell
-
   !> Initializer
   subroutine fstr_init_gauss( gauss )
     use mUYield, only: uElastoPlasticNumStatus
