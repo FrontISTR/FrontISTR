@@ -375,6 +375,8 @@ contains
     pos(:) = 0
     do
       rcode = fstr_ctrl_get_c_h_name_inp( ctrl, header_name, HECMW_NAME_LEN )
+      k = fstr_setup_inp_card_find( T, header_name(2:), P%STATE%version )
+      if( k > 0 ) header_name = '*'//trim(T%card(k)%name)
       if( ipass == 1 ) then
         if( header_name == '*STEP' ) P%STATE%in_step = .true.
         if( header_name == '*END STEP' ) P%STATE%in_step = .false.
@@ -464,7 +466,6 @@ contains
           enddo
         end select
       endif
-      k = fstr_card_find( T, header_name(2:), P%STATE%version )
       if( k > 0 ) then
         call fstr_card_read( ctrl, T, k, ipass, header_name, pos, total, P )
       else if( ipass == 1 ) then
@@ -480,6 +481,45 @@ contains
     end do
     if( ipass == 1 ) total(:) = pos(:)
   end subroutine fstr_setup_inp_read_cards
+
+  !> Index of the row of the card name for !VERSION version in the table T, or 0 if there is none. As in the inp format,
+  !> the spaces between the words and the last S of the name in T can be omitted. A name shorter than that may be of
+  !> another card, and is not found.
+  integer(kind=kint) function fstr_setup_inp_card_find( T, name, version )
+    implicit none
+    type(fstr_card_table), intent(in) :: T
+    character(len=*), intent(in) :: name
+    integer(kind=kint), intent(in) :: version
+
+    integer(kind=kint) :: i
+
+    fstr_setup_inp_card_find = fstr_card_find( T, name, version )
+    if( fstr_setup_inp_card_find > 0 .or. name(1:1) == ' ' ) return  ! hecmw1 does not read a name with a space after '*'
+    do i = 1, T%n_card
+      if( .not. fstr_setup_inp_is_card( name, T%card(i)%name ) ) cycle
+      fstr_setup_inp_card_find = fstr_card_find( T, T%card(i)%name, version )
+      if( fstr_setup_inp_card_find > 0 ) return
+    enddo
+  end function fstr_setup_inp_card_find
+
+  !> Whether name is card, or card without some of its spaces or its last S. A space in name that card does not have
+  !> makes another name, which hecmw1 would not read.
+  logical function fstr_setup_inp_is_card( name, card )
+    implicit none
+    character(len=*), intent(in) :: name, card
+
+    integer(kind=kint) :: i, j
+
+    fstr_setup_inp_is_card = .false.
+    j = 1
+    do i = 1, len_trim(name)
+      if( j > len_trim(card) ) return
+      if( card(j:j) == ' ' .and. name(i:i) /= ' ' ) j = j + 1
+      if( name(i:i) /= card(j:j) ) return
+      j = j + 1
+    enddo
+    fstr_setup_inp_is_card = card(j:) == ' ' .or. card(j:) == 'S'
+  end function fstr_setup_inp_is_card
 
   !> Gets the names of the parameters of the card at the current header of ctrl into names(1:n), in upper case and
   !> without the values. A name of the inp format may have spaces, with which fstr_ctrl_get_param_ex does not find it.
