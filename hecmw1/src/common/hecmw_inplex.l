@@ -101,8 +101,8 @@ file		([a-zA-Z]:)*[\\/._a-zA-Z0-9-]+
 			}
 ^"*"INCLUDE	{ set_flag_header(1); return HECMW_INPLEX_H_INCLUDE; }
 "*"INCLUDE	{ return flag_header ? HECMW_INPLEX_H_INCLUDE : ' '; }
-^"*"INITIAL" "?CONDITIONS	{ set_flag_header(1); return HECMW_INPLEX_H_INITIAL; }
-"*"INITIAL" "?CONDITIONS	{ return flag_header ? HECMW_INPLEX_H_INITIAL : ' '; }
+^"*"INITIAL" "?CONDITIONS?	{ set_flag_header(1); return HECMW_INPLEX_H_INITIAL; }
+"*"INITIAL" "?CONDITIONS?	{ return flag_header ? HECMW_INPLEX_H_INITIAL : ' '; }
 ^"*"MATERIAL	{ set_flag_header(1); return HECMW_INPLEX_H_MATERIAL; }
 "*"MATERIAL		{ return flag_header ? HECMW_INPLEX_H_MATERIAL : ' '; }
 ^"*"NODE" "?OUTPUT	{ set_flag_header(1); return HECMW_INPLEX_H_NODE_OUTPUT; }
