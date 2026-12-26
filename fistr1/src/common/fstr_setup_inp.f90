@@ -260,6 +260,9 @@ contains
     ! They do not change the results at the end of a step.
     call fstr_card_add( T, 'CONTROLS',       first=fstr_setup_inp_skipped )
     call fstr_card_add( T, 'TIME POINTS',    first=fstr_setup_inp_skipped )
+    call fstr_card_add( T, 'CONTACT CONTROLS',   first=fstr_setup_inp_skipped )
+    call fstr_card_add( T, 'SOLUTION TECHNIQUE', first=fstr_setup_inp_skipped )
+    call fstr_card_add( T, 'DIAGNOSTICS',        first=fstr_setup_inp_skipped )
 
     ! Output requests, skipped with a warning. FrontISTR writes its own result file.
     call fstr_card_add( T, 'NODE PRINT',     first=fstr_setup_inp_output_request )
@@ -273,6 +276,23 @@ contains
     call fstr_card_add( T, 'NODE OUTPUT',    first=fstr_setup_inp_output_request )
     call fstr_card_add( T, 'ELEMENT OUTPUT', first=fstr_setup_inp_output_request )
     call fstr_card_add( T, 'CONTACT OUTPUT', first=fstr_setup_inp_output_request )
+    call fstr_card_add( T, 'PREPRINT',           first=fstr_setup_inp_output_request )
+    call fstr_card_add( T, 'PRINT',              first=fstr_setup_inp_output_request )
+    call fstr_card_add( T, 'FILE FORMAT',        first=fstr_setup_inp_output_request )
+    call fstr_card_add( T, 'MONITOR',            first=fstr_setup_inp_output_request )
+    call fstr_card_add( T, 'ENERGY PRINT',       first=fstr_setup_inp_output_request )
+    call fstr_card_add( T, 'ENERGY FILE',        first=fstr_setup_inp_output_request )
+    call fstr_card_add( T, 'ENERGY OUTPUT',      first=fstr_setup_inp_output_request )
+    call fstr_card_add( T, 'MODAL PRINT',        first=fstr_setup_inp_output_request )
+    call fstr_card_add( T, 'MODAL FILE',         first=fstr_setup_inp_output_request )
+    call fstr_card_add( T, 'MODAL OUTPUT',       first=fstr_setup_inp_output_request )
+    call fstr_card_add( T, 'RADIATION PRINT',    first=fstr_setup_inp_output_request )
+    call fstr_card_add( T, 'RADIATION FILE',     first=fstr_setup_inp_output_request )
+    call fstr_card_add( T, 'RADIATION OUTPUT',   first=fstr_setup_inp_output_request )
+    call fstr_card_add( T, 'VIEW FACTOR OUTPUT', first=fstr_setup_inp_output_request )
+    call fstr_card_add( T, 'SECTION FILE',       first=fstr_setup_inp_output_request )
+    call fstr_card_add( T, 'INTEGRATED OUTPUT',  first=fstr_setup_inp_output_request )
+    call fstr_card_add( T, 'RESTART',            first=fstr_setup_inp_RESTART )
   end subroutine fstr_setup_inp_cards
 
   !> Reads the cards of the inp file in order, and calls the reader of each card in the table T for the reading ipass
@@ -2599,6 +2619,25 @@ contains
     write(*,'(a,a,a,i0,a)') ' Warning: ', trim(header_name), ' (line:', fstr_ctrl_get_c_h_line_no( ctrl ), &
       ') is skipped. The results are written to the result file of FrontISTR'
   end subroutine fstr_setup_inp_output_request
+
+  !-----------------------------------------------------------------------------!
+  !> Read in *RESTART                                                           !
+  !-----------------------------------------------------------------------------!
+  !> The writing is skipped with a warning. READ stops, since it gives the state at the start of the analysis.
+  subroutine fstr_setup_inp_RESTART( ctrl, P )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+
+    integer(kind=kint) :: n, j
+    character(len=256) :: names(20)
+
+    call fstr_setup_inp_param_names( ctrl, names, n )
+    do j = 1, n
+      if( names(j) == 'READ' ) call fstr_setup_inp_err_stop( ctrl, 'READ is not supported yet' )
+    enddo
+    call fstr_setup_inp_skipped( ctrl, P )
+  end subroutine fstr_setup_inp_RESTART
 
   !> A card of the inp format skipped with a warning
   subroutine fstr_setup_inp_skipped( ctrl, P )

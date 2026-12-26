@@ -18,6 +18,7 @@ foreach(case auto_group_cnt auto_group_boundary auto_group_cload auto_group_dloa
 endforeach()
 
 foreach(case data_line solver_twice parameters unknown_card static_frequency frequency_static
+    skipped_cards restart_read
     frequency_matrixstorage frequency_no_data frequency_zero step_warnings nonlinear_solver step_amplitude time_delay
     nlgeom_later static_missing op_new_later frequency_nlgeom frequency_steps
     frequency_later temperature_steps temperature_later node_fifth_value nset_undefined_set
