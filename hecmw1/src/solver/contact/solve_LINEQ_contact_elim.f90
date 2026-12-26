@@ -76,7 +76,6 @@ contains
     logical,                       intent(in)    :: is_contact_active !< if contact is active or not
     integer(kind=kint),            intent(out)   :: istat             !< negative if the Lag. could not be eliminated (on all ranks)
     !
-    integer(kind=kint) :: solver_type, method_org
     integer(kind=kint) :: is_contact
     integer(kind=kint) :: myrank
 
@@ -96,18 +95,7 @@ contains
       ! allreduced, so this decision is rank-uniform)
       if (PREV_BRANCH /= 1) hecMAT%Iarray(98) = 1
       PREV_BRANCH = 1
-      solver_type = hecmw_mat_get_solver_type(hecMAT)
-      if (solver_type == 1 .and. SymType == 1) then
-        ! use CG because the matrix is symmetric
-        method_org = hecmw_mat_get_method(hecMAT)
-        call hecmw_mat_set_method(hecMAT, 1)
-      endif
-      ! solve
       call solve_with_MPC(hecMESH, hecMAT, hecEBC)
-      if (solver_type == 1 .and. SymType == 1) then
-        ! restore solver setting
-        call hecmw_mat_set_method(hecMAT, method_org)
-      endif
     else
       if ((CONTACT_DEBUG >= 1 .and. myrank==0) .or. CONTACT_DEBUG >= 2) write(0,*) 'DEBUG: with contact'
       ! switching from the no-contact branch: invalidate the stored signature so the
