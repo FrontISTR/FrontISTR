@@ -19,8 +19,7 @@ contains
 
     use mMechGauss
     use m_MatMatrix
-    use m_common_struct
-    use m_static_LIB_3d, only: Cal_Bmat_C3, Add_Bmat_TL_C3, Add_Stiff_C3
+    use m_static_LIB_3d, only: Setup_Axes_C3, Cal_Bmat_C3, Add_Bmat_TL_C3, Add_Stiff_C3
 
     integer(kind=kint), intent(in)  :: etype                   !< element type
     integer(kind=kint), intent(in)  :: nn                      !< number of elemental nodes
@@ -40,7 +39,7 @@ contains
     real(kind=kreal) :: d(6, 6), b(6, ndof*nn)
     real(kind=kreal) :: gderiv(nn, 3)
     real(kind=kreal) :: det, wg, temp, spfunc(nn)
-    integer(kind=kint) :: lx, serr
+    integer(kind=kint) :: lx
     real(kind=kreal) :: naturalcoord(3), coordsys(3, 3)
     real(kind=kreal) :: gdispderiv(3, 3), elem(3, nn)
     integer(kind=kint) :: na_p, nb_p
@@ -74,15 +73,7 @@ contains
       call getQuadPoint( etype, lx, naturalcoord(:) )
       call getGlobalDeriv( etype, nn, naturalcoord, elem, det, gderiv )
 
-      if( cdsys_ID > 0 ) then
-        call set_localcoordsys( coords, g_LocalCoordSys(cdsys_ID), coordsys(:, :), serr )
-        if( serr == -1 ) stop "Fail to setup local coordinate"
-        if( serr == -2 ) then
-          !$omp critical
-          write(*, *) "WARNING! Cannot setup local coordinate, it is modified automatically"
-          !$omp end critical
-        endif
-      end if
+      call Setup_Axes_C3( cdsys_ID, coords, coordsys )
 
       if( nn_p == 1 ) spfunc_p(1) = 1.0D0
 
@@ -165,9 +156,8 @@ contains
     use m_MatMatrix
     use m_ElastoPlastic
     use mHyperElastic
-    use m_common_struct
     use m_utilities
-    use m_static_LIB_3d, only: Update_StressStrain_Out3D, Cal_Bmat_C3, Add_Bmat_TL_C3
+    use m_static_LIB_3d, only: Update_StressStrain_Out3D, Setup_Axes_C3, Cal_Bmat_C3, Add_Bmat_TL_C3
 
     integer(kind=kint), intent(in)    :: etype          !< \param [in] element type
     integer(kind=kint), intent(in)    :: nn             !< \param [in] number of elemental nodes
@@ -192,7 +182,7 @@ contains
     integer(kind=kint), parameter :: ndof = 3
     real(kind=kreal) :: d(6, 6), b(6, ndof*nn)
     real(kind=kreal) :: gderiv(nn, 3), gderiv0(nn, 3), gdispderiv(3, 3), F(3, 3), det, det0, wg
-    integer(kind=kint) :: i, lx, mtype, serr
+    integer(kind=kint) :: i, lx, mtype
     real(kind=kreal) :: naturalcoord(3), rot(3, 3), spfunc(nn), coordsys(3, 3)
     real(kind=kreal) :: totaldisp(3, nn), elem(3, nn), elem1(3, nn)
     real(kind=kreal) :: dstrain(6), dstress(6), dumstress(3, 3), dum(3, 3)
@@ -240,15 +230,7 @@ contains
       call getQuadPoint( etype, lx, naturalcoord(:) )
       call getGlobalDeriv( etype, nn, naturalcoord, elem, det, gderiv )
 
-      if( cdsys_ID > 0 ) then
-        call set_localcoordsys( coords, g_LocalCoordSys(cdsys_ID), coordsys(:, :), serr )
-        if( serr == -1 ) stop "Fail to setup local coordinate"
-        if( serr == -2 ) then
-          !$omp critical
-          write(*, *) "WARNING! Cannot setup local coordinate, it is modified automatically"
-          !$omp end critical
-        endif
-      end if
+      call Setup_Axes_C3( cdsys_ID, coords, coordsys )
 
       ! Displacement gradient (B1 nonlinear term : Total Lagrangian only)
       if( flag == TOTALLAG ) gdispderiv(1:3, 1:3) = matmul( totaldisp(1:3, 1:nn), gderiv(1:nn, 1:3) )
@@ -356,15 +338,7 @@ contains
       call getQuadPoint( etype, lx, naturalcoord(:) )
       call getGlobalDeriv( etype, nn, naturalcoord, elem, det, gderiv )
 
-      if( cdsys_ID > 0 ) then
-        call set_localcoordsys( coords, g_LocalCoordSys(cdsys_ID), coordsys(:, :), serr )
-        if( serr == -1 ) stop "Fail to setup local coordinate"
-        if( serr == -2 ) then
-          !$omp critical
-          write(*, *) "WARNING! Cannot setup local coordinate, it is modified automatically"
-          !$omp end critical
-        endif
-      end if
+      call Setup_Axes_C3( cdsys_ID, coords, coordsys )
 
       ! displacement gradient : step increment (UPDATELAG) or total (others)
       if( flag == UPDATELAG ) then

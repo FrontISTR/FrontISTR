@@ -10,7 +10,6 @@ module m_static_LIB_C3D4SESNS
   use elementInfo
   use mMechGauss
   use m_MatMatrix
-  use m_common_struct
   use m_static_LIB_3d
   use m_utilities
 
@@ -275,12 +274,11 @@ contains
 
     use mMechGauss
     use m_MatMatrix
-    use m_common_struct
 
     !---------------------------------------------------------------------
 
     integer(kind=kint), intent(in)  :: etype                  !< element type
-    integer(kind=kint), intent(inout)  :: nn                  !< number of elemental nodes
+    integer(kind=kint), intent(inout)  :: nn                 !< number of elemental nodes
     integer(kind=kint), intent(inout)  :: nodlocal(:)         !< node id ( used to compress data )
     real(kind=kreal),   intent(in)  :: ecoord(3,nn)           !< coordinates of elemental nodes
     type(tGaussStatus), intent(in)  :: gausses(:)             !< status of quadrature points
@@ -298,7 +296,6 @@ contains
     integer(kind=kint), parameter :: ndof = 3
     real(kind=kreal) :: D(6, 6), B(6, NDOF*nn)
     real(kind=kreal) :: gderiv(nn, 3), det
-    integer(kind=kint) :: serr
     real(kind=kreal) :: temp
     real(kind=kreal) :: gdispderiv(3, 3)
     real(kind=kreal) :: coordsys(3, 3)
@@ -327,15 +324,7 @@ contains
     end if
 
     ! calc stiffness matrix
-    if( cdsys_ID > 0 ) then
-      call set_localcoordsys( coords, g_LocalCoordSys(cdsys_ID), coordsys(:, :), serr )
-      if( serr == -1 ) stop "Fail to setup local coordinate"
-      if( serr == -2 ) then
-        !$omp critical
-        write(*, *) "WARNING! Cannot setup local coordinate, it is modified automatically"
-        !$omp end critical
-      end if
-    end if
+    call Setup_Axes_C3( cdsys_ID, coords, coordsys )
 
     if( etype == 881 ) then !node-smoothed element
       temp = temperature(1)
@@ -393,14 +382,12 @@ contains
     ! LOCAL VARIABLES
     integer(kind=kint) :: flag
     integer(kind=kint), parameter :: ndof = 3
-    real(kind=kreal)   :: B(6,ndof*nn), ina(1)
+    real(kind=kreal)   :: B(6,ndof*nn)
     real(kind=kreal)   :: gderiv(nn,3), gderiv1(nn,3), gdispderiv(3,3), F(3,3), det, WG, ttc,tt0, ttn
-    integer(kind=kint) :: serr
     real(kind=kreal)   :: rot(3,3), EPSTH(6)
     real(kind=kreal)   :: totaldisp(3,nn), totalddisp(3,nn), coordsys(3,3)
     real(kind=kreal)   :: dstrain(6)
-    real(kind=kreal)   :: alpo(3)
-    logical            :: ierr, matlaniso
+    logical            :: matlaniso
 
     real(kind=kreal)   :: stress(6)
 
@@ -417,20 +404,9 @@ contains
         &  (flag, etype, nn, nodlocal, ecoord, gderiv, det, totaldisp, totalddisp, u+ddu )
     end if
 
-    matlaniso = .FALSE.
-    ina = TT(1)
-    call fetch_TableData( MC_ORTHOEXP, gausses(1)%pMaterial%dict, alpo(:), ierr, ina )
-    if( .not. ierr ) matlaniso = .true.
+    matlaniso = isOrthoExpansion_C3( gausses(1)%pMaterial, TT(1) )
 
-    if( cdsys_ID > 0 ) then
-      call set_localcoordsys( coords, g_LocalCoordSys(cdsys_ID), coordsys(:,:), serr )
-      if( serr == -1 ) stop "Fail to setup local coordinate"
-      if( serr == -2 ) then
-        !$omp critical
-        write(*, *) "WARNING! Cannot setup local coordinate, it is modified automatically"
-        !$omp end critical
-      end if
-    end if
+    call Setup_Axes_C3( cdsys_ID, coords, coordsys )
 
     ! ========================================================
     ! UPDATE STRAIN and STRESS

@@ -26,8 +26,7 @@ contains
 
     use mMechGauss
     use m_MatMatrix
-    use m_common_struct
-    use m_static_LIB_3d, only: GEOMAT_C3, Cal_Bmat_C3, Add_Bmat_TL_C3, Cal_Smat_C3
+    use m_static_LIB_3d, only: GEOMAT_C3, Setup_Axes_C3, Cal_Bmat_C3, Add_Bmat_TL_C3, Cal_Smat_C3
     use m_utilities
 
     !---------------------------------------------------------------------
@@ -51,7 +50,7 @@ contains
     real(kind=kreal) :: D(6, 6),B(6, ndof*nn),DB(6, ndof*nn)
     real(kind=kreal) :: gderiv(nn, 3),stress(6),mat(6, 6)
     real(kind=kreal) :: det, wg, temp, spfunc(nn)
-    integer(kind=kint) :: i, j, p, q, LX, serr
+    integer(kind=kint) :: i, j, p, q, LX
     real(kind=kreal) :: naturalCoord(3)
     real(kind=kreal) :: gdispderiv(3, 3)
     real(kind=kreal) :: Smat(9, 9), elem(3, nn)
@@ -125,15 +124,7 @@ contains
       call getQuadPoint( etype, LX, naturalCoord(:) )
       call getGlobalDeriv(etype, nn, naturalcoord, elem, det, gderiv)
 
-      if( cdsys_ID > 0 ) then
-        call set_localcoordsys( coords, g_LocalCoordSys(cdsys_ID), coordsys(:, :), serr )
-        if( serr == -1 ) stop "Fail to setup local coordinate"
-        if( serr == -2 ) then
-          !$omp critical
-          write(*, *) "WARNING! Cannot setup local coordinate, it is modified automatically"
-          !$omp end critical
-        end if
-      end if
+      call Setup_Axes_C3( cdsys_ID, coords, coordsys )
 
       call getShapeFunc( etype, naturalcoord, spfunc )
       temp = dot_product( temperature, spfunc )
@@ -332,13 +323,13 @@ contains
     integer(kind=kint), parameter :: ndof = 3
     real(kind=kreal) :: B(6, ndof*nn)
     real(kind=kreal) :: gderiv(nn, 3), gdispderiv(3, 3), det, wg
-    integer(kind=kint) :: j, LX, serr
+    integer(kind=kint) :: j, LX
     real(kind=kreal) :: naturalCoord(3), rot(3, 3), spfunc(nn)
     real(kind=kreal) :: totaldisp(3, nn), elem(3, nn), elem1(3, nn), coordsys(3, 3)
     real(kind=kreal) :: dstrain(6)
     real(kind=kreal) :: dvol
-    real(kind=kreal) :: ttc, tt0, ttn, alpo(3), ina(1), EPSTH(6)
-    logical :: ierr, matlaniso
+    real(kind=kreal) :: ttc, tt0, ttn, EPSTH(6)
+    logical :: matlaniso
 
     real(kind=kreal) :: elem0(3,nn), gderiv1(nn,ndof), B2(6, ndof*nn), Z1(3)
     real(kind=kreal) :: V0, jacob, jacob_ave, gderiv1_ave(nn,ndof)
@@ -364,10 +355,7 @@ contains
       totaldisp(:, :) = du(:, :)
     end if
 
-    matlaniso = .FALSE.
-    ina = TT(1)
-    call fetch_TableData( MC_ORTHOEXP, gausses(1)%pMaterial%dict, alpo(:), ierr, ina )
-    if( .not. ierr ) matlaniso = .TRUE.
+    matlaniso = isOrthoExpansion_C3( gausses(1)%pMaterial, TT(1) )
 
     !cal volumetric average of J=detF and dN/dx
     V0 = 0.d0
@@ -417,15 +405,7 @@ contains
       call getQuadPoint( etype, LX, naturalCoord(:) )
       call getGlobalDeriv(etype, nn, naturalcoord, elem, det, gderiv)
 
-      if( cdsys_ID > 0 ) then
-        call set_localcoordsys( coords, g_LocalCoordSys(cdsys_ID), coordsys(:, :), serr )
-        if( serr == -1 ) stop "Fail to setup local coordinate"
-        if( serr == -2 ) then
-          !$omp critical
-          write(*, *) "WARNING! Cannot setup local coordinate, it is modified automatically"
-          !$omp end critical
-        end if
-      end if
+      call Setup_Axes_C3( cdsys_ID, coords, coordsys )
 
       gdispderiv(1:ndof, 1:ndof) = matmul( totaldisp(1:ndof, 1:nn), gderiv(1:nn, 1:ndof) )
 
@@ -582,7 +562,7 @@ contains
     use mMechGauss
     use m_MatMatrix
     use m_utilities
-    use m_static_LIB_3d, only: Cal_Bmat_C3, Cal_Thermal_expansion_C3
+    use m_static_LIB_3d, only: Setup_Axes_C3, isOrthoExpansion_C3, Cal_Bmat_C3, Cal_Thermal_expansion_C3
 
     !---------------------------------------------------------------------
 
@@ -599,22 +579,18 @@ contains
 
     real(kind=kreal) :: D(6, 6), B(6, ndof*nn)
     real(kind=kreal) :: Z1(3), det, ecoord(3, nn)
-    integer(kind=kint) :: j, LX, serr
+    integer(kind=kint) :: j, LX
     real(kind=kreal) :: estrain(6), SGM(6), H(nn)
     real(kind=kreal) :: naturalcoord(3), gderiv(nn, 3)
-    real(kind=kreal) :: wg, ina(1), gderiv1_ave(nn, 3), alpo(3), coordsys(3, 3)
+    real(kind=kreal) :: wg, gderiv1_ave(nn, 3), coordsys(3, 3)
     real(kind=kreal) :: TEMPC, TEMP0, V0, jacob_ave
-    logical :: ierr, matlaniso
+    logical :: matlaniso
 
     !---------------------------------------------------------------------
 
     matlaniso = .FALSE.
-
-    if( cdsys_ID > 0 ) then   ! cannot define aniso expansion when no local coord defined
-      ina = TT(1)
-      call fetch_TableData( MC_ORTHOEXP, gausses(1)%pMaterial%dict, alpo(:), ierr, ina )
-      if( .not. ierr ) matlaniso = .TRUE.
-    end if
+    ! cannot define aniso expansion when no local coord defined
+    if( cdsys_ID > 0 ) matlaniso = isOrthoExpansion_C3( gausses(1)%pMaterial, TT(1) )
 
     VECT(:) = 0.0D0
 
@@ -649,13 +625,7 @@ contains
       call getShapeFunc( etype, naturalcoord, H(1:nn) )
       call getGlobalDeriv(etype, nn, naturalcoord, ecoord, det, gderiv)
 
-      if( cdsys_ID > 0 ) then
-        call set_localcoordsys(coords, g_LocalCoordSys(cdsys_ID), coordsys, serr)
-        if( serr == -1 ) stop "Fail to setup local coordinate"
-        if( serr == -2 ) then
-          write(*, *) "WARNING! Cannot setup local coordinate, it is modified automatically"
-        end if
-      end if
+      call Setup_Axes_C3( cdsys_ID, coords, coordsys )
 
       !  WEIGHT VALUE AT GAUSSIAN POINT
       wg = getWeight(etype, LX)*det

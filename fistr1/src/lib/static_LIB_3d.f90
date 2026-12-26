@@ -60,6 +60,40 @@ contains
     end if
   end subroutine Cal_Gderiv_C3
 
+  !> Axes of the material at a quadrature point. Without !ORIENTATION, coordsys is left as it is
+  subroutine Setup_Axes_C3( cdsys_ID, coords, coordsys )
+    use m_common_struct
+    integer(kind=kint), intent(in)  :: cdsys_ID
+    real(kind=kreal), intent(inout) :: coords(3, 3)    !< variables to define material coordinate system
+    real(kind=kreal), intent(inout) :: coordsys(3, 3)
+
+    integer(kind=kint) :: serr
+
+    if( cdsys_ID <= 0 ) return
+
+    call set_localcoordsys( coords, g_LocalCoordSys(cdsys_ID), coordsys, serr )
+    if( serr == -1 ) stop "Fail to setup local coordinate"
+    if( serr == -2 ) then
+      !$omp critical
+      write(*, *) "WARNING! Cannot setup local coordinate, it is modified automatically"
+      !$omp end critical
+    end if
+  end subroutine Setup_Axes_C3
+
+  !> .true. if the material has the orthotropic expansion coefficient
+  logical function isOrthoExpansion_C3( material, temp )
+    use mMaterial
+    type(tMaterial), intent(in)  :: material
+    real(kind=kreal), intent(in) :: temp
+
+    real(kind=kreal) :: ina(1), alpo(3)
+    logical          :: ierr
+
+    ina(1) = temp
+    call fetch_TableData( MC_ORTHOEXP, material%dict, alpo(:), ierr, ina )
+    isOrthoExpansion_C3 = .not. ierr
+  end function isOrthoExpansion_C3
+
   !> B matrix of the linear strain
   subroutine Cal_Bmat_C3( nn, gderiv, B )
     integer(kind=kint), intent(in) :: nn             !< number of nodes, including the incompatible modes if any
@@ -204,7 +238,6 @@ contains
     use m_fstr, only: tSolidQuad, fstr_get_solid_quad
     use mMechGauss
     use m_MatMatrix
-    use m_common_struct
 
     !---------------------------------------------------------------------
 
@@ -228,7 +261,7 @@ contains
     real(kind=kreal) :: D(6, 6), B(6, NDOF*nn)
     real(kind=kreal) :: gderiv(nn, 3)
     real(kind=kreal) :: det, wg
-    integer(kind=kint) :: LX, serr
+    integer(kind=kint) :: LX
     real(kind=kreal) :: temp, naturalCoord(3)
     real(kind=kreal) :: spfunc(nn), gdispderiv(3, 3)
     real(kind=kreal) :: coordsys(3, 3), elem(3, nn)
@@ -248,15 +281,7 @@ contains
       naturalCoord(:) = quad%points(:, LX)
       call Cal_Gderiv_C3( etype, nn, quad%npoints, naturalcoord, ecoord, elem, det, gderiv )
 
-      if( cdsys_ID > 0 ) then
-        call set_localcoordsys( coords, g_LocalCoordSys(cdsys_ID), coordsys(:, :), serr )
-        if( serr == -1 ) stop "Fail to setup local coordinate"
-        if( serr == -2 ) then
-          !$omp critical
-          write(*, *) "WARNING! Cannot setup local coordinate, it is modified automatically"
-          !$omp end critical
-        end if
-      end if
+      call Setup_Axes_C3( cdsys_ID, coords, coordsys )
 
       call getShapeFunc(etype, naturalcoord, spfunc)
       temp = dot_product(temperature, spfunc)
@@ -477,22 +502,18 @@ contains
     type(tSolidQuad) :: quad
     real(kind=kreal) :: D(6, 6), B(6, ndof*nn)
     real(kind=kreal) :: det, ecoord(3, nn)
-    integer(kind=kint) :: LX, serr
-    real(kind=kreal) :: EPSTH(6),SGM(6), H(nn), alpo(3), coordsys(3, 3)
+    integer(kind=kint) :: LX
+    real(kind=kreal) :: EPSTH(6),SGM(6), H(nn), coordsys(3, 3)
     real(kind=kreal) :: naturalcoord(3), gderiv(nn, 3)
-    real(kind=kreal) :: wg, ina(1)
+    real(kind=kreal) :: wg
     real(kind=kreal) :: TEMPC, TEMP0
-    logical :: ierr, matlaniso
+    logical :: matlaniso
 
     !---------------------------------------------------------------------
 
     matlaniso = .FALSE.
-
-    if( cdsys_ID > 0 ) then   ! cannot define aniso expansion when no local coord defined
-      ina = TT(1)
-      call fetch_TableData( MC_ORTHOEXP, gausses(1)%pMaterial%dict, alpo(:), ierr, ina )
-      if( .not. ierr ) matlaniso = .TRUE.
-    end if
+    ! cannot define aniso expansion when no local coord defined
+    if( cdsys_ID > 0 ) matlaniso = isOrthoExpansion_C3( gausses(1)%pMaterial, TT(1) )
 
     VECT(:) = 0.0D0
 
@@ -508,13 +529,7 @@ contains
       call getShapeFunc( ETYPE, naturalcoord, H(1:nn) )
       call Cal_Gderiv_C3( etype, nn, quad%npoints, naturalcoord, ecoord, ecoord, det, gderiv )
 
-      if( cdsys_ID > 0 ) then
-        call set_localcoordsys( coords, g_LocalCoordSys(cdsys_ID), coordsys, serr )
-        if( serr == -1 ) stop "Fail to setup local coordinate"
-        if( serr == -2 ) then
-          write(*, *) "WARNING! Cannot setup local coordinate, it is modified automatically"
-        end if
-      end if
+      call Setup_Axes_C3( cdsys_ID, coords, coordsys )
 
       ! WEIGHT VALUE AT GAUSSIAN POINT
       wg = quad%weights(LX)*det
@@ -869,14 +884,13 @@ contains
     type(tSolidQuad)   :: quad
     integer(kind=kint) :: flag
     integer(kind=kint), parameter :: ndof = 3
-    real(kind=kreal)   :: B(6,ndof*nn), spfunc(nn), ina(1)
+    real(kind=kreal)   :: B(6,ndof*nn), spfunc(nn)
     real(kind=kreal)   :: gderiv(nn,3), gderiv1(nn,3), gdispderiv(3,3), F(3,3), det, det1, WG, ttc, tt0, ttn
-    integer(kind=kint) :: LX, serr
+    integer(kind=kint) :: LX
     real(kind=kreal)   :: naturalCoord(3), rot(3,3), EPSTH(6)
     real(kind=kreal)   :: totaldisp(3,nn), elem(3,nn), elem1(3,nn), coordsys(3,3)
     real(kind=kreal)   :: dstrain(6)
-    real(kind=kreal)   :: alpo(3)
-    logical            :: ierr, matlaniso
+    logical            :: matlaniso
 
     qf(:) = 0.0D0
     ! we suppose the same material type in the element
@@ -890,10 +904,7 @@ contains
       totaldisp(:,:) = ddu(:,:)
     end if
 
-    matlaniso = .FALSE.
-    ina = TT(1)
-    call fetch_TableData( MC_ORTHOEXP, gausses(1)%pMaterial%dict, alpo(:), ierr, ina )
-    if( .not. ierr ) matlaniso = .true.
+    matlaniso = isOrthoExpansion_C3( gausses(1)%pMaterial, TT(1) )
 
     call fstr_get_solid_quad( etype, size(gausses, kind=kint), quad )
     do LX = 1, quad%npoints
@@ -901,15 +912,7 @@ contains
       naturalCoord(:) = quad%points(:, LX)
       call Cal_Gderiv_C3( etype, nn, quad%npoints, naturalcoord, ecoord, elem, det, gderiv )
 
-      if( cdsys_ID > 0 ) then
-        call set_localcoordsys( coords, g_LocalCoordSys(cdsys_ID), coordsys(:,:), serr )
-        if( serr == -1 ) stop "Fail to setup local coordinate"
-        if( serr == -2 ) then
-          !$omp critical
-          write(*, *) "WARNING! Cannot setup local coordinate, it is modified automatically"
-          !$omp end critical
-        end if
-      end if
+      call Setup_Axes_C3( cdsys_ID, coords, coordsys )
 
       ! ========================================================
       ! UPDATE STRAIN and STRESS
