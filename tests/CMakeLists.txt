@@ -144,6 +144,7 @@ if(WITH_LAPACK AND NOT WINDOWS)
 endif()
 add_subdirectory(unit/las)
 add_subdirectory(unit/result)
+add_subdirectory(unit/visualizer)
 
 add_subdirectory(unit/api)
 add_subdirectory(unit/input)

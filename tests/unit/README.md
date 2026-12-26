@@ -20,6 +20,7 @@ Tests that run fistr1 to check the input diagnostics (the error messages and how
 | `las/` | The matrix-vector product and the orderings for the threads |
 | `api/` | The API called from C |
 | `result/` | Writing result files |
+| `visualizer/` | Writing visualization files |
 | `curing/` | Integration of the cure kinetics of curing materials |
 | `table/` | Interpolation of the material tables |
 | `input/` | Input diagnostics of inp files |
