@@ -1518,7 +1518,7 @@ SA-AMG の結果は分割に依存する（uncoupled のため）。そのうえ
 - 近カーネルの重心（全体の重心を基準にする）
 
 `SA_Verify` は分割によらないはずの量（`‖Ax‖²` など）を出力し、1 プロセスと複数プロセスで比べる（「SA_Verify の検査」）。
-回帰テストの A231_verify と S341_verify は、そのうち F4c-1 の値が 1 プロセスと 2 プロセスで同じになることを確かめる
+名前が `_verify` で終わる回帰テストは、そのうち F4c-1 の値が 1 プロセスと 2 プロセスで同じになることを確かめる
 （「ログの確認（.chk）」）。
 
 ## 問題の種類ごとの扱い
@@ -1636,14 +1636,14 @@ Mold 3M では最粗ソルバの種類でほとんど変わらない。hinge で
 
 #### SA_Verify の検査
 
-`SA_Verify` の自己検査は、実行時に分散の実装を確かめる。出力の各行は次のとおりである。回帰テストの A231_verify と
-S341_verify が `.chk` で確かめる（「ログの確認（.chk）」）ほかは、出力を手で確かめる。
+`SA_Verify` の自己検査は、実行時に分散の実装を確かめる。出力の各行は次のとおりである。名前が `_verify` で終わる
+回帰テストが `.chk` で確かめる（「ログの確認（.chk）」）ほかは、出力を手で確かめる。
 
 | 出力 | 確かめる内容 | 見方 |
 |:--|:--|:--|
 | F4a | 分散の行列ベクトル積 `‖Ax‖²` の値 | 1 プロセスと複数プロセスで一致 |
 | F4b | アグリゲーションと 1-ring の通信表（対称性、全粗節点数） | 対称の判定は T。判定は、隣接ごとに相手が送る個数と自分が受け取る個数の一致だけを見る（番号は比べない）。粗節点数は分割で変わる |
-| F4b-2 | 袖の行まで含めて P̂ B_c = B が成り立つこと | 除外節点がなければ単独で 0 に近い（除外節点の行は P̂ が 0 なので B の値が残る）。ただし、変形後の座標で全部作り直したときと、接触の消去経路を通るときは、複数プロセスでは 0 に近くならないことがある（表の下の説明） |
+| F4b-2 | 袖の行まで含めて P̂ B_c = B が成り立つこと | 除外節点がなければ単独で 0 に近い（除外節点の行は P̂ が 0 なので B の値が残る）。最細レベルの通信表の番号の誤りは、P̂ と B の袖の行に同じように入るので、この検査では見つからない（F4a で見つかる） |
 | F4c-1 | ‖P B_c − B‖² と ω | 1 プロセスと複数プロセスで比較（除外節点が分割で変わると一致しない） |
 | F4c-2a | P の袖の行の交換の整合。所有者が行と一緒に送る行の二乗和と、受け取った行の二乗和の差を、所有者の二乗和で割った値（列番号は比べない）。検査用に、行を最長の行の長さにそろえて交換する。Galerkin 積の本番の交換は行ごとの個数で送る別の経路で、F4c-2b と S1 の組み立てが通る | 単独で 0 に近い（2 つの和は足す順が違うので、丸めの差が残りうる） |
 | F4c-2b | 冗長に組み立てた粗い作用素の非対称の相対値 | 対称行列で 0 に近い |
@@ -1652,16 +1652,13 @@ S341_verify が `.chk` で確かめる（「ログの確認（.chk）」）ほ�
 
 `SA_Verify` の検査のうち F4b-2 と、F4c-1 から S1 までの 4 つ（F4c-1・F4c-2a・F4c-2b・S1）は、近カーネルを `verify_near_kernel` で
 自前に組み立てる（refresh の検査は本番の近カーネルを使い、F4a と F4b は近カーネルを使わない）。NDOF ごとのモードは
-`hecmw_precond_rbm_from_mesh` と同じ（「NDOF ごとの近カーネル」）だが、袖の節点まで含めた全節点に作り、重心を引かない。
-同じ節点を持つランクが同じ行を作るためである。33struct の回転の節点の特別な行（「混在 33struct」）も作らない。
-これらの検査は、B の取り方によらず成り立つ関係（P̂ B_c = B など）か、同じ B での分割によらない量の比較であり、
-本番と同じ B を要しないからである。
+`hecmw_precond_rbm_from_mesh` と同じ（「NDOF ごとの近カーネル」）だが、重心を引かず、33struct の回転の節点の特別な行
+（「混在 33struct」）も作らない。これらの検査は、B の取り方によらず成り立つ関係（P̂ B_c = B など）か、同じ B での分割に
+よらない量の比較であり、本番と同じ B を要しないからである。
 
-ただし、変形後の座標を使うモデル（「近カーネルの生成」）では、袖の節点の行が所有者の行と合わないことがある。fistr1 が
-変形後の座標に合わせるのは内部節点だけで、変位が 0 でないときに全部作り直すと（2 番目以降の荷重ステップの最初の増分、
-接触で構造が変わったとき、STATICEIGEN など）、袖の節点の行は変形前の座標で作られるからである。袖の行も比べる F4b-2 は、
-このとき複数プロセスでは、実装が正しくても 0 に近くならない。接触の消去経路では、消去で足された袖の節点の座標が
-`hecMESH%node` にないので、複数プロセスでは配列の範囲外を読む。どちらも `verify_near_kernel` の未修正の不具合である（issue #1131）。
+F4b-2 は、袖の節点の行も使う。`verify_near_kernel` は、内部節点の行だけを `hecMESH%node` の座標から作り、袖の節点の行は
+所有者から通信で受け取る。袖の節点の座標は `hecMESH%node` から読めない。接触や MPC の消去で足された袖の節点の座標は
+入っておらず、fistr1 が変形後の座標に書き換えるのも内部節点だけ（「近カーネルの生成」）だからである。
 
 ## テスト
 
@@ -1697,9 +1694,9 @@ S341（NDOF=1 熱）、mix_model_761（シェルとソリッドの混在、NDOF=
 BiCGSTAB）、A361mf・hexfricmf（DIRECTmf の最粗）、shell741_default・shell741_recycle（NDOF=6 シェルの大変形の非線形静解析。
 使い回しの既定値と解き直し）、shell741_infinitesimal（NDOF=6 シェル、INFINITESIMAL の材料の非線形静解析。反復の上限を
 110 回にして、変位とともに反復が増えないことを確かめる）、solid361_static_eigen（NDOF=3 ソリッド、大変形の静解析に続く
-固有値解析）。このほかに、A231 と S341 のメッシュで設定を変えて、特定の分岐を通すモデルがある。これらと
-A361mf・hexfricmf・shell741_default・shell741_recycle・solid361_static_eigen は、ログも確かめる（次節の表）。A361 は最粗に
-密行列を明示して MUMPS の有無によらず実行できる。
+固有値解析）。このほかに、A231・S341・hexfric・shell741_default のメッシュで設定を変えて、特定の分岐や検査を通すモデルが
+ある。これらと A361mf・hexfricmf・shell741_default・shell741_recycle・solid361_static_eigen は、ログも確かめる（次節の表）。
+A361 は最粗に密行列を明示して MUMPS の有無によらず実行できる。
 
 ### ログの確認（.chk）
 
@@ -1714,6 +1711,8 @@ MPI と hybrid の構成は 2 プロセスで流れる。
 | A231_maxlev1 | `SA_MaxLevels=1` | 2 にする警告が出て、レベル数が 2 であること |
 | S341_stall | `SA_MaxAggSize=1`、`SA_MinAggSize=1`（最粗は密行列を指定） | レベル 1 が停滞し、スムーザー代用の警告が出て、レベル数が 1 であること |
 | A231_verify、S341_verify | `SA_Verify=1` | すべての検査の行（「SA_Verify の検査」）が出ること。F4b と S1 の通信表が対称、S1 の差が 0、F4b-2・F4c-2a・F4c-2b・refresh の値が 10⁻¹² 未満、F4c-1 の値が `.chk` に書いた値（1 プロセスと 2 プロセスで同じ）であること |
+| hexfric_verify | hexfric に `SA_Verify=1` を足したもの | 接触の消去経路でも、A231_verify と同じ検査が通ること（摩擦接触の行列は対称とは限らないので、F4c-2b の行は確かめない） |
+| shell741_verify | shell741_default に `SA_Verify=1` と 2 つ目の荷重ステップを足したもの | 変形した後に全部作り直しても、F4b-2 の値が 10⁻¹² 未満で、F4c-1 の値が 1 プロセスと 2 プロセスで同じであること |
 | shell741_default | `RECYCLEPRE` を指定しない（最粗は密行列を指定） | 使い回しの上限が既定で 0 になる行が出て、使い回した前処理の解き直しの行が出ないこと。最大反復数での不収束・前処理の不定・NaN の警告がないこと |
 | shell741_recycle | `RECYCLEPRE=3`（最粗は密行列を指定） | そのまま再利用した階層を更新して解き直す行が出ること。最大反復数での不収束・前処理の不定・NaN の警告が残らないこと |
 | solid361_static_eigen | `STATICEIGEN`、反復の上限 35 回（最粗は密行列を指定） | 最大反復数での不収束・前処理の不定・NaN の警告がないこと（固有値解析の近カーネルを変形前の座標で作ると、反復が上限に達する） |
@@ -1920,7 +1919,7 @@ MPI と hybrid の構成は 2 プロセスで流れる。
 | issue #1077 | INFINITESIMAL の材料の非線形解析で、ML・SA-AMG の剛体モードが変形後の座標で作られ、大きな変位で反復が増えて止まる（<https://gitlab.com/FrontISTR-Commons/FrontISTR/-/issues/1077>） | 材料の運動学によらず、変形後の座標から近カーネルを作っていた不具合（「近カーネルの生成」） |
 | issue #1078 | シェル要素のUL の大変形を CG と SA-AMG で解くと、変形が進んだ後の求解で反復が発散して止まることがある（<https://gitlab.com/FrontISTR-Commons/FrontISTR/-/issues/1078>） | 少し非対称な行列を CG で解くときの最粗レベルの分解（「既知の制限と拡張余地」） |
 | issue #1121 | SA-AMG で、同じランクのほかの内部節点から離れて孤立した節点が、集約から外れたままになる（<https://gitlab.com/FrontISTR-Commons/FrontISTR/-/issues/1121>） | 除外節点として残る孤立した節点（「既知の制限と拡張余地」） |
-| issue #1131 | SA_Verify の検査が、複数プロセスの接触解析で配列の範囲外を読み、大変形では正しい計算を異常と示す（<https://gitlab.com/FrontISTR-Commons/FrontISTR/-/issues/1131>） | `SA_Verify` の近カーネルが、袖の節点の座標を直接読む不具合（「SA_Verify の検査」） |
+| issue #1131 | SA_Verify の検査が、複数プロセスの接触解析で配列の範囲外を読み、大変形では正しい計算を異常と示す（<https://gitlab.com/FrontISTR-Commons/FrontISTR/-/issues/1131>） | `SA_Verify` の近カーネルが、袖の節点の座標を直接読んでいた不具合（「SA_Verify の検査」） |
 | issue #1153 | SA-AMG 前処理と接触の自由度の消去は、行列の値が原因で失敗すると、カットバックせずに解析を止める（<https://gitlab.com/FrontISTR-Commons/FrontISTR/-/issues/1153>） | 行列の値が原因の失敗の伝え方（「セットアップの失敗」） |
 | issue #1154 | 前処理の設定の誤りで止まるときの終了コードが、マニュアルの 4 でなく 20 になる（<https://gitlab.com/FrontISTR-Commons/FrontISTR/-/issues/1154>） | 中止するときの終了コード（「core と backend の分け方」） |
 | MR !573 | Implement smoothed aggregation AMG preconditioner（<https://gitlab.com/FrontISTR-Commons/FrontISTR/-/merge_requests/573>） | 機能の絞り方、オプションの並びの議論（「設計方針と理由」） |
@@ -1934,4 +1933,5 @@ MPI と hybrid の構成は 2 プロセスで流れる。
 | MR !822 | 64 ビット整数版の METIS で正しく動かなかった DIRECTmf のオーダリング・分割メッシュ・SA-AMG を直す（<https://gitlab.com/FrontISTR-Commons/FrontISTR/-/merge_requests/822>） | 袖の節点としか結合しない節点をアグリゲートに加える処理、単体テスト 11（「アグリゲーション」「テスト」） |
 | MR !832 | 反復法が残差 0 で止まる不具合と、行列の対称性の判定の誤りを直す（<https://gitlab.com/FrontISTR-Commons/FrontISTR/-/merge_requests/832>） | 非対称な行列を CG などで解くときの警告 W-1002（「既知の制限と拡張余地」） |
 | MR !853 | SA-AMG 前処理と接触の自由度の消去が失敗しても、カットバックして解析を続けられるようにする（<https://gitlab.com/FrontISTR-Commons/FrontISTR/-/merge_requests/853>） | #1153 と #1154 の修正（「セットアップの失敗」「core と backend の分け方」） |
+| MR !855 | SA-AMG 前処理の自己検査が、複数プロセスで正しい前処理を異常と示すことがある不具合を直す（<https://gitlab.com/FrontISTR-Commons/FrontISTR/-/merge_requests/855>） | #1131 の修正。F4b-2 の近カーネルの、袖の節点の行を所有者から受け取る。回帰テスト hexfric_verify・shell741_verify（「SA_Verify の検査」「テスト」） |
 | MR frontistr_documents!125 | SA_MaxLevels に 1 を指定したときの扱いを書く（<https://gitlab.com/FrontISTR-Commons/frontistr_documents/-/merge_requests/125>） | マニュアルの `SA_MaxLevels` の説明（「停止の条件」） |
