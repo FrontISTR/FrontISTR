@@ -453,7 +453,7 @@ contains
   subroutine hecmw_mat_set_iterpremax( hecMAT, iterpremax )
     type(hecmwST_matrix) :: hecMAT
     integer(kind=kint), intent(in) :: iterpremax
-    hecMAT%Iarray(IDX_I_ITERPREMAX) = min( max( iterpremax, 0 ), 4 )
+    hecMAT%Iarray(IDX_I_ITERPREMAX) = iterpremax
   end subroutine hecmw_mat_set_iterpremax
 
   function hecmw_mat_get_iterPREmax( hecMAT )
@@ -714,7 +714,7 @@ contains
   subroutine hecmw_mat_set_maxrecycle_precond( hecMAT, maxrecycle_precond )
     type(hecmwST_matrix) :: hecMAT
     integer(kind=kint), intent(in) :: maxrecycle_precond
-    hecMAT%Iarray(IDX_I_MAXRECYCLE_PRECOND) = min( maxrecycle_precond, 100 )
+    hecMAT%Iarray(IDX_I_MAXRECYCLE_PRECOND) = maxrecycle_precond
   end subroutine hecmw_mat_set_maxrecycle_precond
 
   function hecmw_mat_get_nrecycle_precond( hecMAT )
