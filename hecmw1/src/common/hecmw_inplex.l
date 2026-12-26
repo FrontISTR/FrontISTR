@@ -76,6 +76,8 @@ file		([a-zA-Z]:)*[\\/._a-zA-Z0-9-]+
 "*"CONTACT" "?PAIR		{ return flag_header ? HECMW_INPLEX_H_CONTACT_PAIR : ' '; }
 ^"*"CLOAD	{ set_flag_header(1); return HECMW_INPLEX_H_CLOAD; }
 "*"CLOAD		{ return flag_header ? HECMW_INPLEX_H_CLOAD : ' '; }
+^"*"DASHPOT	{ set_flag_header(1); return HECMW_INPLEX_H_DASHPOT; }
+"*"DASHPOT	{ return flag_header ? HECMW_INPLEX_H_DASHPOT : ' '; }
 ^"*"DLOAD	{ set_flag_header(1); return HECMW_INPLEX_H_DLOAD; }
 "*"DLOAD		{ return flag_header ? HECMW_INPLEX_H_DLOAD : ' '; }
 ^"*"DENSITY	{ set_flag_header(1); return HECMW_INPLEX_H_DENSITY; }
@@ -115,6 +117,8 @@ file		([a-zA-Z]:)*[\\/._a-zA-Z0-9-]+
 "*"SOLID" "?SECTION		{ return flag_header ? HECMW_INPLEX_H_SOLID_SECTION : ' '; }
 ^"*"SPECIFIC" "?HEAT	{ set_flag_header(1); return HECMW_INPLEX_H_SPECIFIC_HEAT; }
 "*"SPECIFIC" "?HEAT		{ return flag_header ? HECMW_INPLEX_H_SPECIFIC_HEAT : ' '; }
+^"*"SPRING	{ set_flag_header(1); return HECMW_INPLEX_H_SPRING; }
+"*"SPRING		{ return flag_header ? HECMW_INPLEX_H_SPRING : ' '; }
 ^"*"SURFACE	{ set_flag_header(1); return HECMW_INPLEX_H_SURFACE; }
 "*"SURFACE		{ return flag_header ? HECMW_INPLEX_H_SURFACE : ' '; }
 ^"*"SYSTEM	{ set_flag_header(1); return HECMW_INPLEX_H_SYSTEM; }

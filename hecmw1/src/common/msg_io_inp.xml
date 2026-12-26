@@ -350,6 +350,22 @@
 			<message>*BEAM SECTION: One dimension for an ellipse</message>
 			<description>*BEAM SECTIONの楕円の寸法が1つだけ指定された</description>
 		</define>
+		<define type="error" name="E3300">
+			<message>*SPRING, *DASHPOT: Invalid token</message>
+			<description>*SPRING、*DASHPOT読み込み中に予期しないトークンを検出した</description>
+		</define>
+		<define type="error" name="E3301">
+			<message>*SPRING, *DASHPOT: Missing ELSET</message>
+			<description>*SPRING、*DASHPOTの必須パラメータELSETが見つからない</description>
+		</define>
+		<define type="error" name="E3302">
+			<message>*SPRING, *DASHPOT: Cannot give the constant to the elements of ELSET</message>
+			<description>*SPRING、*DASHPOTの定数をELSETの要素に与えられない</description>
+		</define>
+		<define type="error" name="E3303">
+			<message>*ELEMENT: Cannot make the element of the spring or the dashpot</message>
+			<description>*ELEMENTのばねまたはダッシュポットの要素を作れない</description>
+		</define>
 	</table>
 </msg-table>
 

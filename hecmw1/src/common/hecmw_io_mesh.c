@@ -974,6 +974,13 @@ int HECMW_io_add_egrp(const char *name, int nelem, int *elem) {
   return nelem;
 }
 
+/* A group left without an element stays */
+void HECMW_io_remove_elem_in_egrp(int elem) {
+  struct hecmw_io_egrp *p;
+
+  for (p = _egrp; p; p = p->next) HECMW_set_int_del(p->elem, elem);
+}
+
 struct hecmw_io_node *HECMW_io_get_node(int id) {
   HECMW_assert(_node);
 
@@ -1323,12 +1330,23 @@ int HECMW_io_create_dummy_nodes(void) {
   return 0;
 }
 
+/* The node groups that hecmw_io_inp.c makes of the springs to the ground, which
+ * are not lost with their nodes */
+static int is_spring_ngrp(const char *name) {
+  return strncmp(name, "HECMW-SPRING1-", 14) == 0;
+}
+
 static int HECMW_io_remove_node_in_ngrp(int node) {
   struct hecmw_io_ngrp *p, *q, *next;
 
   q = NULL;
   for (p = _ngrp; p; p = next) {
-    HECMW_set_int_del(p->node, node);
+    if (HECMW_set_int_del(p->node, node) == HECMW_SUCCESS &&
+        is_spring_ngrp(p->name)) {
+      set_err(HECMW_IO_INP_E3303,
+              "Node %d of SPRING1 is in no element other than SPRING1", node);
+      return -1;
+    }
     if (HECMW_set_int_is_empty(p->node)) {
       /* no node in this group */
       if (q == NULL) {
@@ -3419,6 +3437,10 @@ static int post_ngrp(void) {
     HECMW_set_int_iter_init(p->node);
     while (HECMW_set_int_iter_next(p->node, &id)) {
       if (HECMW_io_get_node(id) == NULL) {
+        if (is_spring_ngrp(p->name)) {
+          set_err(HECMW_IO_INP_E3303, "Node %d of SPRING1 does not exist", id);
+          return -1;
+        }
         set_warn(HECMW_IO_W1005, "Node %d doesn't exist", id);
         HECMW_set_int_del(p->node, id);
       }

@@ -436,6 +436,7 @@ contains
         ic_type = hecMESH%elem_type_item(itype)
         if (hecmw_is_etype_link(ic_type)) cycle
         if (hecmw_is_etype_patch(ic_type)) cycle
+        if (ic_type == 511) cycle ! springs and dashpots do not expand
         ! ----- Set number of nodes
         nn = hecmw_get_max_node(ic_type)
         

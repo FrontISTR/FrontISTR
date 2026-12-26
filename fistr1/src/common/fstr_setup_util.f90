@@ -29,6 +29,7 @@ module fstr_setup_util
     integer(kind=kint) :: nlgeom_no = 0  !< line of the first NLGEOM=NO of *STEP of an inp file before NLGEOM, 0 if none
     integer(kind=kint) :: nlgeom_later = 0  !< line of the first NLGEOM of *STEP if not in the first step, 0 if none
     integer(kind=kint) :: first_cid = 0  !< material of the first *MATERIAL of an inp file, as cid, 0 before it is read
+    logical :: hyperelastic = .false.  !< a section of an inp file refers to a material of *HYPERELASTIC
     !> step of an inp file from which each !BOUNDARY entry is not active, 0 if it is active to the end
     integer(kind=kint), pointer :: boundary_end(:) => null()
     !> step of an inp file in which each !CLOAD entry is removed, 0 if it is active to the end

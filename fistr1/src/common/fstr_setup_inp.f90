@@ -30,7 +30,8 @@ module m_fstr_setup_inp
     , fstr_solid_append_acceleration &
     , fstr_solid_append_cload &
     , fstr_solid_append_dload &
-    , fstr_solid_append_temperature
+    , fstr_solid_append_temperature &
+    , fstr_solid_append_spring
   use m_fstr_param_setup, only &
     : fstr_setup_SOLVER &
     , fstr_setup_NONLINEAR_SOLVER &
@@ -42,7 +43,8 @@ module m_fstr_setup_inp
   use m_fstr_setup_finish
   use fstr_ctrl_util_f
   use fstr_ctrl_material, only : fstr_ctrl_get_MATERIAL, fstr_ctrl_set_ELASTICITY, fstr_ctrl_set_EXPANSION_COEFF, &
-    fstr_ctrl_set_HYPERELASTIC, fstr_ctrl_set_PLASTICITY, fstr_ctrl_set_VISCOPLASTICITY
+    fstr_ctrl_set_HYPERELASTIC, fstr_ctrl_set_PLASTICITY, fstr_ctrl_set_VISCOPLASTICITY, &
+    fstr_ctrl_set_SPRING_D, fstr_ctrl_set_SPRING_A, fstr_ctrl_set_DASHPOT_D, fstr_ctrl_set_DASHPOT_A
   implicit none
   private
   public :: fstr_setup_inp
@@ -108,7 +110,7 @@ contains
     P%STATE%in_step = .false.
     call fstr_setup_inp_read_cards( ctrl, T, 1, total, P )
     ! *HYPERELASTIC is solved only in a geometrically nonlinear analysis, with or without NLGEOM
-    is_hyperelastic = P%PARAM%solution_type == kstSTATIC .and. fstr_card_total( T, total, 'HYPERELASTIC' ) > 0
+    is_hyperelastic = P%PARAM%solution_type == kstSTATIC .and. P%STATE%hyperelastic
     if( P%STATE%nlgeom_later > 0 .and. .not. is_hyperelastic ) then
       write( msg, '(a,i0,a)' ) '### Error: *STEP (line:', P%STATE%nlgeom_later, &
         ') : NLGEOM given first in a later step is not supported yet'
@@ -158,6 +160,7 @@ contains
     ! -----
     rcode = fstr_ctrl_rewind( ctrl )
     P%STATE%step = 0
+    P%STATE%cid = 0
     P%STATE%initial_velocities = 0
     P%STATE%ipid = 0
     call fstr_setup_inp_read_cards( ctrl, T, 2, total, P )
@@ -207,10 +210,15 @@ contains
     call fstr_card_add( T, 'DENSITY',   second=fstr_setup_inp_DENSITY )
     call fstr_card_add( T, 'EXPANSION', second=fstr_setup_inp_EXPANSION )
     call fstr_card_add( T, 'DAMPING',   second=fstr_setup_inp_DAMPING )
-    call fstr_card_add( T, 'HYPERELASTIC', second=fstr_setup_inp_HYPERELASTIC )
+    call fstr_card_add( T, 'HYPERELASTIC', first=fstr_setup_inp_HYPERELASTIC_first, second=fstr_setup_inp_HYPERELASTIC )
     call fstr_card_add( T, 'PLASTIC',   second=fstr_setup_inp_PLASTIC )
     call fstr_card_add( T, 'CYCLIC HARDENING', second=fstr_setup_inp_CYCLIC_HARDENING )
     call fstr_card_add( T, 'CREEP',     second=fstr_setup_inp_CREEP )
+
+    ! The springs and the dashpots. hecmw1 made a material and a section, or a node group for the springs to the
+    ! ground, for each card, whose name is of the type of the elements and the number of the card.
+    call fstr_card_add( T, 'SPRING',    first=fstr_setup_inp_SPRING, second=fstr_setup_inp_SPRING_store )
+    call fstr_card_add( T, 'DASHPOT',   second=fstr_setup_inp_DASHPOT )
 
     ! The contact. Each data line of *CONTACT PAIR and *TIE is a contact pair that hecmw1 made. The pairs are stored
     ! in the second reading and initialized after it (fstr_setup_inp_contacts), since a pair refers by name to a
@@ -270,8 +278,8 @@ contains
   !> Reads the cards of the inp file in order, and calls the reader of each card in the table T for the reading ipass
   !> (1 or 2), as fstr_setup_read_cards does for a cnt file. The first reading stops at a card not in T, since the cards
   !> of the inp format that are not read yet would change the analysis. A parameter of a card of the analysis data that
-  !> its reader does not read is skipped with a warning, and stops on the cards whose parameters give the potential
-  !> or the axes.
+  !> its reader does not read is skipped with a warning, and stops on the cards whose parameters give the potential,
+  !> the axes, or the kind of the springs and the dashpots.
   subroutine fstr_setup_inp_read_cards( ctrl, T, ipass, total, P )
     implicit none
     integer(kind=kint) :: ctrl
@@ -296,7 +304,7 @@ contains
         case( '*STEP', '*END STEP', '*STATIC', '*FREQUENCY', '*DYNAMIC', '*BOUNDARY', '*CLOAD', '*DLOAD', '*DSLOAD', &
             '*TEMPERATURE', '*INITIAL CONDITIONS', '*ELASTIC', '*EXPANSION', '*DAMPING', '*CONTACT PAIR', '*TIE', &
             '*SURFACE INTERACTION', '*SURFACE BEHAVIOR', '*FRICTION', '*HYPERELASTIC', '*PLASTIC', &
-            '*CYCLIC HARDENING', '*CREEP', '*VISCO', '*ORIENTATION' )
+            '*CYCLIC HARDENING', '*CREEP', '*VISCO', '*ORIENTATION', '*SPRING', '*DASHPOT' )
           call fstr_setup_inp_param_names( ctrl, names, n )
           do j = 1, n
             param = names(j)
@@ -351,6 +359,9 @@ contains
               supported = param == 'DIRECT'
             case( '*ORIENTATION' )
               supported = param == 'NAME' .or. param == 'SYSTEM' .or. param == 'DEFINITION'
+              if( .not. supported ) call fstr_setup_inp_err_stop( ctrl, trim(param)//' is not supported yet' )
+            case( '*SPRING', '*DASHPOT' )
+              supported = param == 'ELSET' .or. param == 'ORIENTATION'
               if( .not. supported ) call fstr_setup_inp_err_stop( ctrl, trim(param)//' is not supported yet' )
             end select
             ! FrontISTR cannot shift the time of an amplitude
@@ -492,7 +503,7 @@ contains
   !> (fstr_setup_inp_replace). NLGEOM given in the first step makes the analysis geometrically nonlinear,
   !> as NLSTATIC of !SOLUTION, and stays in the later steps as in the inp format. Since a FrontISTR analysis is
   !> geometrically nonlinear in all the steps or in none, NLGEOM given first in a later step stops after the cards
-  !> are read, unless *HYPERELASTIC makes all the steps so (fstr_setup_inp).
+  !> are read, unless *HYPERELASTIC of a section makes all the steps so (fstr_setup_inp).
   !> AMPLITUDE= of a condition stops with more than one step, since FrontISTR takes the amplitude again in each step
   !> a condition is active, while the inp format keeps the value at the end of the step in the later steps.
   !> *FREQUENCY stops with more than one step, since an eigen analysis takes the default step. So does *TEMPERATURE,
@@ -1197,7 +1208,9 @@ contains
           nface = -1
         end select
         reason = ' '
-        if( nface < 0 ) then
+        if( P%MESH%elem_type(icel) == 511 ) then
+          reason = 'a spring or a dashpot takes no load yet; give an element set without it'
+        else if( nface < 0 ) then
           reason = 'the element type is not supported yet'
         else if( nface == 0 ) then
           if( lid == 100 .or. ( lid >= 10 .and. label /= 'P' ) ) reason = 'the pressure on a shell is given only by P'
@@ -1472,6 +1485,28 @@ contains
     n = fstr_setup_inp_append_system( coordsys )
   end subroutine fstr_setup_inp_ORIENTATION
 
+  !> The number in g_LocalCoordSys of ORIENTATION= of the card at the current header of ctrl, or 0 without it
+  integer(kind=kint) function fstr_setup_inp_orientation_id( ctrl )
+    implicit none
+    integer(kind=kint) :: ctrl
+
+    integer(kind=kint) :: rcode, i
+    character(len=HECMW_NAME_LEN) :: orien
+
+    fstr_setup_inp_orientation_id = 0
+    orien = ' '
+    rcode = fstr_ctrl_get_param_ex( ctrl, 'ORIENTATION ', '# ', 0, 'S', orien )
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
+    if( orien == ' ' ) return
+    if( associated(g_LocalCoordSys) ) then
+      do i = 1, size(g_LocalCoordSys)
+        if( g_LocalCoordSys(i)%sys_name == orien ) fstr_setup_inp_orientation_id = i
+      enddo
+    endif
+    if( fstr_setup_inp_orientation_id == 0 ) &
+      call fstr_setup_inp_err_stop( ctrl, 'ORIENTATION='//trim(orien)//' is not given by *ORIENTATION' )
+  end function fstr_setup_inp_orientation_id
+
   !> Read in *SOLID SECTION, whose section hecmw1 reads. The orientation of ORIENTATION= is given to the sections of
   !> the elements of ELSET, which are the section and those that hecmw1 split from it by the element types.
   subroutine fstr_setup_inp_SOLID_SECTION( ctrl, P )
@@ -1480,20 +1515,10 @@ contains
     type(fstr_param_pack) :: P
 
     integer(kind=kint) :: rcode, orien_id, egrp, i, j
-    character(len=HECMW_NAME_LEN) :: orien, elset
+    character(len=HECMW_NAME_LEN) :: elset
 
-    orien = ' '
-    rcode = fstr_ctrl_get_param_ex( ctrl, 'ORIENTATION ', '# ', 0, 'S', orien )
-    if( rcode /= 0 ) call fstr_ctrl_err_stop
-    if( orien == ' ' ) return
-    orien_id = 0
-    if( associated(g_LocalCoordSys) ) then
-      do i = 1, size(g_LocalCoordSys)
-        if( g_LocalCoordSys(i)%sys_name == orien ) orien_id = i
-      enddo
-    endif
-    if( orien_id == 0 ) &
-      call fstr_setup_inp_err_stop( ctrl, 'ORIENTATION='//trim(orien)//' is not given by *ORIENTATION' )
+    orien_id = fstr_setup_inp_orientation_id( ctrl )
+    if( orien_id == 0 ) return
 
     rcode = fstr_ctrl_get_param_ex( ctrl, 'ELSET ', '# ', 1, 'S', elset )
     if( rcode /= 0 ) call fstr_ctrl_err_stop
@@ -1552,10 +1577,8 @@ contains
     integer(kind=kint) :: ctrl
     type(fstr_param_pack) :: P
 
-    if( P%STATE%first_cid /= 0 ) return
     call fstr_setup_inp_MATERIAL( ctrl, P )
-    P%STATE%first_cid = P%STATE%cid
-    P%STATE%cid = 0
+    if( P%STATE%first_cid == 0 ) P%STATE%first_cid = P%STATE%cid
   end subroutine fstr_setup_inp_MATERIAL_first
 
   !-----------------------------------------------------------------------------!
@@ -1794,6 +1817,20 @@ contains
     rcode = fstr_ctrl_set_HYPERELASTIC( P%SOLID%materials(cid)%mtype, P%SOLID%materials(cid)%dict, ipt, fval )
     if( rcode /= 0 ) call fstr_setup_inp_err_stop( ctrl, 'the data lines are not stored' )
   end subroutine fstr_setup_inp_HYPERELASTIC
+
+  !> In the first reading, P%STATE%hyperelastic is set if a section refers to the material of the card. A material that
+  !> no section refers to can also be in the mesh. The sections of the mesh are the same on all the ranks.
+  subroutine fstr_setup_inp_HYPERELASTIC_first( ctrl, P )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+
+    integer(kind=kint) :: i
+
+    do i = 1, P%MESH%section%n_sect
+      if( P%MESH%section%sect_mat_ID_item(i) == P%STATE%cid ) P%STATE%hyperelastic = .true.
+    enddo
+  end subroutine fstr_setup_inp_HYPERELASTIC_first
 
   !-----------------------------------------------------------------------------!
   !> Read in *PLASTIC                                                           !
@@ -2063,6 +2100,170 @@ contains
     P%SOLID%materials(cid)%variables(M_DAMPING_RK) = beta
     P%SOLID%materials(cid)%is_elem_Rayleigh_damping = .true.
   end subroutine fstr_setup_inp_DAMPING
+
+  !-----------------------------------------------------------------------------!
+  !> Read in *SPRING                                                            !
+  !-----------------------------------------------------------------------------!
+  !> The springs of TYPE=SPRING1 between the nodes and the ground, whose nodes are the node group HECMW-SPRING1-<k>
+  !> of the k-th *SPRING. They are stored as !SPRING of a cnt file, which resists the total displacement in the
+  !> global axes, and are active in all the steps. The other types are read by fstr_setup_inp_SPRING_store.
+  subroutine fstr_setup_inp_SPRING( ctrl, P )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+
+    integer(kind=kint) :: dof(2)
+    real(kind=kreal) :: coeff(1)
+    character(len=HECMW_NAME_LEN) :: grp_name(1), amp, s
+    logical :: given
+
+    if( P%STATE%step > 0 ) call fstr_setup_inp_err_stop( ctrl, 'must be given before the first *STEP' )
+    write( grp_name(1), '(a,i0)' ) 'HECMW-SPRING1-', P%STATE%slot%first
+    if( get_grp_id( P%MESH, 'node_grp', grp_name(1) ) == 0 ) return
+
+    call fstr_setup_inp_get_param( ctrl, 'ORIENTATION', s, given )
+    if( given ) call fstr_setup_inp_err_stop( ctrl, 'ORIENTATION is not supported yet with TYPE=SPRING1' )
+    call fstr_setup_inp_spring_data( ctrl, 1, P%MESH%n_dof, dof, coeff(1) )
+    if( coeff(1) < 0.0d0 ) &
+      call fstr_setup_inp_err_stop( ctrl, 'a negative constant is not supported yet with TYPE=SPRING1' )
+    amp = ' '
+    call fstr_solid_append_spring( P%MESH, P%SOLID, '*SPRING', 1, 0, amp, 1, grp_name, dof, coeff )
+  end subroutine fstr_setup_inp_SPRING
+
+  !> Read in *SPRING after fstr_setup_prepare, and store the constant in the material of the elements of two nodes,
+  !> as !SPRING_A of a cnt file for TYPE=SPRINGA and as !SPRING_D for TYPE=SPRING2. The explicit integration does not
+  !> take the springs between the nodes and the ground, and stops.
+  subroutine fstr_setup_inp_SPRING_store( ctrl, P )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+
+    integer(kind=kint) :: rcode, cid, dof(2,1)
+    real(kind=kreal) :: coeff(1)
+    character(len=HECMW_NAME_LEN) :: grp_name
+
+    write( grp_name, '(a,i0)' ) 'HECMW-SPRING1-', P%STATE%slot%first
+    if( get_grp_id( P%MESH, 'node_grp', grp_name ) > 0 ) then
+      if( P%PARAM%solution_type == kstDYNAMIC .and. P%DYN%idx_eqa == 11 ) &
+        call fstr_setup_inp_err_stop( ctrl, 'TYPE=SPRING1 is not supported yet with EXPLICIT' )
+      return
+    endif
+    call fstr_setup_inp_connector( ctrl, P, 'SPRING', cid, dof(:,1), coeff(1) )
+    if( dof(1,1) == 0 ) then
+      rcode = fstr_ctrl_set_SPRING_A( P%SOLID%materials(cid)%mtype, P%SOLID%materials(cid)%variables_i, &
+        P%SOLID%materials(cid)%dict, coeff )
+    else
+      rcode = fstr_ctrl_set_SPRING_D( P%SOLID%materials(cid)%mtype, P%SOLID%materials(cid)%variables_i, &
+        P%SOLID%materials(cid)%dict, dof, coeff )
+    endif
+    if( rcode /= 0 ) call fstr_setup_inp_err_stop( ctrl, 'the data lines are not stored' )
+  end subroutine fstr_setup_inp_SPRING_store
+
+  !-----------------------------------------------------------------------------!
+  !> Read in *DASHPOT                                                           !
+  !-----------------------------------------------------------------------------!
+  !> Read after fstr_setup_prepare, and stored in the material of the elements of two nodes, as !DASHPOT_A of a cnt
+  !> file for TYPE=DASHPOTA and as !DASHPOT_D for TYPE=DASHPOT2. The dashpots have no effect without *DYNAMIC, which
+  !> is told with a warning, and the explicit integration, which does not take them, stops.
+  subroutine fstr_setup_inp_DASHPOT( ctrl, P )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+
+    integer(kind=kint) :: rcode, cid, dof(2,1)
+    real(kind=kreal) :: coeff(1)
+
+    if( P%STATE%step > 0 ) call fstr_setup_inp_err_stop( ctrl, 'must be given before the first *STEP' )
+    call fstr_setup_inp_connector( ctrl, P, 'DASHPOT', cid, dof(:,1), coeff(1) )
+    if( P%PARAM%solution_type /= kstDYNAMIC ) then
+      call fstr_setup_inp_warn( ctrl, P, 'the dashpots have no effect without *DYNAMIC' )
+    else if( P%DYN%idx_eqa == 11 ) then
+      call fstr_setup_inp_err_stop( ctrl, 'not supported yet with EXPLICIT' )
+    endif
+    if( dof(1,1) == 0 ) then
+      rcode = fstr_ctrl_set_DASHPOT_A( P%SOLID%materials(cid)%mtype, P%SOLID%materials(cid)%variables_i, &
+        P%SOLID%materials(cid)%dict, coeff )
+    else
+      rcode = fstr_ctrl_set_DASHPOT_D( P%SOLID%materials(cid)%mtype, P%SOLID%materials(cid)%variables_i, &
+        P%SOLID%materials(cid)%dict, dof, coeff )
+    endif
+    if( rcode /= 0 ) call fstr_setup_inp_err_stop( ctrl, 'the data lines are not stored' )
+  end subroutine fstr_setup_inp_DASHPOT
+
+  !> Reads *SPRING or *DASHPOT, whose name is card, of the elements of two nodes. cid is the material that hecmw1 made
+  !> for the k-th card, HECMW-<card>A-<k> of the elements along the line of the nodes or HECMW-<card>2-<k> of those
+  !> between the dofs dof(1:2) of the nodes, which are 0 for the former. The axes of the dofs are those of
+  !> ORIENTATION=, given to the section of the material.
+  subroutine fstr_setup_inp_connector( ctrl, P, card, cid, dof, coeff )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+    character(len=*), intent(in) :: card
+    integer(kind=kint), intent(out) :: cid, dof(2)
+    real(kind=kreal), intent(out) :: coeff
+
+    integer(kind=kint) :: i, orien_id
+    logical :: axial
+    character(len=HECMW_NAME_LEN) :: axial_name, dof_name
+
+    write( axial_name, '(a,a,a,i0)' ) 'HECMW-', card, 'A-', P%STATE%slot%first
+    write( dof_name, '(a,a,a,i0)' ) 'HECMW-', card, '2-', P%STATE%slot%first
+    cid = 0
+    axial = .false.
+    do i = 1, P%MESH%material%n_mat
+      if( hecmw_streqr( P%MESH%material%mat_name(i), axial_name ) ) axial = .true.
+      if( hecmw_streqr( P%MESH%material%mat_name(i), axial_name ) .or. &
+          hecmw_streqr( P%MESH%material%mat_name(i), dof_name ) ) cid = i
+    enddo
+    if( cid == 0 ) &
+      call fstr_setup_inp_err_stop( ctrl, 'the mesh does not have its elements. Partition the inp file again' )
+
+    orien_id = fstr_setup_inp_orientation_id( ctrl )
+    if( axial ) then
+      if( orien_id > 0 ) &
+        call fstr_setup_inp_err_stop( ctrl, 'ORIENTATION is not supported yet with TYPE='//card//'A' )
+      dof(:) = 0
+      call fstr_setup_inp_spring_data( ctrl, 0, 3, dof, coeff )
+    else
+      call fstr_setup_inp_spring_data( ctrl, 2, 3, dof, coeff )
+      do i = 1, P%MESH%section%n_sect
+        if( P%MESH%section%sect_mat_ID_item(i) == cid ) P%MESH%section%sect_orien_ID(i) = orien_id
+      enddo
+    endif
+  end subroutine fstr_setup_inp_connector
+
+  !> Reads the data lines of *SPRING or *DASHPOT: the line of the dofs dof(1:ndof), from 1 to max_dof, unless ndof is
+  !> 0, and the line of the constant coeff
+  subroutine fstr_setup_inp_spring_data( ctrl, ndof, max_dof, dof, coeff )
+    implicit none
+    integer(kind=kint) :: ctrl
+    integer(kind=kint), intent(in) :: ndof, max_dof
+    integer(kind=kint), intent(inout) :: dof(2)
+    real(kind=kreal), intent(out) :: coeff
+
+    integer(kind=kint) :: rcode, n, line, kind_of_line
+    character(len=HECMW_MSG_LEN) :: msg
+
+    n = min( ndof, 1 ) + 1
+    if( fstr_ctrl_get_data_line_n( ctrl ) /= n ) then
+      if( ndof == 0 ) call fstr_setup_inp_err_stop( ctrl, 'needs one data line, which is the constant' )
+      call fstr_setup_inp_err_stop( ctrl, 'needs two data lines, which are the dof and the constant' )
+    endif
+    rcode = 0
+    if( ndof == 1 ) rcode = fstr_ctrl_get_data_ex( ctrl, 1, 'I ', dof(1) )
+    if( ndof == 2 ) rcode = fstr_ctrl_get_data_ex( ctrl, 1, 'II ', dof(1), dof(2) )
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
+    if( any( dof(1:ndof) < 1 .or. dof(1:ndof) > max_dof ) ) then
+      write( msg, '(a,i0)' ) 'the dof must be from 1 to ', max_dof
+      call fstr_setup_inp_err_stop( ctrl, trim(msg) )
+    endif
+    rcode = fstr_ctrl_get_data_ex( ctrl, n, 'R ', coeff )
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
+    if( fstr_ctrl_get_unread_data_line( ctrl, line, kind_of_line ) == 0 ) then
+      write( msg, '(a,i0,a)' ) 'more values in the line ', line, ' are not supported yet'
+      call fstr_setup_inp_err_stop( ctrl, trim(msg) )
+    endif
+  end subroutine fstr_setup_inp_spring_data
 
   !-----------------------------------------------------------------------------!
   !> Read in *CONTACT PAIR                                                      !

@@ -48,7 +48,8 @@ foreach(case data_line solver_twice parameters unknown_card static_frequency fre
     beam_no_elset beam_no_material beam_no_section beam_cnt_skipped
     hyperelastic_nlgeom_no hyperelastic_d_zero hyperelastic_table hyperelastic_ogden hyperelastic_order
     hyperelastic_elastic elastic_hyperelastic hyperelastic_dynamic hyperelastic_frequency contact_hyperelastic_first
-    hyperelastic_nlgeom_later thermal_material thermal_material_one thermal_elemcheck
+    hyperelastic_nlgeom_later hyperelastic_unused_nlgeom_no hyperelastic_unused_nlgeom_later
+    hyperelastic_unused_no_step hyperelastic_used_unused thermal_material thermal_material_one thermal_elemcheck
     plastic_no_elastic plastic_no_nlgeom plastic_elastic_after plastic_user plastic_table_strains plastic_first_strain
     plastic_kinematic_points plastic_combined_alone cyclic_hardening_alone cyclic_hardening_yield plastic_dynamic
     plastic_frequency creep_no_nlgeom creep_no_elastic creep_plastic creep_plastic_after creep_law_strain
@@ -57,7 +58,12 @@ foreach(case data_line solver_twice parameters unknown_card static_frequency fre
     orientation_after orientation_cylindrical orientation_offset orientation_parameter
     orientation_axis orientation_line orientation_twice orientation_undefined section_orientation
     elastic_not_definite elastic_engineering_not_definite elastic_engineering_definite elastic_one_line ortho_up
-    ortho_hyperelastic ortho_plastic)
+    ortho_hyperelastic ortho_plastic
+    spring_parameter spring_value spring_table spring_dof_missing spring_dof_range spring_ground_dof
+    spring_ground_negative spring_orientation spring_ground_orientation spring_no_elset spring_undefined_set
+    spring_solid_set spring_dashpot_set spring_two_types spring_two_cards spring_no_card spring_ground_same_node
+    spring_ground_node spring_shell spring_in_step spring_gravity spring_ground_explicit spring_set_name
+    spring_cnt_skipped spring_cnt_element dashpot_static dashpot_explicit dashpot_ground)
   add_test(NAME test_serial_unit/input/${case}
     COMMAND ${CMAKE_COMMAND}
       -DPROGRAM=$<TARGET_FILE:fistr1>
