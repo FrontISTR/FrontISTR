@@ -1,0 +1,45 @@
+###################################################################################
+##### MORTAR=YES with second-order slave faces that do not match the master faces: a
+##### unit block of 362 (slave, 2x2 8-node quadrilaterals) on a unit block of 361
+##### (master, 5x5 4-node quadrilaterals). The loads and the boundary conditions are
+##### those of tet10_hex8.cnt, so u3 is -1.0E-3 on the interface and -2.0E-3 on the
+##### top when the pressure is transmitted uniformly.
+##### A slave segment of 8 nodes carries 64 integration points, 16 on each of its
+##### 2x2 subquadrilaterals. No edge of a master face lies on a boundary of these
+##### subquadrilaterals, so u3 is not exactly uniform: its largest and smallest
+##### values differ by 4.9E-7 on the top and by 1.2E-6 on the slave side of the
+##### interface. The same corner nodes with 361 in place of 362 give 6.0E-6 and
+##### 9.0E-6, and 16 points on a slave segment of 8 nodes give 6.6E-7 and 8.6E-6.
+##### In the reference result, u3 of the top is within 4.7E-7 of -2.0E-3.
+###################################################################################
+!VERSION
+ 3
+!SOLUTION, TYPE=STATIC
+!CONTACT_ALGO, TYPE=ALAGRANGE, AUGITER=3
+!WRITE,RESULT
+!WRITE,LOG
+!OUTPUT_RES
+DISP,ON
+REACTION,ON
+CONTACT_NFORCE,ON
+CONTACT_FRICTION,ON
+CONTACT_STATE,ON
+!SOLVER,METHOD=CG,PRECOND=1,NSET=0,ITERLOG=NO,TIMELOG=NO
+ 5000, 1
+ 1.0e-10, 1.00, 0.0
+!BOUNDARY, GRPID=1
+ BOTTOM, 3, 3, 0.0
+ XSYM,   1, 1, 0.0
+ YSYM,   2, 2, 0.0
+!DLOAD, GRPID=1
+ TOP, S, 1.0
+!CONTACT, GRPID=1, INTERACTION=FSLID, MORTAR=YES
+ CP1, 0.0
+!MATERIAL, NAME=MAT1
+!ELASTIC
+ 1.0E+03, 0.0
+!STEP, SUBSTEPS=1, MAXITER=20, CONVERG=1.0E-8
+ BOUNDARY, 1
+ LOAD, 1
+ CONTACT, 1
+!END

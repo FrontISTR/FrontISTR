@@ -1,0 +1,52 @@
+###################################################################################
+##### Friction of MORTAR=YES on second-order faces: a block of 342 (slave, 0.6 x 0.6
+##### on the interface) pressed on a wider block of 342 (master) and then slid along
+##### x. E = 1000, nu = 0, friction coefficient 0.1, pressure p = 1.0 on the top.
+##### Step 1 applies the pressure with the top held in x and y, step 2 moves the top
+##### by 0.01 in x, far beyond the stick range, so the whole interface slips.
+##### The sum of CONTACT_FRICTION in x over the slave nodes is then
+##### 0.1 * 1.0 * 0.36 = 0.036: this deck gives 0.0359999 at the end of step 2.
+##### The reaction of the top in x is 0.0359957: it lacks the x component of the
+##### normal force, 4.2E-6, since the master surface tilts under the friction.
+##### The tangential penalty is lowered to 0.05 for step 1 to converge.
+###################################################################################
+!VERSION
+ 3
+!SOLUTION, TYPE=STATIC
+!CONTACT_ALGO, TYPE=ALAGRANGE, AUGITER=3, FRICTION_CONE=FROZEN
+!WRITE,RESULT,FREQUENCY=10
+!WRITE,LOG
+!OUTPUT_RES
+DISP,ON
+REACTION,ON
+CONTACT_NFORCE,ON
+CONTACT_FRICTION,ON
+CONTACT_STATE,ON
+!SOLVER,METHOD=CG,PRECOND=1,NSET=0,ITERLOG=NO,TIMELOG=NO
+ 5000, 1
+ 1.0e-10, 1.00, 0.0
+!BOUNDARY, GRPID=1
+ BOTTOM, 1, 3, 0.0
+!BOUNDARY, GRPID=2
+ TOPN, 1, 2, 0.0
+!BOUNDARY, GRPID=3
+ TOPN, 1, 1, 0.01
+ TOPN, 2, 2, 0.0
+!DLOAD, GRPID=1
+ TOP, S, 1.0
+!CONTACT, GRPID=1, INTERACTION=FSLID, MORTAR=YES
+ CP1, 0.1, 0.05
+!MATERIAL, NAME=MAT1
+!ELASTIC
+ 1.0E+03, 0.0
+!STEP, SUBSTEPS=1, MAXITER=20, CONVERG=1.0E-8
+ BOUNDARY, 1
+ BOUNDARY, 2
+ LOAD, 1
+ CONTACT, 1
+!STEP, SUBSTEPS=4, MAXITER=20, CONVERG=1.0E-8
+ BOUNDARY, 1
+ BOUNDARY, 3
+ LOAD, 1
+ CONTACT, 1
+!END

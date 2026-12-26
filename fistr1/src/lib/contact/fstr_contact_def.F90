@@ -103,6 +103,7 @@ module mContactDef
     integer(kind=kint)              :: state = CONTACTFREE       !< segment contact state (CONTACTFREE until first scan)
     integer(kind=kint)              :: state_prev = CONTACTFREE  !< previous scan's segment state (for seg on/off detection)
     integer(kind=kint)              :: n_intp               !< num of surface integral point
+    integer(kind=kint)              :: n_lam_node           !< num of nodes with a multiplier: the corner nodes, nodes(1:n_lam_node)
     type(tContactState), pointer    :: states(:)=>null()    !< contact states of slave surf
     integer(kind=kint), pointer     :: nslave_index(:)=>null() !< mapping from surface node to slave node index (surf-surf)
     ! --- lambda transaction buffers ---
@@ -116,8 +117,8 @@ module mContactDef
     integer(kind=kint)              :: lam_work_n = 0           !< working valid count
     ! --- tangential friction parallel arrays ---
     ! per-node covariant tangent multiplier (2 components, node a, rank r) and per-node
-    ! stick/slip state. Rank r is keyed by lam_*_id (master), node a is the slave-surf node;
-    ! both mirror lam_*_val.
+    ! stick/slip state. Rank r is keyed by lam_*_id (master), node a is one of the n_lam_node
+    ! multiplier nodes of the slave surf; both mirror lam_*_val.
     real(kind=kreal),   pointer     :: lam_begin_t(:,:,:)=>null()   !< begin lambda_t (2, node a, rank r) keyed by lam_begin_id
     real(kind=kreal),   pointer     :: lam_work_t(:,:,:)=>null()    !< working lambda_t (2, node a, rank r) keyed by lam_work_id
     integer(kind=kint), pointer     :: lam_begin_fstate(:,:)=>null()!< begin per-node friction state, (node a, rank r)
@@ -448,12 +449,12 @@ contains
     call find_surface_neighbor( contact%master, contact%master_bktDB )
 
     if(contact%method == CONTACTS2S) then
-      ! The mortar integral is implemented for first-order pairs only: the integration points of a
-      ! slave segment and the multiplier weights (the slave shape functions) are those of quad4/tri3.
-      ! A second-order master face is rejected here, and initialize_csurf rejects the slave side.
+      ! The mortar integral is implemented for the faces of quad4/tri3 and of quad8/tri6: the integration
+      ! points of a slave segment and the weights of its multipliers are given for these types only.
+      ! Another master face is rejected here, and initialize_csurf rejects the slave side.
       do i=1, size( contact%master )
-        if( contact%master(i)%etype /= fe_quad4n .and. contact%master(i)%etype /= fe_tri3n ) then
-          write(*,*) '### Error: MORTAR=YES supports first-order surfaces only (quad4/tri3) : etype=', &
+        if( .not. any( contact%master(i)%etype == (/ fe_quad4n, fe_tri3n, fe_quad8n, fe_tri6n /) ) ) then
+          write(*,*) '### Error: MORTAR=YES supports the surfaces of quad4/tri3/quad8/tri6 only : etype=', &
             contact%master(i)%etype
           stop HECMW_EXIT_MODEL
         endif
@@ -761,19 +762,23 @@ contains
     call getSubFace( etype, nsurf, outtype, nodes )
     surf%etype = outtype
     n=getNumberOfNodes( outtype )
-    if(surf%etype == fe_quad4n )then
+    if(surf%etype == fe_quad4n .or. surf%etype == fe_quad8n )then
       surf%n_intp = 16
-    else if(surf%etype == fe_tri3n )then
+      if( surf%etype == fe_quad8n ) surf%n_intp = 64
+      surf%n_lam_node = 4
+    else if(surf%etype == fe_tri3n .or. surf%etype == fe_tri6n )then
       surf%n_intp = 27
+      surf%n_lam_node = 3
     else
-      write(*,*) '### Error: MORTAR=YES supports first-order surfaces only (quad4/tri3) : etype=', surf%etype
+      write(*,*) '### Error: MORTAR=YES supports the surfaces of quad4/tri3/quad8/tri6 only : etype=', surf%etype
       stop HECMW_EXIT_MODEL
     end if
     allocate( surf%nodes(n) )
     allocate( surf%nslave_index(n) )
     surf%nodes(1:n)=nodes(1:n)
     surf%nslave_index(:)= 0
-    ! lam_*_val: dim1 = slave-surf node a (size n), dim2 = rank r (master, size n_intp)
+    ! lam_*_val: dim1 = multiplier node a (size n_lam_node), dim2 = rank r (master, size n_intp)
+    n = surf%n_lam_node
     allocate( surf%lam_begin_id(surf%n_intp), surf%lam_begin_val(n,surf%n_intp) )
     allocate( surf%lam_work_id (surf%n_intp), surf%lam_work_val (n,surf%n_intp) )
     surf%lam_begin_id(:) = 0; surf%lam_begin_val(:,:) = 0.0d0; surf%lam_begin_n = 0

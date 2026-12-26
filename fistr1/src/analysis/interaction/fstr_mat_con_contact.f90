@@ -464,7 +464,8 @@ contains
     integer(kind=kint) :: ndLocal(2*l_max_surface_node + 1)
 
     etype = master_surf%etype
-    if( etype/=fe_tri3n .and. etype/=fe_quad4n ) stop " ##Error: This element type is not supported in contact analysis !!! "
+    if( .not. any( etype == (/ fe_tri3n, fe_quad4n, fe_tri6n, fe_quad8n /) ) ) &
+      stop " ##Error: This element type is not supported in contact analysis !!! "
     nnode_s = size(slave_nodes)
     nnode_m = size(master_surf%nodes)
     do l = 1, nnode_s

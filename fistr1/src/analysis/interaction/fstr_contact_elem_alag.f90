@@ -212,14 +212,17 @@ contains
   !!
   !! The caller passes the unique_count/maplist/master_idxs of get_unique_map and sizes the
   !! outputs with them; the last extent of Nsnode, dof, is 3*(slave-surf nodes + the most
-  !! master nodes among the groups). For each group g and each slave-surf node a, it returns the
-  !! decomposition that drives the residual/stiffness/augmentation:
-  !!   Snode(g,a)      = sum_{IP in g} N_s(a) * weight                       (node tributary area)
-  !!   ANnode(g,a,:)   = sum_{IP in g} N_s(a) * [N_s(b)|-N_m(k)] * weight*dir (per-node constraint accumulator)
+  !! master nodes among the groups). For each group g and each multiplier node a of the slave
+  !! surf (a = 1..n_lam_node, its corner nodes), it returns the decomposition that drives the
+  !! residual/stiffness/augmentation:
+  !!   Snode(g,a)      = sum_{IP in g} psi(a) * weight                       (node tributary area)
+  !!   ANnode(g,a,:)   = sum_{IP in g} psi(a) * [N_s(b)|-N_m(k)] * weight*dir (per-node constraint accumulator)
   !!   Nsnode(g,a,:)   = ANnode(g,a,:) / Snode(g,a)                          (per-node averaged constraint grad)
   !!   gapwnode(g,a)   = ANnode(g,a,:) . curr_pos                            (per-node weighted gap)
+  !! psi is the weight of the multiplier given by getIntPoint4ss (the shape function N_s on a
+  !! first-order face), and b runs over all the nodes of the slave surf.
   !! Summing over a re-collapses the group totals on a flat, uniform contact; on curved geometry
-  !! they differ (one constraint per slave node).
+  !! they differ (one constraint per multiplier node).
   subroutine getIntGap(slave_surf, master, coord, disp, ddisp, &
      unique_count, maplist, master_idxs, &
      Snode, Nsnode, gapwnode)
@@ -230,13 +233,15 @@ contains
     integer(kind=kint), intent(in)              :: maplist(:), master_idxs(:)
     real(kind=kreal), intent(out)               :: Snode(:,:), Nsnode(:,:,:), gapwnode(:,:)  !< (g,a) / (g,a,dof) per node in group
 
-    integer(kind=kint) :: i, j, g, a, nnode_s, nnode_m, etype, slave, n_intp, ctsurf, nd
+    integer(kind=kint) :: i, j, g, a, nnode_s, nnode_m, n_lam, etype, slave, n_intp, ctsurf, nd
     integer(kind=kint) :: ndLocal(l_max_surface_node+1)
     real(kind=kreal)   :: snode_pos(3,size(slave_surf%nodes)), weight(MAX_N_INTP)
     real(kind=kreal)   :: ncoord(2), shapefunc_s(size(slave_surf%nodes)), shapefunc_m(l_max_surface_node), direction(3)
+    real(kind=kreal)   :: weightfunc(size(slave_surf%nodes))
     real(kind=kreal)   :: curr_pos(size(Nsnode,3))
 
     nnode_s = size(slave_surf%nodes)
+    n_lam = slave_surf%n_lam_node
 
     Snode = 0.d0
     Nsnode = 0.d0
@@ -259,19 +264,19 @@ contains
       etype = master(ctsurf)%etype
       nnode_m = size(master(ctsurf)%nodes)
       direction = slave_surf%states(i)%direction(1:3)
-      call getIntPoint4ss(slave_surf%etype, i, ncoord, n_intp, shapefunc_s)
+      call getIntPoint4ss(slave_surf%etype, i, ncoord, n_intp, shapefunc_s, weightfunc)
       call getShapeFunc(etype, slave_surf%states(i)%lpos(1:2), shapefunc_m)
       g = maplist(i)
-      ! Per-node-within-group: weight the whole IP constraint by the slave node shape function N_s(a).
-      do a = 1, nnode_s
-        Snode(g,a) = Snode(g,a) + shapefunc_s(a)*weight(i)
+      ! Per-node-within-group: weight the whole IP constraint by the weight psi(a) of the multiplier node.
+      do a = 1, n_lam
+        Snode(g,a) = Snode(g,a) + weightfunc(a)*weight(i)
         do j = 1, nnode_s
           Nsnode(g,a,3*j-2:3*j) = Nsnode(g,a,3*j-2:3*j) &
-            + shapefunc_s(a)*shapefunc_s(j)*weight(i)*direction(1:3)
+            + weightfunc(a)*shapefunc_s(j)*weight(i)*direction(1:3)
         enddo
         do j = nnode_s+1, nnode_s+nnode_m
           Nsnode(g,a,3*j-2:3*j) = Nsnode(g,a,3*j-2:3*j) &
-            - shapefunc_s(a)*shapefunc_m(j-nnode_s)*weight(i)*direction(1:3)
+            - weightfunc(a)*shapefunc_m(j-nnode_s)*weight(i)*direction(1:3)
         enddo
       enddo
     enddo
@@ -286,7 +291,7 @@ contains
         nd = ndLocal(j)
         curr_pos(3*j-2:3*j) = coord(3*nd-2:3*nd) + disp(3*nd-2:3*nd) + ddisp(3*nd-2:3*nd)
       enddo
-      do a = 1, nnode_s
+      do a = 1, n_lam
         ! gapwnode uses the un-normalized accumulator (= ANnode . curr_pos); the residual/aug add mu*gapwnode.
         gapwnode(g,a) = dot_product(Nsnode(g,a,1:(nnode_s+nnode_m)*3), curr_pos(1:(nnode_s+nnode_m)*3))
         if( Snode(g,a) > 0.d0 ) then
@@ -332,28 +337,30 @@ contains
     t2(3) = n_hat(1)*t1(2) - n_hat(2)*t1(1)
   end subroutine build_group_tangent_basis
 
-  !> \brief Aggregate, per master group g and slave-surf node a of one mortar slave segment,
+  !> \brief Aggregate, per master group g and multiplier node a of one mortar slave segment,
   !!        the mortar-weighted 3D relative displacement and the slave-normal accumulator.
   !!
   !! Mirrors getIntGap's per-IP loop (same weights, shape functions and direction field) but
   !! accumulates the mortar relative displacement du_rel(IP) = N_s . (slave ddisp) - N_m . (master ddisp).
   !! The caller passes the maplist from getIntGap so the group->IP
-  !! mapping matches. Each IP slip/normal is distributed to slave node a via shapefunc_s(a),
-  !! so the caller can build a per-node frame, Dxi and cone radius. Outputs per group g and node a:
-  !!   Sigma_node(g,a,:) = sum_IP N_s(a) * weight * du_rel(IP)   (per-node mortar slip)
-  !!   nacc_node(g,a,:)  = sum_IP N_s(a) * weight * direction    (per-node slave normal)
+  !! mapping matches. Each IP slip/normal is distributed to multiplier node a via the weight psi(a)
+  !! of getIntGap, so the caller can build a per-node frame, Dxi and cone radius. Outputs per group g
+  !! and node a:
+  !!   Sigma_node(g,a,:) = sum_IP psi(a) * weight * du_rel(IP)   (per-node mortar slip)
+  !!   nacc_node(g,a,:)  = sum_IP psi(a) * weight * direction    (per-node slave normal)
   subroutine getTangentSlip(slave_surf, master, coord, disp, ddisp, &
      maplist, Sigma_node, nacc_node)
     type(tContactSurf)  :: slave_surf
     type(tSurfElement) :: master(:)
     real(kind=kreal), intent(in)                :: coord(:), disp(:), ddisp(:)
     integer(kind=kint), intent(in)              :: maplist(:)
-    real(kind=kreal), intent(out)               :: Sigma_node(:,:,:)  !< (unique_count,nnode_s,3) per-node weighted 3D relative disp
-    real(kind=kreal), intent(out)               :: nacc_node(:,:,:)   !< (unique_count,nnode_s,3) per-node weighted slave normal
+    real(kind=kreal), intent(out)               :: Sigma_node(:,:,:)  !< (unique_count,n_lam_node,3) per-node weighted relative disp
+    real(kind=kreal), intent(out)               :: nacc_node(:,:,:)   !< (unique_count,n_lam_node,3) per-node weighted slave normal
 
     integer(kind=kint) :: i, j, g, a, nnode_s, nnode_m, etype, slave, n_intp, ctsurf, nd
     real(kind=kreal)   :: snode_pos(3,size(slave_surf%nodes)), weight(MAX_N_INTP)
     real(kind=kreal)   :: ncoord(2), shapefunc_s(size(slave_surf%nodes)), shapefunc_m(l_max_surface_node), direction(3)
+    real(kind=kreal)   :: weightfunc(size(slave_surf%nodes))
     real(kind=kreal)   :: du_rel(3), du_master(3)
 
     nnode_s = size(slave_surf%nodes)
@@ -377,7 +384,7 @@ contains
       etype = master(ctsurf)%etype
       nnode_m = size(master(ctsurf)%nodes)
       direction = slave_surf%states(i)%direction(1:3)
-      call getIntPoint4ss(slave_surf%etype, i, ncoord, n_intp, shapefunc_s)
+      call getIntPoint4ss(slave_surf%etype, i, ncoord, n_intp, shapefunc_s, weightfunc)
       call getShapeFunc(etype, slave_surf%states(i)%lpos(1:2), shapefunc_m)
       g = maplist(i)
 
@@ -395,10 +402,10 @@ contains
       enddo
       du_rel(1:3) = du_rel(1:3) - du_master(1:3)
 
-      ! Per-node: weight the IP slip/normal by the slave node shape function N_s(a).
-      do a = 1, nnode_s
-        Sigma_node(g, a, 1:3) = Sigma_node(g, a, 1:3) + shapefunc_s(a) * weight(i) * du_rel(1:3)
-        nacc_node(g, a, 1:3)  = nacc_node(g, a, 1:3)  + shapefunc_s(a) * weight(i) * direction(1:3)
+      ! Per-node: weight the IP slip/normal by the weight psi(a) of the multiplier node.
+      do a = 1, slave_surf%n_lam_node
+        Sigma_node(g, a, 1:3) = Sigma_node(g, a, 1:3) + weightfunc(a) * weight(i) * du_rel(1:3)
+        nacc_node(g, a, 1:3)  = nacc_node(g, a, 1:3)  + weightfunc(a) * weight(i) * direction(1:3)
       enddo
     enddo
   end subroutine getTangentSlip
@@ -500,18 +507,18 @@ contains
   !> Mortar: resolve the current per-node lambda of each active group of one slave surf.
   !> master_idxs is sorted ascending and merged against the ascending begin/working
   !> buffers with the rule: working hit -> working / else begin hit -> begin / else 0.
-  subroutine resolve_lambda_cur( surf, master_idxs, unique_count, nnode_s, sorted_idx, &
+  subroutine resolve_lambda_cur( surf, master_idxs, unique_count, n_lam, sorted_idx, &
                                  lambda_node, lam_t_cur, fric_state_cur )
     type(tContactSurf), intent(in)  :: surf
     integer(kind=kint), intent(in)  :: master_idxs(:)   !< group->masterID (get_unique_map output, unsorted)
     integer(kind=kint), intent(in)  :: unique_count
-    integer(kind=kint), intent(in)  :: nnode_s          !< number of slave-surf nodes
+    integer(kind=kint), intent(in)  :: n_lam            !< number of multiplier nodes of the slave surf
     integer(kind=kint), intent(out) :: sorted_idx(:)    !< ascending rank r -> original group g
-    real(kind=kreal),   intent(out) :: lambda_node(:,:) !< (nnode_s, unique_count) per-node current lambda_n
+    real(kind=kreal),   intent(out) :: lambda_node(:,:) !< (n_lam, unique_count) per-node current lambda_n
     ! Optional friction warm-start: same reference rule as lambda_n (working -> begin ->
     ! default), riding the same merge.
-    real(kind=kreal),   intent(out), optional :: lam_t_cur(:,:,:)    !< (2, nnode_s, unique_count) per-node tangent multiplier
-    integer(kind=kint), intent(out), optional :: fric_state_cur(:,:) !< (nnode_s, unique_count) per-node friction state
+    real(kind=kreal),   intent(out), optional :: lam_t_cur(:,:,:)    !< (2, n_lam, unique_count) per-node tangent multiplier
+    integer(kind=kint), intent(out), optional :: fric_state_cur(:,:) !< (n_lam, unique_count) per-node friction state
     integer(kind=kint) :: r, j, tmp, ib, iw, g, mid
     logical            :: do_fric, hit_work, hit_begin
 
@@ -550,22 +557,22 @@ contains
       hit_begin = .false.
       if( ib <= surf%lam_begin_n ) hit_begin = surf%lam_begin_id(ib) == mid
       if( hit_work ) then
-        lambda_node(1:nnode_s,g) = surf%lam_work_val(1:nnode_s,iw)
+        lambda_node(1:n_lam,g) = surf%lam_work_val(1:n_lam,iw)
         if( do_fric ) then
-          lam_t_cur(1:2,1:nnode_s,g)  = surf%lam_work_t(1:2,1:nnode_s,iw)
-          fric_state_cur(1:nnode_s,g) = surf%lam_work_fstate(1:nnode_s,iw)
+          lam_t_cur(1:2,1:n_lam,g)  = surf%lam_work_t(1:2,1:n_lam,iw)
+          fric_state_cur(1:n_lam,g) = surf%lam_work_fstate(1:n_lam,iw)
         endif
       else if( hit_begin ) then
-        lambda_node(1:nnode_s,g) = surf%lam_begin_val(1:nnode_s,ib)
+        lambda_node(1:n_lam,g) = surf%lam_begin_val(1:n_lam,ib)
         if( do_fric ) then
-          lam_t_cur(1:2,1:nnode_s,g)  = surf%lam_begin_t(1:2,1:nnode_s,ib)
-          fric_state_cur(1:nnode_s,g) = surf%lam_begin_fstate(1:nnode_s,ib)
+          lam_t_cur(1:2,1:n_lam,g)  = surf%lam_begin_t(1:2,1:n_lam,ib)
+          fric_state_cur(1:n_lam,g) = surf%lam_begin_fstate(1:n_lam,ib)
         endif
       else
-        lambda_node(1:nnode_s,g) = 0.d0
+        lambda_node(1:n_lam,g) = 0.d0
         if( do_fric ) then
-          lam_t_cur(1:2,1:nnode_s,g)  = 0.d0
-          fric_state_cur(1:nnode_s,g) = CONTACTSTICK
+          lam_t_cur(1:2,1:n_lam,g)  = 0.d0
+          fric_state_cur(1:n_lam,g) = CONTACTSTICK
         endif
       endif
     enddo
@@ -573,7 +580,7 @@ contains
 
   !> \brief Mortar (SURF-SURF) ALag: contact stiffness of one slave segment.
   !!
-  !! Builds the element stiffness of every (slave-surf node a, master group g) constraint of
+  !! Builds the element stiffness of every (multiplier node a, master group g) constraint of
   !! one slave segment and hands the blocks to the caller:
   !!   stiff_n(:,:,a,g) : normal,   mu * Snode(g,a) * Nsnode(g,a) (x) Nsnode(g,a)
   !!   stiff_t(:,:,a,g) : friction, the consistent tangent of the per-node return mapping
@@ -605,7 +612,7 @@ contains
     real(kind=kreal),   intent(out), optional :: stiff_t(:,:,:,:) !< (dof,dof,node,group) friction stiffness
     logical,            intent(out), optional :: active_t(:,:)    !< (node,group) block to assemble
 
-    integer(kind=kint) :: g, a, j, k, nnode_m, nnode_s
+    integer(kind=kint) :: g, a, j, k, nnode_m, nnode_s, n_lam
     integer(kind=kint), allocatable :: sorted_idx(:)
     real(kind=kreal),   allocatable :: Snode(:,:), Nsnode(:,:,:), gapwnode(:,:), lambda_node(:,:)
     real(kind=kreal) :: Ns(size(stiff_n,1))
@@ -619,27 +626,28 @@ contains
     integer(kind=kint) :: na, nb, fstate
 
     nnode_s = size(slave_surf%nodes)
-    allocate(Snode(unique_count,nnode_s), Nsnode(unique_count,nnode_s,size(stiff_n,1)), gapwnode(unique_count,nnode_s))
+    n_lam = slave_surf%n_lam_node
+    allocate(Snode(unique_count,n_lam), Nsnode(unique_count,n_lam,size(stiff_n,1)), gapwnode(unique_count,n_lam))
     call getIntGap(slave_surf, master, coord, disp, ddisp, &
                    unique_count, maplist, master_idxs, &
                    Snode, Nsnode, gapwnode)
 
-    allocate(sorted_idx(unique_count), lambda_node(nnode_s,unique_count))
+    allocate(sorted_idx(unique_count), lambda_node(n_lam,unique_count))
     stiff_n = 0.d0
     active_n = .false.
     if( fcoeff /= 0.d0 ) then
-      allocate(lam_t_cur(2,nnode_s,unique_count), fric_state_cur(nnode_s,unique_count))
-      call resolve_lambda_cur(slave_surf, master_idxs, unique_count, nnode_s, sorted_idx, &
+      allocate(lam_t_cur(2,n_lam,unique_count), fric_state_cur(n_lam,unique_count))
+      call resolve_lambda_cur(slave_surf, master_idxs, unique_count, n_lam, sorted_idx, &
                               lambda_node, lam_t_cur, fric_state_cur)
     else
-      call resolve_lambda_cur(slave_surf, master_idxs, unique_count, nnode_s, sorted_idx, &
+      call resolve_lambda_cur(slave_surf, master_idxs, unique_count, n_lam, sorted_idx, &
                               lambda_node)
     endif
 
     ! ===== Normal stiffness =====
     do g = 1, unique_count
       nnode_m = size(master(master_idxs(g))%nodes)
-      do a = 1, nnode_s
+      do a = 1, n_lam
         ! ALag contact condition per node: augmented force must be positive
         if( lambda_node(a,g)+mu*gapwnode(g,a) < 0.d0 ) cycle
         active_n(a,g) = .true.
@@ -654,18 +662,18 @@ contains
     enddo
 
     if( fcoeff /= 0.d0 ) then
-      ! ===== Friction consistent tangent (per slave node) =====
+      ! ===== Friction consistent tangent (per multiplier node) =====
       ! Linearization of the per-node friction residual at the same live slip state:
       !   K_a(b,c) = Snode(g,a) * Wbar(a,b) * Wbar(a,c) * M3_a,  M3_a = T3d_a * A_a * T3d_a^T
       ! with Wbar(a,b) = Nsnode(g,a,b).nhat_a, the same map as the residual back-distribution.
       stiff_t = 0.d0
       active_t = .false.
-      allocate(Sigma_node(unique_count,nnode_s,3), nacc_node(unique_count,nnode_s,3))
+      allocate(Sigma_node(unique_count,n_lam,3), nacc_node(unique_count,n_lam,3))
       call getTangentSlip(slave_surf, master, coord, disp, ddisp, &
                           maplist, Sigma_node, nacc_node)
       do g = 1, unique_count
         nnode_m = size(master(master_idxs(g))%nodes)
-        do a = 1, nnode_s
+        do a = 1, n_lam
           if( lambda_node(a,g) <= 0.d0 ) cycle   ! no per-node normal force -> no friction
           ! Radius of the friction cone.  With FRICTION_CONE=FROZEN it stays at the multiplier
           ! of the last augmentation, which keeps the friction terms symmetric and leaves the
@@ -752,7 +760,7 @@ contains
 
   !> \brief Mortar (SURF-SURF) ALag: contact nodal force of one slave segment.
   !!
-  !! Builds the element force of every (slave-surf node a, master group g) constraint of one
+  !! Builds the element force of every (multiplier node a, master group g) constraint of one
   !! slave segment, in the same (a,g) layout as getContactStiffness_Alag_SurfSurf:
   !!   ctNForce(:,a,g) : normal,   -(lambda_node + mu*gapwnode) * Nsnode(g,a)   for the residual,
   !!                               -lambda_node * Nsnode(g,a)                   for the output
@@ -783,7 +791,7 @@ contains
     real(kind=kreal),   intent(out), optional :: ctTForce(:,:,:) !< (dof,node,group) friction force vector
     logical,            intent(out), optional :: active_t(:,:)   !< (node,group) vector to assemble
 
-    integer(kind=kint) :: g, a, j, nnode_m, nnode_s
+    integer(kind=kint) :: g, a, j, nnode_m, nnode_s, n_lam
     integer(kind=kint), allocatable :: sorted_idx(:)
     real(kind=kreal),   allocatable :: Snode(:,:), Nsnode(:,:,:), gapwnode(:,:), lambda_node(:,:)
     real(kind=kreal) :: nrlforce
@@ -796,20 +804,21 @@ contains
     integer(kind=kint) :: fstate
 
     nnode_s = size(slave_surf%nodes)
-    allocate(Snode(unique_count,nnode_s), Nsnode(unique_count,nnode_s,size(ctNForce,1)), gapwnode(unique_count,nnode_s))
+    n_lam = slave_surf%n_lam_node
+    allocate(Snode(unique_count,n_lam), Nsnode(unique_count,n_lam,size(ctNForce,1)), gapwnode(unique_count,n_lam))
     call getIntGap(slave_surf, master, coord, disp, ddisp, &
                    unique_count, maplist, master_idxs, &
                    Snode, Nsnode, gapwnode)
 
-    allocate(sorted_idx(unique_count), lambda_node(nnode_s,unique_count))
+    allocate(sorted_idx(unique_count), lambda_node(n_lam,unique_count))
     ctNForce = 0.d0
     active_n = .false.
     if( fcoeff /= 0.d0 ) then
-      allocate(lam_t_cur(2,nnode_s,unique_count), fric_state_cur(nnode_s,unique_count))
-      call resolve_lambda_cur(slave_surf, master_idxs, unique_count, nnode_s, sorted_idx, &
+      allocate(lam_t_cur(2,n_lam,unique_count), fric_state_cur(n_lam,unique_count))
+      call resolve_lambda_cur(slave_surf, master_idxs, unique_count, n_lam, sorted_idx, &
                               lambda_node, lam_t_cur, fric_state_cur)
     else
-      call resolve_lambda_cur(slave_surf, master_idxs, unique_count, nnode_s, sorted_idx, &
+      call resolve_lambda_cur(slave_surf, master_idxs, unique_count, n_lam, sorted_idx, &
                               lambda_node)
     endif
 
@@ -817,7 +826,7 @@ contains
     ! nrlforce_a = lambda_node(a,g) + mu*gapwnode(g,a) for the residual, lambda_node(a,g) for output.
     do g = 1, unique_count
       nnode_m = size(master(master_idxs(g))%nodes)
-      do a = 1, nnode_s
+      do a = 1, n_lam
         nrlforce = lambda_node(a,g) + mu*gapwnode(g,a)
         ! ALag contact condition per node: augmented force must be positive
         if( nrlforce < 0.d0 ) cycle
@@ -836,7 +845,7 @@ contains
     enddo
 
     if( fcoeff /= 0.d0 ) then
-      ! ===== Friction force (per slave node): live return mapping, back-distributed =====
+      ! ===== Friction force (per multiplier node): live return mapping, back-distributed =====
       ! trial = lam_t_warm(a) + rho_t*Dxi_live(a), projected onto the cone of radius lambda_node(a,g).
       ! The return mapping is read-only here (the augmentation update is the sole writer of the
       ! lambda_t / fric_state buffers). The resulting traction is distributed through the per-node
@@ -844,12 +853,12 @@ contains
       ! Output (kctForOutput) keeps the frozen multiplier.
       ctTForce = 0.d0
       active_t = .false.
-      allocate(Sigma_node(unique_count,nnode_s,3), nacc_node(unique_count,nnode_s,3))
+      allocate(Sigma_node(unique_count,n_lam,3), nacc_node(unique_count,n_lam,3))
       call getTangentSlip(slave_surf, master, coord, disp, ddisp, &
                           maplist, Sigma_node, nacc_node)
       do g = 1, unique_count
         nnode_m = size(master(master_idxs(g))%nodes)
-        do a = 1, nnode_s
+        do a = 1, n_lam
           if( lambda_node(a,g) <= 0.d0 ) cycle   ! no per-node normal force -> no friction
           ! Cone radius: the frozen multiplier with FRICTION_CONE=FROZEN, the normal force this
           ! node just applied above (nrlforce = lambda_node + rho_n*gapwnode) with FRICTION_CONE=FOLLOW,

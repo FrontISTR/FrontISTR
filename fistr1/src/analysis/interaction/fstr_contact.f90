@@ -590,15 +590,15 @@ contains
       do s = 1, size(fstrSOLID%contacts(i)%slave_surf)
         surf => fstrSOLID%contacts(i)%slave_surf(s)
         m = 0
-        ! The master is kept if at least one slave node is active against it.
+        ! The master is kept if at least one multiplier node is active against it.
         do r = 1, surf%lam_work_n
-          if( maxval(surf%lam_work_val(1:size(surf%nodes),r)) > 0.d0 ) then
+          if( maxval(surf%lam_work_val(1:surf%n_lam_node,r)) > 0.d0 ) then
             m = m + 1
             surf%lam_begin_id(m)  = surf%lam_work_id(r)
-            surf%lam_begin_val(1:size(surf%nodes),m) = surf%lam_work_val(1:size(surf%nodes),r)
+            surf%lam_begin_val(1:surf%n_lam_node,m) = surf%lam_work_val(1:surf%n_lam_node,r)
             ! the tangential multiplier rides along the master that passed the lambda_n filter
-            surf%lam_begin_t(:,1:size(surf%nodes),m)    = surf%lam_work_t(:,1:size(surf%nodes),r)
-            surf%lam_begin_fstate(1:size(surf%nodes),m) = surf%lam_work_fstate(1:size(surf%nodes),r)
+            surf%lam_begin_t(:,1:surf%n_lam_node,m)    = surf%lam_work_t(:,1:surf%n_lam_node,r)
+            surf%lam_begin_fstate(1:surf%n_lam_node,m) = surf%lam_work_fstate(1:surf%n_lam_node,r)
           endif
         enddo
         surf%lam_begin_n = m

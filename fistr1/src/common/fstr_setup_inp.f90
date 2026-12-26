@@ -2732,18 +2732,20 @@ contains
   end subroutine fstr_setup_inp_contacts
 
   !> The surface group of the slave surface of the contact pair i of the inp file, 0 for a slave surface of nodes.
-  !> Stops at a face of the master surface, or of the slave surface of the mortar method, that is not of a first-order
-  !> solid element, since the contact of FrontISTR is solved on the faces of the first-order solid elements only.
+  !> Stops at a face of the master surface, or of the slave surface of the mortar method, that is not of a solid
+  !> element the contact is solved on: the first-order ones, and with the mortar method the second-order ones too.
   integer(kind=kint) function fstr_setup_inp_check_faces( P, i, header ) result( slave_sgrp )
-    use elementInfo, only : fe_tet4n, fe_prism6n, fe_hex8n
+    use elementInfo, only : fe_tet4n, fe_prism6n, fe_hex8n, fe_tet10n, fe_prism15n, fe_hex20n
     implicit none
     type(fstr_param_pack) :: P
     integer(kind=kint), intent(in) :: i
     character(len=*), intent(in) :: header
 
     integer(kind=kint) :: j, k, m, g, e, etype
-    character(len=HECMW_MSG_LEN) :: msg
+    logical :: mortar
+    character(len=2*HECMW_MSG_LEN) :: msg
 
+    mortar = P%SOLID%contacts(i)%method == CONTACTS2S
     slave_sgrp = 0
     do j = 1, P%MESH%contact_pair%n_pair
       if( P%MESH%contact_pair%name(j) /= P%SOLID%contacts(i)%pair_name ) cycle
@@ -2751,17 +2753,19 @@ contains
       do m = 1, 2
         g = P%MESH%contact_pair%master_grp_id(j)
         if( m == 2 ) then
-          if( P%SOLID%contacts(i)%method /= CONTACTS2S .or. slave_sgrp == 0 ) cycle
+          if( .not. mortar .or. slave_sgrp == 0 ) cycle
           g = slave_sgrp
         endif
         do k = P%MESH%surf_group%grp_index(g-1)+1, P%MESH%surf_group%grp_index(g)
           e = P%MESH%surf_group%grp_item(2*k-1)
           etype = P%MESH%elem_type(e)
           if( etype == fe_tet4n .or. etype == fe_prism6n .or. etype == fe_hex8n ) cycle
+          if( mortar .and. ( etype == fe_tet10n .or. etype == fe_prism15n .or. etype == fe_hex20n ) ) cycle
           write( msg, '(a,a,a,a,a,a,i0,a,i0,a)' ) '### Error: ', trim(header), ' : the ', &
             trim( merge( 'master', 'slave ', m == 1 ) ), ' surface of ', trim(P%SOLID%contacts(i)%pair_name)// &
             ' has a face of element ', P%MESH%global_elem_ID(e), ' (type ', etype, &
-            '), but the contact is solved on the faces of the first-order solid elements only'
+            '), but the contact is solved on the faces of the first-order solid elements only,'// &
+            ' and with TYPE=MORTAR on those of the second-order solid elements too'
           call fstr_setup_util_err_stop( trim(msg) )
         enddo
       enddo

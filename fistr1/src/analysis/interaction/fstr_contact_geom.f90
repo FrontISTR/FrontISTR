@@ -286,7 +286,7 @@ contains
     integer(kind=kint) :: nnode_s, j, islave
     real(kind=kreal)   :: slave_pos(3, l_max_elem_node), normal(3)
 
-    ! kcsNONE: the mortar integral is built on the flat master facets. SMOOTHING= is a
+    ! kcsNONE: the mortar integral is built on the master faces as they are. SMOOTHING= is a
     ! NODE-SURF feature and is not combined with MORTAR=YES.
     call project_Point2SurfElement( coord, master_surf, currpos, cstate, isin, distclr, penclr, ctpos, localclr, kcsNONE )
     if( .not. isin ) return
