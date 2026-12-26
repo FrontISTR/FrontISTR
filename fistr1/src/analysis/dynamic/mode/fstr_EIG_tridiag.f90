@@ -111,6 +111,7 @@ contains
       endif
       if(is_converge .and. i <= nget) n_conv = i
     enddo
+    fstrEIG%nconv = n_conv
     if(myrank == 0) write(*,"(i8,1pe12.5)")iter, chk
 
     if(iter < nget) is_converge = .false.

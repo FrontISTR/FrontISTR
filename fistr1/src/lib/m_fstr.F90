@@ -619,6 +619,10 @@ module m_fstr
     character(len=HECMW_FILENAME_LEN) :: eigenlog_filename = ""
     integer(kind=kint)                :: start_mode=0
     integer(kind=kint)                :: end_mode=0
+    logical                           :: solves_modes=.false.            !< eigen analysis in the same run
+    real(kind=kreal)                  :: bias=0.0d0                      !< >0: points concentrated at the modes
+    real(kind=kreal)                  :: f_min=0.0d0                     !< range of the modes superposed with solves_modes
+    real(kind=kreal)                  :: f_max=huge(1.0d0)
   end type fstr_freqanalysis
 
   type fstr_freqanalysis_data
@@ -634,6 +638,7 @@ module m_fstr
   type fstr_eigen
     !> Allocatable array, used or Lanczos eigenvalue analysis
     integer(kind=kint)  :: nget=0    ! Solved eigen value number (default:5)
+    integer(kind=kint)  :: nconv=0   ! Number of the lowest modes that satisfy the tolerance
     integer(kind=kint)  :: maxiter=0 ! Max. Lcz iterations (default:60)
     integer(kind=kint)  :: iter=0    ! Max. Lcz iterations (default:60)
     real   (kind=kreal) :: sigma=0.d0     ! 0.0
