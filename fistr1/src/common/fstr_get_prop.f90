@@ -49,6 +49,7 @@ contains
     !C** Head position
     ihead=hecMESH%material%mat_ITEM_index(mid-1)
     !C Get ITEM of Material (Young's Modulus & Poisson's Ratio
+    ee=0.0
     pp=0.0
     alpha_over_mu = 0.0
     beam_radius = 0.0
@@ -78,7 +79,7 @@ contains
         call fstr_get_prop_shell(hecMESH,shell_var,n_subitem,ee,pp,thick, &
           n_totlyr,shell_ortho,mpos)
       else
-        if( n_subitem .lt. 1 ) then
+        if( n_subitem .lt. 1 .and. .not. fstr_mesh_is_anisotropic( hecMESH, mid ) ) then
           write(IMSG,*) '###Error 2'
           stop
         endif
@@ -162,6 +163,24 @@ contains
     if( hecMESH%material%mat_subITEM_index(ihead+1) > mpos ) &
       rho = hecMESH%material%mat_VAL( hecMESH%material%mat_TABLE_index(mpos) + 1 )
   end function fstr_mesh_has_elastic
+
+  !> Whether the material mid of the mesh has *ELASTIC of an inp file other than TYPE=ISOTROPIC. hecmw1 gives the empty
+  !> item 1 to it, since the constants are not those that fstr_get_prop takes. The material cards of the inp file, when it
+  !> gives the analysis, or of the cnt file define the material.
+  logical function fstr_mesh_is_anisotropic( hecMESH, mid )
+    use m_fstr
+    implicit none
+    type(hecmwST_local_mesh), intent(in) :: hecMESH
+    integer(kind=kint), intent(in) :: mid
+
+    integer(kind=kint) :: ihead, n_item
+
+    ihead = hecMESH%material%mat_ITEM_index(mid-1)
+    n_item = hecMESH%material%mat_ITEM_index(mid) - ihead
+    fstr_mesh_is_anisotropic = .false.
+    if( n_item < 1 .or. n_item == 4 ) return  ! 4 items are of a material without *ELASTIC (fstr_mesh_has_elastic)
+    fstr_mesh_is_anisotropic = hecMESH%material%mat_subITEM_index(ihead+1) == hecMESH%material%mat_subITEM_index(ihead)
+  end function fstr_mesh_is_anisotropic
 
   subroutine fstr_get_prop_shell(hecMESH,shell_var,n_subitem,ee,pp,thick, &
       n_totlyr,shell_ortho,mpos)
