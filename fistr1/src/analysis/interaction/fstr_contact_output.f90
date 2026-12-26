@@ -26,6 +26,7 @@ module m_fstr_contact_output
   public :: calc_contact_traction
   public :: fstr_setup_parancon_contactvalue
   public :: update_contact_state_vectors
+  public :: update_mortar_contact_state
   public :: update_midside_contact_state
 
 contains
@@ -343,6 +344,8 @@ contains
   end subroutine
 
   !> Update contact state output vectors (CONT_RELVEL, CONT_STATE)
+  !! A node of several pairs or slave segments has the largest of their states (SLIP > STICK > NEAR > FREE), which
+  !! depends neither on their order nor on the partition.
   subroutine update_contact_state_vectors( contact, dt, relvel_vec, state_vec )
     type( tContact ), intent(in)      :: contact        !< contact info
     real(kind=kreal), intent(in)      :: dt             !< time increment
@@ -355,13 +358,11 @@ contains
       ! MORTAR=YES: the contact state lives per integration point in slave_surf
       ! (contact%slave is unused). Aggregate each segment's state onto its slave nodes
       ! for nodal output, using the same convention as the NODE-SURF path (free nodes
-      ! show CONTACTFREE, active nodes show CONTACTSTICK/SLIP; max over segments
-      ! sharing a node).
+      ! show CONTACTFREE, active nodes show CONTACTSTICK/SLIP).
       do i = 1, size(contact%slave_surf)
         do j = 1, size(contact%slave_surf(i)%nodes)
           slave = contact%slave_surf(i)%nodes(j)
-          if( state_vec(slave) < 0.1d0 .or. contact%slave_surf(i)%state > 0 ) &
-          &  state_vec(slave) = dble(contact%slave_surf(i)%state)
+          state_vec(slave) = max( state_vec(slave), dble(contact%slave_surf(i)%state) )
         enddo
       enddo
       return
@@ -369,8 +370,7 @@ contains
 
     do i= 1, size(contact%slave)
       slave = contact%slave(i)
-      if( state_vec(slave) < 0.1d0 .or. contact%states(i)%state > 0 ) &
-      &  state_vec(slave) = dble(contact%states(i)%state)
+      state_vec(slave) = max( state_vec(slave), dble(contact%states(i)%state) )
 
       if( is_contact_free(contact%states(i)%state) ) cycle   ! not in contact or near
       if( dt < 1.d-16 ) cycle ! too small delta t
@@ -378,6 +378,37 @@ contains
     enddo
 
   end subroutine update_contact_state_vectors
+
+  !> Make the contact state of a SURF-SURF (MORTAR=YES) pair consistent with the contact force of the output.
+  !! update_contact_state_vectors aggregates each segment's state onto its slave nodes, so a node whose multiplier has
+  !! already relaxed can still be shown as in contact, and the segment state cannot distinguish stick from slip. For
+  !! every slave node that carries a nonzero force, take the state from that node's converged friction state (slip if
+  !! any master rank of any segment slipped, else stick); nodes with round-off-zero force keep the scanned state (FREE
+  !! right after separation). Limited to the slave nodes that hold a multiplier (the corner nodes): the midside nodes of
+  !! a second-order face have no friction state, and nforce_vec is also written on master nodes and by the NODE-SURF
+  !! path. nforce_vec must be summed over the ranks beforehand; state_vec is of the segments of this rank.
+  subroutine update_mortar_contact_state( contact, nforce_vec, state_vec )
+    type( tContact ), intent(in)      :: contact        !< contact info
+    real(kind=kreal), intent(in)      :: nforce_vec(:)  !< contact normal force vector
+    real(kind=kreal), intent(inout)   :: state_vec(:)   !< contact state vector
+
+    ! Force threshold (|F|^2) below which an output contact force counts as zero.
+    real(kind=kreal), parameter :: cont_force_eps2 = 1.d-40
+    integer(kind=kint)  :: i, j, slave, state
+
+    if( contact%method /= CONTACTS2S ) return
+    do i = 1, size(contact%slave_surf)
+      do j = 1, contact%slave_surf(i)%n_lam_node
+        slave = contact%slave_surf(i)%nodes(j)
+        if( sum( nforce_vec(3*slave-2:3*slave)**2 ) <= cont_force_eps2 ) cycle
+        state = CONTACTSTICK
+        if( any( contact%slave_surf(i)%lam_work_fstate(j,1:contact%slave_surf(i)%lam_work_n) == CONTACTSLIP ) ) &
+        &  state = CONTACTSLIP
+        state_vec(slave) = max( state_vec(slave), dble(state) )
+      enddo
+    enddo
+
+  end subroutine update_mortar_contact_state
 
   !> Contact state of the midside nodes of the second-order slave faces of the SURF-SURF pairs, which carry no
   !> multiplier: the larger of the states of the two corner nodes. A midside node is then in contact when one of

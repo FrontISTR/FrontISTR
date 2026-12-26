@@ -676,11 +676,19 @@ contains
     enddo
   end subroutine
 
-  !> Complete CONT_STATE, which fstr_update_contact_state_vectors sets from the contacts of each domain, for output
+  !> Complete CONT_STATE, which fstr_update_contact_state_vectors sets from the contacts of each domain, for output.
+  !! CONT_NFORCE must be summed over the ranks beforehand when there is a SURF-SURF pair.
   subroutine fstr_gather_contact_state( hecMESH, fstrSOLID )
     type( hecmwST_local_mesh ), intent(in) :: hecMESH    !< type mesh
     type(fstr_solid), intent(inout)        :: fstrSOLID  !< type fstr_solid
 
+    integer(kind=kint) :: i
+
+    if( associated( fstrSOLID%CONT_NFORCE ) ) then
+      do i=1, fstrSOLID%n_contacts
+        call update_mortar_contact_state( fstrSOLID%contacts(i), fstrSOLID%CONT_NFORCE, fstrSOLID%CONT_STATE )
+      enddo
+    endif
     if( paraContactFlag ) call fstr_setup_parancon_contactvalue( hecMESH, 1, fstrSOLID%CONT_STATE, 2 )
     where( fstrSOLID%CONT_STATE(:) == CONT_STATE_NONE ) fstrSOLID%CONT_STATE(:) = 0.d0
     call update_midside_contact_state( hecMESH, fstrSOLID )
