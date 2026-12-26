@@ -3092,7 +3092,7 @@ static int read_nset_param_instance() {
   token = HECMW_inplex_next_token();
   if (token != HECMW_INPLEX_NAME) {
     set_err_token(token, HECMW_IO_INP_E1500,
-                  "NSET must begin with a letter");
+                  "INSTANCE must begin with a letter");
     return -1;
   }
   return 0;
@@ -3343,7 +3343,7 @@ static int read_nset(void) {
         /* optional */
         log_warn(HECMW_IO_INP_W0097, "UNSORTED is not supported. Ignored.");
       } else if (token == HECMW_INPLEX_K_INSTANCE) {
-        read_nset_param_instance();
+        if (read_nset_param_instance()) return -1;
       } else {
         set_err_token(token, HECMW_IO_INP_E1500, "Unknown parameter");
         return -1;
