@@ -34,7 +34,7 @@ contains
     type (hecmwST_local_mesh) :: hecMESH
 
     integer(kind=kint) :: error
-    integer(kind=kint) :: ITER, METHOD, PRECOND, NSET, METHOD2
+    integer(kind=kint) :: ITER, METHOD, PRECOND, NSET, METHOD2, METHOD_SYM
     integer(kind=kint) :: iterPREmax
     integer(kind=kint) :: ITERlog, TIMElog
     real(kind=kreal)   :: RESID, SIGMA_DIAG, THRESH, FILTER, resid2
@@ -52,7 +52,7 @@ contains
     ! frictional contact (tutorial/10_contact_2tubes), as the first Newton iteration converges faster
     integer(kind=kint), parameter :: CUTOFF_FACTOR = 4
     integer(kind=kint) :: nrecycle0, maxit0, maxit_first, niter_setup
-    logical :: reused, setup_now
+    logical :: reused, setup_now, by_method_sym
     character(len=64) :: reason
     logical, save :: warned_unsymmetric = .false.
 
@@ -60,6 +60,7 @@ contains
     ITER      = hecmw_mat_get_iter(hecMAT)
     METHOD    = hecmw_mat_get_method(hecMAT)
     METHOD2   = hecmw_mat_get_method2(hecMAT)
+    METHOD_SYM= hecmw_mat_get_method_sym(hecMAT)
     PRECOND   = hecmw_mat_get_precond(hecMAT)
     NSET      = hecmw_mat_get_nset(hecMAT)
     iterPREmax= hecmw_mat_get_iterpremax(hecMAT)
@@ -98,6 +99,8 @@ contains
       call hecmw_solve_error(hecMESH, HECMW_SOLVER_ERROR_UNSYM_MAT)
       warned_unsymmetric = .true.
     endif
+    by_method_sym = hecMAT%symmetric .and. METHOD_SYM > 0 .and. METHOD_SYM /= METHOD
+    if (by_method_sym) METHOD = METHOD_SYM
 
     !C-- RECYCLE SETTING OF PRECONDITIONER
     nrecycle0 = hecmw_mat_get_nrecycle_precond(hecMAT)
@@ -185,14 +188,20 @@ contains
           call hecmw_mat_set_flag_numfact(hecMAT, 1)
           hecMAT%X(:) = X0(:)
           cycle
-        elseif ((METHOD==1 .or. METHOD==8 .or. METHOD==9) .and. METHOD2>1) then
+        elseif (by_method_sym .or. ((METHOD==1 .or. METHOD==8 .or. METHOD==9) .and. METHOD2>1)) then
           if (auto_sigma_diag.eq.1) then
             SIGMA_DIAG = 1.0
             if (PRECOND>=10 .and. PRECOND<20) call hecmw_mat_set_flag_numfact(hecMAT, 1)
           endif
-          METHOD = METHOD2
-          ! switch only once: METHOD2 may itself be PipeCG or GroppCG
-          METHOD2 = 0
+          if (by_method_sym) then
+            ! a symmetric matrix can still be indefinite, which METHOD may be able to solve
+            METHOD = hecmw_mat_get_method(hecMAT)
+            by_method_sym = .false.
+          else
+            METHOD = METHOD2
+            ! switch only once: METHOD2 may itself be PipeCG or GroppCG
+            METHOD2 = 0
+          endif
           hecMAT%X(:) = X0(:)
           cycle
         endif

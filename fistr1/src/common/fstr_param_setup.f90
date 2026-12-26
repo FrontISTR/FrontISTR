@@ -113,6 +113,7 @@ contains
     !   contact_elim=> svIarray(15)
     !   recompute_residual => svIarray(16)
     !   method2    => svIarray(8)
+    !   method_sym => svIarray(9)
     !   recyclepre => svIarray(35)
     !   matvec_impl=> svIarray(36)
     !   precond_impl=> svIarray(37)
@@ -131,7 +132,7 @@ contains
       p%MAT%Iarray(21), p%MAT%Iarray(22), p%MAT%Iarray(23), &
       p%MAT%Iarray(1), p%MAT%Iarray(5), p%MAT%Iarray(6), p%MAT%Iarray(60), p%MAT%Iarray(7), &
       p%MAT%Iarray(31), p%MAT%Iarray(32), p%MAT%Iarray(33), p%MAT%Iarray(34), &
-      p%MAT%Iarray(13), p%MAT%Iarray(14), p%MAT%Iarray(8), &
+      p%MAT%Iarray(13), p%MAT%Iarray(14), p%MAT%Iarray(8), p%MAT%Iarray(9), &
       p%MAT%Iarray(35), p%MAT%Iarray(41:50), p%MAT%Iarray(15), &
       p%MAT%Rarray(1), p%MAT%Rarray(2), p%MAT%Rarray(3), &
       p%MAT%Rarray(4), p%MAT%Rarray(5), p%MAT%Rarray(41:50), p%MAT%Iarray(24), &
