@@ -76,7 +76,7 @@ foreach(case data_line solver_twice parameters unknown_card static_frequency fre
     LABELS unit/input,serial)
 endforeach()
 
-foreach(case shell_plastic shell_cnt_no_elastic)
+foreach(case shell_plastic shell_cnt_no_elastic shell_formulation)
   add_test(NAME test_serial_unit/input/${case}
     COMMAND ${CMAKE_COMMAND}
       -DPROGRAM=$<TARGET_FILE:fistr1>
@@ -88,7 +88,7 @@ foreach(case shell_plastic shell_cnt_no_elastic)
     LABELS unit/input,serial)
 endforeach()
 
-foreach(case ortho_plane)
+foreach(case ortho_plane plane_formulation axisym_formulation)
   add_test(NAME test_serial_unit/input/${case}
     COMMAND ${CMAKE_COMMAND}
       -DPROGRAM=$<TARGET_FILE:fistr1>

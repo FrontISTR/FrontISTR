@@ -362,6 +362,16 @@ elseif(CASE STREQUAL "ortho_plastic")
   math(EXPR line "${line} + 5")
   set(status 2)
   set(found "*PLASTIC (line:${line}) : with an orthotropic *ELASTIC in the material is not supported yet")
+elseif(CASE MATCHES "^(plane|axisym)_formulation$")
+  # the elements of the incompatible modes, warned at the lines of their cards
+  set(plane_formulation CPS4)
+  set(axisym_formulation CAX4)
+  replace_mesh("*ELEMENT, TYPE=CPE4," "*ELEMENT, TYPE=CPE4I,")
+  set(strain_line ${line})
+  replace_mesh("*ELEMENT, TYPE=CPS4," "*ELEMENT, TYPE=${${CASE}}I,")
+  set(analysis "*BOUNDARY\nLEFT, 1\nBOTTOM, 2\n*STEP\n*STATIC\n*END STEP\n")
+  list(APPEND found "model.inp:${strain_line}: *ELEMENT: TYPE=CPE4I is solved as CPE4, without the incompatible modes"
+    "model.inp:${line}: *ELEMENT: TYPE=${${CASE}}I is solved as ${${CASE}}, without the incompatible modes")
 elseif(CASE STREQUAL "ortho_plane")
   # the elements in 2D do not rotate the material
   replace_mesh("*ELASTIC\n 1000.0, 0.3\n" "${engineering}")
@@ -828,6 +838,16 @@ elseif(CASE STREQUAL "shell_plastic")
   set(analysis "*BOUNDARY\nFIX, 1, 6\n*STEP, NLGEOM\n*STATIC\n*END STEP\n")
   set(status 2)
   set(found "### Error: material M1 : a shell or a beam supports only *ELASTIC yet")
+elseif(CASE STREQUAL "shell_formulation")
+  # a warning at the first card of each type
+  string(APPEND mesh "*ELEMENT, TYPE=S3R, ELSET=PLATE\n9001, 3001, 3003, 3103\n")
+  string(APPEND mesh "*ELEMENT, TYPE=s4r, ELSET=PLATE\n9002, 3003, 3005, 3105, 3103\n")
+  set(analysis "*BOUNDARY\nFIX, 1, 6\n*STEP\n*STATIC\n*END STEP\n")
+  math(EXPR line "${n} + 1")
+  math(EXPR later "${n} + 3")
+  list(APPEND found "*ELEMENT: TYPE=S4R is solved as the MITC4 element, not by the reduced integration"
+    "model.inp:${line}: *ELEMENT: TYPE=S3R is solved as the MITC3 element, not by the reduced integration")
+  set(absent "model.inp:${later}: *ELEMENT")
 elseif(CASE STREQUAL "shell_cnt_no_elastic")
   # M1 keeps *DENSITY, which does not give the elastic constants
   replace_material("" "${shell_elastic}")
