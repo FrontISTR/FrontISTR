@@ -20,6 +20,7 @@ endforeach()
 foreach(case data_line solver_twice parameters unknown_card static_frequency frequency_static
     skipped_cards restart_read input_file_boundary input_file_cload input_file_dload input_file_dsload
     nset_instance contact_equation
+    elastic_ortho_cnt elastic_ortho_cnt_material beam_ortho_cnt beam_ortho_cnt_material
     frequency_matrixstorage frequency_no_data frequency_zero step_warnings nonlinear_solver step_amplitude time_delay
     nlgeom_later static_missing op_new_later frequency_nlgeom frequency_steps
     frequency_later temperature_steps temperature_later node_fifth_value nset_undefined_set
@@ -77,7 +78,8 @@ foreach(case data_line solver_twice parameters unknown_card static_frequency fre
     LABELS unit/input,serial)
 endforeach()
 
-foreach(case shell_plastic shell_cnt_no_elastic shell_thickness shell_thickness_comma shell_no_points shell_formulation)
+foreach(case shell_plastic shell_cnt_no_elastic shell_thickness shell_thickness_comma shell_no_points shell_formulation
+    shell_ortho_cnt)
   add_test(NAME test_serial_unit/input/${case}
     COMMAND ${CMAKE_COMMAND}
       -DPROGRAM=$<TARGET_FILE:fistr1>

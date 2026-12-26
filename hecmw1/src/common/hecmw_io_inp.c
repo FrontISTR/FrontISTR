@@ -335,7 +335,7 @@ static int is_material_zone(void) { return flag_material_zone; }
 
 static void set_material_zone(int flag) { flag_material_zone = flag ? 1 : 0; }
 
-static void free_mat_item(struct hecmw_io_matitem *item) {
+static void clear_mat_item(struct hecmw_io_matitem *item) {
   struct hecmw_io_matsubitem *p, *q;
 
   for (p = item->subitem; p; p = q) {
@@ -343,6 +343,12 @@ static void free_mat_item(struct hecmw_io_matitem *item) {
     HECMW_free(p->val);
     HECMW_free(p);
   }
+  item->nval    = 0;
+  item->subitem = NULL;
+}
+
+static void free_mat_item(struct hecmw_io_matitem *item) {
+  clear_mat_item(item);
   HECMW_free(item);
 }
 
@@ -2863,6 +2869,9 @@ static int read_elastic(void) {
     } else if (state == ST_DATA_LINE) {
       struct hecmw_io_matitem *item;
       if (read_elastic_data(type, dependencies, &item)) return -1;
+      /* fstr_get_prop takes the first two constants as E and nu. The empty
+       * item tells fistr1 that they are not (fstr_mesh_is_anisotropic). */
+      if (type != HECMW_INPLEX_K_ISOTROPIC) clear_mat_item(item);
       if (add_mat_data(HECMW_INPLEX_H_ELASTIC, item)) return -1;
       state = ST_FINISHED;
     } else {
