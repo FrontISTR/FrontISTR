@@ -2225,7 +2225,10 @@ static int read_equation_data_line2(int neq) {
     }
     mpcitem[i].dof = HECMW_inplex_get_number();
     if (HECMW_io_check_mpc_dof(mpcitem[i].dof)) {
-      set_err(HECMW_IO_INP_E0703, "");
+      set_err(HECMW_IO_INP_E0703, "%s",
+              is_control_input && mpcitem[i].dof == 11
+                  ? "the temperature, DOF 11, is not supported yet"
+                  : "");
       goto error;
     }
 
