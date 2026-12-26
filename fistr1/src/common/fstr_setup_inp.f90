@@ -141,6 +141,7 @@ contains
     counts%interaction_properties = fstr_card_total( T, total, 'SURFACE INTERACTION' )
     P%STATE%n_contact_pair = fstr_card_total( T, total, 'CONTACT PAIR' )
     counts%contact_pairs  = P%STATE%n_contact_pair + fstr_card_total( T, total, 'TIE' )
+    call fstr_setup_inp_mpc_method( hecMESH, hecMAT, counts%contact_pairs > 0 )
     if( counts%steps > 0 .and. fstr_card_total( T, total, 'analysis' ) /= counts%steps ) &
       call fstr_setup_util_err_stop( '### Error: *STEP : each step needs one *STATIC, *VISCO or *DYNAMIC' )
     if( P%PARAM%solution_type /= kstDYNAMIC .and. P%SOLID%VELOCITY_ngrp_tot + P%SOLID%ACCELERATION_ngrp_tot > 0 ) &
@@ -174,6 +175,63 @@ contains
     rcode = fstr_ctrl_close( ctrl )
 
   end subroutine fstr_setup_inp
+
+  !> Sets the default of an inp file for the equations, the elimination, unless MPCMETHOD of *SOLVER is given. Chained
+  !> equations, which the elimination does not satisfy, are solved by the penalty method.
+  !> The solver of the contact analysis, which an implicit dynamic analysis also uses without contact, eliminates the
+  !> equations with a direct method only with CONTACT_ELIM=1. It is not set with contact, where it also changes how the
+  !> Lagrange multipliers of the contact are solved, and the penalty method stays.
+  subroutine fstr_setup_inp_mpc_method( hecMESH, hecMAT, has_contact )
+    implicit none
+    type(hecmwST_local_mesh), intent(in) :: hecMESH
+    type(hecmwST_matrix), intent(inout) :: hecMAT
+    logical, intent(in) :: has_contact
+
+    integer(kind=kint) :: n_equation
+
+    n_equation = hecMESH%mpc%n_mpc
+    call hecmw_allreduce_I1( hecMESH, n_equation, hecmw_sum )
+    if( n_equation == 0 .or. hecmw_mat_get_mpc_method(hecMAT) /= 0 ) return
+    if( fstr_setup_inp_chained_equations( hecMESH ) ) then
+      call hecmw_mat_set_mpc_method( hecMAT, 1 )  ! if not set, the elimination is used with an iterative method
+      return
+    endif
+    if( hecmw_mat_get_contact_elim(hecMAT) == 0 .and. .not. has_contact ) call hecmw_mat_set_contact_elim( hecMAT, 1 )
+    if( hecmw_mat_get_contact_elim(hecMAT) == 1 ) call hecmw_mat_set_mpc_method( hecMAT, 3 )
+  end subroutine fstr_setup_inp_mpc_method
+
+  !> Whether the first term of an equation is also in another equation. The elimination replaces the first term of each
+  !> equation by its other terms only once, and does not satisfy such equations.
+  logical function fstr_setup_inp_chained_equations( hecMESH )
+    implicit none
+    type(hecmwST_local_mesh), intent(in) :: hecMESH
+
+    integer(kind=kint) :: ndof, i, j, k, chained
+    integer(kind=kint), allocatable :: is_first(:)
+
+    ndof = hecMESH%n_dof
+    allocate( is_first(ndof*hecMESH%n_node), source=0 )
+    chained = 0
+    do i = 1, hecMESH%mpc%n_mpc
+      j = hecMESH%mpc%mpc_index(i-1) + 1
+      if( any( hecMESH%mpc%mpc_dof(j:hecMESH%mpc%mpc_index(i)) > ndof ) ) cycle  ! not used, as in hecmw_mpc_mark_slave
+      k = ndof*(hecMESH%mpc%mpc_item(j) - 1) + hecMESH%mpc%mpc_dof(j)
+      if( is_first(k) == 1 ) chained = 1
+      is_first(k) = 1
+    enddo
+    ! the domain of a node has all the equations of the node
+    call hecmw_update_I( hecMESH, is_first, hecMESH%n_node, ndof )
+    do i = 1, hecMESH%mpc%n_mpc
+      j = hecMESH%mpc%mpc_index(i-1) + 1
+      if( any( hecMESH%mpc%mpc_dof(j:hecMESH%mpc%mpc_index(i)) > ndof ) ) cycle
+      do j = hecMESH%mpc%mpc_index(i-1) + 2, hecMESH%mpc%mpc_index(i)
+        k = ndof*(hecMESH%mpc%mpc_item(j) - 1) + hecMESH%mpc%mpc_dof(j)
+        if( is_first(k) == 1 ) chained = 1
+      enddo
+    enddo
+    call hecmw_allreduce_I1( hecMESH, chained, hecmw_max )
+    fstr_setup_inp_chained_equations = chained == 1
+  end function fstr_setup_inp_chained_equations
 
   !> Adds the cards of an inp file to the table T, by the names without the '*' of the header.
   !> The cards of the inp format are read in the first reading, so that fstr_setup_prepare knows the analysis type,

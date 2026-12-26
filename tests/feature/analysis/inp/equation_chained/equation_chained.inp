@@ -1,0 +1,43 @@
+**
+** Chained *EQUATION read from this inp file alone: the first term of an equation is also in another equation. The
+** elimination replaces the first terms only once and does not satisfy them, so the default is the penalty method.
+**
+** A cube of 1 x 1 x 1 with E = 1000 and nu = 0 is fixed at z = 0. The equations 8 = 7, 7 = 6 and 6 = 5 of u3 move its
+** top together, and the force 1 at the node 5 gives u3 = 1 / 1000 = 1.0E-03 at the four nodes. The penalty method
+** gives it within 5.0E-07. The elimination gives 1.4E-03 and 3.3E-03.
+**
+*HEADING
+a cube whose top moves together
+*NODE
+1, 0.0, 0.0, 0.0
+2, 1.0, 0.0, 0.0
+3, 1.0, 1.0, 0.0
+4, 0.0, 1.0, 0.0
+5, 0.0, 0.0, 1.0
+6, 1.0, 0.0, 1.0
+7, 1.0, 1.0, 1.0
+8, 0.0, 1.0, 1.0
+*ELEMENT, TYPE=C3D8, ELSET=EALL
+1, 1, 2, 3, 4, 5, 6, 7, 8
+*NSET, NSET=FIX
+1, 2, 3, 4
+*MATERIAL, NAME=M1
+*ELASTIC
+1000.0, 0.0
+*SOLID SECTION, ELSET=EALL, MATERIAL=M1
+*EQUATION
+2
+8, 3, 1.0, 7, 3, -1.0
+*EQUATION
+2
+7, 3, 1.0, 6, 3, -1.0
+*EQUATION
+2
+6, 3, 1.0, 5, 3, -1.0
+*BOUNDARY
+FIX, 1, 3
+*STEP
+*STATIC
+*CLOAD
+5, 3, 1.0
+*END STEP
