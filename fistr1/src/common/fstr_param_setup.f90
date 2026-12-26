@@ -139,6 +139,8 @@ contains
     if( rcode /= 0 ) call fstr_ctrl_err_stop
 
     if( p%MAT%Iarray(2) <= 100 ) then
+      if( p%MAT%Iarray(5) < 0 ) call fstr_setup_util_err_stop( &
+        '### Error: !SOLVER : iterPREmax must be 0 (no preconditioner) or more' )
       p%MAT%Iarray(99) = 1  ! indirect method
     else
       p%MAT%Iarray(99) = p%MAT%Iarray(2)-99 !2  ! direct method
