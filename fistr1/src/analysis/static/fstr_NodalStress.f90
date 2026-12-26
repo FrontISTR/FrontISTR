@@ -5,7 +5,7 @@
 !> \brief  This module provides functions to calculation nodal stress
 module m_fstr_NodalStress
   use m_fstr
-  use mMechGauss, only: fstr_element_average_plstrain, fstr_shell_output_point_count
+  use mMechGauss, only: getAveragePlstrain, ShellOutputPointCount
 
   implicit none
   private :: NodalStress_INV3, NodalStress_INV2, inverse_func, corner_extrapolation
@@ -47,7 +47,7 @@ contains
 
     strain = 0.d0
     stress = 0.d0
-    if( k>fstr_shell_output_point_count(fstrSOLID%elements(icel)) ) return
+    if( k>ShellOutputPointCount(fstrSOLID%elements(icel)) ) return
     if( associated(fstrSOLID%elements(icel)%shell_layer_gausses) ) then
       strain = fstrSOLID%elements(icel)%shell_layer_gausses(k)%strain_out
       stress = fstrSOLID%elements(icel)%shell_layer_gausses(k)%stress_out
@@ -401,7 +401,7 @@ contains
 
     !C** calculate Elemental Plastic Strain
     do i = 1, hecMESH%n_elem
-      fstrSOLID%EPLSTRAIN(i) = fstr_element_average_plstrain(fstrSOLID%elements(i))
+      fstrSOLID%EPLSTRAIN(i) = getAveragePlstrain(fstrSOLID%elements(i))
     enddo
 
     if( flag33 == 1 )then
@@ -741,7 +741,7 @@ contains
     endif
 
     do ithick = 1, element%shell_nthick
-      call fstr_shell_layer_quadrature(element, ilayer, ithick, zeta_layer, weight, ierr)
+      call ShellLayerQuadrature(element, ilayer, ithick, zeta_layer, weight, ierr)
       if( ierr /= 0 ) cycle
       if( flag > 0 ) then
         if( zeta_layer > surface_zeta ) then
@@ -759,7 +759,7 @@ contains
 
     npoint = 0
     do ig = 1, size(element%gausses)
-      ishell = fstr_shell_layer_gauss_index(element, ig, ilayer, surface_ithick)
+      ishell = ShellLayerGaussIndex(element, ig, ilayer, surface_ithick)
       if( ishell <= 0 ) cycle
       estrain(1:6) = estrain(1:6) + element%shell_layer_gausses(ishell)%strain_out(1:6)
       estress(1:6) = estress(1:6) + element%shell_layer_gausses(ishell)%stress_out(1:6)
@@ -798,9 +798,9 @@ contains
       do ilayer = 1, element%shell_nlayer
         layer_weight = element%gausses(1)%pMaterial%shell_var(ilayer)%weight
         do ithick = 1, element%shell_nthick
-          ishell = fstr_shell_layer_gauss_index(element, ig, ilayer, ithick)
+          ishell = ShellLayerGaussIndex(element, ig, ilayer, ithick)
           if( ishell <= 0 ) cycle
-          call fstr_shell_layer_quadrature(element, ilayer, ithick, zeta_layer, weight, ierr)
+          call ShellLayerQuadrature(element, ilayer, ithick, zeta_layer, weight, ierr)
           if( ierr /= 0 ) cycle
           weight = layer_weight*weight
           avg_strain(1:6) = avg_strain(1:6) &
@@ -846,10 +846,10 @@ contains
 
     do ilayer = 1, element%shell_nlayer
       do ithick = 1, element%shell_nthick
-        call fstr_shell_layer_quadrature(element, ilayer, ithick, zeta, weight, ierr)
+        call ShellLayerQuadrature(element, ilayer, ithick, zeta, weight, ierr)
         if( ierr /= 0 ) stop 'Invalid shell thickness quadrature'
         do ig = 1, nn
-          ishell = fstr_shell_layer_gauss_index(element, ig, ilayer, ithick)
+          ishell = ShellLayerGaussIndex(element, ig, ilayer, ithick)
           gp_strain(ig,:) = element%shell_layer_gausses(ishell)%strain_out(1:6)
           gp_stress(ig,:) = element%shell_layer_gausses(ishell)%stress_out(1:6)
         enddo
@@ -1466,7 +1466,7 @@ contains
 
     !C** calculate Elemental Plastic Strain
     do i = 1, hecMESH%n_elem
-      fstrSOLID%EPLSTRAIN(i) = fstr_element_average_plstrain(fstrSOLID%elements(i))
+      fstrSOLID%EPLSTRAIN(i) = getAveragePlstrain(fstrSOLID%elements(i))
     enddo
 
     deallocate( nnumber )

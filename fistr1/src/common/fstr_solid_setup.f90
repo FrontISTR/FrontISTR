@@ -529,7 +529,7 @@ contains
       nn = hecMESH%elem_node_index(i)-hecMESH%elem_node_index(i-1)
       do j=1,ng
         fstrSOLID%elements(i)%gausses(j)%pMaterial => fstrSOLID%materials(id)
-        call fstr_init_gauss( fstrSOLID%elements(i)%gausses( j )  )
+        call initGauss( fstrSOLID%elements(i)%gausses( j )  )
       enddo
       nthick = 0
       if( ShellUsesPlaneStressJ2(fstrSOLID%elements(i)%etype, nn, fstrSOLID%materials(id)) ) then
@@ -541,9 +541,9 @@ contains
           call fstr_abort(HECMW_EXIT_MODEL)
         endif
       else if( ShellUsesFiniteRotation(fstrSOLID%elements(i)%etype, nn, fstrSOLID%materials(id)) ) then
-        nthick = fstr_shell_num_thickness_points( fstrSOLID%elements(i)%etype )
+        nthick = ShellNumThicknessPoints( fstrSOLID%elements(i)%etype )
       endif
-      if( nthick > 0 ) call fstr_init_shell_layer_gausses( fstrSOLID%elements(i), ng, &
+      if( nthick > 0 ) call initShellLayerGausses( fstrSOLID%elements(i), ng, &
         fstrSOLID%materials(id)%totallyr, nthick )
 
       allocate(fstrSOLID%elements(i)%equiForces(nn*ndof))
@@ -630,7 +630,7 @@ contains
 
   !> Finalizer of fstr_solid
   subroutine fstr_solid_finalize( fstrSOLID )
-    use mMechGauss, only: fstr_finalize_shell_layer_gausses
+    use mMechGauss, only: finalizeShellLayerGausses
     implicit none
     type(fstr_solid) :: fstrSOLID
     integer :: i, j, ierror
@@ -644,11 +644,11 @@ contains
       do i=1,size(fstrSOLID%elements)
         if( associated(fstrSOLID%elements(i)%gausses) ) then
           do j=1,size(fstrSOLID%elements(i)%gausses)
-            call fstr_finalize_gauss(fstrSOLID%elements(i)%gausses(j))
+            call finalizeGauss(fstrSOLID%elements(i)%gausses(j))
           enddo
           deallocate( fstrSOLID%elements(i)%gausses )
         endif
-        call fstr_finalize_shell_layer_gausses( fstrSOLID%elements(i) )
+        call finalizeShellLayerGausses( fstrSOLID%elements(i) )
         if(associated(fstrSOLID%elements(i)%equiForces) ) then
           deallocate(fstrSOLID%elements(i)%equiForces)
         endif
@@ -1064,11 +1064,11 @@ contains
       do i=1,size(fstrSOLID%elements_bkup)
         if( associated(fstrSOLID%elements_bkup(i)%gausses) ) then
           do j=1,size(fstrSOLID%elements_bkup(i)%gausses)
-            call fstr_finalize_gauss(fstrSOLID%elements_bkup(i)%gausses(j))
+            call finalizeGauss(fstrSOLID%elements_bkup(i)%gausses(j))
           enddo
           deallocate( fstrSOLID%elements_bkup(i)%gausses )
         endif
-        call fstr_finalize_shell_layer_gausses( fstrSOLID%elements_bkup(i) )
+        call finalizeShellLayerGausses( fstrSOLID%elements_bkup(i) )
         if(associated(fstrSOLID%elements_bkup(i)%equiForces) ) then
           deallocate(fstrSOLID%elements_bkup(i)%equiForces)
         endif

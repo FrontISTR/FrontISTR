@@ -1113,7 +1113,7 @@ contains
   end subroutine fstr_check_ndof4_inputs
 
   subroutine fstr_check_shell_gauss_output(hecMESH, fstrSOLID)
-    use mMechGauss, only: fstr_shell_output_point_count
+    use mMechGauss, only: ShellOutputPointCount
     type(hecmwST_local_mesh), intent(in) :: hecMESH
     type(fstr_solid), intent(in) :: fstrSOLID
     integer(kind=kint) :: i
@@ -1121,7 +1121,7 @@ contains
     if( hecMESH%n_dof /= 6 ) return
     if( .not.any(fstrSOLID%output_ctrl(3)%outinfo%on(9:10)) ) return
     do i=1,hecMESH%n_elem
-      if( fstr_shell_output_point_count(fstrSOLID%elements(i))>0 ) cycle
+      if( ShellOutputPointCount(fstrSOLID%elements(i))>0 ) cycle
       write(*,*) '###ERROR### : ISTRAIN/ISTRESS require shell thickness-point output support; element type = ', &
         hecMESH%elem_type(i)
       call hecmw_abort(hecmw_comm_get_comm())

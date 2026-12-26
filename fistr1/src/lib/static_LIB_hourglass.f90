@@ -61,7 +61,7 @@ contains
     integer(kind=kint) :: isEp, i
 
     gauss%pMaterial => material
-    call fstr_init_gauss( gauss )
+    call initGauss( gauss )
     isEp = 0
     if( isElastoplastic(material%mtype) .or. isCreep(material%mtype) ) isEp = 1
     axes = 0.d0
@@ -70,7 +70,7 @@ contains
     enddo
     call MatlMatrix( gauss, D3, D, 0.d0, 0.d0, axes, temperature, isEp=isEp )
     hourglass_shear_modulus = ( D(4,4) + D(5,5) + D(6,6) )/3.d0
-    call fstr_finalize_gauss( gauss )
+    call finalizeGauss( gauss )
   end function hourglass_shear_modulus
 
   !> Hourglass vectors gamma(:,1:nmode) and the coefficient k per unit G0.

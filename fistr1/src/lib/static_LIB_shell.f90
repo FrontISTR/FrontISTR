@@ -1790,7 +1790,7 @@ contains
         call ShellMITC_AbortMaterialError(etype, J2_BAD_STATE)
       endif
       block
-        ! Perfect plasticity uses the two-entry state allocated by fstr_init_gauss.
+        ! Perfect plasticity uses the two-entry state allocated by initGauss.
         real(kind=kreal) :: fstatus_out(2)
         real(kind=kreal) :: shell_strain_increment(6), local_strain_increment(6), local_stress_bak(6)
         real(kind=kreal) :: local_stress(6), local_strain_increment_out(6), local_tangent(5,5)
@@ -2100,7 +2100,7 @@ contains
     real(kind=kreal) :: tying_director_second_variation(5, 3, 3, nn, 6, 3)
     real(kind=kreal) :: Cv(ndof*nn), Cv_disp
 
-    ny = fstr_shell_num_thickness_points(etype, element)
+    ny = ShellNumThicknessPoints(etype, element)
     layer_weight = gausses(1)%pMaterial%shell_var(ilayer)%weight
     stress_vec = 0.0D0
     director_second_variation = 0.0D0
@@ -2115,7 +2115,7 @@ contains
     endif
 
     do ly = 1, ny
-      call fstr_shell_layer_quadrature_gauss(etype, gausses(1), ilayer, ly, zeta_ly, thickness_weight, ierr, ny)
+      call ShellLayerQuadratureGauss(etype, gausses(1), ilayer, ly, zeta_ly, thickness_weight, ierr, ny)
       if( ierr /= 0 ) cycle
 
       ! MITC9 tying data depend on the physical thickness coordinate.
@@ -2145,7 +2145,7 @@ contains
 
         if( present(element) .and. (add_geometric_stiffness .or. &
             ShellUsesPlaneStressJ2(etype, nn, gausses(lx)%pMaterial)) ) then
-          ishell = fstr_shell_layer_gauss_index(element, lx, ilayer, ly)
+          ishell = ShellLayerGaussIndex(element, lx, ilayer, ly)
         else
           ishell = 0
         endif
@@ -2278,7 +2278,7 @@ contains
     real(kind=kreal) :: reference_jacobian, current_jacobian
     real(kind=kreal) :: Cv(ndof*nn), Cv_disp
 
-    ny = fstr_shell_num_thickness_points(etype, element)
+    ny = ShellNumThicknessPoints(etype, element)
     layer_weight = gausses(1)%pMaterial%shell_var(ilayer)%weight
     ! MITC3/MITC4 tying is evaluated at zeta=0 once for this layer.
     if( etype /= fe_mitc9_shell ) then
@@ -2288,7 +2288,7 @@ contains
     endif
 
     do ly = 1, ny
-      call fstr_shell_layer_quadrature_gauss(etype, gausses(1), ilayer, ly, zeta_ly, thickness_weight, ierr, ny)
+      call ShellLayerQuadratureGauss(etype, gausses(1), ilayer, ly, zeta_ly, thickness_weight, ierr, ny)
       if( ierr /= 0 ) cycle
 
       if( etype == fe_mitc9_shell ) then
@@ -2313,7 +2313,7 @@ contains
         ishell = 0
         store_state = .false.
         if( update_state .and. present(element) ) then
-          ishell = fstr_shell_layer_gauss_index(element, lx, ilayer, ly)
+          ishell = ShellLayerGaussIndex(element, lx, ilayer, ly)
           store_state = ishell > 0
         endif
         if( update_state .and. .not. store_state ) then
@@ -2611,7 +2611,7 @@ contains
 
     call ShellMITC_EvaluateTyingStrains(etype, nn, zeta, elem, edisp, director, &
       director_increment, use_green_lagrange, tying_strain)
-    call fstr_shell_layer_zeta(gausses(1), n_layer, zeta, zeta_ly, ierr_quad)
+    call ShellLayerZeta(gausses(1), n_layer, zeta, zeta_ly, ierr_quad)
     if( ierr_quad /= 0 ) stop "Invalid shell layer zeta"
 
     npoints = nn
@@ -2700,13 +2700,13 @@ contains
         end do
       end do
     else
-      ny = fstr_shell_num_thickness_points(etype, element)
+      ny = ShellNumThicknessPoints(etype, element)
       call ShellMITC_SetupReferenceDirectors(etype, nn, thick, elem, v1, v2, v3, director)
       nlayer = gausses(1)%pMaterial%totallyr
       do ilayer = 1, nlayer
         layer_weight = gausses(1)%pMaterial%shell_var(ilayer)%weight
         do ly = 1, ny
-          call fstr_shell_layer_quadrature_gauss(etype, gausses(1), ilayer, ly, zeta, thickness_weight, ierr_quad, ny)
+          call ShellLayerQuadratureGauss(etype, gausses(1), ilayer, ly, zeta, thickness_weight, ierr_quad, ny)
           if (ierr_quad /= 0) cycle
           do lx = 1, NumOfQuadPoints(etype)
             call getQuadPoint(etype, lx, naturalcoord)
@@ -2957,7 +2957,7 @@ contains
     do ilayer = 1, nlayer
       layer_weight = gausses(1)%pMaterial%shell_var(ilayer)%weight
       do ly = 1, ny
-        call fstr_shell_layer_quadrature_gauss(etype, gausses(1), ilayer, ly, zeta, thickness_weight, ierr_quad)
+        call ShellLayerQuadratureGauss(etype, gausses(1), ilayer, ly, zeta, thickness_weight, ierr_quad)
         if (ierr_quad /= 0) cycle
         do lx = 1, NumOfQuadPoints(etype)
           call getQuadPoint(etype, lx, naturalcoord)

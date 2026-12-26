@@ -51,7 +51,7 @@ module mMechGauss
 contains
 
   !> Number of shell thickness-point tensors available for result output.
-  integer(kind=kint) function fstr_shell_output_point_count(element) result(npoint)
+  integer(kind=kint) function ShellOutputPointCount(element) result(npoint)
     type(tElement), intent(in) :: element
 
     npoint = 0
@@ -67,10 +67,10 @@ contains
       npoint = size(element%gausses)*element%gausses(1)%pMaterial%totallyr &
         *NumOfShellThicknessQuadPoints(element%etype)
     end select
-  end function fstr_shell_output_point_count
+  end function ShellOutputPointCount
 
   !> Initializer
-  subroutine fstr_init_gauss( gauss )
+  subroutine initGauss( gauss )
     use mUYield, only: uElastoPlasticNumStatus
     type( tGaussStatus ), intent(inout) :: gauss
     integer :: n
@@ -118,17 +118,17 @@ contains
       allocate( gauss%fstatus(2) )        ! (1) converged and (2) trial degree of cure
       gauss%fstatus = 0.d0
     endif
-  end subroutine fstr_init_gauss
+  end subroutine initGauss
 
   !> Finializer
-  subroutine fstr_finalize_gauss( gauss )
+  subroutine finalizeGauss( gauss )
     type( tGaussStatus ), intent(inout) :: gauss
     if( associated( gauss%istatus ) ) deallocate( gauss%istatus )
     if( associated( gauss%fstatus ) ) deallocate( gauss%fstatus )
   end subroutine
 
   !> Use the element history's thickness order, or the element-type default.
-  integer(kind=kint) function fstr_shell_num_thickness_points( etype, element ) result(n)
+  integer(kind=kint) function ShellNumThicknessPoints( etype, element ) result(n)
     integer(kind=kint), intent(in) :: etype
     type(tElement), intent(in), optional :: element
 
@@ -139,10 +139,10 @@ contains
       endif
     endif
     n = max(0, NumOfShellThicknessQuadPoints(etype))
-  end function fstr_shell_num_thickness_points
+  end function ShellNumThicknessPoints
 
   !> Allocate shell history for every surface Gauss point, layer, and thickness point.
-  subroutine fstr_init_shell_layer_gausses( element, ng, nlayer, nthick )
+  subroutine initShellLayerGausses( element, ng, nlayer, nthick )
     type( tElement ), intent(inout) :: element
     integer(kind=kint), intent(in)  :: ng, nlayer, nthick
     integer(kind=kint) :: i, nstatus
@@ -158,17 +158,17 @@ contains
 
     do i = 1, nstatus
       element%shell_layer_gausses(i)%pMaterial => element%gausses(1)%pMaterial
-      call fstr_init_gauss( element%shell_layer_gausses(i) )
+      call initGauss( element%shell_layer_gausses(i) )
     enddo
-  end subroutine fstr_init_shell_layer_gausses
+  end subroutine initShellLayerGausses
 
   !> Convert surface Gauss/layer/thickness indices to shell_layer_gausses index.
-  integer(kind=kint) function fstr_shell_layer_gauss_index( element, ig, ilayer, ithick )
+  integer(kind=kint) function ShellLayerGaussIndex( element, ig, ilayer, ithick )
     type( tElement ), intent(in)    :: element
     integer(kind=kint), intent(in)  :: ig, ilayer, ithick
     integer(kind=kint) :: ngauss
 
-    fstr_shell_layer_gauss_index = 0
+    ShellLayerGaussIndex = 0
     if( .not. associated( element%gausses ) ) return
     if( .not. associated( element%shell_layer_gausses ) ) return
     if( element%shell_nlayer <= 0 .or. element%shell_nthick <= 0 ) return
@@ -179,18 +179,18 @@ contains
     if( ig < 1 .or. ig > ngauss ) return
     if( size( element%shell_layer_gausses ) < ngauss*element%shell_nlayer*element%shell_nthick ) return
 
-    fstr_shell_layer_gauss_index = ((ig-1)*element%shell_nlayer + ilayer-1) &
+    ShellLayerGaussIndex = ((ig-1)*element%shell_nlayer + ilayer-1) &
       *element%shell_nthick + ithick
-  end function fstr_shell_layer_gauss_index
+  end function ShellLayerGaussIndex
 
   !> Average equivalent plastic strain over the active quadrature history.
   !> Weight shell history points by thickness quadrature and layers by thickness.
-  real(kind=kreal) function fstr_element_average_plstrain( element )
+  real(kind=kreal) function getAveragePlstrain( element )
     type( tElement ), intent(in) :: element
     integer(kind=kint) :: i, ig, ilayer, ithick, ishell, ierr
     real(kind=kreal) :: layer_weight, weight, total_weight, zeta_layer
 
-    fstr_element_average_plstrain = 0.0d0
+    getAveragePlstrain = 0.0d0
     if( associated(element%shell_layer_gausses) ) then
       if( .not. associated(element%gausses) ) return
       if( element%shell_nlayer <= 0 .or. element%shell_nthick <= 0 ) return
@@ -203,29 +203,29 @@ contains
         do ilayer = 1, element%shell_nlayer
           layer_weight = element%gausses(1)%pMaterial%shell_var(ilayer)%weight
           do ithick = 1, element%shell_nthick
-            ishell = fstr_shell_layer_gauss_index(element, ig, ilayer, ithick)
+            ishell = ShellLayerGaussIndex(element, ig, ilayer, ithick)
             if( ishell <= 0 ) cycle
-            call fstr_shell_layer_quadrature(element, ilayer, ithick, zeta_layer, weight, ierr)
+            call ShellLayerQuadrature(element, ilayer, ithick, zeta_layer, weight, ierr)
             if( ierr /= 0 ) cycle
             weight = layer_weight*weight
-            fstr_element_average_plstrain = fstr_element_average_plstrain &
+            getAveragePlstrain = getAveragePlstrain &
               + element%shell_layer_gausses(ishell)%plstrain * weight
             total_weight = total_weight + weight
           enddo
         enddo
       enddo
-      if( total_weight > 0.0d0 ) fstr_element_average_plstrain = fstr_element_average_plstrain/total_weight
+      if( total_weight > 0.0d0 ) getAveragePlstrain = getAveragePlstrain/total_weight
     else if( associated(element%gausses) ) then
       if( size(element%gausses) <= 0 ) return
       do i = 1, size(element%gausses)
-        fstr_element_average_plstrain = fstr_element_average_plstrain+element%gausses(i)%plstrain
+        getAveragePlstrain = getAveragePlstrain+element%gausses(i)%plstrain
       enddo
-      fstr_element_average_plstrain = fstr_element_average_plstrain/size(element%gausses)
+      getAveragePlstrain = getAveragePlstrain/size(element%gausses)
     endif
-  end function fstr_element_average_plstrain
+  end function getAveragePlstrain
 
   !> Through-thickness quadrature point and weight used by shell elements.
-  subroutine fstr_shell_thickness_quadrature( etype, ithick, zeta, weight, ierr, nthick )
+  subroutine ShellThicknessQuadrature( etype, ithick, zeta, weight, ierr, nthick )
     use Quadrature, only: getGaussLegendrePoint
     integer(kind=kint), intent(in)  :: etype, ithick
     real(kind=kreal), intent(out)   :: zeta, weight
@@ -248,10 +248,10 @@ contains
     endif
 
     call getGaussLegendrePoint(n, ithick, zeta, weight)
-  end subroutine fstr_shell_thickness_quadrature
+  end subroutine ShellThicknessQuadrature
 
   !> Layer-local shell thickness coordinate and quadrature weight.
-  subroutine fstr_shell_layer_quadrature( element, ilayer, ithick, zeta_layer, weight, ierr )
+  subroutine ShellLayerQuadrature( element, ilayer, ithick, zeta_layer, weight, ierr )
     type( tElement ), intent(in)    :: element
     integer(kind=kint), intent(in)  :: ilayer, ithick
     real(kind=kreal), intent(out)   :: zeta_layer, weight
@@ -267,13 +267,13 @@ contains
       return
     endif
 
-    n = fstr_shell_num_thickness_points(element%etype, element)
-    call fstr_shell_layer_quadrature_gauss( element%etype, element%gausses(1), ilayer, ithick, &
+    n = ShellNumThicknessPoints(element%etype, element)
+    call ShellLayerQuadratureGauss( element%etype, element%gausses(1), ilayer, ithick, &
       zeta_layer, weight, ierr, n )
-  end subroutine fstr_shell_layer_quadrature
+  end subroutine ShellLayerQuadrature
 
   !> Layer-local shell thickness coordinate and quadrature weight from material status.
-  subroutine fstr_shell_layer_quadrature_gauss( etype, gauss, ilayer, ithick, zeta_layer, weight, ierr, nthick )
+  subroutine ShellLayerQuadratureGauss( etype, gauss, ilayer, ithick, zeta_layer, weight, ierr, nthick )
     integer(kind=kint), intent(in)  :: etype, ilayer, ithick
     type( tGaussStatus ), intent(in) :: gauss
     real(kind=kreal), intent(out)   :: zeta_layer, weight
@@ -285,13 +285,13 @@ contains
     zeta_layer = 0.0d0
     weight = 0.0d0
 
-    call fstr_shell_thickness_quadrature( etype, ithick, zeta, weight, ierr, nthick )
+    call ShellThicknessQuadrature( etype, ithick, zeta, weight, ierr, nthick )
     if( ierr /= 0 ) return
-    call fstr_shell_layer_zeta( gauss, ilayer, zeta, zeta_layer, ierr )
-  end subroutine fstr_shell_layer_quadrature_gauss
+    call ShellLayerZeta( gauss, ilayer, zeta, zeta_layer, ierr )
+  end subroutine ShellLayerQuadratureGauss
 
   !> Map layer-local zeta to the whole shell thickness coordinate.
-  subroutine fstr_shell_layer_zeta( gauss, ilayer, zeta, zeta_layer, ierr )
+  subroutine ShellLayerZeta( gauss, ilayer, zeta, zeta_layer, ierr )
     type( tGaussStatus ), intent(in) :: gauss
     integer(kind=kint), intent(in)  :: ilayer
     real(kind=kreal), intent(in)    :: zeta
@@ -317,25 +317,25 @@ contains
       sumlyr = sumlyr + 2.0d0*gauss%pMaterial%shell_var(i)%weight
     enddo
     zeta_layer = -1.0d0 + sumlyr - gauss%pMaterial%shell_var(ilayer)%weight*(1.0d0-zeta)
-  end subroutine fstr_shell_layer_zeta
+  end subroutine ShellLayerZeta
 
   !> Release shell layer/thickness history.
-  subroutine fstr_finalize_shell_layer_gausses( element )
+  subroutine finalizeShellLayerGausses( element )
     type( tElement ), intent(inout) :: element
     integer(kind=kint) :: i
 
     if( associated( element%shell_layer_gausses ) ) then
       do i = 1, size( element%shell_layer_gausses )
-        call fstr_finalize_gauss( element%shell_layer_gausses(i) )
+        call finalizeGauss( element%shell_layer_gausses(i) )
       enddo
       deallocate( element%shell_layer_gausses )
     endif
     element%shell_nlayer = 0
     element%shell_nthick = 0
-  end subroutine fstr_finalize_shell_layer_gausses
+  end subroutine finalizeShellLayerGausses
 
   !> Copy
-  subroutine fstr_copy_gauss( gauss1, gauss2 )
+  subroutine copyGauss( gauss1, gauss2 )
     type( tGaussStatus ), intent(in)    :: gauss1
     type( tGaussStatus ), intent(inout) :: gauss2
 
@@ -357,10 +357,10 @@ contains
     if( associated(gauss1%fstatus) .and. associated(gauss2%fstatus) ) then
       gauss2%fstatus   = gauss1%fstatus
     end if
-  end subroutine fstr_copy_gauss
+  end subroutine copyGauss
 
   !> Copy shell layer/thickness history.
-  subroutine fstr_copy_shell_layer_gausses( element1, element2 )
+  subroutine copyShellLayerGausses( element1, element2 )
     type( tElement ), intent(in)    :: element1
     type( tElement ), intent(inout) :: element2
     integer(kind=kint) :: i
@@ -370,9 +370,9 @@ contains
     if( size( element1%shell_layer_gausses ) /= size( element2%shell_layer_gausses ) ) return
 
     do i = 1, size( element1%shell_layer_gausses )
-      call fstr_copy_gauss( element1%shell_layer_gausses(i), element2%shell_layer_gausses(i) )
+      call copyGauss( element1%shell_layer_gausses(i), element2%shell_layer_gausses(i) )
     enddo
-  end subroutine fstr_copy_shell_layer_gausses
+  end subroutine copyShellLayerGausses
 
 
 end module

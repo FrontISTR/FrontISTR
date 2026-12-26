@@ -604,7 +604,7 @@ contains
   !> Write one thickness-point field at a time, sharing evaluation of strain and stress.
   subroutine fstr_write_shell_gauss_result(hecMESH, fstrSOLID, label_suffix)
     use m_fstr
-    use mMechGauss, only: fstr_shell_output_point_count
+    use mMechGauss, only: ShellOutputPointCount
     use m_fstr_NodalStress, only: fstr_get_shell_gauss_output
     implicit none
     type(hecmwST_local_mesh), intent(in) :: hecMESH
@@ -619,7 +619,7 @@ contains
     if( nfield==0 ) return
     ngauss = 0
     do i=1,hecMESH%n_elem
-      ngauss = max(ngauss, fstr_shell_output_point_count(fstrSOLID%elements(i)))
+      ngauss = max(ngauss, ShellOutputPointCount(fstrSOLID%elements(i)))
     enddo
     call hecmw_allreduce_I1(hecMESH, ngauss, HECMW_MAX)
     allocate(values(6*hecMESH%n_elem,nfield))
@@ -828,7 +828,7 @@ contains
   !C***
   subroutine fstr_make_result( hecMESH, fstrSOLID, fstrRESULT, istep, time, fstrDYNAMIC, label_suffix )
     use m_fstr
-    use mMechGauss, only: fstr_element_average_plstrain
+    use mMechGauss, only: getAveragePlstrain
     use mCuring, only: cure_element_average
     use hecmw_util
 
@@ -1845,7 +1845,7 @@ contains
           if( associated(fstrSOLID%elements(i)%shell_layer_gausses) ) then
             RES%EPLSTRAIN(i) = fstrSOLID%EPLSTRAIN(i)
           else
-            RES%EPLSTRAIN(i) = fstr_element_average_plstrain(fstrSOLID%elements(i))
+            RES%EPLSTRAIN(i) = getAveragePlstrain(fstrSOLID%elements(i))
           endif
         endif
         fstrRESULT%elem_val_item(eitem*(i-1)+1+jitem) = RES%EPLSTRAIN(i)

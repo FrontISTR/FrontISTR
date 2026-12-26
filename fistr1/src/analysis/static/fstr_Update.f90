@@ -343,12 +343,12 @@ contains
       allocate( elements_bak(i)%gausses(ng) )
       do j = 1, ng
         elements_bak(i)%gausses(j)%pMaterial => fstrSOLID%elements(i)%gausses(j)%pMaterial
-        call fstr_init_gauss( elements_bak(i)%gausses(j) )
-        call fstr_copy_gauss( fstrSOLID%elements(i)%gausses(j), elements_bak(i)%gausses(j) )
+        call initGauss( elements_bak(i)%gausses(j) )
+        call copyGauss( fstrSOLID%elements(i)%gausses(j), elements_bak(i)%gausses(j) )
       enddo
-      call fstr_init_shell_layer_gausses( elements_bak(i), ng, &
+      call initShellLayerGausses( elements_bak(i), ng, &
         fstrSOLID%elements(i)%shell_nlayer, fstrSOLID%elements(i)%shell_nthick )
-      call fstr_copy_shell_layer_gausses( fstrSOLID%elements(i), elements_bak(i) )
+      call copyShellLayerGausses( fstrSOLID%elements(i), elements_bak(i) )
       if( associated( fstrSOLID%elements(i)%aux ) ) then
         allocate( elements_bak(i)%aux(3,size(fstrSOLID%elements(i)%aux,2)) )
         elements_bak(i)%aux(:,:) = fstrSOLID%elements(i)%aux(:,:)
@@ -365,12 +365,12 @@ contains
     do i = 1, size(fstrSOLID%elements)
       if( .not. associated( fstrSOLID%elements(i)%gausses ) ) cycle
       do j = 1, size( fstrSOLID%elements(i)%gausses )
-        call fstr_copy_gauss( elements_bak(i)%gausses(j), fstrSOLID%elements(i)%gausses(j) )
-        call fstr_finalize_gauss( elements_bak(i)%gausses(j) )
+        call copyGauss( elements_bak(i)%gausses(j), fstrSOLID%elements(i)%gausses(j) )
+        call finalizeGauss( elements_bak(i)%gausses(j) )
       enddo
       deallocate( elements_bak(i)%gausses )
-      call fstr_copy_shell_layer_gausses( elements_bak(i), fstrSOLID%elements(i) )
-      call fstr_finalize_shell_layer_gausses( elements_bak(i) )
+      call copyShellLayerGausses( elements_bak(i), fstrSOLID%elements(i) )
+      call finalizeShellLayerGausses( elements_bak(i) )
       if( associated( elements_bak(i)%aux ) ) then
         fstrSOLID%elements(i)%aux(:,:) = elements_bak(i)%aux(:,:)
         deallocate( elements_bak(i)%aux )
