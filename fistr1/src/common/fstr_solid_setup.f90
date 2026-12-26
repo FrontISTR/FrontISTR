@@ -982,7 +982,7 @@ contains
     call fstr_solid_append_element_activation( P%MESH, P%SOLID, '!ELEMENT_ACTIVATION', gid, &
       amp, eps, measure, state, n, grp_id_name, thlow, thup )
 
-    deallocate( grp_id_name )
+    deallocate( grp_id_name, thlow, thup )
   end subroutine fstr_setup_ELEMENT_ACTIVATION
 
   !-----------------------------------------------------------------------------!
