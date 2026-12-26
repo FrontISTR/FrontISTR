@@ -12,9 +12,7 @@
 ## and the boxes deform. With the mean gap of the result, 0.00894
 ## -> 0.00585, the weight is 0.579 and the force is
 ## 9*DAMP_ALPHA*372.8*0.579*0.00309 = 6.00e-2; the total reaction
-## in z is 6.01e-2.
-## res.0.3 is made with CONTACT_STATE off, because a parallel run
-## writes a NEAR node as FREE.
+## in z is 6.01e-2. CONTACT_STATE is 0 (NEAR) on every slave node.
 ##############################################################
 !VERSION
  3

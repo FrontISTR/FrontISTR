@@ -2147,10 +2147,7 @@ contains
 
     ! --- CONTACT STATE @node
     if( fstrSOLID%output_ctrl(phase)%outinfo%on(33) .and. associated(fstrSOLID%CONT_STATE) ) then
-      if( paraContactFlag .and. .not. updated(4)) then
-        call fstr_setup_parancon_contactvalue(hecMESH,1,fstrSOLID%CONT_STATE,2)
-      end if
-      call update_midside_contact_state( hecMESH, fstrSOLID )
+      if( .not. updated(4) ) call fstr_gather_contact_state( hecMESH, fstrSOLID )
       updated(4) = .true.
     endif
 

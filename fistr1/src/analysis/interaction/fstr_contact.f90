@@ -56,6 +56,7 @@ module mContact
   public :: update_contact_state_vectors
   public :: update_midside_contact_state
   public :: fstr_update_contact_state_vectors
+  public :: fstr_gather_contact_state
   public :: fstr_calc_contact_output_force_exp
 
 contains
@@ -668,11 +669,21 @@ contains
     integer(kind=kint) :: i
 
     if( associated( fstrSOLID%CONT_RELVEL ) ) fstrSOLID%CONT_RELVEL(:) = 0.d0
-    if( associated( fstrSOLID%CONT_STATE ) ) fstrSOLID%CONT_STATE(:) = 0.d0
+    if( associated( fstrSOLID%CONT_STATE ) ) fstrSOLID%CONT_STATE(:) = CONT_STATE_NONE
 
     do i=1, fstrSOLID%n_contacts
       call update_contact_state_vectors( fstrSOLID%contacts(i), dt, fstrSOLID%CONT_RELVEL, fstrSOLID%CONT_STATE )
     enddo
+  end subroutine
+
+  !> Complete CONT_STATE, which fstr_update_contact_state_vectors sets from the contacts of each domain, for output
+  subroutine fstr_gather_contact_state( hecMESH, fstrSOLID )
+    type( hecmwST_local_mesh ), intent(in) :: hecMESH    !< type mesh
+    type(fstr_solid), intent(inout)        :: fstrSOLID  !< type fstr_solid
+
+    if( paraContactFlag ) call fstr_setup_parancon_contactvalue( hecMESH, 1, fstrSOLID%CONT_STATE, 2 )
+    where( fstrSOLID%CONT_STATE(:) == CONT_STATE_NONE ) fstrSOLID%CONT_STATE(:) = 0.d0
+    call update_midside_contact_state( hecMESH, fstrSOLID )
   end subroutine
 
 end module mContact

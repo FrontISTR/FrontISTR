@@ -15,6 +15,10 @@ module m_fstr_contact_output
   use m_fstr_contact_geom
   implicit none
 
+  !> CONT_STATE of the nodes that belong to no contact pair, until it is set to 0. It is smaller than any contact state,
+  !! and differs from CONTACTNEAR (0).
+  real(kind=kreal), parameter :: CONT_STATE_NONE = -1000.d0
+
   public :: initialize_contact_output_vectors
   public :: initialize_embed_vectors
   public :: setup_contact_elesurf_for_area
@@ -318,9 +322,8 @@ contains
         vec(i) = vec_all(offset*ndof+i)
       end do
     else if( vtype == 2 ) then
-      vec_all(:) = -1000.d0
+      vec_all(:) = CONT_STATE_NONE
       do i= 1, hecMESH%n_node
-        if( vec(i) == 0.d0 ) cycle
         pid = hecMESH%node_ID(i*2)
         lid = hecMESH%node_ID(i*2-1)
         i0 = displs(pid) + lid
@@ -332,7 +335,6 @@ contains
         pid = hecMESH%node_ID(i*2)
         lid = hecMESH%node_ID(i*2-1)
         i0 = displs(pid) + lid
-        if(vec_all(i0) == -1000.d0) cycle
         vec(i) = vec_all(i0)
       enddo
     end if

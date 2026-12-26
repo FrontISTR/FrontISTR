@@ -9,8 +9,8 @@
 ##         the residual of the initial increment above MAXRES, so
 ##         the step is cut back from the end of step 1, where no
 ##         slave node holds a Lagrange multiplier.
-## CONTACT_STATE is not written: a parallel run writes a NEAR node
-## as FREE, so the results would differ from the serial ones.
+## CONTACT_STATE of the slave nodes is 0 (NEAR) at the end of
+## both steps, also in a parallel run (issue #921).
 ##############################################################
 !VERSION
  3
@@ -29,6 +29,7 @@ DISP,ON
 REACTION,ON
 NSTRESS,ON
 CONTACT_NFORCE,ON
+CONTACT_STATE,ON
 !WRITE,LOG
 !SOLVER,METHOD=CG,PRECOND=1,NSET=0,ITERLOG=NO,TIMELOG=NO
  5000, 1
