@@ -64,7 +64,7 @@ static const ElemTypeMap elem_type_table[] = {
     /* --- 3D Solid elements --- */
     {341,   "TETRA4"},     /* TET1:   4 nodes */
     {3414,  "TETRA4"},     /* TET1_4: 4 nodes (variant) */
-    {342,   "TETRA10"},    /* TET2:  10 nodes (node reorder needed) */
+    {342,   "TETRA10"},    /* TET2:  10 nodes */
     {3422,  "TETRA4"},     /* TET22:  VTK treats as TETRA (4 nodes) */
     {351,   "WEDGE6"},     /* PRI1:   6 nodes */
     {352,   "WEDGE15"},    /* PRI2:  15 nodes */
@@ -147,6 +147,29 @@ static long long get_node_shift(int hecmw_type)
         case 761: return 3;
         case 781: return 4;
         default:  return 0;
+    }
+}
+
+/*============================================================================
+ * Helper: get the nodes of HEC-MW in the order of the Exodus element, or NULL
+ *         if both orders are the same. The midside nodes of the edges between
+ *         the bottom and the top come before those of the top in WEDGE15 and
+ *         HEX20, unlike the VTK output.
+ *============================================================================*/
+static const int* get_node_order(int hecmw_type)
+{
+    static const int tri2[6]    = {0, 1, 2, 5, 3, 4};
+    static const int tetra2[10] = {0, 1, 2, 3, 6, 4, 5, 7, 8, 9};
+    static const int prism2[15] = {0, 1, 2, 3, 4, 5, 8, 6, 7, 12, 13, 14, 11, 9, 10};
+    static const int hexa2[20]  = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 16, 17, 18, 19, 12, 13, 14, 15};
+
+    switch (hecmw_type) {
+        case 232:
+        case 1032: return tri2;
+        case 342:  return tetra2;
+        case 352:  return prism2;
+        case 362:  return hexa2;
+        default:   return NULL;
     }
 }
 
@@ -250,7 +273,6 @@ void exodus_output(struct hecmwST_local_mesh *mesh,
     int myrank, petot;
     int n_node, n_elem;
     int data_tot_n, data_tot_e;
-    int table342[10] = {0, 1, 2, 3, 6, 4, 5, 7, 8, 9};
     char *p;
 
     int ncid, stat;
@@ -710,7 +732,7 @@ void exodus_output(struct hecmwST_local_mesh *mesh,
         for (j = 0; j < num_blocks; j++) {
             int ne = blocks[j].num_elem;
             int nn = blocks[j].nod_per_elem;
-            int etype = blocks[j].hecmw_type;
+            const int *order = get_node_order(blocks[j].hecmw_type);
             int *conn = (int *)HECMW_malloc(sizeof(int) * ne * nn);
             if (conn == NULL)
                 HECMW_vis_print_exit("HECMW_malloc failed for connectivity");
@@ -719,10 +741,9 @@ void exodus_output(struct hecmwST_local_mesh *mesh,
                 int ei = blocks[j].elem_indices[i]; /* original element index */
                 jS = mesh->elem_node_index[ei];
 
-                if (etype == 342) {
-                    /* TET10: reorder nodes (same table as VTK output) */
+                if (order != NULL) {
                     for (k = 0; k < nn; k++) {
-                        conn[i * nn + k] = mesh->elem_node_item[jS + table342[k]];
+                        conn[i * nn + k] = mesh->elem_node_item[jS + order[k]];
                         /* NOTE: Exodus uses 1-based indexing (no -1) */
                     }
                 } else {
