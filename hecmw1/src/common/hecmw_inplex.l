@@ -38,6 +38,13 @@ file		([a-zA-Z]:)*[\\/._a-zA-Z0-9-]+
 
 %%
 
+ /* A card or a comment after blanks is read again from '*' as one at the beginning of a line */
+<*>^{ws}"*"[a-zA-Z*].*	{
+						yyless((int)strspn(yytext, " \t"));
+						yy_set_bol(1);
+						set_flag_header(0);
+					}
+
 <HEADER>{comment}	{ lineno++; set_flag_header(0); }
 <HEADER>{nl}		{ lineno++; set_flag_header(0); }
 <HEADER>"*HEADING".*	{ return flag_header ? HECMW_INPLEX_H_HEADING : ' '; }
