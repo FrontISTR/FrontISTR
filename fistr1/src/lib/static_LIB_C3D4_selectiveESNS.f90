@@ -426,48 +426,13 @@ contains
     call Cal_Thermal_expansion_C3( tt0, ttc, reftemp, gausses(1)%pMaterial, coordsys, matlaniso, EPSTH )
 
     ! Update strain
-    ! Small strain
     if( flag == UPDATELAG ) then
       gdispderiv(1:ndof, 1:ndof) = matmul( totalddisp(1:ndof, 1:nn), gderiv(1:nn, 1:ndof) )
     else
       gdispderiv(1:ndof, 1:ndof) = matmul( totaldisp(1:ndof, 1:nn), gderiv(1:nn, 1:ndof) )
     end if
-
-    dstrain(1) = gdispderiv(1, 1)
-    dstrain(2) = gdispderiv(2, 2)
-    dstrain(3) = gdispderiv(3, 3)
-    dstrain(4) = ( gdispderiv(1, 2)+gdispderiv(2, 1) )
-    dstrain(5) = ( gdispderiv(2, 3)+gdispderiv(3, 2) )
-    dstrain(6) = ( gdispderiv(3, 1)+gdispderiv(1, 3) )
-    dstrain(:) = dstrain(:)-EPSTH(:)   ! allright?
-
-    F(1:3,1:3) = 0.d0; F(1,1)=1.d0; F(2,2)=1.d0; F(3,3)=1.d0; !deformation gradient
-    if( flag == INFINITESIMAL ) then
-      gausses(1)%strain(1:6) = dstrain(1:6)+EPSTH(1:6)
-
-    else if( flag == TOTALLAG ) then
-      ! Green-Lagrange strain
-      dstrain(1) = dstrain(1)+0.5d0*dot_product( gdispderiv(:, 1), gdispderiv(:, 1) )
-      dstrain(2) = dstrain(2)+0.5d0*dot_product( gdispderiv(:, 2), gdispderiv(:, 2) )
-      dstrain(3) = dstrain(3)+0.5d0*dot_product( gdispderiv(:, 3), gdispderiv(:, 3) )
-      dstrain(4) = dstrain(4)+( gdispderiv(1, 1)*gdispderiv(1, 2)                                     &
-        +gdispderiv(2, 1)*gdispderiv(2, 2)+gdispderiv(3, 1)*gdispderiv(3, 2) )
-      dstrain(5) = dstrain(5)+( gdispderiv(1, 2)*gdispderiv(1, 3)                                     &
-        +gdispderiv(2, 2)*gdispderiv(2, 3)+gdispderiv(3, 2)*gdispderiv(3, 3) )
-      dstrain(6) = dstrain(6)+( gdispderiv(1, 1)*gdispderiv(1, 3)                                     &
-        +gdispderiv(2, 1)*gdispderiv(2, 3)+gdispderiv(3, 1)*gdispderiv(3, 3) )
-
-      gausses(1)%strain(1:6) = dstrain(1:6)+EPSTH(:)
-      F(1:3,1:3) = F(1:3,1:3) + gdispderiv(1:3,1:3)
-
-    else if( flag == UPDATELAG ) then
-      rot = 0.0D0
-      rot(1, 2)= 0.5d0*(gdispderiv(1, 2)-gdispderiv(2, 1) );  rot(2, 1) = -rot(1, 2)
-      rot(2, 3)= 0.5d0*(gdispderiv(2, 3)-gdispderiv(3, 2) );  rot(3, 2) = -rot(2, 3)
-      rot(1, 3)= 0.5d0*(gdispderiv(1, 3)-gdispderiv(3, 1) );  rot(3, 1) = -rot(1, 3)
-
-      gausses(1)%strain(1:6) = gausses(1)%strain_bak(1:6)+dstrain(1:6)+EPSTH(:)
-
+    call Cal_Strain_C3( flag, gdispderiv, EPSTH, gausses(1), dstrain, rot, F )
+    if( flag == UPDATELAG ) then
       ! gderiv1 is dN/dx at the end configuration, so the displacement gradient by it is I - F^-1
       F(1:3,1:3) = F(1:3,1:3) - matmul( totaldisp(1:ndof, 1:nn)+totalddisp(1:ndof, 1:nn), gderiv1(1:nn, 1:ndof) )
       call calInverse(3, F)

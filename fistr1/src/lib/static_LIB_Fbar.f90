@@ -14,7 +14,22 @@ module m_static_LIB_Fbar
   real(kind=kreal), private, parameter :: I33(3,3) = &
     &  reshape( (/1.d0, 0.d0, 0.d0, 0.d0, 1.d0, 0.d0, 0.d0, 0.d0, 1.d0/), (/3,3/) )
 
+  private :: Cal_GreenStrain_C3D8Fbar
+
 contains
+
+  !> Green-Lagrange strain from the deformation gradient
+  function Cal_GreenStrain_C3D8Fbar( Fbar ) result( strain )
+    real(kind=kreal), intent(in) :: Fbar(3, 3)
+    real(kind=kreal)             :: strain(6)
+
+    strain(1) = 0.5d0*(dot_product(Fbar(1:3,1),Fbar(1:3,1))-1.d0)
+    strain(2) = 0.5d0*(dot_product(Fbar(1:3,2),Fbar(1:3,2))-1.d0)
+    strain(3) = 0.5d0*(dot_product(Fbar(1:3,3),Fbar(1:3,3))-1.d0)
+    strain(4) = dot_product(Fbar(1:3,1),Fbar(1:3,2))
+    strain(5) = dot_product(Fbar(1:3,2),Fbar(1:3,3))
+    strain(6) = dot_product(Fbar(1:3,3),Fbar(1:3,1))
+  end function Cal_GreenStrain_C3D8Fbar
 
 
   !>  This subroutine calculate stiff matrix using F-bar method
@@ -158,12 +173,7 @@ contains
 
         call Add_Bmat_TL_C3( nn, gderiv, gdispderiv, B )
 
-        dstrain(1) = 0.5d0*(dot_product(Fbar(1:3,1),Fbar(1:3,1))-1.d0)
-        dstrain(2) = 0.5d0*(dot_product(Fbar(1:3,2),Fbar(1:3,2))-1.d0)
-        dstrain(3) = 0.5d0*(dot_product(Fbar(1:3,3),Fbar(1:3,3))-1.d0)
-        dstrain(4) = dot_product(Fbar(1:3,1),Fbar(1:3,2))
-        dstrain(5) = dot_product(Fbar(1:3,2),Fbar(1:3,3))
-        dstrain(6) = dot_product(Fbar(1:3,3),Fbar(1:3,1))
+        dstrain(:) = Cal_GreenStrain_C3D8Fbar( Fbar )
 
         B2(1:6, 1:nn*ndof) = 0.0D0
         do j = 1, nn
@@ -327,7 +337,7 @@ contains
     real(kind=kreal) :: naturalCoord(3), rot(3, 3), spfunc(nn)
     real(kind=kreal) :: totaldisp(3, nn), elem(3, nn), elem1(3, nn), coordsys(3, 3)
     real(kind=kreal) :: dstrain(6)
-    real(kind=kreal) :: dvol
+    real(kind=kreal) :: vol0, dvol
     real(kind=kreal) :: ttc, tt0, ttn, EPSTH(6)
     logical :: matlaniso
 
@@ -400,6 +410,16 @@ contains
       stop 'Error in Update_C3D8Fbar: too small element volume'
     end if
 
+    ! element average of the volumetric strain (div of totaldisp)
+    vol0 = 0.d0
+    do j = 1, 3
+      if( flag == UPDATELAG ) then
+        vol0 = vol0 + dot_product( totaldisp(j,1:nn), gderiv05_ave(1:nn,j) )
+      else
+        vol0 = vol0 + dot_product( totaldisp(j,1:nn), gderiv1_ave(1:nn,j) )
+      end if
+    end do
+
     do LX = 1, NumOfQuadPoints(etype)
 
       call getQuadPoint( etype, LX, naturalCoord(:) )
@@ -421,59 +441,20 @@ contains
       call Cal_Thermal_expansion_C3( tt0, ttc, reftemp, gausses(LX)%pMaterial, coordsys, matlaniso, EPSTH )
 
       ! Update strain
-      if( flag == INFINITESIMAL ) then
-        dvol = dot_product( totaldisp(1,1:nn), gderiv1_ave(1:nn,1) ) !du1/dx1
-        dvol = dvol + dot_product( totaldisp(2,1:nn), gderiv1_ave(1:nn,2) ) !du2/dx2
-        dvol = dvol + dot_product( totaldisp(3,1:nn), gderiv1_ave(1:nn,3) ) !du3/dx3
-        dvol = (dvol-(gdispderiv(1,1)+gdispderiv(2,2)+gdispderiv(3,3)))/3.d0
-        dstrain(1) = gdispderiv(1, 1) + dvol
-        dstrain(2) = gdispderiv(2, 2) + dvol
-        dstrain(3) = gdispderiv(3, 3) + dvol
-        dstrain(4) = ( gdispderiv(1, 2)+gdispderiv(2, 1) )
-        dstrain(5) = ( gdispderiv(2, 3)+gdispderiv(3, 2) )
-        dstrain(6) = ( gdispderiv(3, 1)+gdispderiv(1, 3) )
-        dstrain(:) = dstrain(:)-EPSTH(:)
-
-        gausses(LX)%strain(1:6) = dstrain(1:6)+EPSTH(:)
-
-      else if( flag == TOTALLAG ) then
+      if( flag == TOTALLAG ) then
         Fbar(1:ndof, 1:ndof) = Jratio(LX)*(I33(1:ndof,1:ndof) + gdispderiv(1:ndof, 1:ndof))
-
-        ! Green-Lagrange strain
-        dstrain(1) = 0.5d0*(dot_product(Fbar(1:3,1),Fbar(1:3,1))-1.d0)
-        dstrain(2) = 0.5d0*(dot_product(Fbar(1:3,2),Fbar(1:3,2))-1.d0)
-        dstrain(3) = 0.5d0*(dot_product(Fbar(1:3,3),Fbar(1:3,3))-1.d0)
-        dstrain(4) = dot_product(Fbar(1:3,1),Fbar(1:3,2))
-        dstrain(5) = dot_product(Fbar(1:3,2),Fbar(1:3,3))
-        dstrain(6) = dot_product(Fbar(1:3,3),Fbar(1:3,1))
+        dstrain(:) = Cal_GreenStrain_C3D8Fbar( Fbar )
         dstrain(:) = dstrain(:)-EPSTH(:)
-
         gausses(LX)%strain(1:6) = dstrain(1:6)+EPSTH(:)
-
-      else if( flag == UPDATELAG ) then
-        dvol = dot_product( totaldisp(1,1:nn), gderiv05_ave(1:nn,1) ) !du1/dx1
-        dvol = dvol + dot_product( totaldisp(2,1:nn), gderiv05_ave(1:nn,2) ) !du2/dx2
-        dvol = dvol + dot_product( totaldisp(3,1:nn), gderiv05_ave(1:nn,3) ) !du3/dx3
-        dvol = (dvol-(gdispderiv(1,1)+gdispderiv(2,2)+gdispderiv(3,3)))/3.d0
-        dstrain(1) = gdispderiv(1, 1) + dvol
-        dstrain(2) = gdispderiv(2, 2) + dvol
-        dstrain(3) = gdispderiv(3, 3) + dvol
-        dstrain(4) = ( gdispderiv(1, 2)+gdispderiv(2, 1) )
-        dstrain(5) = ( gdispderiv(2, 3)+gdispderiv(3, 2) )
-        dstrain(6) = ( gdispderiv(3, 1)+gdispderiv(1, 3) )
-        dstrain(:) = dstrain(:)-EPSTH(:)
-
-        rot = 0.0D0
-        rot(1, 2)= 0.5D0*( gdispderiv(1, 2)-gdispderiv(2, 1) );  rot(2, 1) = -rot(1, 2)
-        rot(2, 3)= 0.5D0*( gdispderiv(2, 3)-gdispderiv(3, 2) );  rot(3, 2) = -rot(2, 3)
-        rot(1, 3)= 0.5D0*( gdispderiv(1, 3)-gdispderiv(3, 1) );  rot(3, 1) = -rot(1, 3)
-
-        gausses(LX)%strain(1:6) = gausses(LX)%strain_bak(1:6)+dstrain(1:6)+EPSTH(:)
-
+        rot(:, :) = 0.d0
+      else
+        dvol = (vol0-(gdispderiv(1,1)+gdispderiv(2,2)+gdispderiv(3,3)))/3.d0
+        call Cal_Strain_C3( flag, gdispderiv, EPSTH, gausses(LX), dstrain, rot, Fbar, dvol )
+      end if
+      if( flag == UPDATELAG ) then
         call getGlobalDeriv( etype, nn, naturalcoord, elem0, det, gderiv1)
         gdispderiv(1:ndof, 1:ndof) = matmul( du(1:ndof, 1:nn)+u(1:ndof, 1:nn), gderiv1(1:nn, 1:ndof) )
         Fbar(1:ndof, 1:ndof) = Jratio(LX)*(I33(1:ndof,1:ndof) + gdispderiv(1:ndof, 1:ndof))
-
       end if
 
       ! Update stress

@@ -352,51 +352,15 @@ contains
       gderiv(nn+2, :) = -2.0D0*naturalcoord(2)*inverse(2, :)/det
       gderiv(nn+3, :) = -2.0D0*naturalcoord(3)*inverse(3, :)/det
 
-      ! Small strain
+      ! Update strain
       gdispderiv(1:ndof, 1:ndof) = matmul( totaldisp(1:ndof, 1:nn+3), gderiv(1:nn+3, 1:ndof) )
-      dstrain(1) = gdispderiv(1, 1)
-      dstrain(2) = gdispderiv(2, 2)
-      dstrain(3) = gdispderiv(3, 3)
-      dstrain(4) = ( gdispderiv(1, 2)+gdispderiv(2, 1) )
-      dstrain(5) = ( gdispderiv(2, 3)+gdispderiv(3, 2) )
-      dstrain(6) = ( gdispderiv(3, 1)+gdispderiv(1, 3) )
-      dstrain(:) = dstrain(:)-EPSTH(:)   ! alright?
-
-      F(1:3,1:3) = 0.d0; F(1,1)=1.d0; F(2,2)=1.d0; F(3,3)=1.d0; !deformation gradient
-      if( flag == INFINITESIMAL ) then
-        gausses(LX)%strain(1:6) = dstrain(1:6)+EPSTH(:)
-        F(1:3,1:3) = F(1:3,1:3) + gdispderiv(1:3,1:3)
-
-      else if( flag == TOTALLAG ) then
-        ! Green-Lagrange strain
-        dstrain(1) = dstrain(1)+0.5d0*dot_product( gdispderiv(:, 1), gdispderiv(:, 1) )
-        dstrain(2) = dstrain(2)+0.5d0*dot_product( gdispderiv(:, 2), gdispderiv(:, 2) )
-        dstrain(3) = dstrain(3)+0.5d0*dot_product( gdispderiv(:, 3), gdispderiv(:, 3) )
-        dstrain(4) = dstrain(4)+( gdispderiv(1, 1)*gdispderiv(1, 2)                                     &
-          +gdispderiv(2, 1)*gdispderiv(2, 2)+gdispderiv(3, 1)*gdispderiv(3, 2) )
-        dstrain(5) = dstrain(5)+( gdispderiv(1, 2)*gdispderiv(1, 3)                                     &
-          +gdispderiv(2, 2)*gdispderiv(2, 3)+gdispderiv(3, 2)*gdispderiv(3, 3) )
-        dstrain(6) = dstrain(6)+( gdispderiv(1, 1)*gdispderiv(1, 3)                                     &
-          +gdispderiv(2, 1)*gdispderiv(2, 3)+gdispderiv(3, 1)*gdispderiv(3, 3) )
-
-        gausses(LX)%strain(1:6) = dstrain(1:6)+EPSTH(:)
-        F(1:3,1:3) = F(1:3,1:3) + gdispderiv(1:3,1:3)
-
-      else if( flag == UPDATELAG ) then
-        !  CALL GEOMAT_C3( gausses(LX)%stress, mat )
-        !  D(:, :) = D(:, :)+mat(:, :)
-        rot = 0.0D0
-        rot(1, 2)= 0.5d0*(gdispderiv(1, 2)-gdispderiv(2, 1) );  rot(2, 1) = -rot(1, 2)
-        rot(2, 3)= 0.5d0*(gdispderiv(2, 3)-gdispderiv(3, 2) );  rot(3, 2) = -rot(2, 3)
-        rot(1, 3)= 0.5d0*(gdispderiv(1, 3)-gdispderiv(3, 1) );  rot(3, 1) = -rot(1, 3)
-
-        gausses(LX)%strain(1:6) = gausses(LX)%strain_bak(1:6)+ dstrain(1:6)+EPSTH(:)
+      call Cal_Strain_C3( flag, gdispderiv, EPSTH, gausses(LX), dstrain, rot, F )
+      if( flag == UPDATELAG ) then
         call getGlobalDeriv(etype, nn, naturalcoord, ecoord, det0, gderiv0)
         gderiv0(nn+1, :) = -2.0D0*naturalcoord(1)*inverse0(1, :)/det0
         gderiv0(nn+2, :) = -2.0D0*naturalcoord(2)*inverse0(2, :)/det0
         gderiv0(nn+3, :) = -2.0D0*naturalcoord(3)*inverse0(3, :)/det0
         F(1:3,1:3) = F(1:3,1:3) + matmul( disp0(1:ndof, 1:nn+3), gderiv0(1:nn+3, 1:ndof) )
-
       end if
 
       ! Update stress

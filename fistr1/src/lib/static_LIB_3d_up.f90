@@ -157,7 +157,8 @@ contains
     use m_ElastoPlastic
     use mHyperElastic
     use m_utilities
-    use m_static_LIB_3d, only: Update_StressStrain_Out3D, Setup_Axes_C3, Cal_Bmat_C3, Add_Bmat_TL_C3
+    use m_static_LIB_3d, only: Setup_Axes_C3, Cal_Bmat_C3, Add_Bmat_TL_C3, Cal_Strain_C3, Carry_Stress3D, &
+      Update_StressStrain_Out3D
 
     integer(kind=kint), intent(in)    :: etype          !< \param [in] element type
     integer(kind=kint), intent(in)    :: nn             !< \param [in] number of elemental nodes
@@ -185,8 +186,8 @@ contains
     integer(kind=kint) :: i, lx, mtype
     real(kind=kreal) :: naturalcoord(3), rot(3, 3), spfunc(nn), coordsys(3, 3)
     real(kind=kreal) :: totaldisp(3, nn), elem(3, nn), elem1(3, nn)
-    real(kind=kreal) :: dstrain(6), dstress(6), dumstress(3, 3), dum(3, 3)
-    real(kind=kreal) :: trd, p_bak
+    real(kind=kreal) :: dstrain(6), dstress(6), stress_dev(6)
+    real(kind=kreal) :: p_bak
     real(kind=kreal) :: ttc, tt0, outa(1), ina(1), epsth(6)
     logical :: ierr
     integer(kind=kint) :: nb
@@ -373,35 +374,7 @@ contains
         end if
       end if
 
-      ! Small (linear) strain
-      dstrain(1) = gdispderiv(1, 1)
-      dstrain(2) = gdispderiv(2, 2)
-      dstrain(3) = gdispderiv(3, 3)
-      dstrain(4) = gdispderiv(1, 2)+gdispderiv(2, 1)
-      dstrain(5) = gdispderiv(2, 3)+gdispderiv(3, 2)
-      dstrain(6) = gdispderiv(3, 1)+gdispderiv(1, 3)
-      dstrain(:) = dstrain(:)-epsth(:)
-
-      ! Green-Lagrange strain (Total Lagrangian only)
-      if( flag == TOTALLAG ) then
-        dstrain(1) = dstrain(1)+0.5D0*dot_product( gdispderiv(:, 1), gdispderiv(:, 1) )
-        dstrain(2) = dstrain(2)+0.5D0*dot_product( gdispderiv(:, 2), gdispderiv(:, 2) )
-        dstrain(3) = dstrain(3)+0.5D0*dot_product( gdispderiv(:, 3), gdispderiv(:, 3) )
-        dstrain(4) = dstrain(4)+dot_product( gdispderiv(:, 1), gdispderiv(:, 2) )
-        dstrain(5) = dstrain(5)+dot_product( gdispderiv(:, 2), gdispderiv(:, 3) )
-        dstrain(6) = dstrain(6)+dot_product( gdispderiv(:, 1), gdispderiv(:, 3) )
-      end if
-
-      if( flag == UPDATELAG ) then
-        ! spin (skew part) for the objective stress rate
-        rot = 0.0D0
-        rot(1, 2) = 0.5D0*( gdispderiv(1, 2)-gdispderiv(2, 1) );  rot(2, 1) = -rot(1, 2)
-        rot(2, 3) = 0.5D0*( gdispderiv(2, 3)-gdispderiv(3, 2) );  rot(3, 2) = -rot(2, 3)
-        rot(1, 3) = 0.5D0*( gdispderiv(1, 3)-gdispderiv(3, 1) );  rot(3, 1) = -rot(1, 3)
-        gausses(lx)%strain(1:6) = gausses(lx)%strain_bak(1:6)+dstrain(1:6)+epsth(:)
-      else
-        gausses(lx)%strain(1:6) = dstrain(1:6)+epsth(:)
-      end if
+      call Cal_Strain_C3( flag, gdispderiv, epsth, gausses(lx), dstrain, rot, F )
 
       if( flag == UPDATELAG ) then
         ! deviatoric tangent (K=0) of the increment
@@ -409,29 +382,17 @@ contains
         ! objective (Jaumann/Hughes-Winget) update of the deviatoric stress.
         ! pressure is imposed by the Lagrange multiplier (UP), not by the rate.
         p_bak = ( gausses(lx)%stress_bak(1)+gausses(lx)%stress_bak(2)+gausses(lx)%stress_bak(3) )/3.0D0
-        dumstress(1, 1) = gausses(lx)%stress_bak(1)-p_bak
-        dumstress(2, 2) = gausses(lx)%stress_bak(2)-p_bak
-        dumstress(3, 3) = gausses(lx)%stress_bak(3)-p_bak
-        dumstress(1, 2) = gausses(lx)%stress_bak(4);  dumstress(2, 1) = dumstress(1, 2)
-        dumstress(2, 3) = gausses(lx)%stress_bak(5);  dumstress(3, 2) = dumstress(2, 3)
-        dumstress(3, 1) = gausses(lx)%stress_bak(6);  dumstress(1, 3) = dumstress(3, 1)
-        trd = dstrain(1)+dstrain(2)+dstrain(3)
-        dum(:, :) = dumstress+matmul( rot, dumstress )-matmul( dumstress, rot )-dumstress*trd
+        stress_dev(1:3) = gausses(lx)%stress_bak(1:3)-p_bak
+        stress_dev(4:6) = gausses(lx)%stress_bak(4:6)
+        call Carry_Stress3D( rot, dstrain, stress_dev, gausses(lx)%stress )
         dstress(1:6) = matmul( d(1:6, 1:6), dstrain(1:6) )
-        gausses(lx)%stress(1) = dum(1, 1)+dstress(1)+lambda_lx
-        gausses(lx)%stress(2) = dum(2, 2)+dstress(2)+lambda_lx
-        gausses(lx)%stress(3) = dum(3, 3)+dstress(3)+lambda_lx
-        gausses(lx)%stress(4) = dum(1, 2)+dstress(4)
-        gausses(lx)%stress(5) = dum(2, 3)+dstress(5)
-        gausses(lx)%stress(6) = dum(3, 1)+dstress(6)
+        gausses(lx)%stress(1:6) = gausses(lx)%stress(1:6)+dstress(1:6)
+        gausses(lx)%stress(1:3) = gausses(lx)%stress(1:3)+lambda_lx
       else
         call StressUpdate_up( gausses(lx), D3, dstrain, gausses(lx)%stress, lambda_lx, g, coordsys )
       end if
 
-      F(1:3, 1:3) = 0.0D0; F(1, 1) = 1.0D0; F(2, 2) = 1.0D0; F(3, 3) = 1.0D0 !deformation gradient
-      if( flag == TOTALLAG ) then
-        F(1:3, 1:3) = F(1:3, 1:3)+gdispderiv(1:3, 1:3)
-      else if( flag == UPDATELAG ) then
+      if( flag == UPDATELAG ) then
         call getGlobalDeriv( etype, nn, naturalcoord, ecoord, det0, gderiv0 )
         F(1:3, 1:3) = F(1:3, 1:3)+matmul( totaldisp(1:3, 1:nn), gderiv0(1:nn, 1:3) )
       end if

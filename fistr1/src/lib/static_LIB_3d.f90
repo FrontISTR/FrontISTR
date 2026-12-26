@@ -605,6 +605,54 @@ contains
     end if
   end subroutine
 
+  !> Strain of a quadrature point from the displacement gradient.
+  !> In updated Lagrange, gdispderiv and dstrain are those of the increment, and the caller adds the displacement
+  !> gradient from the initial configuration to F
+  subroutine Cal_Strain_C3( flag, gdispderiv, EPSTH, gauss, dstrain, rot, F, dvol )
+    use mMaterial, only: TOTALLAG, UPDATELAG
+    use mMechGauss, only: tGaussStatus
+    integer(kind=kint), intent(in)       :: flag              !< INFINITESIMAL, TOTALLAG or UPDATELAG
+    real(kind=kreal), intent(in)         :: gdispderiv(3, 3)  !< displacement gradient du_i/dX_j
+    real(kind=kreal), intent(in)         :: EPSTH(6)          !< thermal strain
+    type(tGaussStatus), intent(inout)    :: gauss             !< its strain is updated
+    real(kind=kreal), intent(out)        :: dstrain(6)        !< strain without the thermal strain
+    real(kind=kreal), intent(out)        :: rot(3, 3)         !< spin of the increment, 0 except in updated Lagrange
+    real(kind=kreal), intent(out)        :: F(3, 3)           !< deformation gradient, unit except in total Lagrange
+    real(kind=kreal), intent(in), optional :: dvol            !< added to the normal components of the linear strain
+
+    dstrain(1) = gdispderiv(1, 1)
+    dstrain(2) = gdispderiv(2, 2)
+    dstrain(3) = gdispderiv(3, 3)
+    if( present(dvol) ) dstrain(1:3) = dstrain(1:3)+dvol
+    dstrain(4) = ( gdispderiv(1, 2)+gdispderiv(2, 1) )
+    dstrain(5) = ( gdispderiv(2, 3)+gdispderiv(3, 2) )
+    dstrain(6) = ( gdispderiv(3, 1)+gdispderiv(1, 3) )
+    dstrain(:) = dstrain(:)-EPSTH(:)
+
+    rot = 0.0D0
+    F(1:3,1:3) = 0.d0; F(1,1)=1.d0; F(2,2)=1.d0; F(3,3)=1.d0
+    if( flag == TOTALLAG ) then
+      ! Green-Lagrange strain
+      dstrain(1) = dstrain(1)+0.5d0*dot_product( gdispderiv(:, 1), gdispderiv(:, 1) )
+      dstrain(2) = dstrain(2)+0.5d0*dot_product( gdispderiv(:, 2), gdispderiv(:, 2) )
+      dstrain(3) = dstrain(3)+0.5d0*dot_product( gdispderiv(:, 3), gdispderiv(:, 3) )
+      dstrain(4) = dstrain(4)+dot_product( gdispderiv(:, 1), gdispderiv(:, 2) )
+      dstrain(5) = dstrain(5)+dot_product( gdispderiv(:, 2), gdispderiv(:, 3) )
+      dstrain(6) = dstrain(6)+dot_product( gdispderiv(:, 1), gdispderiv(:, 3) )
+      F(1:3,1:3) = F(1:3,1:3) + gdispderiv(1:3,1:3)
+    else if( flag == UPDATELAG ) then
+      rot(1, 2)= 0.5d0*(gdispderiv(1, 2)-gdispderiv(2, 1) );  rot(2, 1) = -rot(1, 2)
+      rot(2, 3)= 0.5d0*(gdispderiv(2, 3)-gdispderiv(3, 2) );  rot(3, 2) = -rot(2, 3)
+      rot(1, 3)= 0.5d0*(gdispderiv(1, 3)-gdispderiv(3, 1) );  rot(3, 1) = -rot(1, 3)
+    end if
+
+    if( flag == UPDATELAG ) then
+      gauss%strain(1:6) = gauss%strain_bak(1:6)+dstrain(1:6)+EPSTH(:)
+    else
+      gauss%strain(1:6) = dstrain(1:6)+EPSTH(:)
+    end if
+  end subroutine Cal_Strain_C3
+
   !Hughes,  T. J. R., and J. Winget, ?gFinite Rotation Effects in Numerical Integration of
   ! Rate Constitutive Equations Arising in Large Deformation Analysis,?h
   ! International Journal for Numerical Methods in Engineering, vol. 15, pp. 1862-1867, 1980.
@@ -624,6 +672,35 @@ contains
     stress_out = matmul(dr,stress_in)
     stress_out = matmul(stress_out,transpose(dr))
   end subroutine
+
+  !> Stress at the beginning of the increment, carried to its end in updated Lagrange.
+  !> The change by the constitutive law is added by the caller
+  subroutine Carry_Stress3D( rot, dstrain, stress_bak, stress )
+    real(kind=kreal), intent(in)  :: rot(3, 3)      !< spin of the increment
+    real(kind=kreal), intent(in)  :: dstrain(6)     !< strain increment
+    real(kind=kreal), intent(in)  :: stress_bak(6)
+    real(kind=kreal), intent(out) :: stress(6)
+
+    real(kind=kreal) :: dumstress(3, 3), dum(3, 3), trD
+
+    dumstress(1,1) = stress_bak(1)
+    dumstress(2,2) = stress_bak(2)
+    dumstress(3,3) = stress_bak(3)
+    dumstress(1,2) = stress_bak(4);  dumstress(2,1)=dumstress(1,2)
+    dumstress(2,3) = stress_bak(5);  dumstress(3,2)=dumstress(2,3)
+    dumstress(3,1) = stress_bak(6);  dumstress(1,3)=dumstress(3,1)
+
+    trD = dstrain(1)+dstrain(2)+dstrain(3)
+    dum(:,:) = dumstress + matmul( rot,dumstress ) - matmul( dumstress, rot ) - dumstress*trD
+    !call Hughes_Winget_rotation_3D( rot, dumstress, dum )
+
+    stress(1) = dum(1,1)
+    stress(2) = dum(2,2)
+    stress(3) = dum(3,3)
+    stress(4) = dum(1,2)
+    stress(5) = dum(2,3)
+    stress(6) = dum(3,1)
+  end subroutine Carry_Stress3D
 
   subroutine Update_Stress3D( flag, gauss, rot, dstrain, F, coordsys, time, tincr, ttc, tt0, ttn, hdflag )
     use m_fstr
@@ -647,7 +724,7 @@ contains
 
     integer(kind=kint) :: mtype
     integer(kind=kint) :: isEp, hdflag_in
-    real(kind=kreal)   :: D(6,6), dstress(6), dumstress(3,3), dum(3,3), trD
+    real(kind=kreal)   :: D(6,6), dstress(6)
 
     mtype = gauss%pMaterial%mtype
 
@@ -707,25 +784,10 @@ contains
       if( isViscoelastic(mtype) .AND. tincr /= 0.0D0 ) then
         call StressUpdate( gauss, D3, dstrain, gauss%stress, coordsys, time, tincr, ttc, tt0, hdflag=hdflag_in )
       else
-        dstress = matmul( D(1:6,1:6), dstrain(1:6) )
-        dumstress(1,1) = gauss%stress_bak(1)
-        dumstress(2,2) = gauss%stress_bak(2)
-        dumstress(3,3) = gauss%stress_bak(3)
-        dumstress(1,2) = gauss%stress_bak(4);  dumstress(2,1)=dumstress(1,2)
-        dumstress(2,3) = gauss%stress_bak(5);  dumstress(3,2)=dumstress(2,3)
-        dumstress(3,1) = gauss%stress_bak(6);  dumstress(1,3)=dumstress(3,1)
-
         !stress integration
-        trD = dstrain(1)+dstrain(2)+dstrain(3)
-        dum(:,:) = dumstress + matmul( rot,dumstress ) - matmul( dumstress, rot ) - dumstress*trD
-        !call Hughes_Winget_rotation_3D( rot, dumstress, dum )
-
-        gauss%stress(1) = dum(1,1) + dstress(1)
-        gauss%stress(2) = dum(2,2) + dstress(2)
-        gauss%stress(3) = dum(3,3) + dstress(3)
-        gauss%stress(4) = dum(1,2) + dstress(4)
-        gauss%stress(5) = dum(2,3) + dstress(5)
-        gauss%stress(6) = dum(3,1) + dstress(6)
+        dstress = matmul( D(1:6,1:6), dstrain(1:6) )
+        call Carry_Stress3D( rot, dstrain, gauss%stress_bak, gauss%stress )
+        gauss%stress(1:6) = gauss%stress(1:6) + dstress(1:6)
 
         if( mtype == USERMATERIAL ) then
           call StressUpdate( gauss, D3, dstrain, gauss%stress, coordsys, temp=0.d0, tempn=0.d0, hdflag=hdflag_in )
@@ -927,46 +989,11 @@ contains
       call Cal_Thermal_expansion_C3( tt0, ttc, reftemp, gausses(LX)%pMaterial, coordsys, matlaniso, EPSTH )
 
       ! Update strain
-      ! Small strain
       gdispderiv(1:ndof, 1:ndof) = matmul( totaldisp(1:ndof, 1:nn), gderiv(1:nn, 1:ndof) )
-      dstrain(1) = gdispderiv(1, 1)
-      dstrain(2) = gdispderiv(2, 2)
-      dstrain(3) = gdispderiv(3, 3)
-      dstrain(4) = ( gdispderiv(1, 2)+gdispderiv(2, 1) )
-      dstrain(5) = ( gdispderiv(2, 3)+gdispderiv(3, 2) )
-      dstrain(6) = ( gdispderiv(3, 1)+gdispderiv(1, 3) )
-      dstrain(:) = dstrain(:)-EPSTH(:)   ! alright?
-
-      F(1:3,1:3) = 0.d0; F(1,1)=1.d0; F(2,2)=1.d0; F(3,3)=1.d0; !deformation gradient
-      if( flag == INFINITESIMAL ) then
-        gausses(LX)%strain(1:6) = dstrain(1:6)+EPSTH(1:6)
-
-      else if( flag == TOTALLAG ) then
-        ! Green-Lagrange strain
-        dstrain(1) = dstrain(1)+0.5d0*dot_product( gdispderiv(:, 1), gdispderiv(:, 1) )
-        dstrain(2) = dstrain(2)+0.5d0*dot_product( gdispderiv(:, 2), gdispderiv(:, 2) )
-        dstrain(3) = dstrain(3)+0.5d0*dot_product( gdispderiv(:, 3), gdispderiv(:, 3) )
-        dstrain(4) = dstrain(4)+( gdispderiv(1, 1)*gdispderiv(1, 2)                                     &
-          +gdispderiv(2, 1)*gdispderiv(2, 2)+gdispderiv(3, 1)*gdispderiv(3, 2) )
-        dstrain(5) = dstrain(5)+( gdispderiv(1, 2)*gdispderiv(1, 3)                                     &
-          +gdispderiv(2, 2)*gdispderiv(2, 3)+gdispderiv(3, 2)*gdispderiv(3, 3) )
-        dstrain(6) = dstrain(6)+( gdispderiv(1, 1)*gdispderiv(1, 3)                                     &
-          +gdispderiv(2, 1)*gdispderiv(2, 3)+gdispderiv(3, 1)*gdispderiv(3, 3) )
-
-        gausses(LX)%strain(1:6) = dstrain(1:6)+EPSTH(:)
-        F(1:3,1:3) = F(1:3,1:3) + gdispderiv(1:3,1:3)
-
-      else if( flag == UPDATELAG ) then
-        rot = 0.0D0
-        rot(1, 2)= 0.5d0*(gdispderiv(1, 2)-gdispderiv(2, 1) );  rot(2, 1) = -rot(1, 2)
-        rot(2, 3)= 0.5d0*(gdispderiv(2, 3)-gdispderiv(3, 2) );  rot(3, 2) = -rot(2, 3)
-        rot(1, 3)= 0.5d0*(gdispderiv(1, 3)-gdispderiv(3, 1) );  rot(3, 1) = -rot(1, 3)
-
-        gausses(LX)%strain(1:6) = gausses(LX)%strain_bak(1:6)+dstrain(1:6)+EPSTH(:)
-
+      call Cal_Strain_C3( flag, gdispderiv, EPSTH, gausses(LX), dstrain, rot, F )
+      if( flag == UPDATELAG ) then
         call Cal_Gderiv_C3( etype, nn, quad%npoints, naturalcoord, ecoord, ecoord, det1, gderiv1 )
         F(1:3,1:3) = F(1:3,1:3) + matmul( u(1:ndof, 1:nn)+ddu(1:ndof, 1:nn), gderiv1(1:nn, 1:ndof) )
-
       end if
 
       ! Update stress
