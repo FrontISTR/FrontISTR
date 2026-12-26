@@ -81,10 +81,10 @@ schedule/run:
     variables:
         GIT_STRATEGY: none
     rules:
-        # Without allow_failure, a manual job that is not run blocks the merge request.
         - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
           when: manual
-          allow_failure: true
+    # Without allow_failure, a manual job that is not run blocks the merge request.
+    allow_failure: true
     script: ["true"]
 
 .artifact_public:

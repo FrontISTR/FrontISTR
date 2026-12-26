@@ -1,7 +1,14 @@
 .ubuntu2404:
     image: ${REGISTRY}/build:ubuntu2404
+start/ubuntu2404:
+    extends: [".start"]
+    # The Ubuntu 24.04 tests are required, so the merge request stays blocked until this job is run.
+    allow_failure: false
 build/ubuntu2404:
     extends: [".build",".ubuntu2404"]
+    needs:
+        - job: start/ubuntu2404
+          optional: true
     rules:
         - !reference [.build, rules]
         # The weekly benchmark also needs the current revision in all four build modes.

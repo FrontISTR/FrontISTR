@@ -16,7 +16,7 @@ GitLabを使用して、FrontISTRプロジェクトに対して包括的なCI/CD
 ### CI/CDのフロー
 <dl>
   <dt>ビルドステージ：</dt>
-  <dd>Merge Requestの作成・更新、masterとタグへのpush、日次・週次のスケジュールで、Dockerイメージを利用してプロジェクトのビルドが実行される。
+  <dd>Merge Requestでの手動の開始、masterとタグへのpush、日次・週次のスケジュールで、Dockerイメージを利用してプロジェクトのビルドが実行される。
       ビルド結果はアーティファクトとして保存され、後続のステージで利用される。</dd>
   <dt>テストステージ：</dt>
   <dd>ビルド結果に対して、様々なテストケールが実行される。
@@ -92,7 +92,7 @@ GitLabを使用して、FrontISTRプロジェクトに対して包括的なCI/CD
 .gitlab-ci.yml に記述されている (全部で20分ぐらいかかる)
 
 * パイプラインが起動する場面
-  * Merge Requestの作成・更新：Ubuntu 24.04のビルドとテストだけを行う。Ubuntu 22.04・26.04とベンチマークは、手動ジョブ start/ubuntu2204・start/ubuntu2604・start/benchmark で起動する。forkからのMerge Requestは、本体のメンバーが Pipelines → Run pipeline で起動する（手順は CONTRIBUTING.md）
+  * Merge Requestの作成・更新：自動では何も動かない。開始を待つパイプラインが用意されるだけで、ジョブは手動で始める。レビューが済んでからマージの前に1回、Pipelines → Run pipeline でパイプラインを作り直し、手動ジョブ start/ubuntu2404 でUbuntu 24.04のビルドとテストを起動する。最新のコミットでこれが成功するまで、マージできない。Ubuntu 22.04・26.04とベンチマークは任意で、手動ジョブ start/ubuntu2204・start/ubuntu2604・start/benchmark で起動する（ベンチマークには start/ubuntu2404 も要る）。メンバー以外のforkからのMerge Requestではパイプラインが用意されないが、起動のしかたは同じ（手順は CONTRIBUTING.md）
   * masterへのpush（マージを含む）：Ubuntu 24.04のserialのビルドとテストを1本ずつ行う（Quick test）
   * 日次のスケジュール（Daily build）では、Ubuntu 22.04・24.04・26.04の各4構成をビルドし、その成果物で回帰テストを実行する。全27ジョブの合格を確認してから、開発版のパッケージ・Dockerイメージ・Doxygenドキュメントを公開する
   * 週次のスケジュール（Weekly test）では、Ubuntu 24.04で対象と比較先を各4構成ビルドし、ベンチマーク9ジョブを実行する。回帰テストや公開は行わない
@@ -103,6 +103,7 @@ GitLabを使用して、FrontISTRプロジェクトに対して包括的なCI/CD
 * ジョブの選び方
   * `workflow:rules` が、場面ごとに `PIPELINE_JOBS`（動かすジョブの組）と `PIPELINE_NAME`（パイプラインの名前）を決める。各ジョブの `rules` は `PIPELINE_JOBS` を見る
   * ジョブを足すときは `rules` を必ず付ける。付けないと、Merge Requestでは動かず、更新確認だけのパイプラインや簡易テストでは動いてしまう
+  * Merge Requestで動かすビルドを足すときは、`needs` に `start/*` のジョブを `optional: true` で指定する。`.build` と `.benchmark-build` は `needs: []` なので、指定しないと手動の開始を待たずに動く
   * 週次の `PIPELINE_JOBS` は `benchmark` のみ。ベンチマークに必要な `build/ubuntu2404` もこの条件で起動する
 
 * 補足情報
