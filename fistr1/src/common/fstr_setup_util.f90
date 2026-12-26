@@ -50,6 +50,7 @@ module fstr_setup_util
     !> line of *PLASTIC of an inp file with HARDENING=COMBINED until its *CYCLIC HARDENING is read, 0 otherwise
     integer(kind=kint) :: combined = 0
     integer(kind=kint) :: visco = 0  !< last *STEP of an inp file whose analysis card is *VISCO
+    logical :: freq_response = .false.  !< the inp file has *STEADY STATE DYNAMICS
     !> of a heat analysis of an inp file: AMPLITUDE=RAMP of the last *STEP, an amplitude of a condition, a temperature
     !> given before the first *STEP, the kinds of the conditions given (fstr_setup_inp_heat_op), and ABSOLUTE ZERO given
     !> and STEFAN BOLTZMANN of *PHYSICAL CONSTANTS
