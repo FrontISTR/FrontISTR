@@ -106,6 +106,8 @@ file		([a-zA-Z]:)*[\\/._a-zA-Z0-9-]+
 				set_flag_header(1);
 				return HECMW_INPLEX_H_HEADING;
 			}
+^"*"HEAT" "?TRANSFER	{ set_flag_header(1); return HECMW_INPLEX_H_HEAT_TRANSFER; }
+"*"HEAT" "?TRANSFER		{ return flag_header ? HECMW_INPLEX_H_HEAT_TRANSFER : ' '; }
 ^"*"INCLUDE	{ set_flag_header(1); return HECMW_INPLEX_H_INCLUDE; }
 "*"INCLUDE	{ return flag_header ? HECMW_INPLEX_H_INCLUDE : ' '; }
 ^"*"INITIAL" "?CONDITIONS?	{ set_flag_header(1); return HECMW_INPLEX_H_INITIAL; }

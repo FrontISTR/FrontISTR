@@ -285,6 +285,18 @@ static struct material_data {
  * until all the sections are read */
 static struct hecmw_io_material *unregistered_mat;
 
+/* materials of an inp file with the analysis, not registered until all the cards
+ * are read, since the items depend on the analysis given after them */
+static struct analysis_mat {
+  char name[HECMW_NAME_LEN + 1];
+  int is_named; /* another material of the name is an error */
+  struct material_data *data;
+  struct analysis_mat *next;
+} * analysis_mat;
+
+/* *HEAT TRANSFER is in an inp file with the analysis */
+static int is_heat_transfer;
+
 /* names of the materials of the sections */
 static struct mat_name {
   char name[HECMW_NAME_LEN + 1];
@@ -410,6 +422,27 @@ static int has_mat_data(int keyword) {
   return 0;
 }
 
+static int has_thermal_mat_data(void) {
+  return has_mat_data(HECMW_INPLEX_H_SPECIFIC_HEAT) ||
+         has_mat_data(HECMW_INPLEX_H_CONDUCTIVITY);
+}
+
+static void remove_mat_data(int keyword) {
+  struct material_data *p, *prev;
+
+  for (prev = NULL, p = matdata; p; p = (prev = p)->next) {
+    if (p->keyword == keyword) break;
+  }
+  if (p == NULL) return;
+  if (prev) {
+    prev->next = p->next;
+  } else {
+    matdata = p->next;
+  }
+  free_mat_item(p->matitem);
+  HECMW_free(p);
+}
+
 /* fstr_get_prop takes item 1 as *ELASTIC and item 2 as *DENSITY */
 static void order_structural_mat_data(void) {
   struct material_data *p, *q, *prev;
@@ -438,10 +471,22 @@ static void order_structural_mat_data(void) {
   }
 }
 
+static int set_zero_mat_item(struct hecmw_io_matitem *item) {
+  item->subitem = HECMW_calloc(1, sizeof(*item->subitem));
+  if (item->subitem) item->subitem->val = HECMW_calloc(1, sizeof(double));
+  if (item->subitem == NULL || item->subitem->val == NULL) {
+    set_err(errno, "");
+    return -1;
+  }
+  item->nval = 1;
+  return 0;
+}
+
 /* Without *ELASTIC, items 1, 2 and 3 are *DENSITY, *SPECIFIC HEAT and
  * *CONDUCTIVITY, as heat_init_material takes them, and item 4 is *ELASTIC.
  * An item not given is empty, so that the empty item 4 tells fistr1 that item 1
- * is not *ELASTIC (fstr_mesh_has_elastic). */
+ * is not *ELASTIC (fstr_mesh_has_elastic). With *HEAT TRANSFER, *DENSITY and
+ * *SPECIFIC HEAT not given are 0, since a steady analysis does not need them. */
 static int order_nonelastic_mat_data(void) {
   static const int to_head[] = {
       HECMW_INPLEX_H_ELASTIC, HECMW_INPLEX_H_CONDUCTIVITY,
@@ -456,6 +501,10 @@ static int order_nonelastic_mat_data(void) {
       if (item == NULL) {
         set_err(errno, "");
         return -1;
+      }
+      if (is_heat_transfer && (to_head[i] == HECMW_INPLEX_H_DENSITY ||
+                               to_head[i] == HECMW_INPLEX_H_SPECIFIC_HEAT)) {
+        if (set_zero_mat_item(item)) return -1;
       }
       if (add_mat_data(to_head[i], item)) return -1;
     }
@@ -479,9 +528,13 @@ static int regist_material(void) {
   struct hecmw_io_material **last;
   struct material_data *p, *q;
 
+  if (is_heat_transfer) {
+    remove_mat_data(HECMW_INPLEX_H_ELASTIC);
+    if (!has_mat_data(HECMW_INPLEX_H_CONDUCTIVITY))
+      remove_mat_data(HECMW_INPLEX_H_SPECIFIC_HEAT);
+  }
   has_elastic = has_mat_data(HECMW_INPLEX_H_ELASTIC);
-  has_thermal = has_mat_data(HECMW_INPLEX_H_SPECIFIC_HEAT) ||
-                has_mat_data(HECMW_INPLEX_H_CONDUCTIVITY);
+  has_thermal = has_thermal_mat_data();
   if (has_elastic) {
     order_structural_mat_data();
   } else if (order_nonelastic_mat_data()) {
@@ -534,6 +587,54 @@ error:
   return -1;
 }
 
+static int keep_analysis_mat(void) {
+  struct analysis_mat *p, **last;
+
+  p = HECMW_malloc(sizeof(*p));
+  if (p == NULL) {
+    set_err(errno, "");
+    return -1;
+  }
+  snprintf(p->name, sizeof(p->name), "%s", matname);
+  p->is_named = has_mat_data(HECMW_INPLEX_H_ELASTIC) || has_thermal_mat_data();
+  p->data     = matdata;
+  p->next     = NULL;
+  for (last = &analysis_mat; *last; last = &(*last)->next)
+    ;
+  *last = p;
+
+  matname[0] = '\0';
+  matdata    = NULL;
+  return 0;
+}
+
+static int is_analysis_mat(const char *name) {
+  struct analysis_mat *p;
+
+  for (p = analysis_mat; p; p = p->next) {
+    if (p->is_named && strcmp(p->name, name) == 0) return 1;
+  }
+  return 0;
+}
+
+static int regist_analysis_mat(void) {
+  struct analysis_mat *p;
+
+  while ((p = analysis_mat)) {
+    analysis_mat = p->next;
+    snprintf(matname, sizeof(matname), "%s", p->name);
+    matdata = p->data;
+    HECMW_free(p);
+    if (regist_material()) return -1;
+  }
+  return 0;
+}
+
+static int end_material(void) {
+  set_material_zone(0);
+  return is_control_input ? keep_analysis_mat() : regist_material();
+}
+
 static void free_unregistered_mat(struct hecmw_io_material *mat) {
   struct hecmw_io_matsubitem *p, *q;
   int i;
@@ -549,8 +650,9 @@ static void free_unregistered_mat(struct hecmw_io_material *mat) {
   HECMW_free(mat);
 }
 
-/* A material without *ELASTIC, *SPECIFIC HEAT or *CONDUCTIVITY is registered
- * if a section refers to it, and skipped otherwise. */
+/* A material without *ELASTIC, *SPECIFIC HEAT or *CONDUCTIVITY, or one without
+ * *CONDUCTIVITY with *HEAT TRANSFER, is registered if a section refers to it,
+ * and skipped otherwise. */
 static int regist_referred_materials(void) {
   struct hecmw_io_material *mat;
 
@@ -561,9 +663,8 @@ static int regist_referred_materials(void) {
       if (HECMW_io_add_mat(mat->name, mat) == NULL) return -1;
     } else {
       HECMW_print_msg(HECMW_LOG_WARN, HECMW_IO_INP_W0099,
-                      "*MATERIAL %s without *ELASTIC, *SPECIFIC HEAT or "
-                      "*CONDUCTIVITY",
-                      mat->name);
+                      "*MATERIAL %s without %s*CONDUCTIVITY", mat->name,
+                      is_heat_transfer ? "" : "*ELASTIC, *SPECIFIC HEAT or ");
       free_unregistered_mat(mat);
     }
   }
@@ -2552,6 +2653,7 @@ static int read_conductivity_param_dependencies(int *dependencies) {
 
 static int read_conductivity_param_type(int *type) {
   int token;
+  char name[HECMW_NAME_LEN + 1];
 
   token = HECMW_inplex_next_token();
   if (token != '=') {
@@ -2559,6 +2661,15 @@ static int read_conductivity_param_type(int *type) {
     return -1;
   }
   token = HECMW_inplex_next_token();
+  /* the short names are not keywords of the lexer (read_elastic_param_type),
+   * and are still an error in the mesh of a cnt file */
+  if (token == HECMW_INPLEX_NAME && is_control_input) {
+    snprintf(name, sizeof(name), "%s", HECMW_inplex_get_text());
+    HECMW_toupper(name);
+    if (strcmp(name, "ISO") == 0) token = HECMW_INPLEX_K_ISOTROPIC;
+    if (strcmp(name, "ORTHO") == 0) token = HECMW_INPLEX_K_ORTHOTROPIC;
+    if (strcmp(name, "ANISO") == 0) token = HECMW_INPLEX_K_ANISOTROPIC;
+  }
   switch (token) {
     case HECMW_INPLEX_K_ISOTROPIC:   /* fall through */
     case HECMW_INPLEX_K_ORTHOTROPIC: /* fall through */
@@ -2984,7 +3095,7 @@ static int read_material_param_name(char *name, size_t name_len) {
     set_err(HECMW_IO_E0003, "");
     return -1;
   }
-  if (HECMW_io_get_mat(name)) {
+  if (HECMW_io_get_mat(name) || is_analysis_mat(name)) {
     set_err(HECMW_IO_INP_E1102, "%s already exists", name);
     return -1;
   }
@@ -5711,6 +5822,8 @@ static int parse(void) {
     func = get_read_func(token);
     /* the springs of an analysis with a cnt file are given in it */
     if (func == read_spring && !is_control_input) func = NULL;
+    if (token == HECMW_INPLEX_H_HEAT_TRANSFER && is_control_input)
+      is_heat_transfer = 1;
     if (func == NULL) {
       char *p = HECMW_inplex_get_text();
       if (p[0] != '*') {
@@ -5736,8 +5849,7 @@ static int parse(void) {
       return -1;
     }
     if (!is_material_keyword(token) && is_material_zone()) {
-      if (regist_material()) return -1;
-      set_material_zone(0);
+      if (end_material()) return -1;
     }
     HECMW_inplex_unput_token(); /* unput *XXXX */
     if ((*func)()) return -1;
@@ -5746,8 +5858,7 @@ static int parse(void) {
     }
   }
   if (is_material_zone()) {
-    if (regist_material()) return -1;
-    set_material_zone(0);
+    if (end_material()) return -1;
   }
   return 0;
 }
@@ -5765,6 +5876,7 @@ static int post_inp(void) {
   free_contact_pair_data();
   free_plane_surf_data();
   free_node_surf_data();
+  if (rtc == 0) rtc = regist_analysis_mat();
   if (rtc == 0) rtc = set_spring_data();
   free_spring_data();
   if (rtc == 0) rtc = regist_referred_materials();
@@ -5784,6 +5896,7 @@ int HECMW_read_inp_mesh(const char *filename) {
   size_t i;
 
   is_control_input = 0;
+  is_heat_transfer = 0;
   HECMW_log(HECMW_LOG_DEBUG, "Start to read INP mesh");
 
   if (filename == NULL) {
