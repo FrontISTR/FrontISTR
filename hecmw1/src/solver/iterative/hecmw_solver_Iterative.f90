@@ -181,7 +181,7 @@ contains
       if (error==HECMW_SOLVER_ERROR_DIVERGE_PC .or. error==HECMW_SOLVER_ERROR_DIVERGE_MAT &
            .or. error==HECMW_SOLVER_ERROR_DIVERGE_NAN) then
         call hecmw_mat_set_flag_diverged(hecMAT, 1)
-        if ((PRECOND>=10 .and. PRECOND<20) .and. auto_sigma_diag==1 .and. SIGMA_DIAG<2.d0) then
+        if ((PRECOND>=10 .and. PRECOND<20) .and. iterPREmax>0 .and. auto_sigma_diag==1 .and. SIGMA_DIAG<2.d0) then
           SIGMA_DIAG = SIGMA_DIAG + 0.1
           if (hecMESH%my_rank.eq.0) write(*,*) 'Increasing SIGMA_DIAG to', SIGMA_DIAG
           ! a preconditioner already set up is reused unless numerical setup is requested
