@@ -11,6 +11,7 @@ module m_fstr_freq_setup
   use m_fstr
   use hecmw_setup_util, only &
     : node_grp_name_to_id_ex &
+    , get_grp_id &
     , hecmw_expand_integer_array &
     , hecmw_expand_real_array
   use fstr_setup_util, only &
@@ -63,7 +64,7 @@ contains
     character(HECMW_NAME_LEN), pointer :: grp_id_name(:)
     real(kind=kreal), pointer           :: val_ptr(:)
     integer(kind=kint), pointer        :: id_ptr(:)
-    integer(kind=kint)                  :: n
+    integer(kind=kint)                  :: i, n
     integer(kind=kint)                  :: gid, loadcase
   !---- body
 
@@ -98,6 +99,12 @@ contains
       write(ilog,*) "Error: !FLOAD : LOAD CASE must be 1 or 2"
       stop HECMW_EXIT_MODEL
     end if
+    do i = 1, n
+      if( get_grp_id( P%MESH, 'node_grp', grp_id_name(i) ) == 0 ) cycle
+      if( get_grp_id( P%MESH, 'surf_grp', grp_id_name(i) ) == 0 ) cycle
+      call fstr_setup_util_err_stop( '### Error: !FLOAD : "'//trim(grp_id_name(i))// &
+        '" is the name of both a node group and a surface group. Rename one of them.' )
+    enddo
     call fstr_freq_append_fload( P%MESH, P%FREQ, '!FLOAD', gid, loadcase, &
       n, grp_id_name, id_ptr, val_ptr )
 
