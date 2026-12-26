@@ -3,7 +3,7 @@
 # Tests
 
 The tests of FrontISTR are evidence of its features, the correctness of its solutions and its performance, and confirm that changes to the source do not break them.
-The tests registered in ctest run in CI on every change.
+The tests registered in ctest run in CI before a change is merged.
 
 ## Categories
 
