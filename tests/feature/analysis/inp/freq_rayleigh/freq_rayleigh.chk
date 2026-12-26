@@ -1,0 +1,4 @@
+# the two analyses are done in one run, and the modes are not written
+Eigenvalue analysis before the frequency response analysis
+The mode shapes are not written to the result files
+no:^ Warning:

@@ -67,7 +67,15 @@ foreach(case data_line solver_twice parameters unknown_card static_frequency fre
     spring_ground_negative spring_orientation spring_ground_orientation spring_no_elset spring_undefined_set
     spring_solid_set spring_dashpot_set spring_two_types spring_two_cards spring_no_card spring_ground_same_node
     spring_ground_node spring_shell spring_in_step spring_gravity spring_ground_explicit spring_set_name
-    spring_cnt_skipped spring_cnt_element dashpot_static dashpot_explicit dashpot_ground)
+    spring_cnt_skipped spring_cnt_element dashpot_static dashpot_explicit dashpot_ground
+    steady_state_warnings steady_state_no_load steady_state_element steady_state_undamped
+    steady_state_harmonic steady_state_interval steady_state_scale steady_state_ranges steady_state_bounds
+    steady_state_fifth_value steady_state_no_frequency steady_state_boundary steady_state_third_step
+    steady_state_static steady_state_damping_twice steady_state_damping_modes steady_state_damping_type
+    steady_state_load_case steady_state_load_dof steady_state_unconverged steady_state_names
+    steady_state_mode_range steady_state_mode_range_all steady_state_free steady_state_load_parameter
+    steady_state_plastic steady_state_unused steady_state_boundary_velocity steady_state_boundary_acceleration
+    steady_state_boundary_value steady_state_damping_part)
   add_test(NAME test_serial_unit/input/${case}
     COMMAND ${CMAKE_COMMAND}
       -DPROGRAM=$<TARGET_FILE:fistr1>

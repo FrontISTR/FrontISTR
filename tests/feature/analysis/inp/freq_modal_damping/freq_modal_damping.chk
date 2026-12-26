@@ -1,0 +1,3 @@
+# the load of the step of *FREQUENCY is told not to be used, and there is no other warning
+^ Warning: \*CLOAD .* : the load is skipped
+no:^ Warning: \*[^C]

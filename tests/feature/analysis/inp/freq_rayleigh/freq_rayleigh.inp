@@ -1,0 +1,49 @@
+**
+** The eigen analysis of *FREQUENCY and the frequency response of *STEADY STATE DYNAMICS in one run, read from this
+** inp file alone. A cube of the Poisson's ratio 0 is fixed at the bottom, and its top moves only in z, so that the
+** load on the top excites only the mode of the uniform motion of the top, which has one degree of freedom.
+** The range has this natural frequency, 159.155 Hz, and those of the other three modes, two of which are the same.
+** The points are then 4 in each of the 4 intervals, 13 in total, concentrated at the ends by the default bias 3.
+** The damping is the Rayleigh damping, and the load has the real part and the imaginary part (LOAD CASE=2).
+** The surface TOP has the same name as the node set of the load, which *CLOAD takes.
+**
+*NODE, NSET=NALL
+1, 0., 0., 0.
+2, 1., 0., 0.
+3, 1., 1., 0.
+4, 0., 1., 0.
+5, 0., 0., 1.
+6, 1., 0., 1.
+7, 1., 1., 1.
+8, 0., 1., 1.
+*ELEMENT, TYPE=C3D8, ELSET=E1
+1, 1, 2, 3, 4, 5, 6, 7, 8
+*NSET, NSET=BOT
+1, 2, 3, 4
+*NSET, NSET=TOP
+5, 6, 7, 8
+*SURFACE, NAME=TOP
+E1, S2
+*MATERIAL, NAME=M1
+*ELASTIC
+1000000.0, 0.
+*DENSITY
+2.0
+*SOLID SECTION, ELSET=E1, MATERIAL=M1
+*BOUNDARY
+BOT, 1, 3
+TOP, 1, 2
+*STEP
+*FREQUENCY, STORAGE=YES
+4
+*END STEP
+*STEP
+*STEADY STATE DYNAMICS, FREQUENCY SCALE=LINEAR
+100., 200., 4
+*MODAL DAMPING, RAYLEIGH
+, , 30.0, 1e-05
+*CLOAD
+TOP, 3, 2.5
+*CLOAD, LOAD CASE=2
+TOP, 3, 1.5
+*END STEP
