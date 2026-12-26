@@ -938,7 +938,7 @@ contains
     integer(kind=kint) :: sid0, sid
     integer(kind=kint) :: i
     logical            :: isin, found_in_neighbor
-    real(kind=kreal)    :: opos(2)
+    real(kind=kreal)    :: opos(2), clr_new
     integer(kind=kint) :: bktID, nCand, idm, id_best
     integer(kind=kint), allocatable :: indexCand(:)
     type(tContactState) :: state_free, state_try, state_best
@@ -953,6 +953,9 @@ contains
     call project_Point2SurfElement_ss( coord, contact%master(sid0), sSurf, ncoord, currpos, &
       state, isin, contact%cparam%DISTCLR_NOCHECK, contact%cparam%PENCLR_NOCHECK, &
       state%lpos(1:2), contact%cparam%CLR_SAME_ELEM )
+    ! A new surface has to pass the check above in the next scan, too. Otherwise a point near a vertex
+    ! goes round the surfaces that hold it within CLEARANCE only, and the contact never settles.
+    clr_new = min( contact%cparam%CLEARANCE, contact%cparam%CLR_SAME_ELEM )
     if( .not. isin ) then ! not contact previous master, search neighbor master surf
       ! A neighbor across a convex edge is accepted at a large depth, so the nearest
       ! surface is taken instead of the first accepted one.
@@ -963,7 +966,7 @@ contains
         state_try = state_free
         call project_Point2SurfElement_ss( coord, contact%master(sid), sSurf, ncoord, currpos, &
           state_try, isin, contact%cparam%DISTCLR_NOCHECK, contact%cparam%PENCLR_NOCHECK, &
-          localclr=contact%cparam%CLEARANCE )
+          localclr=clr_new )
         if( .not. isin ) cycle
         if( id_best /= 0 ) then
           if( dabs( dabs(state_try%distance) - dabs(state_best%distance) ) < &
@@ -1003,7 +1006,7 @@ contains
           state_try = state_free
           call project_Point2SurfElement_ss( coord, contact%master(sid), sSurf, ncoord, currpos, &
             state_try, isin, contact%cparam%DISTCLR_NOCHECK, contact%cparam%PENCLR_FREE, &
-            localclr=contact%cparam%CLEARANCE )
+            localclr=clr_new )
           if( .not. isin ) cycle
           if( id_best /= 0 ) then
             if( dabs( dabs(state_try%distance) - dabs(state_best%distance) ) < &
