@@ -10,12 +10,12 @@
 !>
 !> This path is used by elastic MITC3/MITC4/MITC9 shells (731/741/743 and split-layout 761/781)
 !> under Total/Updated Lagrangian kinematics. Finite-rotation algebra lives in
-!> m_fstr_FiniteRotationKinematics; this module stores and advances the nodal frame state.
+!> m_static_LIB_shell_rotation; this module stores and advances the nodal frame state.
 module m_fstr_NodalKinematics
   use m_fstr
-  use m_fstr_FiniteRotationKinematics, only: fstr_uses_finite_rotation_kinematics, &
-    fstr_is_finite_rotation_shell_element, ShellOrthonormalizeTriad, &
-    ShellUpdateTriadWithIncrement, ShellComposeRotationVector
+  use m_static_LIB_shell, only: ShellSupportsFiniteRotation, ShellUsesFiniteRotation
+  use m_static_LIB_shell_rotation, only: ShellOrthonormalizeTriad, ShellUpdateTriadWithIncrement, &
+    ShellComposeRotationVector
   implicit none
 
   private
@@ -93,9 +93,9 @@ contains
       do icel = is, iE
         iiS = hecMESH%elem_node_index(icel-1)
         nn = hecMESH%elem_node_index(icel) - iiS
-        if( .not. fstr_is_finite_rotation_shell_element(ic_type, nn) ) cycle
+        if( .not. ShellSupportsFiniteRotation(ic_type, nn) ) cycle
         if( .not. associated( fstrSOLID%elements(icel)%gausses ) ) cycle
-        if( .not. fstr_uses_finite_rotation_kinematics( ic_type, nn, &
+        if( .not. ShellUsesFiniteRotation( ic_type, nn, &
             fstrSOLID%elements(icel)%gausses(1)%pMaterial ) ) cycle
 
         do j = 1, shell_nnode

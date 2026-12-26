@@ -12,7 +12,6 @@ add_subdirectory(utilities)
 target_sources(fistr PRIVATE
   ${CMAKE_CURRENT_LIST_DIR}/dynamic_mass.f90
   ${CMAKE_CURRENT_LIST_DIR}/eigen_LIB.f90
-  ${CMAKE_CURRENT_LIST_DIR}/fstr_FiniteRotationKinematics.f90
   ${CMAKE_CURRENT_LIST_DIR}/heat_LIB.f90
   ${CMAKE_CURRENT_LIST_DIR}/heat_LIB_CAPACITY.f90
   ${CMAKE_CURRENT_LIST_DIR}/heat_LIB_CONDUCTIVITY.f90
@@ -40,4 +39,5 @@ target_sources(fistr PRIVATE
   ${CMAKE_CURRENT_LIST_DIR}/static_LIB_hourglass.f90
   ${CMAKE_CURRENT_LIST_DIR}/static_LIB_beam.f90
   ${CMAKE_CURRENT_LIST_DIR}/static_LIB_shell.f90
+  ${CMAKE_CURRENT_LIST_DIR}/static_LIB_shell_rotation.f90
 )

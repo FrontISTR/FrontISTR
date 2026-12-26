@@ -13,7 +13,7 @@ module fstr_matrix_con_contact
   use m_fstr_contact_damping, only: is_damping_enabled
   use m_fstr_contact_elem_alag, only: get_unique_map
   use hecmw_matrix_ass, only: hecmw_mat_profile_has_node
-  use m_fstr_FiniteRotationKinematics, only: fstr_uses_finite_rotation_kinematics
+  use m_static_LIB_shell, only: ShellUsesFiniteRotation
 
   implicit none
   private
@@ -380,7 +380,7 @@ contains
         if( .not. associated(fstrSOLID%elements(i)%gausses) ) cycle
         if( fstrSOLID%elements(i)%gausses(1)%pMaterial%nlgeom_flag /= UPDATELAG ) cycle
         nn = hecMESH%elem_node_index(i) - hecMESH%elem_node_index(i-1)
-        if( fstr_uses_finite_rotation_kinematics(hecMESH%elem_type(i), nn, &
+        if( ShellUsesFiniteRotation(hecMESH%elem_type(i), nn, &
             fstrSOLID%elements(i)%gausses(1)%pMaterial) ) then
           is_unsymmetric = 1
           exit

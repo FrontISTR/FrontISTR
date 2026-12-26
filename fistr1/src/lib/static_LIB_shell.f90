@@ -8,8 +8,7 @@ module m_static_LIB_shell
   use elementInfo
   use MITC_Tying, only: NumOfTyingSets, NumOfTyingPoints, getTyingPoint, mitc9_xi_sign, mitc9_eta_sign
   use m_utilities, only: cross_product, calInverse
-  use m_fstr_FiniteRotationKinematics, only: fstr_is_finite_rotation_shell_element, &
-    ShellRotationVectorToMatrix, ShellComposeRotationVector, ShellSkewMatrix
+  use m_static_LIB_shell_rotation, only: ShellRotationVectorToMatrix, ShellComposeRotationVector, ShellSkewMatrix
   use mMechGauss, only: fstr_uses_plane_stress_j2_shell
 
   implicit none
@@ -33,6 +32,8 @@ module m_static_LIB_shell
   public :: UPDATE_Shell_MITC
   public :: UPDATE_Shell_MITC33
   public :: mass_Shell
+  public :: ShellSupportsFiniteRotation
+  public :: ShellUsesFiniteRotation
 
   !--------------------------------------------------------------------
 
@@ -111,6 +112,33 @@ contains
   end function ShellMITC_TyingZeta
 
   !--------------------------------------------------------------------
+  !> Return whether the element has the finite-rotation formulation.
+  logical function ShellSupportsFiniteRotation( etype, nn )
+    integer(kind=kint), intent(in) :: etype
+    integer(kind=kint), intent(in) :: nn
+
+    ShellSupportsFiniteRotation = &
+      ( etype == fe_mitc3_shell .and. nn == 3 ) .or. &
+      ( etype == fe_mitc3_shell361 .and. nn == 6 ) .or. &
+      ( etype == fe_mitc4_shell .and. nn == 4 ) .or. &
+      ( etype == fe_mitc4_shell361 .and. nn == 8 ) .or. &
+      ( etype == fe_mitc9_shell .and. nn == 9 )
+  end function ShellSupportsFiniteRotation
+
+  !--------------------------------------------------------------------
+  !> Return whether the element with the material is computed by the finite-rotation formulation.
+  logical function ShellUsesFiniteRotation( etype, nn, material )
+    use mMaterial, only: tMaterial, TOTALLAG, UPDATELAG, isElastic
+    integer(kind=kint), intent(in) :: etype
+    integer(kind=kint), intent(in) :: nn
+    type(tMaterial), intent(in)    :: material
+
+    ShellUsesFiniteRotation = ( ShellSupportsFiniteRotation( etype, nn ) &
+      .and. ( material%nlgeom_flag == TOTALLAG .or. material%nlgeom_flag == UPDATELAG ) &
+      .and. isElastic( material%mtype ) )
+  end function ShellUsesFiniteRotation
+
+  !--------------------------------------------------------------------
   !> Resolve the shell formulation once at an entry point.
   !> Results are returned as plain scalars; no persistent formulation object is created.
   subroutine ShellMITC_ResolveFormulation(etype, nn, ndof, gauss, has_nodal_state, &
@@ -132,7 +160,7 @@ contains
     if( .not. has_nodal_state ) kinematics = INFINITESIMAL
     ndof_shell = min(ndof, 6_kint)
     finite_rotation = (kinematics == TOTALLAG .or. kinematics == UPDATELAG) &
-      .and. ndof_shell >= 6 .and. fstr_is_finite_rotation_shell_element(etype, nn) .and. isElastic(gauss%pMaterial%mtype)
+      .and. ndof_shell >= 6 .and. ShellSupportsFiniteRotation(etype, nn) .and. isElastic(gauss%pMaterial%mtype)
     plane_stress_j2 = fstr_uses_plane_stress_j2_shell(etype, nn, gauss%pMaterial)
     use_director_tangent = finite_rotation
     use_green_lagrange = kinematics == TOTALLAG .and. finite_rotation
@@ -305,7 +333,7 @@ contains
     integration_jacobian = ShellMITC_CovariantJacobian(reference_basis)
 
     ! Finite-rotation shells use the current covariant tangent basis built above.
-    if( .not. fstr_is_finite_rotation_shell_element(etype, nn) ) then
+    if( .not. ShellSupportsFiniteRotation(etype, nn) ) then
       covariant_basis(:, SHELL_XI:SHELL_ETA) = covariant_basis(:, SHELL_XI:SHELL_ETA) + translation_gradient
       tangent_basis = covariant_basis(:, SHELL_XI:SHELL_ETA)
     endif
@@ -2051,7 +2079,7 @@ contains
         endif
 
         DB = matmul(D, B)
-        if( kinematics == UPDATELAG .and. fstr_is_finite_rotation_shell_element(etype, nn) ) then
+        if( kinematics == UPDATELAG .and. ShellSupportsFiniteRotation(etype, nn) ) then
           if( ishell > 0 ) then
             stress_old_vec = element%shell_layer_gausses(ishell)%stress_bak(1:6)
             trace_coeff = ShellPlaneStressTraceCoeff(element%shell_layer_gausses(ishell), ilayer)

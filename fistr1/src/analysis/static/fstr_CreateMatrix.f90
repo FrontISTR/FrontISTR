@@ -40,8 +40,7 @@ contains
     use m_dynamic_mass
     use m_elemact
     use m_fstr_NodalKinematics, only: fstr_ensure_finite_rotation_state
-    use m_fstr_FiniteRotationKinematics, only: fstr_uses_finite_rotation_kinematics, &
-      ShellComposeNodalDisplacement
+    use m_static_LIB_shell_rotation, only: ShellComposeNodalDisplacement
 
     type(hecmwST_local_mesh)              :: hecMESH      !< mesh information
     type(hecmwST_matrix)                  :: hecMAT       !< system matrix
@@ -160,7 +159,7 @@ contains
 
         if( ic_type == 741 .or. ic_type == 743 .or. ic_type == 731 ) then
           material => fstrSOLID%elements(icel)%gausses(1)%pMaterial
-          if( fstr_uses_finite_rotation_kinematics(ic_type, nn, material) ) then
+          if( ShellUsesFiniteRotation(ic_type, nn, material) ) then
             call ShellComposeNodalDisplacement(ndof, nn, u_prev(1:6,1:nn), u_inc(1:6,1:nn), u(1:6,1:nn))
           endif
         endif

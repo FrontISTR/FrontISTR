@@ -2,21 +2,13 @@
 ! Copyright (c) 2019 FrontISTR Commons
 ! This software is released under the MIT License, see LICENSE.txt
 !-------------------------------------------------------------------------------
-!> \brief  Shared finite-rotation nodal kinematics and rotation algebra.
-
-module m_fstr_FiniteRotationKinematics
-  use hecmw
-  use elementInfo, only: fe_mitc3_shell, fe_mitc3_shell361, fe_mitc4_shell, fe_mitc4_shell361, fe_mitc9_shell
-  use m_fstr, only: fstr_solid
-  use mMaterial, only: tMaterial, TOTALLAG, UPDATELAG, isElastic
+!> \brief  Algebra of the finite rotations and the nodal frames (triads) of shell elements.
+module m_static_LIB_shell_rotation
+  use hecmw, only : kint, kreal
   implicit none
 
   private
 
-  public :: fstr_uses_finite_rotation_kinematics
-  public :: fstr_has_finite_rotation_kinematics
-  public :: fstr_mark_finite_rotation_nodes
-  public :: fstr_is_finite_rotation_shell_element
   public :: ShellRotationVectorToMatrix
   public :: ShellRotationMatrixToVector
   public :: ShellSkewMatrix
@@ -26,120 +18,6 @@ module m_fstr_FiniteRotationKinematics
   public :: ShellComposeNodalDisplacement
 
 contains
-
-  logical function fstr_is_finite_rotation_shell_element( etype, nn )
-    integer(kind=kint), intent(in) :: etype
-    integer(kind=kint), intent(in) :: nn
-
-    fstr_is_finite_rotation_shell_element = &
-      ( etype == fe_mitc3_shell .and. nn == 3 ) .or. &
-      ( etype == fe_mitc3_shell361 .and. nn == 6 ) .or. &
-      ( etype == fe_mitc4_shell .and. nn == 4 ) .or. &
-      ( etype == fe_mitc4_shell361 .and. nn == 8 ) .or. &
-      ( etype == fe_mitc9_shell .and. nn == 9 )
-  end function fstr_is_finite_rotation_shell_element
-
-  logical function fstr_uses_finite_rotation_kinematics( etype, nn, material )
-    integer(kind=kint), intent(in) :: etype
-    integer(kind=kint), intent(in) :: nn
-    type(tMaterial), intent(in)    :: material
-
-    fstr_uses_finite_rotation_kinematics = ( fstr_is_finite_rotation_shell_element( etype, nn ) &
-      .and. ( material%nlgeom_flag == TOTALLAG .or. material%nlgeom_flag == UPDATELAG ) &
-      .and. isElastic( material%mtype ) )
-  end function fstr_uses_finite_rotation_kinematics
-
-  logical function fstr_has_finite_rotation_kinematics( hecMESH, fstrSOLID )
-    use m_hecmw_comm_f, only: hecmw_allreduce_L1
-    type (hecmwST_local_mesh), intent(in) :: hecMESH
-    type (fstr_solid), intent(in)         :: fstrSOLID
-
-    integer(kind=kint) :: itype, is, iE, ic_type, icel, iiS, nn
-    logical :: local_has_finite_rotation_kinematics
-
-    local_has_finite_rotation_kinematics = .false.
-    if( hecMESH%n_dof >= 3 .and. associated( fstrSOLID%elements ) ) then
-      element_type_loop: do itype = 1, hecMESH%n_elem_type
-        is = hecMESH%elem_type_index(itype-1) + 1
-        iE = hecMESH%elem_type_index(itype)
-        ic_type = hecMESH%elem_type_item(itype)
-        do icel = is, iE
-          iiS = hecMESH%elem_node_index(icel-1)
-          nn = hecMESH%elem_node_index(icel) - iiS
-          if( .not. fstr_is_finite_rotation_shell_element(ic_type, nn) ) cycle
-          if( .not. associated( fstrSOLID%elements(icel)%gausses ) ) cycle
-          if( fstr_uses_finite_rotation_kinematics( ic_type, nn, &
-              fstrSOLID%elements(icel)%gausses(1)%pMaterial ) ) then
-            local_has_finite_rotation_kinematics = .true.
-            exit element_type_loop
-          endif
-        end do
-      end do element_type_loop
-    endif
-
-    ! Keep allocation and communication paths rank-uniform. Ranks without a
-    ! local finite-rotation shell element must still participate in shell state
-    ! communication when another rank contains one.
-    call hecmw_allreduce_L1( hecMESH, local_has_finite_rotation_kinematics, HECMW_LOR )
-    fstr_has_finite_rotation_kinematics = local_has_finite_rotation_kinematics
-  end function fstr_has_finite_rotation_kinematics
-
-  subroutine fstr_mark_finite_rotation_nodes( hecMESH, fstrSOLID, ndof, shell_node_mode )
-    type (hecmwST_local_mesh), intent(in) :: hecMESH
-    type (fstr_solid), intent(in)         :: fstrSOLID
-    integer(kind=kint), intent(in)        :: ndof
-    integer(kind=kint), intent(out)       :: shell_node_mode(:)
-
-    integer(kind=kint) :: itype, is, iE, ic_type, icel, iiS, nn, j, node_id
-    integer(kind=kint) :: node_offset, node_mode, shell_nnode
-
-    shell_node_mode(:) = 0
-    if( ndof < 3 ) return
-    if( .not. associated( fstrSOLID%elements ) ) return
-
-    do itype = 1, hecMESH%n_elem_type
-      is = hecMESH%elem_type_index(itype-1) + 1
-      iE = hecMESH%elem_type_index(itype)
-      ic_type = hecMESH%elem_type_item(itype)
-      if( ic_type == fe_mitc3_shell ) then
-        shell_nnode = 3
-        node_offset = 0
-        node_mode = 1
-      else if( ic_type == fe_mitc3_shell361 ) then
-        shell_nnode = 3
-        node_offset = 3
-        node_mode = 2
-      else if( ic_type == fe_mitc4_shell ) then
-        shell_nnode = 4
-        node_offset = 0
-        node_mode = 1
-      else if( ic_type == fe_mitc4_shell361 ) then
-        shell_nnode = 4
-        node_offset = 4
-        node_mode = 2
-      else if( ic_type == fe_mitc9_shell ) then
-        shell_nnode = 9
-        node_offset = 0
-        node_mode = 1
-      else
-        cycle
-      endif
-      if( node_mode == 1 .and. ndof < 6 ) cycle
-      do icel = is, iE
-        iiS = hecMESH%elem_node_index(icel-1)
-        nn = hecMESH%elem_node_index(icel) - iiS
-        if( .not. fstr_is_finite_rotation_shell_element(ic_type, nn) ) cycle
-        if( .not. associated( fstrSOLID%elements(icel)%gausses ) ) cycle
-        if( .not. fstr_uses_finite_rotation_kinematics( ic_type, nn, &
-            fstrSOLID%elements(icel)%gausses(1)%pMaterial ) ) cycle
-
-        do j = 1, shell_nnode
-          node_id = hecMESH%elem_node_item(iiS+node_offset+j)
-          if( node_id > 0 .and. node_id <= size(shell_node_mode) ) shell_node_mode(node_id) = node_mode
-        end do
-      end do
-    end do
-  end subroutine fstr_mark_finite_rotation_nodes
 
   pure subroutine ShellRotationVectorToMatrix(theta, rotmat)
     real(kind=kreal), intent(in) :: theta(3)
@@ -319,4 +197,4 @@ contains
     end do
   end subroutine ShellComposeNodalDisplacement
 
-end module m_fstr_FiniteRotationKinematics
+end module m_static_LIB_shell_rotation
