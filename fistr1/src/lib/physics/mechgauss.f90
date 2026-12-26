@@ -39,7 +39,9 @@ module mMechGauss
     type(tGaussStatus), pointer :: shell_layer_gausses(:) => null()  !< shell layer/thickness quadrature histories
     integer(kind=kint)          :: shell_nlayer = 0       !< number of shell material layers with history
     integer(kind=kint)          :: shell_nthick = 0       !< number of thickness quadrature points per layer
-    real(kind=kreal), pointer   :: aux(:,:) => null()    !< nodeless dof for incompatible element
+    real(kind=kreal), pointer   :: aux(:,:) => null()    !< nodeless dof for incompatible element; columns 4:6, if any,
+                                                         !< are their sum over the past increments, pulled back to the
+                                                         !< initial configuration (updated Lagrange)
     integer                     :: elemact_flag            !< -1:undefined, 0:active, 1:inactive
     real(kind=kreal)            :: elemact_coeff           !< coefficient to internal force of elemact element
     real(kind=kreal)            :: p(1)                  !< pressure

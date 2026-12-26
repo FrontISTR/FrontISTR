@@ -297,6 +297,7 @@ contains
     use mHyperElastic
     use m_common_struct
     use m_utilities
+    use m_static_LIB_3d, only: Update_StressStrain_Out3D
 
     integer(kind=kint), intent(in)    :: etype          !< \param [in] element type
     integer(kind=kint), intent(in)    :: nn             !< \param [in] number of elemental nodes
@@ -320,7 +321,7 @@ contains
     integer(kind=kint) :: flag
     integer(kind=kint), parameter :: ndof = 3
     real(kind=kreal) :: d(6, 6), b(6, ndof*nn), b1(6, ndof*nn)
-    real(kind=kreal) :: gderiv(nn, 3), gdispderiv(3, 3), det, wg
+    real(kind=kreal) :: gderiv(nn, 3), gderiv0(nn, 3), gdispderiv(3, 3), F(3, 3), det, det0, wg
     integer(kind=kint) :: i, lx, mtype, serr
     real(kind=kreal) :: naturalcoord(3), rot(3, 3), spfunc(nn), coordsys(3, 3)
     real(kind=kreal) :: totaldisp(3, nn), elem(3, nn), elem1(3, nn)
@@ -635,8 +636,14 @@ contains
         call StressUpdate_up( gausses(lx), D3, dstrain, gausses(lx)%stress, lambda_lx, g, coordsys )
       end if
 
-      gausses(lx)%stress_out(1:6) = gausses(lx)%stress(1:6)
-      gausses(lx)%strain_out(1:6) = gausses(lx)%strain(1:6)
+      F(1:3, 1:3) = 0.0D0; F(1, 1) = 1.0D0; F(2, 2) = 1.0D0; F(3, 3) = 1.0D0 !deformation gradient
+      if( flag == TOTALLAG ) then
+        F(1:3, 1:3) = F(1:3, 1:3)+gdispderiv(1:3, 1:3)
+      else if( flag == UPDATELAG ) then
+        call getGlobalDeriv( etype, nn, naturalcoord, ecoord, det0, gderiv0 )
+        F(1:3, 1:3) = F(1:3, 1:3)+matmul( totaldisp(1:3, 1:nn), gderiv0(1:nn, 1:3) )
+      end if
+      call Update_StressStrain_Out3D( flag, gausses(lx), F )
 
       if( present( tt ) .and. present( t0 ) ) then
         call MatlMatrix_up( gausses(lx), D3, d, d2, alpha_inv, g, time, tincr, coordsys, ttc )

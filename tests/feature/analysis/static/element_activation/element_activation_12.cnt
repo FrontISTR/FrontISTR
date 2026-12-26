@@ -1,0 +1,28 @@
+#  Large bending of a cantilever of FORM361=IC in updated Lagrange. All the elements
+#  are kept active, so the results must be those without !ELEMENT_ACTIVATION.
+#  The elements hold the incompatible displacement of the past increments too, which
+#  the evaluation of the internal force at the start of an increment must not change.
+#  The reference was made by a run without !ELEMENT_ACTIVATION.
+!VERSION
+ 5
+!SOLUTION, TYPE = NLSTATIC
+!SECTION, SECNUM = 1, FORM361 = IC
+!BOUNDARY, GRPID = 1
+ FIX, 1, 3, 0.0
+!CLOAD, GRPID = 1
+ TIP, 2, -2.0
+!MATERIAL, NAME = ELASTIC
+!ELASTIC, CAUCHY
+ 1000.0, 0.3
+!ELEMENT_ACTIVATION, MODE = FIXED, STATE = ON, GRPID = 1
+ BAR
+!STEP, SUBSTEPS = 4, CONVERG = 1.0E-8
+ BOUNDARY, 1
+ LOAD, 1
+ ELEMACT, 1
+!SOLVER, METHOD = DIRECT
+!WRITE, RESULT, FREQUENCY = 4
+!OUTPUT_RES
+ NSTRAIN, ON
+ NSTRESS, ON
+!END

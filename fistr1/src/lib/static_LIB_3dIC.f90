@@ -245,7 +245,7 @@ contains
     integer, intent(in)               :: iter
     real(kind=kreal), intent(in)      :: time          !< current time
     real(kind=kreal), intent(in)      :: tincr         !< time increment
-    real(kind=kreal), intent(inout)   :: aux(3, 3)     !< \param [in] incompatible dof
+    real(kind=kreal), intent(inout)   :: aux(:, :)     !< \param [in] incompatible dof (see tElement)
     real(kind=kreal), intent(out)     :: ddaux(3, 3)   !< \param [in] increment of incompatible dof
     real(kind=kreal), intent(in)      :: TT(nn)        !< current temperature
     real(kind=kreal), intent(in)      :: T0(nn)        !< reference temperature
@@ -268,12 +268,12 @@ contains
     real(kind=kreal)   :: stiff_ad(9, nn*3), stiff_aa(9, 9), qf_a(9)
     real(kind=kreal)   :: xj(9, 9)
     real(kind=kreal)   :: tmpforce(9), tmpdisp(9), tmp_d(nn*3), tmp_a(9)
-    real(kind=kreal)   :: jacobian(3, 3), inverse(3, 3), inverse1(3, 3), inverse0(3, 3)
+    real(kind=kreal)   :: jacobian(3, 3), inverse(3, 3), inverse1(3, 3), inverse0(3, 3), disp0(3, nn+3)
 
     !---------------------------------------------------------------------
 
     totaldisp(:, 1:nn)      = u(:, :) + du(:, :) - ddu(:, :)
-    totaldisp(:, nn+1:nn+3) = aux(:, :)
+    totaldisp(:, nn+1:nn+3) = aux(:, 1:3)
 
     ! we suppose the same material type in the element
     flag = gausses(1)%pMaterial%nlgeom_flag
@@ -462,7 +462,7 @@ contains
     !---------------------------------------------------------------------
 
     totaldisp(:,1:nn) = u(:,:)+ du(:,:)
-    totaldisp(:,nn+1:nn+3) = aux(:,:) + ddaux(:,:)
+    totaldisp(:,nn+1:nn+3) = aux(:,1:3) + ddaux(:,:)
 
     !---------------------------------------------------------------------
 
@@ -479,8 +479,8 @@ contains
       elem1(:,:) = (du(:,:)+u(:,:) ) +ecoord(:,:)
       ! elem = elem1
       totaldisp(:,1:nn) = du(:,:)
-      if( iter == 1 ) aux(:,:) = 0.0D0   !--- is this correct???
-      totaldisp(:,nn+1:nn+3) = aux(:,:)
+      if( iter == 1 ) aux(:,1:3) = 0.0D0   !--- is this correct???
+      totaldisp(:,nn+1:nn+3) = aux(:,1:3)
     end if
 
     ! --- Inverse of Jacobian at elemental center
@@ -492,6 +492,10 @@ contains
       inverse1(:, :)= inverse1(:, :)*det
       call getJacobian(etype, nn, naturalcoord, ecoord, det, jacobian, inverse0)
       inverse0(:, :)= inverse0(:, :)*det !for deformation gradient F
+      ! displacement and incompatible dof from the initial configuration, for F
+      disp0(:, 1:nn) = u(:, :)+du(:, :)
+      disp0(:, nn+1:nn+3) = matmul( CenterDefGrad_C3D8IC( etype, nn, ecoord, disp0(:, 1:nn) ), &
+        SumAux_C3D8IC( etype, nn, ecoord, u(:, :)+0.5D0*du(:, :), aux ) )
     endif
 
     do LX = 1, NumOfQuadPoints(etype)
@@ -560,6 +564,7 @@ contains
           +gdispderiv(2, 1)*gdispderiv(2, 3)+gdispderiv(3, 1)*gdispderiv(3, 3) )
 
         gausses(LX)%strain(1:6) = dstrain(1:6)+EPSTH(:)
+        F(1:3,1:3) = F(1:3,1:3) + gdispderiv(1:3,1:3)
 
       else if( flag == UPDATELAG ) then
         !  CALL GEOMAT_C3( gausses(LX)%stress, mat )
@@ -574,7 +579,7 @@ contains
         gderiv0(nn+1, :) = -2.0D0*naturalcoord(1)*inverse0(1, :)/det0
         gderiv0(nn+2, :) = -2.0D0*naturalcoord(2)*inverse0(2, :)/det0
         gderiv0(nn+3, :) = -2.0D0*naturalcoord(3)*inverse0(3, :)/det0
-        F(1:3,1:3) = F(1:3,1:3) + matmul( totaldisp(1:ndof, 1:nn+3), gderiv0(1:nn+3, 1:ndof) )
+        F(1:3,1:3) = F(1:3,1:3) + matmul( disp0(1:ndof, 1:nn+3), gderiv0(1:nn+3, 1:ndof) )
 
       end if
 
@@ -691,6 +696,31 @@ contains
       qf(i) = qf(i) - dot_product( stiff_ad(:,i), tmpdisp(:) )
     enddo
   end subroutine UPDATE_C3D8IC
+
+  !> Deformation gradient at the element center by the nodal displacement
+  function CenterDefGrad_C3D8IC( etype, nn, ecoord, u ) result( F )
+    integer(kind=kint), intent(in) :: etype, nn
+    real(kind=kreal), intent(in)   :: ecoord(3, nn), u(3, nn)
+    real(kind=kreal)               :: F(3, 3), gderiv(nn, 3), det
+
+    call getGlobalDeriv( etype, nn, (/ 0.0D0, 0.0D0, 0.0D0 /), ecoord, det, gderiv )
+    F(:, :) = matmul( u(:, :), gderiv(:, :) )
+    F(1, 1) = F(1, 1)+1.0D0;  F(2, 2) = F(2, 2)+1.0D0;  F(3, 3) = F(3, 3)+1.0D0
+  end function CenterDefGrad_C3D8IC
+
+  !> Sum of the incompatible dof over the past increments and this one in updated Lagrange. It is pulled back
+  !> to the initial configuration, so that the past increments follow the rotation of the element.
+  function SumAux_C3D8IC( etype, nn, ecoord, umid, aux ) result( sumaux )
+    integer(kind=kint), intent(in) :: etype, nn
+    real(kind=kreal), intent(in)   :: ecoord(3, nn), umid(3, nn)  !< umid is the displacement at the middle of the increment
+    real(kind=kreal), intent(in)   :: aux(:, :)
+    real(kind=kreal)               :: sumaux(3, 3), Finv(3, 3)
+
+    Finv = CenterDefGrad_C3D8IC( etype, nn, ecoord, umid )
+    call calInverse( 3, Finv )
+    sumaux(:, :) = matmul( Finv, aux(1:3, 1:3) )
+    if( size(aux, 2) == 6 ) sumaux(:, :) = sumaux(:, :)+aux(1:3, 4:6)
+  end function SumAux_C3D8IC
 
 
   !>  This subroutine calculates thermal loading

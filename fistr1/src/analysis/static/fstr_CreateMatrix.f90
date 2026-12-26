@@ -473,7 +473,7 @@ contains
       else if( fstrSOLID%sections(isect)%elemopt361 == kel361IC ) then ! incompatible element
         call STF_C3D8IC( ic_type, nn, ecoord(:,1:nn), fstrSOLID%elements(icel)%gausses(:), &
           stiff_mat(1:nn*ndof,1:nn*ndof), cdsys_ID, coords, time, tincr, u(1:3,1:nn), &
-          fstrSOLID%elements(icel)%aux, tt(1:nn) )
+          fstrSOLID%elements(icel)%aux(1:3,1:3), tt(1:nn) )
       else if( fstrSOLID%sections(isect)%elemopt361 == kel361FBAR ) then ! F-bar element
         call STF_C3D8Fbar( ic_type, nn, ecoord(:,1:nn), fstrSOLID%elements(icel)%gausses(:), &
           stiff_mat(1:nn*ndof,1:nn*ndof), cdsys_ID, coords, time, tincr, u(1:3,1:nn), tt(1:nn) )

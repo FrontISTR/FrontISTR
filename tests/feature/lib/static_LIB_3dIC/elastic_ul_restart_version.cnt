@@ -1,0 +1,27 @@
+##
+## Uniaxial tension of a unit cube of FORM361=IC in updated Lagrange, which writes a restart file of
+## VERSION=9 at each increment
+##
+## Purpose:
+##   Verify that the analysis stops with an error message, as the older versions of the restart file
+##   have no sum of the incompatible dof over the past increments.
+##
+!VERSION
+ 3
+!SOLUTION, TYPE=NLSTATIC
+!RESTART, FREQUENCY=1, VERSION=9
+!BOUNDARY, GRPID=1
+ X0, 1, 1, 0.0
+ Y0, 2, 2, 0.0
+ Z0, 3, 3, 0.0
+ X1, 1, 1, 0.3
+!MATERIAL, NAME=ELASTIC
+!ELASTIC, CAUCHY
+ 1000.0, 0.3
+!SECTION, SECNUM=1, FORM361=IC
+!STEP, SUBSTEPS=4, CONVERG=1.0e-8
+ BOUNDARY, 1
+!SOLVER, METHOD=CG, PRECOND=1, ITERLOG=NO, TIMELOG=NO
+ 1000, 1
+ 1.0e-10, 1.0, 0.0
+!END

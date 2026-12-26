@@ -8,7 +8,7 @@
 module m_fstr_Restart
   use m_utilities
   use m_fstr
-  use mMechGauss, only: tGaussStatus
+  use mMechGauss, only: tGaussStatus, tElement
   use hecmw, only: hecmw_abort, hecmw_comm_get_comm
   use elementInfo, only: fe_quad4n, fe_quad8n, fe_hex8n, fe_hex20n
   use mContact, only: fstr_rebuild_contact_state
@@ -20,6 +20,8 @@ module m_fstr_Restart
   integer(kind=kint), parameter, private :: restart_version_smoothing = 8
   !> First restart version that stores the active or inactive state of the elements.
   integer(kind=kint), parameter, private :: restart_version_elemact = 9
+  !> First restart version that stores the sum of the incompatible dof of FORM361=IC in updated Lagrange.
+  integer(kind=kint), parameter, private :: restart_version_aux_sum = 10
 
 contains
 
@@ -161,6 +163,44 @@ contains
     if( nif(1) > 0 ) call hecmw_restart_read_int(gauss%istatus)
     if( nif(2) > 0 ) call hecmw_restart_read_real(gauss%fstatus)
   end subroutine fstr_read_restart_gauss
+
+  !> Restore the incompatible dof of an element. nerr is 1, with nothing restored, if the file holds
+  !> a different number of them, such as without their sum over the past increments.
+  subroutine fstr_read_restart_aux(element, nerr)
+    type(tElement), intent(inout) :: element
+    integer(kind=kint), intent(out) :: nerr
+    integer(kind=kint) :: naux(2), current_naux(2), j
+
+    nerr = 0
+    call hecmw_restart_read_int(naux)
+    current_naux = 0
+    if( associated(element%aux) ) current_naux = shape(element%aux)
+    if( any(current_naux /= naux) ) then
+      nerr = 1
+      return
+    endif
+    do j = 1, naux(2)
+      call hecmw_restart_read_real(element%aux(:,j))
+    enddo
+  end subroutine fstr_read_restart_aux
+
+  !> Abort if an older version is asked for, which has no sum of the incompatible dof of the past increments.
+  subroutine fstr_require_aux_sum_restart_version(hecMESH, fstrSOLID, restart_version)
+    type(hecmwST_local_mesh), intent(in) :: hecMESH
+    type(fstr_solid), intent(in) :: fstrSOLID
+    integer(kind=kint), intent(in) :: restart_version
+    integer(kind=kint) :: i, nerr
+
+    if( restart_version >= restart_version_aux_sum ) return
+    nerr = 0
+    do i = 1, hecMESH%n_elem
+      if( .not. associated(fstrSOLID%elements(i)%aux) ) cycle
+      if( size(fstrSOLID%elements(i)%aux, 2) > 3 ) nerr = 1
+    enddo
+    call hecmw_allreduce_I1(hecMESH, nerr, HECMW_MAX)
+    if( nerr > 0 ) call fstr_restart_abort( &
+      'restart VERSION >= 10 is required for FORM361=IC in updated Lagrange.')
+  end subroutine fstr_require_aux_sum_restart_version
 
   !> Write committed nodal shell kinematics and all layer/thickness material histories.
   subroutine fstr_write_restart_shell_state(hecMESH, fstrSOLID)
@@ -520,7 +560,7 @@ contains
     type (fstr_solid),intent(inout)       :: fstrSOLID   !< fstr_solid
     type(fstr_param), intent(in)          :: fstrPARAM
 
-    integer :: i,j,restrt_step(4),nif(2),istat(1),nload_prev(1),naux(2)
+    integer :: i,j,restrt_step(4),nif(2),istat(1),nload_prev(1),nerr
     real(kind=kreal) :: times(3)
 
     call hecmw_restart_open()
@@ -550,6 +590,7 @@ contains
     if( fstrPARAM%restart_version >= 6 ) call fstr_read_restart_shell_state(hecMESH, fstrSOLID)
     call fstr_check_restart_rules(hecMESH, fstrSOLID, restrt_step(4))
 
+    nerr = 0
     do i= 1, hecMESH%n_elem
       if (hecmw_is_etype_link( fstrSOLID%elements(i)%etype )) cycle
       if (hecmw_is_etype_patch( fstrSOLID%elements(i)%etype )) cycle
@@ -562,11 +603,12 @@ contains
         if( nif(1)>0 ) call hecmw_restart_read_int(fstrSOLID%elements(i)%gausses(j)%istatus)
         if( nif(2)>0 ) call hecmw_restart_read_real(fstrSOLID%elements(i)%gausses(j)%fstatus)
       enddo
-      call hecmw_restart_read_int(naux)
-      do j= 1, naux(2)
-        call hecmw_restart_read_real(fstrSOLID%elements(i)%aux(:,j))
-      enddo
+      call fstr_read_restart_aux(fstrSOLID%elements(i), nerr)
+      if( nerr > 0 ) exit
     enddo
+    call hecmw_allreduce_I1(hecMESH, nerr, HECMW_MAX)
+    if( nerr > 0 ) call fstr_restart_abort( &
+      'The incompatible dof (FORM361=IC) of the restart file do not match the model. Recreate it with this solver.')
 
     if( associated( fstrSOLID%contacts ) ) then
       call hecmw_restart_read_int(nif)
@@ -683,6 +725,7 @@ contains
     call fstr_require_shell_restart_version(fstrSOLID, fstrPARAM%restart_version)
     if( fstrPARAM%restart_version >= 6 ) call fstr_write_restart_shell_state(hecMESH, fstrSOLID)
     call fstr_write_restart_rules(hecMESH, fstrSOLID, fstrPARAM%restart_version)
+    call fstr_require_aux_sum_restart_version(hecMESH, fstrSOLID, fstrPARAM%restart_version)
 
     do i= 1, hecMESH%n_elem
       if (hecmw_is_etype_link( fstrSOLID%elements(i)%etype )) cycle
@@ -749,7 +792,7 @@ contains
     type ( fstr_dynamic), intent(inout)   :: fstrDYNAMIC
     type(fstr_param), intent(in)          :: fstrPARAM
 
-    integer :: i,j,restrt_step(4),nif(2),istat(1),nload_prev(1),naux(2),dyna_int(1)
+    integer :: i,j,restrt_step(4),nif(2),istat(1),nload_prev(1),nerr,dyna_int(1)
     real(kind=kreal) :: times(3),dyna_data(1)
 
     call hecmw_restart_open()
@@ -780,6 +823,7 @@ contains
     if( fstrPARAM%restart_version >= 6 ) call fstr_read_restart_shell_state(hecMESH, fstrSOLID)
     call fstr_check_restart_rules(hecMESH, fstrSOLID, restrt_step(4))
 
+    nerr = 0
     do i= 1, hecMESH%n_elem
       if (hecmw_is_etype_link( fstrSOLID%elements(i)%etype )) cycle
       if (hecmw_is_etype_patch( fstrSOLID%elements(i)%etype )) cycle
@@ -792,11 +836,12 @@ contains
         if( nif(1)>0 ) call hecmw_restart_read_int(fstrSOLID%elements(i)%gausses(j)%istatus)
         if( nif(2)>0 ) call hecmw_restart_read_real(fstrSOLID%elements(i)%gausses(j)%fstatus)
       enddo
-      call hecmw_restart_read_int(naux)
-      do j= 1, naux(2)
-        call hecmw_restart_read_real(fstrSOLID%elements(i)%aux(:,j))
-      enddo
+      call fstr_read_restart_aux(fstrSOLID%elements(i), nerr)
+      if( nerr > 0 ) exit
     enddo
+    call hecmw_allreduce_I1(hecMESH, nerr, HECMW_MAX)
+    if( nerr > 0 ) call fstr_restart_abort( &
+      'The incompatible dof (FORM361=IC) of the restart file do not match the model. Recreate it with this solver.')
 
     if(present(contactNode)) then
       call hecmw_restart_read_int(nif)
@@ -940,6 +985,7 @@ contains
     call fstr_require_shell_restart_version(fstrSOLID, fstrPARAM%restart_version)
     if( fstrPARAM%restart_version >= 6 ) call fstr_write_restart_shell_state(hecMESH, fstrSOLID)
     call fstr_write_restart_rules(hecMESH, fstrSOLID, fstrPARAM%restart_version)
+    call fstr_require_aux_sum_restart_version(hecMESH, fstrSOLID, fstrPARAM%restart_version)
 
     do i= 1, hecMESH%n_elem
       if (hecmw_is_etype_link( fstrSOLID%elements(i)%etype )) cycle

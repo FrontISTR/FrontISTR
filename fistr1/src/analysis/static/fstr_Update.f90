@@ -368,7 +368,7 @@ contains
         fstrSOLID%elements(i)%shell_nlayer, fstrSOLID%elements(i)%shell_nthick )
       call fstr_copy_shell_layer_gausses( fstrSOLID%elements(i), elements_bak(i) )
       if( associated( fstrSOLID%elements(i)%aux ) ) then
-        allocate( elements_bak(i)%aux(3,3) )
+        allocate( elements_bak(i)%aux(3,size(fstrSOLID%elements(i)%aux,2)) )
         elements_bak(i)%aux(:,:) = fstrSOLID%elements(i)%aux(:,:)
       endif
       elements_bak(i)%p = fstrSOLID%elements(i)%p
@@ -482,7 +482,8 @@ contains
     type(fstr_solid) :: fstrSOLID   !< fstr_solid
     real(kind=kreal) :: tincr
     integer(kind=kint) :: itype, is, iE, ic_type, icel, i
-    integer(kind=kint) :: ishell
+    integer(kind=kint) :: ishell, iiS, nn, nid, nbase
+    real(kind=kreal) :: ecoord(3, fstrSOLID%max_ncon), umid(3, fstrSOLID%max_ncon)
 
     if( associated( fstrSOLID%temperature ) ) then
       do i = 1, hecMESH%n_node
@@ -516,6 +517,24 @@ contains
             fstrSOLID%elements(icel)%shell_layer_gausses(ishell)%strain_energy_bak = &
               fstrSOLID%elements(icel)%shell_layer_gausses(ishell)%strain_energy
           enddo
+        endif
+
+        ! clear the added increment, as this is called also at the start of a step
+        if( associated( fstrSOLID%elements(icel)%aux ) ) then
+          if( fstrSOLID%elements(icel)%gausses(1)%pMaterial%nlgeom_flag == UPDATELAG .and. &
+              size( fstrSOLID%elements(icel)%aux, 2 ) == 6 ) then
+            iiS = hecMESH%elem_node_index(icel-1)
+            nn = hecMESH%elem_node_index(icel)-iiS
+            do i = 1, nn
+              nid = hecMESH%elem_node_item(iiS+i)
+              nbase = hecMESH%n_dof*(nid-1)
+              ecoord(1:3,i) = hecMESH%node(3*nid-2:3*nid)
+              umid(1:3,i) = fstrSOLID%unode(nbase+1:nbase+3) - 0.5d0*fstrSOLID%dunode(nbase+1:nbase+3)
+            enddo
+            fstrSOLID%elements(icel)%aux(1:3,4:6) = &
+              SumAux_C3D8IC( ic_type, nn, ecoord(:,1:nn), umid(:,1:nn), fstrSOLID%elements(icel)%aux )
+            fstrSOLID%elements(icel)%aux(1:3,1:3) = 0.0d0
+          endif
         endif
       enddo
     enddo

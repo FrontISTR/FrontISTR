@@ -60,7 +60,7 @@ contains
       if( nthick > 0 ) call fstr_init_shell_layer_gausses( fstrSOLID%elements_bkup(i), ng, &
         fstrSOLID%elements(i)%shell_nlayer, nthick )
       if( associated( fstrSOLID%elements(i)%aux ) ) then
-        allocate( fstrSOLID%elements_bkup(i)%aux(3,3) )
+        allocate( fstrSOLID%elements_bkup(i)%aux(3,size(fstrSOLID%elements(i)%aux,2)) )
       endif
     end do
 

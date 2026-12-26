@@ -582,7 +582,9 @@ contains
 
       gausses(1)%strain(1:6) = gausses(1)%strain_bak(1:6)+dstrain(1:6)+EPSTH(:)
 
-      F(1:3,1:3) = F(1:3,1:3) + matmul( totaldisp(1:ndof, 1:nn)+totalddisp(1:ndof, 1:nn), gderiv1(1:nn, 1:ndof) )
+      ! gderiv1 is dN/dx at the end configuration, so the displacement gradient by it is I - F^-1
+      F(1:3,1:3) = F(1:3,1:3) - matmul( totaldisp(1:ndof, 1:nn)+totalddisp(1:ndof, 1:nn), gderiv1(1:nn, 1:ndof) )
+      call calInverse(3, F)
       gderiv(1:nn, 1:ndof) = gderiv1(1:nn, 1:ndof)
     end if
 
