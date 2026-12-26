@@ -236,7 +236,7 @@ contains
 
     real(kind=kreal)    :: distclr
     integer(kind=kint)  :: slave, id, etype
-    integer(kind=kint)  :: i, iSS, nactive, icat_prev, icat_curr, surf_key
+    integer(kind=kint)  :: i, iSS, icat_prev, icat_curr, surf_key
     real(kind=kreal)    :: coord(3)
     real(kind=kreal)    :: nlforce
     logical             :: isin
@@ -487,7 +487,6 @@ contains
     call hecmw_contact_comm_allreduce_i(contact%comm, contact_prio_min, HECMW_MIN)
     where( contact_prio(:) > contact_prio_min(:) ) contact_surf(:) = huge(0)
     call hecmw_contact_comm_allreduce_i(contact%comm, contact_surf, HECMW_MIN)
-    nactive = 0
     do i = 1, size(contact%slave)
       if (.not. is_contact_free(contact%states(i)%state)) then             ! any slave in contact or near
         id = contact%states(i)%surface
@@ -500,8 +499,6 @@ contains
           &  write(*,'(A,i10,A,i10,A,i6,A,i6,A)') "Node",nodeID(contact%slave(i)), &
           &  " contact with element",elemID(contact%master(id)%eid), &
           &  " in rank",hecmw_comm_get_rank()," freed due to duplication"
-        else if (is_contact_active(contact%states(i)%state) .or. is_damping_enabled(contact)) then
-          nactive = nactive + 1   ! a NEAR node with damping also contributes stiffness and residual
         endif
       endif
       icat_prev = contact_state_category(states_prev(i))
@@ -509,11 +506,44 @@ contains
       if (icat_prev /= icat_curr) infoCTChange%n_statechange(icat_prev,icat_curr) = &
         infoCTChange%n_statechange(icat_prev,icat_curr) + 1
     enddo
-    active = (nactive > 0)
+    active = needs_contact_assembly( contact )
     deallocate(contact_surf)
     deallocate(contact_prio, contact_prio_min)
     deallocate(states_prev)
   end subroutine scan_contact_state
+
+  !> Whether the stiffness and the residual of one contact or embed object have to be assembled
+  logical function needs_contact_assembly( contact )
+    type( tContact ), intent(in) :: contact      !< contact info
+
+    if( contact%method == CONTACTS2S ) then
+      needs_contact_assembly = any( contact%slave_surf(:)%state /= CONTACTFREE )
+    else if( is_damping_enabled(contact) ) then   ! a NEAR node with damping also contributes
+      needs_contact_assembly = any( contact%states(:)%state /= CONTACTFREE )
+    else
+      needs_contact_assembly = any( contact%states(:)%state >= CONTACTSTICK )
+    endif
+  end function needs_contact_assembly
+
+  !> Release one contact or embed object, whose slave nodes and segments all become free
+  subroutine release_contact_state( contact, infoCTChange, is_released )
+    type( tContact ), intent(inout)                  :: contact      !< contact info
+    type( fstr_info_contactChange ), intent(inout)   :: infoCTChange !< contact change info
+    logical, intent(inout)                           :: is_released  !< set to true if any of them was not free
+    integer(kind=kint) :: i, icat
+
+    if( contact%method == CONTACTS2S ) then
+      if( any( contact%slave_surf(:)%state /= CONTACTFREE ) ) is_released = .true.
+    else
+      do i = 1, size(contact%states)
+        icat = contact_state_category( contact%states(i)%state )
+        if( icat == kcatFREE ) cycle
+        is_released = .true.
+        infoCTChange%n_statechange(icat,kcatFREE) = infoCTChange%n_statechange(icat,kcatFREE) + 1
+      enddo
+    endif
+    call clear_contact_state( contact )
+  end subroutine release_contact_state
 
   !> Rebuild what the restart file does not hold of one NODE-SURF contact object at the current configuration.
   !! The contact state read from the file is kept, unless a NEAR node has left its master surface.

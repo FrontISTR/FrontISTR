@@ -731,10 +731,26 @@ contains
   !> Reset contact state all to free
   subroutine clear_contact_state( contact )
     type(tContact), intent(inout) :: contact    !< contact definition
-    integer :: i
+    integer :: i, j
     if( .not. associated(contact%states) ) return
     do i=1,size( contact%states )
       contact%states(i)%state = -1
+      contact%states(i)%multiplier(:) = 0.d0
+      contact%states(i)%tangentForce(:) = 0.d0
+      contact%states(i)%tangentForce1(:) = 0.d0
+      contact%states(i)%tangentForce_trial(:) = 0.d0
+      contact%states(i)%tangentForce_final(:) = 0.d0
+    enddo
+    if( .not. associated(contact%slave_surf) ) return
+    do i=1,size( contact%slave_surf )
+      contact%slave_surf(i)%state = CONTACTFREE
+      contact%slave_surf(i)%state_prev = CONTACTFREE
+      contact%slave_surf(i)%lam_begin_n = 0
+      contact%slave_surf(i)%lam_work_n = 0
+      do j=1,size( contact%slave_surf(i)%states )
+        contact%slave_surf(i)%states(j)%state = CONTACTFREE
+        contact%slave_surf(i)%states(j)%multiplier(:) = 0.d0
+      enddo
     enddo
   end subroutine
 

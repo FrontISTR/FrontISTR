@@ -315,7 +315,7 @@ contains
     real(kind=kreal) :: hht_prev, work
     integer(kind=kint) :: count_step, stepcnt
     integer(kind=kint) :: contact_changed_global
-    logical :: is_mat_symmetric
+    logical :: is_mat_symmetric, is_released
     logical :: is_cycle
     integer(kind=kint) :: ctAlgo, max_iter_contact
     integer(kind=kint) :: nnod, ndof, nn
@@ -361,6 +361,13 @@ contains
       fstrDYNAMIC%VEC1(j) = a1*fstrDYNAMIC%ACC(j,1) + a2*fstrDYNAMIC%VEL(j,1)
       fstrDYNAMIC%VEC2(j) = b1*fstrDYNAMIC%ACC(j,1) + b2*fstrDYNAMIC%VEL(j,1)
     enddo
+
+    call fstr_release_inactive_contact( cstep, hecMESH, fstrSOLID, infoCTChange, is_released )
+    if( is_released ) then
+      call fstr_mat_con_contact( cstep, ctAlgo, hecMAT, fstrSOLID, fstr_is_contact_active())
+      is_mat_symmetric = fstr_is_contact_symmetric(ctAlgo,fstrSOLID,hecMESH)
+      call solve_LINEQ_contact_init(hecMESH,hecMAT,is_mat_symmetric)
+    endif
 
     ! ----- active elements at the end of the increment, as for the loads
     if( fstrSOLID%elemact%ELEMACT_egrp_tot > 0 ) then

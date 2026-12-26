@@ -226,7 +226,7 @@ contains
     integer(kind=kint) :: restart_step_num, restart_substep_num
     logical            :: ctchange
     integer(kind=kint) :: contact_changed_global
-    logical            :: need_prof_refresh
+    logical            :: need_prof_refresh, is_released
     real(kind=kreal), allocatable :: coord(:)
     logical            :: is_first_Stiffmatrixcall
     integer(kind=kint)  :: iterStatus, nresid
@@ -234,6 +234,14 @@ contains
     type(fstr_convergence_state) :: cnvstat
 
     ctAlgo = fstrPARAM%contact_algo
+
+    call fstr_release_inactive_contact( cstep, hecMESH, fstrSOLID, infoCTChange, is_released )
+    ! before fstr_init_Newton, as making the matrix structure clears the residual. The first increment of the run makes
+    ! the structure below
+    if( is_released .and. .not. ( cstep == 1 .and. sub_step == restart_substep_num ) ) then
+      call fstr_mat_con_contact( cstep, ctAlgo, hecMAT, fstrSOLID, fstr_is_contact_active())
+      call solve_LINEQ_contact_init(hecMESH, hecMAT, fstr_is_contactALag_symmetric(fstrSOLID, hecMESH))
+    endif
 
     ! ----- BEGIN lambda transaction: clear working before fstr_init_Newton reads the multipliers -----
     if( ctAlgo == kcaALagrange ) call fstr_begin_lambda_txn( fstrSOLID, cstep )
@@ -466,7 +474,7 @@ contains
     integer(kind=kint) :: stepcnt, count_step
     real(kind=kreal)   :: tincr
     integer(kind=kint) :: restart_step_num, restart_substep_num
-    logical            :: is_mat_symmetric
+    logical            :: is_mat_symmetric, is_released
     integer(kind=kint) :: contact_changed_global
     real(kind=kreal), allocatable :: coord(:)
     integer(kind=kint)  :: iterStatus, nresid
@@ -479,6 +487,8 @@ contains
       fstrSOLID%contacts(i)%ctime = ctime + dtime
     enddo
 
+    call fstr_release_inactive_contact( cstep, hecMESH, fstrSOLID, infoCTChange, is_released )
+
     if( cstep==1 .and. sub_step==restart_substep_num  ) then
       call fstr_save_originalMatrixStructure(hecMAT)
       if( restart_step_num > 1 .or. restart_substep_num > 1 ) then
@@ -490,6 +500,10 @@ contains
       if ( fstr_is_contact_active() ) then
         call fstr_mat_con_contact(cstep, ctAlgo, hecMAT, fstrSOLID, fstr_is_contact_active())
       endif
+      is_mat_symmetric = fstr_is_matrixStruct_symmetric(fstrSOLID, hecMESH)
+      call solve_LINEQ_contact_init(hecMESH, hecMAT, is_mat_symmetric)
+    else if( is_released ) then
+      call fstr_mat_con_contact( cstep, ctAlgo, hecMAT, fstrSOLID, fstr_is_contact_active())
       is_mat_symmetric = fstr_is_matrixStruct_symmetric(fstrSOLID, hecMESH)
       call solve_LINEQ_contact_init(hecMESH, hecMAT, is_mat_symmetric)
     endif
