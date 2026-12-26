@@ -1,0 +1,31 @@
+# Hertz contact of an elastic sphere on a flat elastic body with MORTAR=YES (see expected.txt).
+# The contact pressure under a given load is compared with the Hertz solution.
+!VERSION
+ 3
+!SOLUTION, TYPE=STATIC
+!CONTACT_ALGO, TYPE=ALAGRANGE, AUGITER=3
+!WRITE,RESULT
+!WRITE,LOG
+!OUTPUT_RES
+REACTION,ON
+CONTACT_NTRACTION,ON
+!SOLVER,METHOD=CG,PRECOND=1,NSET=0,ITERLOG=NO,TIMELOG=NO
+ 5000, 1
+ 1.0e-10, 1.00, 0.0
+!BOUNDARY, GRPID=1
+ BOTTOM, 3, 3, 0.0
+ XSYM,   1, 1, 0.0
+ YSYM,   2, 2, 0.0
+# P / 4 = 50/3 over the top of 8 x 8
+!DLOAD, GRPID=1
+ TOP, S, 0.2604166667
+!CONTACT, GRPID=1, INTERACTION=FSLID, MORTAR=YES
+ CP1, 0.0
+!MATERIAL, NAME=MAT1
+!ELASTIC
+ 1820.0, 0.3
+!STEP, SUBSTEPS=1, MAXITER=30, CONVERG=1.0E-8
+ BOUNDARY, 1
+ LOAD, 1
+ CONTACT, 1
+!END

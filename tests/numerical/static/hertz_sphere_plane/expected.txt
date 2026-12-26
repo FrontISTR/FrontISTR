@@ -1,0 +1,33 @@
+# Frictionless contact of an elastic sphere on a flat elastic body (MORTAR=YES)
+#   R = 20, E = 1820, nu = 0.3 for both bodies, load P = 200/3
+#   a quarter with the symmetry planes x = 0 and y = 0: the upper body is a cube of the side 8
+#   whose bottom is the sphere (slave), the lower body a cube of the side 8 (master)
+#   P / 4 is applied as a uniform pressure on the top
+#   The sphere starts 0.02 below the point where it touches the flat body, because the upper body
+#   is held in z by the contact alone. The pressure of the exact solution depends only on P.
+#
+# Hertz contact theory (K. L. Johnson, Contact Mechanics, 1985)
+#   1/E* = 2 (1 - nu^2) / E,           E* = 1000
+#   a  = (3 P R / (4 E*))^(1/3)        = 1.0       radius of the contact area
+#   p0 = 3 P / (2 pi a^2) = 100 / pi   = 31.831    largest pressure, at the centre
+#
+# Compared values
+#   The largest contact traction of the slave nodes with p0.
+#   The contact traction at the distance 1.2 a from the centre with 0.
+#   The sum of the reactions with P / 4. With P given, P = (2/3) pi a^2 p0 of the Hertz
+#   pressure ties a to p0: an error of 3 % in p0 is one of 1.5 % in a.
+#
+# Tolerances
+#   3 % of p0    The traction of a node is the average of the pressure over the faces around it,
+#                weighted by the shape function. At the centre it is lower than p0 by 1.8 % for 342
+#                and 1.5 % for 362 (h = 0.3 a), and by 0.4 % for 361 (h = 0.15 a). The rest is
+#                for the meshes, which do not match on the interface. The sides of the bodies,
+#                8 a, matter by less than 0.5 %.
+#   1.0          3 % of p0. The faces of 342 and 362 around the node at 1.2 a start at 0.9 a,
+#                so they carry the pressure of the edge of the contact area.
+#   0.01 %       The equilibrium, within the convergence of the iterations.
+#
+# variant  step  item                 at                 reference  tolerance
+*          1     CONTACT_NTRACTION.3  max                31.831     3%
+*          1     CONTACT_NTRACTION.3  1.2,0,0.01603246   0.0        1.0
+*          1     REACTION_FORCE.3     sum                16.66667   0.01%
