@@ -22,7 +22,6 @@ contains
     hecMAT%Rarray= 0.d0
 
     hecMAT%Iarray(1)= 100
-    hecMAT%Iarray(6)=  10
 
     hecMAT%Rarray(1)= 1.d-8
     hecMAT%Rarray(2)= 1.d0

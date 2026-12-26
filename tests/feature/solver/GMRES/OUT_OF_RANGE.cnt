@@ -1,0 +1,21 @@
+!!
+!! Control File for FSTR solver
+!!
+!! Checks that 0 for NREST and NCOLOR_IN is taken as their defaults. If they are
+!! used as they are, GMRES has no iteration to do and never ends, and the SSOR
+!! preconditioner divides by zero with 2 threads or more. OUT_OF_RANGE.chk looks
+!! for the restart after the default number of iterations.
+!! Reference: agrees with solver/CG/SSOR, which solves the same model.
+!!
+!BOUNDARY
+  FIX, 1, 3,   0.0
+!CLOAD
+  CL1,    3,  -1.0
+!!
+!! SOLVER CONTROL
+!!
+!SOLVER,METHOD=GMRES,PRECOND=1,ITERLOG=YES,TIMELOG=YES
+ 10000, 1, 0, 0
+ 1.0e-8, 1.0, 1.0
+!WRITE,RESULT
+!END

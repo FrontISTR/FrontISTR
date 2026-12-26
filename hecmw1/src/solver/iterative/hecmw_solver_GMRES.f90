@@ -42,11 +42,12 @@ contains
 
     real(kind=kreal), dimension(:,:),  allocatable :: WW
 
-    integer(kind=kint ) :: MAXIT, NREST
+    integer(kind=kint ) :: MAXIT, NREST, NDIR
+    integer(kind=kint), parameter :: NREST_DEFAULT = 40
 
     real   (kind=kreal) :: TOL
 
-    real   (kind=kreal), dimension(:),   allocatable :: SS
+    real   (kind=kreal), dimension(:),   allocatable :: S, SS, Y
     real   (kind=kreal), dimension(:,:), allocatable :: H
 
     integer(kind=kint ) :: CS, SN
@@ -65,10 +66,8 @@ contains
     integer(kind=kint), parameter :: R  = 1
     integer(kind=kint), parameter :: ZP = R + 1
     integer(kind=kint), parameter :: ZQ = R + 2
-    integer(kind=kint), parameter :: S  = R + 3
-    integer(kind=kint), parameter :: W  = S + 1
-    integer(kind=kint), parameter :: Y  = W
-    integer(kind=kint), parameter :: AV = Y  + 1
+    integer(kind=kint), parameter :: W  = R + 3
+    integer(kind=kint), parameter :: AV = W  + 1
     integer(kind=kint), parameter :: V  = AV + 1
 
     call hecmw_barrier(hecMESH)
@@ -88,16 +87,21 @@ contains
     MAXIT  = hecmw_mat_get_iter( hecMAT )
     TOL   = hecmw_mat_get_resid( hecMAT )
     NREST  = hecmw_mat_get_nrest( hecMAT )
+    if (NREST <= 0) NREST = NREST_DEFAULT
     ESTCOND = hecmw_mat_get_estcond( hecMAT )
 
-    if (NREST >= NDOF*NP-1) NREST = NDOF*NP-2
+    !C-- No more directions than the unknowns of the whole system are needed. The limit is taken over all
+    !C-- ranks, since the loop below has to run the same number of times on each of them
+    NDIR = min(NREST, NNDOF)
+    call hecmw_allreduce_I1(hecMESH, NDIR, hecmw_sum)
+    NREST = min(NREST, NDIR)
 
     error= 0
-    NRK= NREST + 7
+    NRK= NREST + 6
 
     allocate (H (NRK,NRK))
     allocate (WW(NDOF*NP,NRK))
-    allocate (SS(NRK))
+    allocate (S(NRK), SS(NRK), Y(NRK))
 
     COMMtime= 0.d0
     COMPtime= 0.d0
@@ -196,8 +200,8 @@ contains
       !C | {s}= |r|{e1} |
       !C +--------------+
       !C===
-      call hecmw_scale_R(NNDOF, ZERO, WW(:,S))
-      WW(1 ,S) = RNORM
+      S(:) = ZERO
+      S(1) = RNORM
       !C===
 
       !C************************************************ GMRES(m) restart
@@ -280,11 +284,11 @@ contains
         H (I+1,I)= VCS*H(I+1,I) - VSN*H(I  ,I)
         H (I  ,I)= DTEMP
 
-        DTEMP    = VCS*WW(I  ,S) + VSN*WW(I+1,S)
-        WW(I+1,S)= VCS*WW(I+1,S) - VSN*WW(I  ,S)
-        WW(I  ,S)= DTEMP
+        DTEMP    = VCS*S(I  ) + VSN*S(I+1)
+        S (I+1)  = VCS*S(I+1) - VSN*S(I  )
+        S (I  )  = DTEMP
 
-        RESID = dabs ( WW(I+1,S))/dsqrt(BNRM2)
+        RESID = dabs ( S(I+1))/dsqrt(BNRM2)
 
         if (my_rank.eq.0 .and. ITERlog.eq.1)                              &
           &    write (*, '(2i8, 1pe16.6)') iter,I+1, RESID
@@ -317,15 +321,15 @@ contains
 
       !C-- [H]{y}= {s_tld}
       do ik= 1, IROW
-        SS(ik)= WW(ik,S)
+        SS(ik)= S(ik)
       enddo
-      WW(IROW,Y)= SS(IROW) / H(IROW,IROW)
+      Y(IROW)= SS(IROW) / H(IROW,IROW)
 
       do kk= IROW-1, 1, -1
         do jj= IROW, kk+1, -1
-          SS(kk)= SS(kk) - H(kk,jj)*WW(jj,Y)
+          SS(kk)= SS(kk) - H(kk,jj)*Y(jj)
         enddo
-        WW(kk,Y)= SS(kk) / H(kk,kk)
+        Y(kk)= SS(kk) / H(kk,kk)
       enddo
 
       !C-- {x}= {x} + {y}{V}
@@ -333,7 +337,7 @@ contains
 
       jj= IROW
       do jj= 1, IROW
-        call hecmw_axpy_R(NNDOF, WW(jj,Y), WW(:,V+jj-1), WW(:,AV))
+        call hecmw_axpy_R(NNDOF, Y(jj), WW(:,V+jj-1), WW(:,AV))
       enddo
 
       call hecmw_precond_apply(hecMESH, hecMAT, WW(:,AV), WW(:,ZQ), WW(:,ZP), Tcomm)
@@ -346,8 +350,7 @@ contains
 
       call hecmw_InnerProduct_R(hecMESH, NDOF, WW(:,R), WW(:,R), DNRM2, Tcomm)
 
-      WW(I+1,S)= dsqrt(DNRM2/BNRM2)
-      RESID    = WW( I+1,S )
+      RESID= dsqrt(DNRM2/BNRM2)
 
       if (RESID /= RESID) then  ! RESID is NaN
         error = HECMW_SOLVER_ERROR_DIVERGE_NAN
@@ -374,7 +377,7 @@ contains
     E_TIME = HECMW_WTIME()
     Tcomm = Tcomm + E_TIME - S_TIME
 
-    deallocate (H, WW, SS)
+    deallocate (H, WW, S, SS, Y)
     !call hecmw_precond_clear(hecMAT)
 
     call hecmw_matvec_teardown(hecMAT)

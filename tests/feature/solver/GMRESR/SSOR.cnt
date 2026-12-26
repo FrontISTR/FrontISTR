@@ -3,10 +3,9 @@
 !!
 !! Checks that GMRESR with the SSOR preconditioner gives the correct
 !! solution. NBFGS is left at 0, so the preconditioner is not corrected.
-!! NREST is raised from the default of 10 to 40, the same as in
-!! solver/GMRESR/NBFGS and solver/GMRESREN/SSOR: with a restart every 10
-!! directions, this solve stalls above the tolerance in some parallel
-!! runs.
+!! NREST is 40, the same as in solver/GMRESR/NBFGS and
+!! solver/GMRESREN/SSOR: with a restart every 10 directions, this solve
+!! stalls above the tolerance in some parallel runs.
 !!
 !BOUNDARY
   FIX, 1, 3,   0.0

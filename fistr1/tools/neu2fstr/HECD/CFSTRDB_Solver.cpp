@@ -25,7 +25,7 @@ void CFSTRDB_Solver::Clear() {
   // 2nd line
   nier       = 10000;
   iterPREmax = 2;
-  nrest      = 10;
+  nrest      = 40;
   // 3rd line
   resid       = 1.0e-8;
   fsigma_diag = 1.0;

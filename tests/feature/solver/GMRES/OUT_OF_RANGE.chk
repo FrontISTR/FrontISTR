@@ -1,0 +1,2 @@
+# iteration number, position in the cycle and residual: the second cycle starts at the 41st iteration
+^ +41 +2 +[0-9]

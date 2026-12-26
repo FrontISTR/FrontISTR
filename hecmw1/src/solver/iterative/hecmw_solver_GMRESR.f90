@@ -45,6 +45,7 @@ contains
     real(kind=kreal), dimension(:,:),  allocatable :: u,c,uin,cin,sBFGS,yBFGS
 
     integer(kind=kint ) :: MAXIT, NREST,NBFGS
+    integer(kind=kint), parameter :: NREST_DEFAULT = 20
 
     real   (kind=kreal) :: TOL
 
@@ -73,6 +74,7 @@ contains
     MAXIT  = hecmw_mat_get_iter( hecMAT )
     TOL   = hecmw_mat_get_resid( hecMAT )
     NREST  = hecmw_mat_get_nrest( hecMAT )
+    if (NREST <= 0) NREST = NREST_DEFAULT
     NBFGS  = hecmw_mat_get_nbfgs( hecMAT )
     ESTCOND = hecmw_mat_get_estcond( hecMAT )
 
