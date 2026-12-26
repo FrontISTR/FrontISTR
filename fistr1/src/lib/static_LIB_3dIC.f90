@@ -14,7 +14,66 @@ module m_static_LIB_3dIC
 
   implicit none
 
+  private :: CenterJacobianInv_C3D8IC, Cal_Gderiv_C3D8IC, Add_IncompatibleStiff_C3D8IC
+
 contains
+
+  !> Inverse of the Jacobian at the element center, multiplied by its determinant
+  function CenterJacobianInv_C3D8IC( etype, nn, ecoord ) result( inverse )
+    integer(kind=kint), intent(in) :: etype, nn
+    real(kind=kreal), intent(in)   :: ecoord(3, nn)
+    real(kind=kreal)               :: inverse(3, 3), jacobian(3, 3), det
+
+    call getJacobian( etype, nn, (/ 0.0D0, 0.0D0, 0.0D0 /), ecoord, det, jacobian, inverse )
+    inverse(:, :) = inverse(:, :)*det
+  end function CenterJacobianInv_C3D8IC
+
+  !> Derivative of the shape functions of the nodes and of the three incompatible modes
+  subroutine Cal_Gderiv_C3D8IC( etype, nn, naturalcoord, ecoord, inverse, det, gderiv )
+    integer(kind=kint), intent(in) :: etype            !< element type
+    integer(kind=kint), intent(in) :: nn               !< number of elemental nodes
+    real(kind=kreal), intent(in)   :: naturalcoord(3)
+    real(kind=kreal), intent(in)   :: ecoord(3, nn)    !< nodal coordinates
+    real(kind=kreal), intent(in)   :: inverse(3, 3)    !< from CenterJacobianInv_C3D8IC
+    real(kind=kreal), intent(out)  :: det
+    real(kind=kreal), intent(out)  :: gderiv(nn+3, 3)
+
+    integer(kind=kint) :: i
+
+    call getGlobalDeriv( etype, nn, naturalcoord, ecoord, det, gderiv(1:nn, 1:3) )
+    ! -- Derivative of shape function of incompatible mode --
+    !     [ -2*a   0,   0   ]
+    !     [   0,  -2*b, 0   ]
+    !     [   0,   0,  -2*c ]
+    ! we don't call getShapeDeriv but use above value directly for computation efficiency
+    do i = 1, 3
+      gderiv(nn+i, :) = -2.0D0*naturalcoord(i)*inverse(i, :)/det
+    end do
+  end subroutine Cal_Gderiv_C3D8IC
+
+  !> Add the product of the B matrices of a quadrature point to the rows of the incompatible modes
+  subroutine Add_IncompatibleStiff_C3D8IC( nb, nn, B, DB, wg, stiff_ad, stiff_aa )
+    integer(kind=kint), intent(in)  :: nb              !< number of rows of B
+    integer(kind=kint), intent(in)  :: nn              !< number of elemental nodes
+    real(kind=kreal), intent(in)    :: B(nb, 3*(nn+3))
+    real(kind=kreal), intent(in)    :: DB(nb, 3*(nn+3))
+    real(kind=kreal), intent(in)    :: wg              !< weight of the quadrature point
+    real(kind=kreal), intent(inout) :: stiff_ad(9, 3*nn)
+    real(kind=kreal), intent(inout) :: stiff_aa(9, 9)
+
+    integer(kind=kint) :: i, j
+
+    do j = 1, 3*nn
+      do i = 1, 9
+        stiff_ad(i, j) = stiff_ad(i, j)+dot_product( B(:, 3*nn+i), DB(:, j) )*wg
+      end do
+    end do
+    do j = 1, 9
+      do i = 1, 9
+        stiff_aa(i, j) = stiff_aa(i, j)+dot_product( B(:, 3*nn+i), DB(:, 3*nn+j) )*wg
+      end do
+    end do
+  end subroutine Add_IncompatibleStiff_C3D8IC
 
   !>  CALCULATION STIFF Matrix for C3D8IC ELEMENT
   !----------------------------------------------------------------------*
@@ -48,7 +107,7 @@ contains
     integer(kind=kint), parameter :: ndof = 3
     real(kind=kreal) :: D(6, 6), B(6, ndof*(nn+3))
     real(kind=kreal) :: gderiv(nn+3, 3)
-    real(kind=kreal) :: xj(9, 9), jacobian(3, 3), inverse(3, 3)
+    real(kind=kreal) :: xj(9, 9), inverse(3, 3)
     real(kind=kreal) :: tmpstiff((nn+3)*3, (nn+3)*3), tmpk(nn*3, 9)
     real(kind=kreal) :: det, wg, elem(3, nn)
     integer(kind=kint) :: LX
@@ -69,10 +128,7 @@ contains
     elem(:, :) = ecoord(:, :)
     if( flag == UPDATELAG ) elem(:, :) = ecoord(:, :)+unode(:, 1:nn)
 
-    ! --- Inverse of Jacobian at elemental center
-    naturalcoord(:) = 0.0D0
-    call getJacobian(etype, nn, naturalcoord, elem, det, jacobian, inverse)
-    inverse(:, :)= inverse(:, :)*det
+    inverse(:, :) = CenterJacobianInv_C3D8IC( etype, nn, elem )
     ! ---- We now calculate stiff matrix include incompatible mode
     !    [   Kdd   Kda ]
     !    [   Kad   Kaa ]
@@ -81,22 +137,13 @@ contains
     do LX = 1, NumOfQuadPoints(etype)
 
       call getQuadPoint(etype, LX, naturalCoord)
-      call getGlobalDeriv( etype, nn, naturalcoord, elem, det, gderiv(1:nn, 1:3) )
+      call Cal_Gderiv_C3D8IC( etype, nn, naturalcoord, elem, inverse, det, gderiv )
 
       call Setup_Axes_C3( cdsys_ID, coords, coordsys )
 
       call getShapeFunc( etype, naturalcoord, spfunc )
       temp = dot_product( temperature, spfunc )
       call MatlMatrix( gausses(LX), D3, D, time, tincr, coordsys, temp )
-
-      ! -- Derivative of shape function of incompatible mode --
-      !     [ -2*a   0,   0   ]
-      !     [   0,  -2*b, 0   ]
-      !     [   0,   0,  -2*c ]
-      ! we don't call getShapeDeriv but use above value directly for computation efficiency
-      gderiv(nn+1, :) = -2.0D0*naturalcoord(1)*inverse(1, :)/det
-      gderiv(nn+2, :) = -2.0D0*naturalcoord(2)*inverse(2, :)/det
-      gderiv(nn+3, :) = -2.0D0*naturalcoord(3)*inverse(3, :)/det
 
       wg = getWeight(etype, LX)*det
       call Cal_Bmat_C3( nn+3, gderiv, B )
@@ -159,7 +206,7 @@ contains
     real(kind=kreal)   :: D(6,6), B(6,ndof*(nn+3)), spfunc(nn)
     real(kind=kreal)   :: BN(9,ndof*(nn+3)), DB(6, ndof*(nn+3)), Smat(9, 9), SBN(9, ndof*(nn+3))
     real(kind=kreal)   :: gderiv(nn+3,3), gderiv0(nn+3,3), gdispderiv(3,3), F(3,3), det, det0, WG, ttc, tt0, ttn
-    integer(kind=kint) :: i, j, LX, mtype
+    integer(kind=kint) :: i, LX
     real(kind=kreal)   :: naturalCoord(3), rot(3,3), mat(6,6), EPSTH(6)
     real(kind=kreal)   :: totaldisp(3,nn+3), elem(3,nn), elem1(3,nn), coordsys(3,3)
     real(kind=kreal)   :: dstrain(6)
@@ -167,7 +214,7 @@ contains
     real(kind=kreal)   :: stiff_ad(9, nn*3), stiff_aa(9, 9), qf_a(9)
     real(kind=kreal)   :: xj(9, 9)
     real(kind=kreal)   :: tmpforce(9), tmpdisp(9), tmp_d(nn*3), tmp_a(9)
-    real(kind=kreal)   :: jacobian(3, 3), inverse(3, 3), inverse1(3, 3), inverse0(3, 3), disp0(3, nn+3)
+    real(kind=kreal)   :: inverse(3, 3), inverse1(3, 3), inverse0(3, 3), disp0(3, nn+3)
 
     !---------------------------------------------------------------------
 
@@ -179,10 +226,7 @@ contains
     elem(:, :) = ecoord(:, :)
     if( flag == UPDATELAG ) elem(:, :) = ecoord(:, :)+totaldisp(:, 1:nn)
 
-    ! --- Inverse of Jacobian at elemental center
-    naturalcoord(:) = 0.0D0
-    call getJacobian(etype, nn, naturalcoord, elem, det, jacobian, inverse)
-    inverse(:, :)= inverse(:, :)*det
+    inverse(:, :) = CenterJacobianInv_C3D8IC( etype, nn, elem )
     ! ---- We now calculate stiff matrix include incompatible mode
     !    [   Kdd   Kda ]
     !    [   Kad   Kaa ]
@@ -195,7 +239,7 @@ contains
     do LX = 1, NumOfQuadPoints(etype)
 
       call getQuadPoint(etype, LX, naturalCoord)
-      call getGlobalDeriv( etype, nn, naturalcoord, elem, det, gderiv(1:nn, 1:3) )
+      call Cal_Gderiv_C3D8IC( etype, nn, naturalcoord, elem, inverse, det, gderiv )
 
       call Setup_Axes_C3( cdsys_ID, coords, coordsys )
 
@@ -208,15 +252,6 @@ contains
         D(:, :) = D(:, :)-mat
       endif
 
-      ! -- Derivative of shape function of incompatible mode --
-      !     [ -2*a   0,   0   ]
-      !     [   0,  -2*b, 0   ]
-      !     [   0,   0,  -2*c ]
-      ! we don't call getShapeDeriv but use above value directly for computation efficiency
-      gderiv(nn+1, :) = -2.0D0*naturalcoord(1)*inverse(1, :)/det
-      gderiv(nn+2, :) = -2.0D0*naturalcoord(2)*inverse(2, :)/det
-      gderiv(nn+3, :) = -2.0D0*naturalcoord(3)*inverse(3, :)/det
-
       wg = getWeight(etype, LX)*det
       call Cal_Bmat_C3( nn+3, gderiv, B )
       if( flag == TOTALLAG ) then
@@ -225,34 +260,14 @@ contains
       end if
 
       DB(1:6, 1:(nn+3)*ndof) = matmul( D, B(1:6, 1:(nn+3)*ndof) )
-      do j=1,nn*ndof 
-        do i=1,3*ndof
-          stiff_ad(i, j) = stiff_ad(i, j)+dot_product( B(:, nn*ndof+i), DB(:, j) )*wg
-        enddo
-      enddo
-
-      do j=1,3*ndof 
-        do i=1,3*ndof
-          stiff_aa(i, j) = stiff_aa(i, j)+dot_product( B(:, nn*ndof+i), DB(:, nn*ndof+j) )*wg
-        enddo
-      enddo
+      call Add_IncompatibleStiff_C3D8IC( 6, nn, B, DB, wg, stiff_ad, stiff_aa )
 
       ! calculate the stress matrix ( TOTAL LAGRANGE METHOD )
       if( flag == TOTALLAG .OR. flag == UPDATELAG ) then
         call Cal_BNmat_C3( nn+3, gderiv, BN )
         call Cal_Smat_C3( gausses(LX)%stress, Smat )
         SBN(1:9, 1:(nn+3)*ndof) = matmul( Smat(1:9, 1:9), BN(1:9, 1:(nn+3)*ndof) )
-
-        do j=1,nn*ndof 
-          do i=1,3*ndof
-            stiff_ad(i, j) = stiff_ad(i, j)+dot_product( BN(:, nn*ndof+i), SBN(:, j) )*wg
-          enddo
-        enddo
-        do j=1,3*ndof 
-          do i=1,3*ndof
-            stiff_aa(i, j) = stiff_aa(i, j)+dot_product( BN(:, nn*ndof+i), SBN(:, nn*ndof+j) )*wg
-          enddo
-        enddo
+        call Add_IncompatibleStiff_C3D8IC( 9, nn, BN, SBN, wg, stiff_ad, stiff_aa )
       end if
 
       ! residual of the incompatible dof at the last state, which a non-uniform eigenstrain leaves
@@ -307,15 +322,10 @@ contains
       totaldisp(:,nn+1:nn+3) = aux(:,1:3)
     end if
 
-    ! --- Inverse of Jacobian at elemental center
-    naturalcoord(:) = 0.0D0
-    call getJacobian(etype, nn, naturalcoord, elem, det, jacobian, inverse)
-    inverse(:, :)= inverse(:, :)*det
+    inverse(:, :) = CenterJacobianInv_C3D8IC( etype, nn, elem )
     if( flag == UPDATELAG ) then
-      call getJacobian(etype, nn, naturalcoord, elem1, det, jacobian, inverse1)
-      inverse1(:, :)= inverse1(:, :)*det
-      call getJacobian(etype, nn, naturalcoord, ecoord, det, jacobian, inverse0)
-      inverse0(:, :)= inverse0(:, :)*det !for deformation gradient F
+      inverse1(:, :) = CenterJacobianInv_C3D8IC( etype, nn, elem1 )
+      inverse0(:, :) = CenterJacobianInv_C3D8IC( etype, nn, ecoord )  ! for deformation gradient F
       ! displacement and incompatible dof from the initial configuration, for F
       disp0(:, 1:nn) = u(:, :)+du(:, :)
       disp0(:, nn+1:nn+3) = matmul( CenterDefGrad_C3D8IC( etype, nn, ecoord, disp0(:, 1:nn) ), &
@@ -324,10 +334,8 @@ contains
 
     do LX = 1, NumOfQuadPoints(etype)
 
-      mtype = gausses(LX)%pMaterial%mtype
-
       call getQuadPoint( etype, LX, naturalCoord(:) )
-      call getGlobalDeriv(etype, nn, naturalcoord, elem, det, gderiv)
+      call Cal_Gderiv_C3D8IC( etype, nn, naturalcoord, elem, inverse, det, gderiv )
 
       call Setup_Axes_C3( cdsys_ID, coords, coordsys )
 
@@ -343,23 +351,11 @@ contains
       ttn = dot_product(TN, spfunc)
       call Cal_Thermal_expansion_C3( tt0, ttc, reftemp, gausses(LX)%pMaterial, coordsys, matlaniso, EPSTH )
 
-      ! -- Derivative of shape function of incompatible mode --
-      !     [ -2*a   0,   0   ]
-      !     [   0,  -2*b, 0   ]
-      !     [   0,   0,  -2*c ]
-      ! we don't call getShapeDeriv but use above value directly for computation efficiency
-      gderiv(nn+1, :) = -2.0D0*naturalcoord(1)*inverse(1, :)/det
-      gderiv(nn+2, :) = -2.0D0*naturalcoord(2)*inverse(2, :)/det
-      gderiv(nn+3, :) = -2.0D0*naturalcoord(3)*inverse(3, :)/det
-
       ! Update strain
       gdispderiv(1:ndof, 1:ndof) = matmul( totaldisp(1:ndof, 1:nn+3), gderiv(1:nn+3, 1:ndof) )
       call Cal_Strain_C3( flag, gdispderiv, EPSTH, gausses(LX), dstrain, rot, F )
       if( flag == UPDATELAG ) then
-        call getGlobalDeriv(etype, nn, naturalcoord, ecoord, det0, gderiv0)
-        gderiv0(nn+1, :) = -2.0D0*naturalcoord(1)*inverse0(1, :)/det0
-        gderiv0(nn+2, :) = -2.0D0*naturalcoord(2)*inverse0(2, :)/det0
-        gderiv0(nn+3, :) = -2.0D0*naturalcoord(3)*inverse0(3, :)/det0
+        call Cal_Gderiv_C3D8IC( etype, nn, naturalcoord, ecoord, inverse0, det0, gderiv0 )
         F(1:3,1:3) = F(1:3,1:3) + matmul( disp0(1:ndof, 1:nn+3), gderiv0(1:nn+3, 1:ndof) )
       end if
 
@@ -369,35 +365,14 @@ contains
       ! ========================================================
       ! calculate the internal force ( equivalent nodal force )
       ! ========================================================
-      if( flag == UPDATELAG ) then
-        call getGlobalDeriv(etype, nn, naturalcoord, elem1, det, gderiv(1:nn,1:3))
-
-        ! -- Derivative of shape function of incompatible mode --
-        !     [ -2*a   0,   0   ]
-        !     [   0,  -2*b, 0   ]
-        !     [   0,   0,  -2*c ]
-        ! we don't call getShapeDeriv but use above value directly for computation efficiency
-        gderiv(nn+1, :) = -2.0D0*naturalcoord(1)*inverse1(1, :)/det
-        gderiv(nn+2, :) = -2.0D0*naturalcoord(2)*inverse1(2, :)/det
-        gderiv(nn+3, :) = -2.0D0*naturalcoord(3)*inverse1(3, :)/det
-      end if
+      if( flag == UPDATELAG ) call Cal_Gderiv_C3D8IC( etype, nn, naturalcoord, elem1, inverse1, det, gderiv )
       call Cal_Bmat_C3( nn+3, gderiv, B )
       if( flag == TOTALLAG ) call Add_Bmat_TL_C3( nn+3, gderiv, gdispderiv, B )
 
       WG=getWeight( etype, LX )*DET
 
       DB(1:6, 1:(nn+3)*ndof) = matmul( D, B(1:6, 1:(nn+3)*ndof) )
-      
-      do j=1,nn*ndof 
-        do i=1,3*ndof
-          stiff_ad(i, j) = stiff_ad(i, j)+dot_product( B(:, nn*ndof+i), DB(:, j) )*wg
-        enddo
-      enddo
-      do j=1,3*ndof 
-        do i=1,3*ndof
-          stiff_aa(i, j) = stiff_aa(i, j)+dot_product( B(:, nn*ndof+i), DB(:, nn*ndof+j) )*wg
-        enddo
-      enddo
+      call Add_IncompatibleStiff_C3D8IC( 6, nn, B, DB, wg, stiff_ad, stiff_aa )
 
       ! calculate the Internal Force
       qf(1:nn*ndof)                                                          &
@@ -475,7 +450,7 @@ contains
     integer(kind=kint) :: i, j, IC
     real(kind=kreal) :: EPSTH(6), SGM(6), H(nn), coordsys(3, 3), xj(9, 9)
     real(kind=kreal) :: naturalcoord(3), gderiv(nn+3, 3)
-    real(kind=kreal) :: jacobian(3, 3),inverse(3, 3)
+    real(kind=kreal) :: inverse(3, 3)
     real(kind=kreal) :: stiff_da(nn*3, 3*3), stiff_aa(3*3, 3*3)
     real(kind=kreal) :: VECT_a(3*3)
     real(kind=kreal) :: icdisp(9)
@@ -492,10 +467,7 @@ contains
     ecoord(2, :) = YY(:)
     ecoord(3, :) = ZZ(:)
     ! ---- Calculate enhanced displacement at first
-    ! --- Inverse of Jacobian at elemental center
-    naturalcoord(:) = 0.0D0
-    call getJacobian(etype, nn, naturalcoord, ecoord, det, jacobian, inverse)
-    inverse(:, :) = inverse(:, :)*det
+    inverse(:, :) = CenterJacobianInv_C3D8IC( etype, nn, ecoord )
     ! ---- We now calculate stiff matrix include incompatible mode
     !    [   Kdd   Kda ]
     !    [   Kad   Kaa ]
@@ -507,7 +479,7 @@ contains
     do IC = 1, NumOfQuadPoints(etype)
 
       call getQuadPoint(etype, IC, naturalCoord)
-      call getGlobalDeriv( etype, nn, naturalcoord, ecoord, det, gderiv(1:nn, 1:3) )
+      call Cal_Gderiv_C3D8IC( etype, nn, naturalcoord, ecoord, inverse, det, gderiv )
 
       call Setup_Axes_C3( cdsys_ID, coords, coordsys )
 
@@ -515,15 +487,6 @@ contains
       TEMPC = dot_product( H(1:nn), TT(1:nn) )
       TEMP0 = dot_product( H(1:nn), T0(1:nn) )
       call MatlMatrix( gausses(IC), D3, D, 1.d0, 1.0D0, coordsys, TEMPC )
-
-      ! -- Derivative of shape function of incompatible mode --
-      !     [ -2*a   0,   0   ]
-      !     [   0,  -2*b, 0   ]
-      !     [   0,   0,  -2*c ]
-      ! we don't call getShapeDeriv but use above value directly for computation efficiency
-      gderiv(nn+1, :) = -2.0D0*naturalcoord(1)*inverse(1, :)/det
-      gderiv(nn+2, :) = -2.0D0*naturalcoord(2)*inverse(2, :)/det
-      gderiv(nn+3, :) = -2.0D0*naturalcoord(3)*inverse(3, :)/det
 
       wg = getWeight(etype, IC)*det
       call Cal_Bmat_C3( nn+3, gderiv, B )

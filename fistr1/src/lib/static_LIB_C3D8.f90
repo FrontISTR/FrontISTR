@@ -11,15 +11,13 @@ module m_static_LIB_C3D8
 
   implicit none
 
-  private :: Cal_Bmat_C3D8Bbar
-
 contains
 
-  !> B matrix of the linear strain, whose dilatational part is that of the element center
+  !> B matrix of the linear strain, whose dilatational part is replaced
   subroutine Cal_Bmat_C3D8Bbar( nn, gderiv, Bbar, B )
     integer(kind=kint), intent(in) :: nn             !< number of elemental nodes
     real(kind=kreal), intent(in)   :: gderiv(nn, 3)  !< derivative of the shape functions
-    real(kind=kreal), intent(in)   :: Bbar(nn, 3)    !< derivative of the shape functions at the element center
+    real(kind=kreal), intent(in)   :: Bbar(nn, 3)    !< derivative of the shape functions for the dilatational part
     real(kind=kreal), intent(out)  :: B(6, 3*nn)
 
     integer(kind=kint) :: j

@@ -10,7 +10,37 @@ module m_static_LIB_3d_up
 
   implicit none
 
+  private :: Add_PressureStiff_C3_up
+
 contains
+
+  !> Add the matrices of the pressure of a quadrature point, [ Kup ] and [ Kpp ]
+  subroutine Add_PressureStiff_C3_up( nn, nn_p, b, d2, alpha_inv, spfunc_p, wg, stiff_up, stiff_pp )
+    integer(kind=kint), intent(in)  :: nn              !< number of elemental nodes
+    integer(kind=kint), intent(in)  :: nn_p            !< number of elemental pressure nodes
+    real(kind=kreal), intent(in)    :: b(6, 3*nn)
+    real(kind=kreal), intent(in)    :: d2(6)           !< derivative of the stress by the pressure
+    real(kind=kreal), intent(in)    :: alpha_inv       !< inverse of the bulk modulus
+    real(kind=kreal), intent(in)    :: spfunc_p(nn_p)  !< shape functions of the pressure
+    real(kind=kreal), intent(in)    :: wg              !< weight of the quadrature point
+    real(kind=kreal), intent(inout) :: stiff_up(3*nn, nn_p)
+    real(kind=kreal), intent(inout) :: stiff_pp(nn_p, nn_p)
+
+    integer(kind=kint) :: isize, na_p, nb_p
+    real(kind=kreal)   :: bd2(3*nn)
+
+    do isize = 1, 3*nn
+      bd2(isize) = dot_product( b(:, isize), d2(:) )
+    end do
+    do nb_p = 1, nn_p
+      do isize = 1, 3*nn
+        stiff_up(isize, nb_p) = stiff_up(isize, nb_p)+wg*bd2(isize)*spfunc_p(nb_p)
+      end do
+      do na_p = 1, nn_p
+        stiff_pp(na_p, nb_p) = stiff_pp(na_p, nb_p)-wg*alpha_inv*spfunc_p(na_p)*spfunc_p(nb_p)
+      end do
+    end do
+  end subroutine Add_PressureStiff_C3_up
 
   !>  This subroutine calculate stiff matrix of u-p mixed solid elements
   subroutine STF_C3_up                                        &
@@ -42,7 +72,6 @@ contains
     integer(kind=kint) :: lx
     real(kind=kreal) :: naturalcoord(3), coordsys(3, 3)
     real(kind=kreal) :: gdispderiv(3, 3), elem(3, nn)
-    integer(kind=kint) :: na_p, nb_p
     integer(kind=kint) :: isize, jsize
     real(kind=kreal) :: stiff_up(3*nn, nn_p)
     real(kind=kreal) :: stiff_pp(nn_p, nn_p), stiff_pp_inv(nn_p, nn_p)
@@ -51,7 +80,6 @@ contains
     real(kind=kreal) :: alpha_inv
     real(kind=kreal) :: g
     real(kind=kreal) :: d2(6)
-    real(kind=kreal) :: bd2(3*nn)
     real(kind=kreal) :: spfunc_p(nn_p)
 
     stiff(:, :) = 0.0D0
@@ -93,26 +121,9 @@ contains
         call Add_Bmat_TL_C3( nn, gderiv, gdispderiv, b )
       end if
 
-      ! [ Kuu ] matrix
+      ! [ Kuu ], [ Kup ] and [ Kpp ] matrices
       call Add_Stiff_C3( flag, nn, gderiv, b, d, gausses(lx)%stress, wg, stiff )
-
-      do isize = 1, 3*nn
-        bd2(isize) = dot_product( b(:, isize), d2(:) )
-      end do
-
-      ! [ Kup ] matrix
-      do nb_p = 1, nn_p
-        do isize = 1, 3*nn
-          stiff_up(isize, nb_p) = stiff_up(isize, nb_p)+wg*bd2(isize)*spfunc_p(nb_p)
-        end do
-      end do
-
-      ! [ Kpp ] matrix
-      do nb_p = 1, nn_p
-        do na_p = 1, nn_p
-          stiff_pp(na_p, nb_p) = stiff_pp(na_p, nb_p)-wg*alpha_inv*spfunc_p(na_p)*spfunc_p(nb_p)
-        end do
-      end do
+      call Add_PressureStiff_C3_up( nn, nn_p, b, d2, alpha_inv, spfunc_p, wg, stiff_up, stiff_pp )
 
     end do ! gauss loop
 
@@ -183,7 +194,7 @@ contains
     integer(kind=kint), parameter :: ndof = 3
     real(kind=kreal) :: d(6, 6), b(6, ndof*nn)
     real(kind=kreal) :: gderiv(nn, 3), gderiv0(nn, 3), gdispderiv(3, 3), F(3, 3), det, det0, wg
-    integer(kind=kint) :: i, lx, mtype
+    integer(kind=kint) :: i, lx
     real(kind=kreal) :: naturalcoord(3), rot(3, 3), spfunc(nn), coordsys(3, 3)
     real(kind=kreal) :: totaldisp(3, nn), elem(3, nn), elem1(3, nn)
     real(kind=kreal) :: dstrain(6), dstress(6), stress_dev(6)
@@ -191,7 +202,7 @@ contains
     real(kind=kreal) :: ttc, tt0, outa(1), ina(1), epsth(6)
     logical :: ierr
     integer(kind=kint) :: nb
-    integer(kind=kint) :: na_p, nb_p
+    integer(kind=kint) :: na_p
     integer(kind=kint) :: isize, jsize
     real(kind=kreal) :: totallambda(nn_p)
     real(kind=kreal) :: stiff_up(3*nn, nn_p)
@@ -203,7 +214,6 @@ contains
     real(kind=kreal) :: qf_p(nn_p)
     real(kind=kreal) :: stiff_up_ddu(nn_p)
     real(kind=kreal) :: d2(6)
-    real(kind=kreal) :: bd2(3*nn)
     real(kind=kreal) :: lambda_lx
     real(kind=kreal) :: spfunc_p(nn_p)
 
@@ -244,23 +254,12 @@ contains
         lambda_lx = lambda_lx+spfunc_p(na_p)*lambda(na_p)
       end do
 
-      mtype = gausses(lx)%pMaterial%mtype
-
       wg = getWeight( etype, lx )*det
-
-      epsth = 0.0D0
 
       if( present( tt ) .and. present( t0 ) ) then
         call getShapeFunc( etype, naturalcoord, spfunc )
         ttc = dot_product( tt, spfunc )
-        tt0 = dot_product( t0, spfunc )
         call MatlMatrix_up( gausses(lx), D3, d, d2, alpha_inv, g, time, tincr, coordsys, ttc )
-        if( ( iter <= 1 ) .or. ( flag == TOTALLAG ) ) then
-          ina(1) = ttc
-          call fetch_TableData( MC_THERMOEXP, gausses(lx)%pMaterial%dict, outa, ierr, ina )
-          if( ierr ) outa(1) = gausses(lx)%pMaterial%variables(M_EXPANSION)
-          epsth(1:3) = outa(1)*( ttc-tt0 )
-        end if
       else
         call MatlMatrix_up( gausses(lx), D3, d, d2, alpha_inv, g, time, tincr, coordsys )
       end if
@@ -268,23 +267,7 @@ contains
       call Cal_Bmat_C3( nn, gderiv, b )
       if( flag == TOTALLAG ) call Add_Bmat_TL_C3( nn, gderiv, gdispderiv, b )
 
-      do isize = 1, 3*nn
-        bd2(isize) = dot_product( b(:, isize), d2 )
-      end do
-
-      ! [ Kup ] matrix
-      do nb_p = 1, nn_p
-        do isize = 1, 3*nn
-          stiff_up(isize, nb_p) = stiff_up(isize, nb_p)+wg*bd2(isize)*spfunc_p(nb_p)
-        end do
-      end do
-
-      ! [ Kpp ] matrix
-      do nb_p = 1, nn_p
-        do na_p = 1, nn_p
-          stiff_pp(na_p, nb_p) = stiff_pp(na_p, nb_p)-wg*alpha_inv*spfunc_p(na_p)*spfunc_p(nb_p)
-        end do
-      end do
+      call Add_PressureStiff_C3_up( nn, nn_p, b, d2, alpha_inv, spfunc_p, wg, stiff_up, stiff_pp )
 
       qf_p(1:nn_p) = qf_p(1:nn_p)+wg*spfunc_p(1:nn_p)*( g-alpha_inv*lambda_lx )
 
@@ -356,8 +339,6 @@ contains
         lambda_lx = lambda_lx+spfunc_p(na_p)*totallambda(na_p)
       end do
 
-      mtype = gausses(lx)%pMaterial%mtype
-
       wg = getWeight( etype, lx )*det
 
       epsth = 0.0D0
@@ -414,23 +395,7 @@ contains
       call Cal_Bmat_C3( nn, gderiv, b )
       if( flag == TOTALLAG ) call Add_Bmat_TL_C3( nn, gderiv, gdispderiv, b )
 
-      do isize = 1, 3*nn
-        bd2(isize) = dot_product( b(:, isize), d2 )
-      end do
-
-      ! [ Kup ] matrix
-      do nb_p = 1, nn_p
-        do isize = 1, 3*nn
-          stiff_up(isize, nb_p) = stiff_up(isize, nb_p)+wg*bd2(isize)*spfunc_p(nb_p)
-        end do
-      end do
-
-      ! [ Kpp ] matrix
-      do nb_p = 1, nn_p
-        do na_p = 1, nn_p
-          stiff_pp(na_p, nb_p) = stiff_pp(na_p, nb_p)-wg*alpha_inv*spfunc_p(na_p)*spfunc_p(nb_p)
-        end do
-      end do
+      call Add_PressureStiff_C3_up( nn, nn_p, b, d2, alpha_inv, spfunc_p, wg, stiff_up, stiff_pp )
 
       ! calculate the Internal Force
       qf(1:3*nn) = qf(1:3*nn)+wg*matmul( gausses(lx)%stress(1:6), b(1:6, 1:3*nn) )
