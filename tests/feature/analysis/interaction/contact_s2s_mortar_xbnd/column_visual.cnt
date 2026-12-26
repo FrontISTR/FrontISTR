@@ -1,0 +1,52 @@
+###################################################################################
+##### The columns of column_absolute.cnt under the uniform pressure p = 1.0. The result
+##### file has CONTACT_NTRACTION only, and the visualization of the same step has
+##### CONTACT_NFORCE, the force that the traction is computed from.
+##### Four slave nodes and four master nodes share the load 1.0 of each side equally,
+##### so CONTACT_NFORCE in z is 0.25 or -0.25 at each of them. Its norm of all the nodes
+##### is 0.25*sqrt(8) = 0.707107, which column_visual.vis has. CONTACT_NTRACTION in z is
+##### 1.0 at the slave nodes and -1.0 at the master nodes.
+###################################################################################
+!VERSION
+ 3
+!SOLUTION, TYPE=NLSTATIC
+!CONTACT_ALGO, TYPE=ALAGRANGE, AUGITER=1
+!WRITE,RESULT
+!WRITE,VISUAL
+!WRITE,LOG
+!OUTPUT_RES
+DISP,ON
+NSTRESS,OFF
+NMISES,OFF
+CONTACT_NTRACTION,ON
+!OUTPUT_VIS
+DISP,ON
+NSTRESS,OFF
+NMISES,OFF
+CONTACT_NFORCE,ON
+!SOLVER,METHOD=CG,PRECOND=1,NSET=0,ITERLOG=NO,TIMELOG=NO
+ 5000, 1
+ 1.0e-10, 1.00, 0.0
+!BOUNDARY, GRPID=1
+ BOTTOM, 3, 3, 0.0
+ XSYM,   1, 1, 0.0
+ YSYM,   2, 2, 0.0
+!DLOAD, GRPID=1
+ TOP, S, 1.0
+!INTERACTION_PROPERTY, NAME=IP1
+!PENALTY, TYPE=ABSOLUTE
+ 2.0E+3, 2.0E+1
+!CONTACT, GRPID=1, INTERACTION=FSLID, MORTAR=YES, INTERACTION_PROPERTY=IP1
+ CP1
+!MATERIAL, NAME=MAT1
+!ELASTIC
+ 1.0E+03, 0.0
+!STEP, SUBSTEPS=1, MAXITER=20, CONVERG=1.0E-8
+ BOUNDARY, 1
+ LOAD, 1
+ CONTACT, 1
+!VISUAL, method=PSR
+!surface_num=1
+!surface 1
+!output_type=COMPLETE_REORDER_AVS
+!END

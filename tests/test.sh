@@ -15,6 +15,8 @@
 #   <name>_precheck.res.0.0 reference result of the element check (ELEMCHECK), compared in the same way
 #   <name>.utable           reference of the table of !WRITE,UTABLE, compared by check_utable
 #   <name>.energy           reference of dyna_energy.txt of a dynamic analysis, compared by check_energy
+#   <name>.vis              norms of the items of the visualization, one "<step> <item> <norm>" per line,
+#                           compared by check_visual
 #   expected.txt            values from outside FrontISTR, compared by compare_expected.pl
 #   <name>.chk              regular expressions that fistr1.log must contain, one per line
 #                             no:<regex>    must not appear
@@ -378,6 +380,52 @@ check_energy () {
   fi
 }
 
+#
+# Compare the visualization with <mesh>.vis, if it exists. The control has to
+# write it by !output_type=COMPLETE_REORDER_AVS, which gives one file of all
+# processes. The order of the nodes in the file depends on the partitioning,
+# so the norm of all values of an item is compared, relative to the reference.
+#
+check_visual () {
+  ref=$ref_dir/${mesh%.*}.vis
+  if [ ! -e $ref ]; then
+    return 0
+  fi
+  while read -r step item norm; do
+    case "$step" in
+      ''|'#'*) continue;;
+    esac
+    vis=$(printf '%s_psf.%04d.inp' $mesh $step)
+    if [ -e $vis ] && awk -v item=$item -v norm=$norm '
+           NR == 1 { head = 2 + $1 + $2; next }
+           NR < head { next }
+           NR == head {
+             n = $1
+             for (i = 1; i <= n; i++) dim[i] = $(i + 1)
+             last = 1
+             next
+           }
+           NR <= head + n {
+             i = NR - head
+             sub(/,.*/, "")
+             if ($0 == item) { first = last + 1; end = last + dim[i] }
+             last += dim[i]
+             next
+           }
+           first { for (i = first; i <= end; i++) s += $i * $i }
+           END {
+             d = sqrt(s) - norm
+             printf "    %s: norm %.6e, expected %.6e\n", item, sqrt(s), norm
+             exit !(first && d <= 1e-4 * norm && -d <= 1e-4 * norm)
+           }' $vis; then
+      echo_success "    visual: success"
+    else
+      echo_err     "    visual: failure ($item in $vis)"
+      : $((errors++))
+    fi
+  done < $ref
+}
+
 check_expected () {
   if [ ! -e $ref_dir/expected.txt ]; then
     return 0
@@ -396,6 +444,7 @@ check_all_results () {
   check_result $res
   check_utable
   check_energy
+  check_visual
   check_expected
 
   #

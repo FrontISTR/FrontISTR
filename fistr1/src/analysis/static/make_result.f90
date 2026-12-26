@@ -2111,8 +2111,9 @@ contains
       enddo
     endif
 
-    ! --- CONTACT NORMAL FORCE @node
-    if( fstrSOLID%output_ctrl(phase)%outinfo%on(30) .and. associated(fstrSOLID%CONT_NFORCE) ) then
+    ! --- CONTACT NORMAL FORCE @node, also used by CONTACT NORMAL TRACTION
+    if( ( fstrSOLID%output_ctrl(phase)%outinfo%on(30) .or. fstrSOLID%output_ctrl(phase)%outinfo%on(36) ) &
+      & .and. associated(fstrSOLID%CONT_NFORCE) ) then
       if( .not. updated(1) ) then
         ! Explicit dynamic has no Lagrange matrix, so the solver cannot fill CONT_NFORCE
         ! via fstr_calc_contact_output_force. Build it here from the stored contact
@@ -2161,9 +2162,6 @@ contains
 
     ! --- CONTACT NORMAL TRACTION @node
     if( fstrSOLID%output_ctrl(phase)%outinfo%on(36) .and. associated(fstrSOLID%CONT_NTRAC) ) then
-      if( paraContactFlag .and. .not. updated(6)) then
-        if( .not. updated(1)) call fstr_setup_parancon_contactvalue(hecMESH,ndof,fstrSOLID%CONT_NFORCE,1)
-      end if
       call calc_contact_traction( hecMESH, fstrSOLID, fstrSOLID%CONT_NFORCE, fstrSOLID%CONT_NTRAC )
       if( paraContactFlag ) call fstr_setup_parancon_contactvalue(hecMESH,ndof,fstrSOLID%CONT_NTRAC,1)
       updated(6) = .true.
