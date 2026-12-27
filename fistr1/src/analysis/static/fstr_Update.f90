@@ -24,7 +24,7 @@ contains
   !>       \f$ \sigma_{n+1}^{(k)} = \sigma_{n+1}^{(k-1)} + \delta \sigma^{(k)} \f$
   !>    -# Update internal (equivalent nodal) force  \f$ Q_{n+1}^{(k-1)} ( u_{n+1}^{(k-1)} ) \f$
   !> \endif
-  subroutine fstr_UpdateNewton ( hecMESH, hecMAT, fstrSOLID, fstrPARAM, time, tincr,iter, strainEnergy)
+  subroutine fstr_UpdateNewton ( hecMESH, hecMAT, fstrSOLID, fstrPARAM, time, tincr,iter)
     !=====================================================================*
     use m_static_lib
     use m_elemact
@@ -51,10 +51,9 @@ contains
     real(kind=kreal)   :: tt(fstrSOLID%max_ncon), tt0(fstrSOLID%max_ncon), ttn(fstrSOLID%max_ncon)
     real(kind=kreal)   :: qf(fstrSOLID%max_ncon*6), coords(3, 3)
     integer            :: isect, ihead, cdsys_ID
-    integer            :: ndim, initt
+    integer            :: initt
 
-    real(kind=kreal), optional :: strainEnergy
-    real(kind=kreal) :: tmp, lambda(1), ddlambda(1)
+    real(kind=kreal) :: lambda(1), ddlambda(1)
     real(kind=kreal)   :: ddaux(3,3)
     real(kind=kreal), allocatable :: patch_energy(:)
 
@@ -100,10 +99,10 @@ contains
         !$omp&  private(icel,iiS,j,nn,nodLOCAL,i,ecoord,ddu,du,total_disp,triad_tri,triad_cur, &
         !$omp&  triad_ref, &
         !$omp&  shell_drill, &
-        !$omp&  cdsys_ID,coords,thick,qf,isect,ihead,tmp,ndim,ddaux, &
+        !$omp&  cdsys_ID,coords,thick,qf,isect,ihead,ddaux, &
         !$omp&  lambda,ddlambda), &
         !$omp&  shared(iS,iE,hecMESH,fstrSOLID,ndof,hecMAT,ic_type,fstrPARAM, &
-        !$omp&         strainEnergy,patch_energy,iter,time,tincr,initt,g_InitialCnd), &
+        !$omp&         patch_energy,iter,time,tincr,initt,g_InitialCnd), &
         !$omp&  firstprivate(tt0,ttn,tt)
       !$omp do
       do icel = is, iE
@@ -292,19 +291,6 @@ contains
             fstrSOLID%QFORCE(ndof*(nodLOCAL(j)-1)+i) = fstrSOLID%QFORCE(ndof*(nodLOCAL(j)-1)+i)+qf(ndof*(j-1)+i)
           enddo
         enddo
-
-        ! ----- calculate strain energy
-        if(present(strainEnergy))then
-          ndim = getSpaceDimension( fstrSOLID%elements(icel)%etype )
-          do j = 1, nn
-            do i = 1, ndim
-              tmp = 0.5d0*( fstrSOLID%elements(icel)%equiForces(ndim*(j-1)+i)+qf(ndim*(j-1)+i) )*ddu(i,j)
-              !$omp atomic
-              strainEnergy = strainEnergy+tmp
-              fstrSOLID%elements(icel)%equiForces(ndim*(j-1)+i) = qf(ndim*(j-1)+i)
-            enddo
-          enddo
-        endif
 
       enddo ! icel
       !$omp end do
@@ -521,7 +507,7 @@ contains
       enddo
     enddo
 
-    do i = 1, hecMESH%n_node
+    do i = 1, hecMESH%n_node*hecMESH%n_dof
       fstrSOLID%QFORCE_bak(i) = fstrSOLID%QFORCE(i)
     end do
 

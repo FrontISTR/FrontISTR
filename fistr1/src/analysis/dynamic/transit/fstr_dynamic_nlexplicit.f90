@@ -360,6 +360,7 @@ contains
     real(kind=kreal), parameter :: PI = 3.14159265358979323846D0
     real(kind=kreal)   :: a1, a2
     real(kind=kreal)   :: b1, b2, b3, a3
+    real(kind=kreal)   :: work
     logical            :: is_changed
 
     !C-- central-difference coefficients (depend only on dt)
@@ -553,10 +554,14 @@ contains
     end do
 
     ! ----- update strain, stress, and internal force
-    call fstr_UpdateNewton( hecMESH, hecMAT, fstrSOLID, fstrPARAM, fstrDYN%t_curr, fstrDYN%t_delta, 0, fstrDYN%strainEnergy )
+    call fstr_UpdateNewton( hecMESH, hecMAT, fstrSOLID, fstrPARAM, fstrDYN%t_curr, fstrDYN%t_delta, 0 )
 
     ! ----- update reaction force at constrained DOFs using converged QFORCE
     call fstr_Update_REACTION_SPC( cstep, hecMESH, fstrSOLID, fstrDYN )
+
+    ! work of the internal force over the increment by the trapezoidal rule; QFORCE_bak is the force at its start
+    call hecmw_innerProduct_R( hecMESH, ndof, 0.5d0*(fstrSOLID%QFORCE+fstrSOLID%QFORCE_bak), fstrSOLID%dunode, work )
+    fstrDYN%strainEnergy = fstrDYN%strainEnergy + work
 
     do j = 1 ,ndof*nnod
       fstrSOLID%unode(j) = fstrSOLID%unode(j) + fstrSOLID%dunode(j)
