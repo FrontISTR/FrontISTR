@@ -22,15 +22,14 @@ module m_solve_LINEQ_mf_contact
   logical, save :: IS_SYMMETRIC = .true.
   !> the saddle-point system as a 1-DOF-block matrix: the numeric stage of DIRECTmf loads
   !> values through uniform NDOF blocks only, and the scalar Lagrange rows cannot join the
-  !> node blocks, so the whole system is expanded to DOF granularity instead
+  !> node blocks, so the whole system is expanded to DOF granularity instead. Its rows are the
+  !> DOFs of the internal nodes, the Lagrange multipliers of this rank, and the DOFs of the
+  !> external nodes, so that the rows this rank owns come first. The external rows hold what
+  !> the contact of this rank adds to the rows of their owners
   type (hecmwST_matrix), save :: mfMAT
-  !> how hecmw_direct_mf_factor identifies the rows of mfMAT
+  !> how hecmw_direct_mf_factor identifies the rows of mfMAT: the DOFs of a node have the id of
+  !> the node, the multipliers have none (0)
   integer(kind=kint), allocatable, save :: ROW_ID(:), ROW_OWNER(:)
-
-  !> refinement defaults of this path; the refinement runs by default because the first
-  !> factorization after a contact activation can leave the residual near 1e-8
-  integer(kind=kint), parameter :: MFC_IR_STEPS = 5
-  real(kind=kreal), parameter :: MFC_IR_TOL = 1.0d-8
 
 contains
 
@@ -54,10 +53,10 @@ contains
     type (hecmwST_matrix), intent(inout) :: hecMAT
     type (hecmwST_ebc), intent(inout) :: hecEBC
     integer(kind=kint), intent(out) :: istat
-    integer(kind=kint) :: ntdf, npndof, mpc_method, iterlog, timelog, irmax, it, i, row, dof
+    integer(kind=kint) :: nndof, npndof, nlag, mpc_method, i
+    type (hecmwST_mf_row) :: row
     character(len=64) :: place
-    real(kind=kreal) :: bnrm, rnrm, rprev, irtol, t1, t2
-    real(kind=kreal), allocatable :: rr(:), dd(:), xp(:)
+    real(kind=kreal), allocatable :: b(:)
     ! the unit hecmw_solve passes to the direct solvers for error messages
     integer(kind=kint), parameter :: imsg = 51
 
@@ -78,86 +77,61 @@ contains
     call hecmw_mat_dump(hecMAT, hecMESH)
 
     if (NEED_ANALYSIS) then
-      call mf_contact_set_profile(hecMAT)
+      call mf_contact_set_profile(hecMESH, hecMAT)
       NEED_ANALYSIS = .false.
     endif
 
     call mf_contact_set_values(hecMAT)
+    nndof = hecMAT%N*hecMAT%NDOF
     npndof = hecMAT%NP*hecMAT%NDOF
-    ntdf = npndof + hecMAT%lagmat%num_lagrange
-    mfMAT%B(1:npndof) = hecMAT%B(1:npndof)
-    do i = 1, hecMAT%lagmat%num_lagrange
-      mfMAT%B(npndof+i) = hecMAT%lagmat%B_lagrange(i)
+    nlag = hecMAT%lagmat%num_lagrange
+    ! the external part of B is, like the external rows, added to the owner's
+    allocate(b(npndof))
+    b(1:npndof) = hecMAT%B(1:npndof)
+    call hecmw_assemble_R(hecMESH, b, hecMAT%NP, hecMAT%NDOF)
+    mfMAT%B(1:nndof) = b(1:nndof)
+    deallocate(b)
+    do i = 1, nlag
+      mfMAT%B(nndof+i) = hecMAT%lagmat%B_lagrange(i)
     enddo
     mfMAT%Iarray(97) = 1
     mfMAT%symmetric = IS_SYMMETRIC
 
-    call hecmw_direct_mf_factor(mfMAT, ROW_ID, ROW_OWNER, imsg, istat, row, dof)
+    call hecmw_direct_mf_factor(mfMAT, ROW_ID, ROW_OWNER, .true., imsg, istat, row)
     if (istat /= 0) then
-      if (row <= npndof) then
-        write(place,'(a,i0,a,i0)') 'node ', hecMESH%global_node_ID((row-1)/hecMAT%NDOF + 1), &
-          ' dof ', mod(row-1, hecMAT%NDOF) + 1
+      if (row%id /= 0) then
+        write(place,'(a,i0,a,i0)') 'node ', row%id, ' dof ', row%place
+        call hecmw_mf_print_no_pivot(imsg, place)
       else
-        write(place,'(a,i0)') 'Lagrange multiplier ', row - npndof
+        write(place,'(a,i0)') 'Lagrange multiplier ', row%place
+        call hecmw_mf_print_no_pivot(imsg, place, row%rank)
       endif
-      call hecmw_mf_print_no_pivot(imsg, place)
       return
     endif
-    call hecmw_direct_mf_solve(mfMAT, imsg, mfMAT%B, mfMAT%X)
+    ! the refinement runs by default because the first factorization after a contact activation
+    ! can leave the residual near 1e-8
+    call hecmw_direct_mf_solve(mfMAT, imsg, .true., mfMAT%B, mfMAT%X)
 
-    ! refine on the saddle-point system itself: the refinement of hecmw_solve_direct_mf measures
-    ! its norms through the mesh, which does not cover the Lagrange rows
-    irmax = hecMAT%Iarray(44)
-    if (irmax == 0) irmax = MFC_IR_STEPS
-    if (irmax > 0) then
-      iterlog = hecmw_mat_get_iterlog(hecMAT)
-      timelog = hecmw_mat_get_timelog(hecMAT)
-      irtol = hecMAT%Rarray(42)
-      if (.not. (irtol > 0.0d0)) irtol = MFC_IR_TOL
-      allocate(rr(ntdf), dd(ntdf), xp(ntdf))
-      bnrm = sqrt(dot_product(mfMAT%B(1:ntdf), mfMAT%B(1:ntdf)))
-      t1 = hecmw_wtime()
-      rprev = huge(rprev)
-      do it = 1, irmax
-        call mf_contact_resid(ntdf, mfMAT%X, mfMAT%B, rr)
-        rnrm = sqrt(dot_product(rr(1:ntdf), rr(1:ntdf))) / max(bnrm, tiny(bnrm))
-        if (iterlog > 0) write(*,'(a,i0,a,1pe11.4)') '[DIRECTmf]: refinement ', it - 1, ': residual = ', rnrm
-        if (rnrm <= irtol) exit
-        ! a step that grew the residual would hand back a worse solution than it got,
-        ! so the step is undone and the sweep stops with a warning
-        if (rnrm > rprev) then
-          mfMAT%X(1:ntdf) = xp(1:ntdf)
-          write(*,'(a,1pe11.4)') '[DIRECTmf]: WARNING: refinement diverged, reverted to residual = ', rprev
-          exit
-        endif
-        rprev = rnrm
-        xp(1:ntdf) = mfMAT%X(1:ntdf)
-        call hecmw_direct_mf_solve(mfMAT, imsg, rr, dd)
-        mfMAT%X(1:ntdf) = mfMAT%X(1:ntdf) + dd(1:ntdf)
-      enddo
-      t2 = hecmw_wtime()
-      if (timelog > 0) write(*,'(a,f10.3,a)') '[DIRECTmf]: refinement done (', t2 - t1, ' sec)'
-      deallocate(rr, dd, xp)
-    endif
-
-    hecMAT%X(1:npndof) = mfMAT%X(1:npndof)
-    do i = 1, hecMAT%lagmat%num_lagrange
-      hecMAT%lagmat%X_lagrange(i) = mfMAT%X(npndof+i)
+    hecMAT%X(1:nndof) = mfMAT%X(1:nndof)
+    do i = 1, nlag
+      hecMAT%lagmat%X_lagrange(i) = mfMAT%X(nndof+i)
     enddo
 
     call hecmw_mat_dump_solution(hecMAT)
   end subroutine solve_LINEQ_mf_contact
 
   !> Build the DOF-granularity profile of the saddle-point system: the scalar expansion of
-  !> hecMAT followed by the Lagrange rows. Both halves are always built (the factorization
+  !> hecMAT and the Lagrange rows. Both halves are always built (the factorization
   !> reads whichever half an entry lands in after permutation, and the structure must stay
   !> mirrored); the Lagrange couplings of hecMAT%lagmat are mirrored by construction.
-  subroutine mf_contact_set_profile(hecMAT)
+  subroutine mf_contact_set_profile(hecMESH, hecMAT)
     implicit none
+    type (hecmwST_local_mesh), intent(in) :: hecMESH
     type (hecmwST_matrix), intent(in) :: hecMAT
-    integer(kind=kint) :: np, ndof, nlag, ntdf, npl, npu
-    integer(kind=kint) :: i, j, k, l, cl, cu
+    integer(kind=kint) :: n, np, ndof, nlag, ntdf, npl, npu
+    integer(kind=kint) :: i, j, k, l, cl, cu, irow, next_l, next_u
 
+    n = hecMAT%N
     np = hecMAT%NP
     ndof = hecMAT%NDOF
     nlag = hecMAT%lagmat%num_lagrange
@@ -165,12 +139,15 @@ contains
     npl = hecMAT%NPL*ndof*ndof + np*ndof*(ndof-1)/2
     npu = hecMAT%NPU*ndof*ndof + np*ndof*(ndof-1)/2
     if (nlag > 0) then
-      npl = npl + hecMAT%lagmat%numL_lagrange*ndof
-      npu = npu + hecMAT%lagmat%numU_lagrange*ndof
+      ! the multipliers stand before the external nodes, so their couplings with them change sides
+      next_l = count(hecMAT%lagmat%itemL_lagrange(1:hecMAT%lagmat%numL_lagrange) > n)
+      next_u = hecMAT%lagmat%indexU_lagrange(np) - hecMAT%lagmat%indexU_lagrange(n)
+      npl = npl + (hecMAT%lagmat%numL_lagrange - next_l + next_u)*ndof
+      npu = npu + (hecMAT%lagmat%numU_lagrange - next_u + next_l)*ndof
     endif
 
     call hecmw_mat_finalize(mfMAT)
-    mfMAT%N = ntdf
+    mfMAT%N = n*ndof + nlag
     mfMAT%NP = ntdf
     mfMAT%NDOF = 1
     mfMAT%NPL = npl
@@ -179,59 +156,46 @@ contains
     allocate(mfMAT%itemL(npl), mfMAT%itemU(npu))
     allocate(mfMAT%D(ntdf), mfMAT%AL(npl), mfMAT%AU(npu))
     allocate(mfMAT%B(ntdf), mfMAT%X(ntdf))
+    mfMAT%B(1:ntdf) = 0.0d0
+    mfMAT%X(1:ntdf) = 0.0d0
     if (allocated(ROW_ID)) deallocate(ROW_ID, ROW_OWNER)
     allocate(ROW_ID(ntdf), ROW_OWNER(2*ntdf))
-    do i = 1, ntdf
-      ROW_ID(i) = i
-      ROW_OWNER(2*i-1) = i
-      ROW_OWNER(2*i) = hecmw_comm_get_rank()
+    ROW_ID(1:ntdf) = 0
+    ROW_OWNER(1:2*ntdf) = 0
+    do i = 1, np
+      do k = 1, ndof
+        irow = mf_contact_row(hecMAT, i) + k
+        ROW_ID(irow) = hecMESH%global_node_ID(i)
+        ROW_OWNER(2*irow-1) = (hecMESH%node_ID(2*i-1)-1)*ndof + k
+        ROW_OWNER(2*irow) = hecMESH%node_ID(2*i)
+      enddo
     enddo
 
     cl = 0
     cu = 0
     mfMAT%indexL(0) = 0
     mfMAT%indexU(0) = 0
-    do i = 1, np
-      do j = 1, ndof
-        do l = hecMAT%indexL(i-1)+1, hecMAT%indexL(i)
-          do k = 1, ndof
-            cl = cl + 1
-            mfMAT%itemL(cl) = (hecMAT%itemL(l)-1)*ndof + k
-          enddo
-        enddo
-        do k = 1, j-1
-          cl = cl + 1
-          mfMAT%itemL(cl) = (i-1)*ndof + k
-        enddo
-        do k = j+1, ndof
-          cu = cu + 1
-          mfMAT%itemU(cu) = (i-1)*ndof + k
-        enddo
-        do l = hecMAT%indexU(i-1)+1, hecMAT%indexU(i)
-          do k = 1, ndof
-            cu = cu + 1
-            mfMAT%itemU(cu) = (hecMAT%itemU(l)-1)*ndof + k
-          enddo
-        enddo
-        if (nlag > 0) then
-          do l = hecMAT%lagmat%indexU_lagrange(i-1)+1, hecMAT%lagmat%indexU_lagrange(i)
-            cu = cu + 1
-            mfMAT%itemU(cu) = np*ndof + hecMAT%lagmat%itemU_lagrange(l)
-          enddo
-        endif
-        mfMAT%indexL((i-1)*ndof+j) = cl
-        mfMAT%indexU((i-1)*ndof+j) = cu
-      enddo
+    do i = 1, n
+      call set_node_rows(i)
     enddo
     do i = 1, nlag
       do l = hecMAT%lagmat%indexL_lagrange(i-1)+1, hecMAT%lagmat%indexL_lagrange(i)
+        j = hecMAT%lagmat%itemL_lagrange(l)
         do k = 1, ndof
-          cl = cl + 1
-          mfMAT%itemL(cl) = (hecMAT%lagmat%itemL_lagrange(l)-1)*ndof + k
+          if (j <= n) then
+            cl = cl + 1
+            mfMAT%itemL(cl) = mf_contact_row(hecMAT, j) + k
+          else
+            cu = cu + 1
+            mfMAT%itemU(cu) = mf_contact_row(hecMAT, j) + k
+          endif
         enddo
       enddo
-      mfMAT%indexL(np*ndof+i) = cl
-      mfMAT%indexU(np*ndof+i) = cu
+      mfMAT%indexL(n*ndof+i) = cl
+      mfMAT%indexU(n*ndof+i) = cu
+    enddo
+    do i = n+1, np
+      call set_node_rows(i)
     enddo
 
     mfMAT%Iarray = hecMAT%Iarray
@@ -244,6 +208,51 @@ contains
     mfMAT%Iarray(43) = 0
     mfMAT%Iarray(48) = 0
     mfMAT%Iarray(98) = 1
+
+  contains
+
+    subroutine set_node_rows(i0)
+      integer(kind=kint), intent(in) :: i0
+      integer(kind=kint) :: i1, j0, k0, l0
+
+      i1 = mf_contact_row(hecMAT, i0)
+      do j0 = 1, ndof
+        do l0 = hecMAT%indexL(i0-1)+1, hecMAT%indexL(i0)
+          do k0 = 1, ndof
+            cl = cl + 1
+            mfMAT%itemL(cl) = mf_contact_row(hecMAT, hecMAT%itemL(l0)) + k0
+          enddo
+        enddo
+        do k0 = 1, j0-1
+          cl = cl + 1
+          mfMAT%itemL(cl) = i1 + k0
+        enddo
+        do k0 = j0+1, ndof
+          cu = cu + 1
+          mfMAT%itemU(cu) = i1 + k0
+        enddo
+        do l0 = hecMAT%indexU(i0-1)+1, hecMAT%indexU(i0)
+          do k0 = 1, ndof
+            cu = cu + 1
+            mfMAT%itemU(cu) = mf_contact_row(hecMAT, hecMAT%itemU(l0)) + k0
+          enddo
+        enddo
+        if (nlag > 0) then
+          do l0 = hecMAT%lagmat%indexU_lagrange(i0-1)+1, hecMAT%lagmat%indexU_lagrange(i0)
+            if (i0 <= n) then
+              cu = cu + 1
+              mfMAT%itemU(cu) = n*ndof + hecMAT%lagmat%itemU_lagrange(l0)
+            else
+              cl = cl + 1
+              mfMAT%itemL(cl) = n*ndof + hecMAT%lagmat%itemU_lagrange(l0)
+            endif
+          enddo
+        endif
+        mfMAT%indexL(i1+j0) = cl
+        mfMAT%indexU(i1+j0) = cu
+      enddo
+    end subroutine set_node_rows
+
   end subroutine mf_contact_set_profile
 
   !> Load the values in the order the profile was built. The Lagrange diagonal stays zero;
@@ -251,76 +260,89 @@ contains
   subroutine mf_contact_set_values(hecMAT)
     implicit none
     type (hecmwST_matrix), intent(in) :: hecMAT
-    integer(kind=kint) :: np, ndof, nlag
-    integer(kind=kint) :: i, j, k, l, cl, cu
+    integer(kind=kint) :: ndof, nlag
+    integer(kind=kint) :: i, k, l, cl, cu
 
-    np = hecMAT%NP
     ndof = hecMAT%NDOF
     nlag = hecMAT%lagmat%num_lagrange
 
     cl = 0
     cu = 0
-    do i = 1, np
-      do j = 1, ndof
-        do l = hecMAT%indexL(i-1)+1, hecMAT%indexL(i)
-          do k = 1, ndof
+    do i = 1, hecMAT%N
+      call set_node_rows(i)
+    enddo
+    do i = 1, nlag
+      mfMAT%D(hecMAT%N*ndof+i) = 0.0d0
+      do l = hecMAT%lagmat%indexL_lagrange(i-1)+1, hecMAT%lagmat%indexL_lagrange(i)
+        do k = 1, ndof
+          if (hecMAT%lagmat%itemL_lagrange(l) <= hecMAT%N) then
             cl = cl + 1
-            mfMAT%AL(cl) = hecMAT%AL(((l-1)*ndof+j-1)*ndof+k)
+            mfMAT%AL(cl) = hecMAT%lagmat%AL_lagrange((l-1)*ndof+k)
+          else
+            cu = cu + 1
+            mfMAT%AU(cu) = hecMAT%lagmat%AL_lagrange((l-1)*ndof+k)
+          endif
+        enddo
+      enddo
+    enddo
+    do i = hecMAT%N+1, hecMAT%NP
+      call set_node_rows(i)
+    enddo
+
+  contains
+
+    subroutine set_node_rows(i0)
+      integer(kind=kint), intent(in) :: i0
+      integer(kind=kint) :: j0, k0, l0
+
+      do j0 = 1, ndof
+        do l0 = hecMAT%indexL(i0-1)+1, hecMAT%indexL(i0)
+          do k0 = 1, ndof
+            cl = cl + 1
+            mfMAT%AL(cl) = hecMAT%AL(((l0-1)*ndof+j0-1)*ndof+k0)
           enddo
         enddo
-        do k = 1, j-1
+        do k0 = 1, j0-1
           cl = cl + 1
-          mfMAT%AL(cl) = hecMAT%D(((i-1)*ndof+j-1)*ndof+k)
+          mfMAT%AL(cl) = hecMAT%D(((i0-1)*ndof+j0-1)*ndof+k0)
         enddo
-        mfMAT%D((i-1)*ndof+j) = hecMAT%D(((i-1)*ndof+j-1)*ndof+j)
-        do k = j+1, ndof
+        mfMAT%D(mf_contact_row(hecMAT, i0)+j0) = hecMAT%D(((i0-1)*ndof+j0-1)*ndof+j0)
+        do k0 = j0+1, ndof
           cu = cu + 1
-          mfMAT%AU(cu) = hecMAT%D(((i-1)*ndof+j-1)*ndof+k)
+          mfMAT%AU(cu) = hecMAT%D(((i0-1)*ndof+j0-1)*ndof+k0)
         enddo
-        do l = hecMAT%indexU(i-1)+1, hecMAT%indexU(i)
-          do k = 1, ndof
+        do l0 = hecMAT%indexU(i0-1)+1, hecMAT%indexU(i0)
+          do k0 = 1, ndof
             cu = cu + 1
-            mfMAT%AU(cu) = hecMAT%AU(((l-1)*ndof+j-1)*ndof+k)
+            mfMAT%AU(cu) = hecMAT%AU(((l0-1)*ndof+j0-1)*ndof+k0)
           enddo
         enddo
         if (nlag > 0) then
-          do l = hecMAT%lagmat%indexU_lagrange(i-1)+1, hecMAT%lagmat%indexU_lagrange(i)
-            cu = cu + 1
-            mfMAT%AU(cu) = hecMAT%lagmat%AU_lagrange((l-1)*ndof+j)
+          do l0 = hecMAT%lagmat%indexU_lagrange(i0-1)+1, hecMAT%lagmat%indexU_lagrange(i0)
+            if (i0 <= hecMAT%N) then
+              cu = cu + 1
+              mfMAT%AU(cu) = hecMAT%lagmat%AU_lagrange((l0-1)*ndof+j0)
+            else
+              cl = cl + 1
+              mfMAT%AL(cl) = hecMAT%lagmat%AU_lagrange((l0-1)*ndof+j0)
+            endif
           enddo
         endif
       enddo
-    enddo
-    do i = 1, nlag
-      mfMAT%D(np*ndof+i) = 0.0d0
-      do l = hecMAT%lagmat%indexL_lagrange(i-1)+1, hecMAT%lagmat%indexL_lagrange(i)
-        do k = 1, ndof
-          cl = cl + 1
-          mfMAT%AL(cl) = hecMAT%lagmat%AL_lagrange((l-1)*ndof+k)
-        enddo
-      enddo
-    enddo
+    end subroutine set_node_rows
+
   end subroutine mf_contact_set_values
 
-  !> r = b - A x on the scalar system (both halves stored)
-  subroutine mf_contact_resid(ntdf, x, b, r)
+  !> The rows of node i in mfMAT start after this one: the multipliers stand between the internal
+  !> and the external nodes
+  pure function mf_contact_row(hecMAT, i) result(irow)
     implicit none
-    integer(kind=kint), intent(in) :: ntdf
-    real(kind=kreal), intent(in) :: x(:), b(:)
-    real(kind=kreal), intent(out) :: r(:)
-    integer(kind=kint) :: i, l
-    real(kind=kreal) :: s
+    type (hecmwST_matrix), intent(in) :: hecMAT
+    integer(kind=kint), intent(in) :: i
+    integer(kind=kint) :: irow
 
-    do i = 1, ntdf
-      s = mfMAT%D(i)*x(i)
-      do l = mfMAT%indexL(i-1)+1, mfMAT%indexL(i)
-        s = s + mfMAT%AL(l)*x(mfMAT%itemL(l))
-      enddo
-      do l = mfMAT%indexU(i-1)+1, mfMAT%indexU(i)
-        s = s + mfMAT%AU(l)*x(mfMAT%itemU(l))
-      enddo
-      r(i) = b(i) - s
-    enddo
-  end subroutine mf_contact_resid
+    irow = (i-1)*hecMAT%NDOF
+    if (i > hecMAT%N) irow = irow + hecMAT%lagmat%num_lagrange
+  end function mf_contact_row
 
 end module m_solve_LINEQ_mf_contact

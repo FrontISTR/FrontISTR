@@ -50,10 +50,9 @@ contains
     endif
 
     ! without a Lagrange multiplier anywhere (ALAGRANGE, or SLAGRANGE before any activation)
-    ! there is no saddle point part to keep, so the single-process limitation of the
-    ! no-elimination DIRECTmf path does not apply: the elimination path solves the plain
-    ! distributed matrix as is. The stored CONTACT_ELIM is not changed, so the limitation
-    ! still guards the solves after multipliers appear.
+    ! there is no saddle point part to keep: the elimination path solves the plain
+    ! distributed matrix as is. The stored CONTACT_ELIM is not changed, so the solves after
+    ! multipliers appear take the path without elimination.
     if( contact_elim/=1 .and. solver_type==7 .and. hecmw_comm_get_size() > 1 )then
       if( .not. any_lagrange(hecMESH, hecMAT) ) contact_elim = 1
     endif
@@ -71,11 +70,6 @@ contains
       elseif( solver_type==5 ) then
         call solve_LINEQ_mumps_contact_init(is_sym)
       elseif( solver_type==7 ) then
-        if( hecmw_comm_get_size() > 1) then
-          write(*,*) 'ERROR: !SOLVER,METHOD=DIRECTmf not available in parallel contact analysis',&
-              ' without elimination; specify CONTACT_ELIM=1 or use MUMPS or DIRECTmkl instead'
-          call hecmw_abort(hecmw_comm_get_comm(), HECMW_EXIT_SOLVER_SETUP)
-        endif
         call solve_LINEQ_mf_contact_init(is_sym)
       else
         write(*,*) 'ERROR: specified solver not available in contact analysis without elimination;',&
@@ -131,13 +125,7 @@ contains
       elseif( solver_type==5 ) then
         call solve_LINEQ_mumps_contact(hecMESH,hecMAT,hecEBC,istat)
       elseif( solver_type==7 ) then
-        if( hecmw_comm_get_size() > 1) then
-          write(*,*) 'ERROR: !SOLVER,METHOD=DIRECTmf not available in parallel contact analysis',&
-              ' without elimination; specify CONTACT_ELIM=1 or use MUMPS or DIRECTmkl instead'
-          call hecmw_abort(hecmw_comm_get_comm(), HECMW_EXIT_SOLVER_SETUP)
-        else
-          call solve_LINEQ_mf_contact(hecMESH,hecMAT,hecEBC,istat)
-        endif
+        call solve_LINEQ_mf_contact(hecMESH,hecMAT,hecEBC,istat)
       else
         write(*,*) 'ERROR: specified solver not available in contact analysis without elimination;',&
             ' please use MUMPS or DIRECTmkl instead'

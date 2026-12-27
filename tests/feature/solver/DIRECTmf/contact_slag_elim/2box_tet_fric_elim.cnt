@@ -1,8 +1,7 @@
 !! Multifrontal direct solver with contact elimination (METHOD=DIRECTmf, CONTACT_ELIM=1):
 !! contact between two tet-meshed boxes with SLAGRANGE (INTERACTION=FSLID, friction
-!! coefficient 0.3). Unlike the no-elimination path this runs on any process count, so
-!! the suite stays in the mpi and hybrid test sets. The mesh and the reference are shared
-!! byte for byte with tests/feature/with_mumps/contact_slag_mumps.
+!! coefficient 0.3). The mesh and the reference are shared byte for byte with
+!! tests/feature/with_mumps/contact_slag_mumps.
 ###################################
 #####   SOLVER INFORMATION    #####
 ###################################

@@ -29,6 +29,8 @@
 !> and separately:
 !>   (r1), (r2) the BLR rank reuse (run_reuse_case)
 !>   (j) the BLR compression of a tile holding a NaN or an Inf gives up
+!>   (s1) to (s4) the global matrix from rows that several ranks share (run_shared_case)
+!>   (z1), (z2) a singular matrix is reported alike by all ranks (run_singular_case)
 !> A process grid with two columns (hecmw_mf_dist_fsgrid) needs 4 or more processes and a front
 !> of 8 or more fully summed tiles; the zd_grid2d_d1_t2, zd_grid3d_d1_t3 and sad_grid2d_d3_t3 cases and
 !> their LU counterparts update tiles on it.
@@ -84,6 +86,12 @@ program test_mf_mpi
   call run_case('nsd_grid2d_d3_t3',   'smoothnsd',  2, 12, 10, 1, 3, 5, 3, 2, .false., 0.0d0)
   call run_reuse_case('reuse_grid3d_d3_t16', 3, 7, 6, 5, 3, 5, 16)
   call run_compress_nonfinite('compress_nonfinite')
+  call run_shared_case('shared_sad_d1', 'smoothsad', 1)
+  call run_shared_case('shared_lu_d3',  'randoff',   3)
+  call run_singular_case('singular_small', 'randspd', 16, 4, .false.)
+  call run_singular_case('singular_large', 'randspd', 16, 4, .true.)
+  call run_singular_case('singular_half',  'randspd', 12, 12, .false.)
+  call run_singular_case('singular_half_lu', 'smoothlu', 12, 12, .false.)
 
   if (me == 0) write(*,'(a,i0,a,i0,a,i0)') 'test_mf_mpi: np=', np, ' failed ', nfail, ' of ', ntest
   call MPI_Finalize(ierr)
@@ -455,6 +463,307 @@ contains
     call hecmw_allreduce_I_comm(iw, 1, hecmw_min, hecmw_comm_get_comm())
     res = iw(1) == 1
   end function reduced
+
+  !> The global matrix of hecmw_mf_dist_gmat_build from rows that several ranks share, as in the
+  !> contact analysis without elimination. The rows of a replicated matrix are owned by random
+  !> ranks, every block of a node row is the sum of the halves two random ranks hold (in an
+  !> internal or an external row), and a multiplier is wholly on its owner:
+  !>   (s1) the rows are numbered as in the replicated matrix whatever the ranks are: the nodes by
+  !>        their id, then the multipliers by the nodes they are coupled to
+  !>   (s2) the part of every rank is bitwise the one hecmw_mf_dist_gmat_extract takes from the
+  !>        replicated matrix, also when the values are transferred again; one block nobody has,
+  !>        whose transposed one is there, is added with zeros
+  !>   (s3) the residual with the distributed matrix is the one with the replicated matrix
+  !>   (s4) vectors are gathered and returned in this numbering, and the origin of a row is found
+  subroutine run_shared_case(name, kind, ndof)
+    character(len=*), intent(in) :: name, kind
+    integer(kind=kint), intent(in) :: ndof
+    type(hecmwST_mf_graph) :: graph
+    type(hecmwST_mf_symbolic) :: sym
+    type(hecmwST_mf_map) :: map
+    type(hecmwST_mf_gmat) :: gmat
+    type(hecmwST_matrix) :: ref, loc, pmat
+    integer(kind=kint), allocatable :: xadj(:), adjncy(:), perm(:), invp(:)
+    integer(kind=kint), allocatable :: id(:), owner(:), home(:), nown(:), l2g(:), g2l(:), who(:,:)
+    integer(kind=kint), allocatable :: row_id(:), row_owner(:)
+    logical, allocatable :: ismult(:)
+    real(kind=kreal), allocatable :: x(:), r(:), r0(:), gb(:), lb(:)
+    real(kind=kreal), pointer :: v(:)
+    real(kind=kreal) :: s
+    integer(kind=kint) :: n, nd2, nr, nl, nu, i, j, k, l, m, ml, e, pass, rank, place, i0, j0
+    logical :: ok(5)
+
+    ntest = ntest + 1
+    nd2 = ndof*ndof
+    call make_graph(2, 12, 10, 1, 3, n, xadj, adjncy, ismult)
+    call make_matrix(n, ndof, xadj, adjncy, ismult, kind, ref)
+
+    ! three rows with one id on one rank, like the dofs of a node; home is the place on the owner
+    allocate(id(n), owner(n), home(n), nown(0:np-1))
+    nown(:) = 0
+    do i = 1, n
+      id(i) = merge(0, 100 + 7*((i+2)/3), ismult(i))
+      owner(i) = min(int(rand01()*np), np-1)
+      if (i > 1) then
+        if (id(i) /= 0 .and. id(i) == id(i-1)) owner(i) = owner(i-1)
+      endif
+      nown(owner(i)) = nown(owner(i)) + 1
+      home(i) = nown(owner(i))
+    enddo
+
+    ! the two ranks with a half of each block: AL, then AU, then D
+    allocate(who(2, ref%NPL + ref%NPU + n))
+    do i = 1, n
+      ml = ref%indexL(i) - ref%indexL(i-1)
+      do m = 0, ml + ref%indexU(i) - ref%indexU(i-1)
+        if (m == 0) then
+          e = ref%NPL + ref%NPU + i
+          j = i
+        else if (m <= ml) then
+          e = ref%indexL(i-1) + m
+          j = ref%itemL(e)
+        else
+          e = ref%NPL + ref%indexU(i-1) + m - ml
+          j = ref%itemU(e - ref%NPL)
+        endif
+        do k = 1, 2
+          who(k, e) = min(int(rand01()*np), np-1)
+        enddo
+        if (ismult(j)) who(:, e) = owner(j)
+        if (ismult(i)) who(:, e) = owner(i)
+      enddo
+    enddo
+    i0 = 50
+    k = ref%indexU(i0-1) + 1
+    j0 = ref%itemU(k)
+    ref%AU((k-1)*nd2+1:k*nd2) = 0.0d0
+    do k = ref%indexL(j0-1)+1, ref%indexL(j0)
+      if (ref%itemL(k) /= i0) cycle
+      ref%AL((k-1)*nd2+1:k*nd2) = 0.0d0
+      who(:, k) = -1
+    enddo
+
+    ! the local rows: the own ones, then all nodes of the other ranks
+    nr = nown(me) + count(owner(1:n) /= me .and. .not. ismult(1:n))
+    allocate(l2g(nr), g2l(n), row_id(nr), row_owner(2*nr))
+    g2l(:) = 0
+    l = nown(me)
+    do i = 1, n
+      if (owner(i) == me) then
+        g2l(i) = home(i)
+      else if (.not. ismult(i)) then
+        l = l + 1
+        g2l(i) = l
+      endif
+      if (g2l(i) == 0) cycle
+      l2g(g2l(i)) = i
+      row_id(g2l(i)) = id(i)
+      row_owner(2*g2l(i)-1) = home(i)
+      row_owner(2*g2l(i)) = owner(i)
+    enddo
+    loc%N = nown(me)
+    loc%NP = nr
+    loc%NDOF = ndof
+    loc%symmetric = ref%symmetric
+    allocate(loc%indexL(0:nr), loc%indexU(0:nr), loc%D(nr*nd2), loc%B(nr*ndof), loc%X(nr*ndof))
+    loc%indexL(0) = 0
+    loc%indexU(0) = 0
+    do pass = 1, 2
+      nl = 0
+      nu = 0
+      do l = 1, nr
+        i = l2g(l)
+        s = 0.5d0*count(who(:, ref%NPL + ref%NPU + i) == me)
+        loc%D((l-1)*nd2+1:l*nd2) = s*ref%D((i-1)*nd2+1:i*nd2)
+        loc%B((l-1)*ndof+1:l*ndof) = ref%B((i-1)*ndof+1:i*ndof)
+        ml = ref%indexL(i) - ref%indexL(i-1)
+        do m = 1, ml + ref%indexU(i) - ref%indexU(i-1)
+          if (m <= ml) then
+            e = ref%indexL(i-1) + m
+            j = ref%itemL(e)
+            v => ref%AL((e-1)*nd2+1:e*nd2)
+          else
+            k = ref%indexU(i-1) + m - ml
+            e = ref%NPL + k
+            j = ref%itemU(k)
+            v => ref%AU((k-1)*nd2+1:k*nd2)
+          endif
+          if (all(who(:, e) /= me)) cycle
+          s = 0.5d0*count(who(:, e) == me)
+          if (g2l(j) < l) then
+            nl = nl + 1
+            if (pass == 1) cycle
+            loc%itemL(nl) = g2l(j)
+            loc%AL((nl-1)*nd2+1:nl*nd2) = s*v(1:nd2)
+          else
+            nu = nu + 1
+            if (pass == 1) cycle
+            loc%itemU(nu) = g2l(j)
+            loc%AU((nu-1)*nd2+1:nu*nd2) = s*v(1:nd2)
+          endif
+        enddo
+        loc%indexL(l) = nl
+        loc%indexU(l) = nu
+      enddo
+      if (pass == 2) exit
+      loc%NPL = nl
+      loc%NPU = nu
+      allocate(loc%itemL(max(nl, 1)), loc%itemU(max(nu, 1)), loc%AL(max(nl, 1)*nd2), loc%AU(max(nu, 1)*nd2))
+    enddo
+
+    ! the driver flow
+    call hecmw_mf_dist_gmat_build(loc, row_id, row_owner, .true., gmat)
+    if (me == 0) then
+      call hecmw_mf_graph_from_hecmat(gmat%mat, graph)
+      allocate(perm(n), invp(n))
+      call hecmw_ordering_gen(n, n + (graph%xadj(n+1)-1)/2, graph%xadj, graph%adjncy, perm, invp, 0, 0)
+      call hecmw_mf_symbolic_build(graph, perm, 1, sym)
+      call hecmw_mf_graph_finalize(graph)
+      deallocate(perm, invp)
+    endif
+    call hecmw_mf_dist_symbolic_bcast(sym, 0)
+    call hecmw_mf_dist_map_build(sym, map)
+    call hecmw_mf_dist_gmat_part(sym, map, gmat)
+    call hecmw_mf_dist_gmat_vals(loc, gmat)
+    call hecmw_mf_dist_gmat_vals(loc, gmat)
+
+    ok(1) = all(gmat%gid(1:n) == id(1:n))
+    call hecmw_mf_dist_gmat_extract(ref, sym, map, pmat)
+    ok(2) = all(gmat%mat%indexL(0:n) == pmat%indexL(0:n)) .and. all(gmat%mat%indexU(0:n) == pmat%indexU(0:n))
+    if (ok(2)) then
+      nl = pmat%indexL(n)
+      nu = pmat%indexU(n)
+      ok(2) = all(gmat%mat%itemL(1:nl) == pmat%itemL(1:nl)) .and. all(gmat%mat%itemU(1:nu) == pmat%itemU(1:nu)) &
+        .and. all(gmat%mat%D(1:n*nd2) == pmat%D(1:n*nd2)) .and. all(gmat%mat%AL(1:nl*nd2) == pmat%AL(1:nl*nd2)) &
+        .and. all(gmat%mat%AU(1:nu*nd2) == pmat%AU(1:nu*nd2))
+    endif
+
+    allocate(x(n*ndof), r(n*ndof), r0(n*ndof), gb(n*ndof), lb(nr*ndof))
+    do i = 1, n*ndof
+      x(i) = 2.0d0*rand01() - 1.0d0
+    enddo
+    call hecmw_mf_dist_resid(gmat%mat, sym, map, ref%B, x, r)
+    call residual(ref, x, r0)
+    ok(3) = maxval(abs(r - r0)) <= 1.0d-13*maxval(abs(r0))
+
+    call hecmw_mf_dist_gather_vec(gmat, loc%B, gb)
+    call hecmw_mf_dist_local_vec(gmat, gb, lb)
+    ok(4) = all(gb(:) == ref%B(1:n*ndof)) .and. all(lb(1:loc%N*ndof) == loc%B(1:loc%N*ndof))
+    ok(5) = .true.
+    do i = 1, n
+      call hecmw_mf_dist_gmat_origin(gmat, i, rank, place)
+      ok(5) = ok(5) .and. rank == owner(i) .and. &
+        place == count(owner(1:i) == owner(i) .and. id(1:i) == id(i))
+    enddo
+
+    do i = 1, 5
+      ok(i) = reduced(ok(i))
+    enddo
+    if (me == 0) then
+      if (all(ok)) then
+        write(*,'(a,a,a,i0,a,i0,a,i0)') 'PASS ', name, ': rows=', n, ' nsuper=', sym%nsuper, ' upper=', map%nupper
+      else
+        write(*,'(a,a,a,5l2)') 'FAIL ', name, ': numbering, matrix, residual, vectors, origin =', ok
+      endif
+    endif
+    if (.not. all(ok)) nfail = nfail + 1
+
+    call hecmw_mf_dist_gmat_finalize(gmat)
+    call hecmw_mf_dist_map_finalize(map)
+    call hecmw_mf_symbolic_finalize(sym)
+    deallocate(ref%D, ref%AL, ref%AU, ref%indexL, ref%indexU, ref%itemL, ref%itemU, ref%B, ref%X)
+    deallocate(loc%D, loc%AL, loc%AU, loc%indexL, loc%indexU, loc%itemL, loc%itemU, loc%B, loc%X)
+    deallocate(pmat%D, pmat%AL, pmat%AU, pmat%indexL, pmat%indexU, pmat%itemL, pmat%itemU)
+  end subroutine run_shared_case
+
+  !> Two grids of na x na and nb x nb nodes that are not connected, one of them with a zero row and
+  !> column. Only the ranks that factorize this grid meet the error:
+  !>   (z1) every rank returns the zero DOF as the one without a pivot
+  !>   (z2) the same factor then takes the matrix without the zero row
+  !> With a small singular grid beside a large one, the ranks that did not fail still have the upper
+  !> fronts of the large grid before them.
+  subroutine run_singular_case(name, kind, na, nb, first)
+    character(len=*), intent(in) :: name, kind
+    integer(kind=kint), intent(in) :: na, nb
+    logical, intent(in) :: first   !< the zero row is in the first grid
+    type(hecmwST_mf_graph) :: graph
+    type(hecmwST_mf_symbolic) :: sym
+    type(hecmwST_mf_map) :: map
+    type(hecmwST_mf_factor) :: fct
+    type(hecmwST_matrix) :: hecMAT, bad, pmat, pbad
+    integer(kind=kint), allocatable :: xadj(:), adjncy(:), xb(:), ab(:), perm(:), invp(:), nd(:)
+    logical, allocatable :: ismult(:), mb(:)
+    real(kind=kreal), allocatable :: x(:), r(:)
+    integer(kind=kint) :: n1, n, iz, i, idof
+    real(kind=kreal) :: resid
+    logical :: ok(2)
+
+    ntest = ntest + 1
+    call make_graph(2, na, na, 1, 0, n1, xadj, adjncy, ismult)
+    call make_graph(2, nb, nb, 1, 0, n, xb, ab, mb)
+    n = n1 + n
+    adjncy = [adjncy, ab + n1]
+    xadj = [xadj(1:n1), xb + xadj(n1+1) - 1]
+    ismult = [ismult, mb]
+    allocate(nd(n), perm(n), invp(n), x(n), r(n))
+    nd(1:n) = 1
+    call hecmw_mf_graph_set(graph, n, nd, xadj, adjncy)
+    call make_matrix(n, 1, xadj, adjncy, ismult, kind, hecMAT)
+    iz = merge(n1/2, n1 + (n - n1)/2, first)
+    bad = hecMAT
+    allocate(bad%D(n), bad%AL(hecMAT%NPL), bad%AU(hecMAT%NPU))
+    bad%D(:) = hecMAT%D(:)
+    bad%AL(:) = merge(0.0d0, hecMAT%AL(1:hecMAT%NPL), hecMAT%itemL(1:hecMAT%NPL) == iz)
+    bad%AU(:) = merge(0.0d0, hecMAT%AU(1:hecMAT%NPU), hecMAT%itemU(1:hecMAT%NPU) == iz)
+    bad%D(iz) = 0.0d0
+    bad%AL(hecMAT%indexL(iz-1)+1:hecMAT%indexL(iz)) = 0.0d0
+    bad%AU(hecMAT%indexU(iz-1)+1:hecMAT%indexU(iz)) = 0.0d0
+
+    if (me == 0) then
+      call hecmw_ordering_gen(n, n + (xadj(n+1)-1)/2, xadj, adjncy, perm, invp, 0, 0)
+      call hecmw_mf_symbolic_build(graph, perm, 0, sym)
+    endif
+    call hecmw_mf_dist_symbolic_bcast(sym, 0)
+    call hecmw_mf_dist_map_build(sym, map)
+    call hecmw_mf_dist_gmat_extract(hecMAT, sym, map, pmat)
+    call hecmw_mf_dist_gmat_extract(bad, sym, map, pbad)
+    call hecmw_mf_numeric_init(graph, sym, 8, .false., 0, fct, map)
+
+    call hecmw_mf_numeric_factor(pbad, sym, fct, ierr)
+    idof = 0
+    if (ierr > 0) idof = fct%pdof(ierr)
+    ok(1) = reduced(idof == iz)
+    i = ierr
+    call hecmw_mf_numeric_factor(pmat, sym, fct, ierr)
+    ok(2) = reduced(ierr == 0)
+    resid = 0.0d0
+    if (ok(2)) then
+      call hecmw_mf_numeric_solve(sym, fct, hecMAT%B, x)
+      call residual(hecMAT, x, r)
+      resid = sqrt(dot_product(r, r) / dot_product(hecMAT%B, hecMAT%B))
+      ok(2) = reduced(resid <= 1.0d-9)
+    endif
+    if (me == 0) then
+      if (all(ok)) then
+        write(*,'(a,a,a,i0,a,i0,a,i0,a,1pe10.2)') 'PASS ', name, ': ndof_tot=', n, ' nsuper=', sym%nsuper, &
+          ' upper=', map%nupper, ' resid=', resid
+      else
+        write(*,'(a,a,a,2l2,a,i0,a,i0,a,i0)') 'FAIL ', name, ': error, next factorization =', ok, &
+          ', ierr = ', i, ' of DOF ', idof, ' for DOF ', iz
+      endif
+    endif
+    if (.not. all(ok)) nfail = nfail + 1
+
+    call hecmw_mf_numeric_finalize(fct)
+    call hecmw_mf_dist_map_finalize(map)
+    call hecmw_mf_symbolic_finalize(sym)
+    call hecmw_mf_graph_finalize(graph)
+    deallocate(bad%D, bad%AL, bad%AU)
+    deallocate(hecMAT%D, hecMAT%AL, hecMAT%AU, hecMAT%indexL, hecMAT%indexU, hecMAT%itemL, hecMAT%itemU)
+    deallocate(hecMAT%B, hecMAT%X)
+    deallocate(pmat%D, pmat%AL, pmat%AU, pmat%indexL, pmat%indexU, pmat%itemL, pmat%itemU)
+    deallocate(pbad%D, pbad%AL, pbad%AU, pbad%indexL, pbad%indexU, pbad%itemL, pbad%itemU)
+  end subroutine run_singular_case
 
   !> Grid graph (chain, 2D 9-point, 3D 27-point); with mstride > 0 every mstride-th grid node
   !> gets a multiplier node attached by a single edge (ismult).
