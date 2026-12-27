@@ -770,6 +770,8 @@ contains
       enddo
     enddo
 
+    ! multiplier(1) is positive in compression as in the implicit analysis: the contact state
+    ! scan releases a node by a tensile (negative) one, and the output takes it as it is
     iter = 0
     do
       contact_force = 0.d0
@@ -791,12 +793,12 @@ contains
             0.d0, Tm, Tt, fstrSOLID%contacts(i)%smoothing, Bn)
           offset = (slave-1)*ndof
           contact_force(offset+1:offset+3) = contact_force(offset+1:offset+3) &
-            + fstrSOLID%contacts(i)%states(j)%multiplier(1)*Bn(1:3)
+            - fstrSOLID%contacts(i)%states(j)%multiplier(1)*Bn(1:3)
           do k=1,nn
             iSS = fstrSOLID%contacts(i)%master(sid)%nodes(k)
             offset = (iSS-1)*ndof
             contact_force(offset+1:offset+3) = contact_force(offset+1:offset+3) &
-              + fstrSOLID%contacts(i)%states(j)%multiplier(1)*Bn(3*k+1:3*k+3)
+              - fstrSOLID%contacts(i)%states(j)%multiplier(1)*Bn(3*k+1:3*k+3)
           enddo
         enddo
       enddo
@@ -828,7 +830,7 @@ contains
           if( fdum > 1.d-20 ) &
             dlambda = (fstrSOLID%contacts(i)%states(j)%distance-fstrSOLID%contacts(i)%states(j)%wkdist)/fdum
           conv = conv + dlambda*dlambda
-          fstrSOLID%contacts(i)%states(j)%multiplier(1) = fstrSOLID%contacts(i)%states(j)%multiplier(1) + dlambda
+          fstrSOLID%contacts(i)%states(j)%multiplier(1) = fstrSOLID%contacts(i)%states(j)%multiplier(1) - dlambda
         enddo
       enddo
       call hecmw_allreduce_R1(hecMESH, conv, HECMW_SUM)
@@ -851,12 +853,12 @@ contains
           0.d0, Tm, Tt, fstrSOLID%contacts(i)%smoothing, Bn)
         offset = (slave-1)*ndof
         contact_force(offset+1:offset+3) = contact_force(offset+1:offset+3) &
-          + fstrSOLID%contacts(i)%states(j)%multiplier(1)*Bn(1:3)
+          - fstrSOLID%contacts(i)%states(j)%multiplier(1)*Bn(1:3)
         do k=1,nn
           iSS = fstrSOLID%contacts(i)%master(sid)%nodes(k)
           offset = (iSS-1)*ndof
           contact_force(offset+1:offset+3) = contact_force(offset+1:offset+3) &
-            + fstrSOLID%contacts(i)%states(j)%multiplier(1)*Bn(3*k+1:3*k+3)
+            - fstrSOLID%contacts(i)%states(j)%multiplier(1)*Bn(3*k+1:3*k+3)
         enddo
       enddo
     enddo
