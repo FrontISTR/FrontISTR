@@ -2,15 +2,14 @@
 ! Copyright (c) 2019 FrontISTR Commons
 ! This software is released under the MIT License, see LICENSE.txt
 !-------------------------------------------------------------------------------
-!> \brief This module ...
+!> \brief  MITC shell elements: the choice of the formulation, the reference frames, and the element matrices and loads
 module m_static_LIB_shell
   use hecmw, only : kint, kreal, hecmw_abort, hecmw_comm_get_comm, HECMW_EXIT_MODEL
   use elementInfo
   use MITC_Tying, only: NumOfTyingSets, NumOfTyingPoints, getTyingPoint, mitc9_xi_sign, mitc9_eta_sign
   use m_utilities, only: cross_product, calInverse
-  use m_fstr_FiniteRotationKinematics, only: fstr_is_finite_rotation_shell_element, &
-    ShellRotationVectorToMatrix, ShellComposeRotationVector, ShellSkewMatrix
-  use mMechGauss, only: fstr_uses_plane_stress_j2_shell
+  use m_static_LIB_shell_rotation, only: ShellRotationVectorToMatrix, ShellComposeRotationVector, ShellSkewMatrix, &
+    ShellIdentityTriad, ShellOrthonormalizeTriad
 
   implicit none
 
@@ -33,6 +32,11 @@ module m_static_LIB_shell
   public :: UPDATE_Shell_MITC
   public :: UPDATE_Shell_MITC33
   public :: mass_Shell
+  public :: ShellSupportsFiniteRotation
+  public :: ShellRotationNodes
+  public :: ShellUsesFiniteRotation
+  public :: ShellUsesPlaneStressJ2
+  public :: ShellReferenceTriad
 
   !--------------------------------------------------------------------
 
@@ -111,13 +115,85 @@ contains
   end function ShellMITC_TyingZeta
 
   !--------------------------------------------------------------------
+  !> Return whether the element has the finite-rotation formulation.
+  logical function ShellSupportsFiniteRotation( etype, nn )
+    integer(kind=kint), intent(in) :: etype
+    integer(kind=kint), intent(in) :: nn
+
+    ShellSupportsFiniteRotation = &
+      ( etype == fe_mitc3_shell .and. nn == 3 ) .or. &
+      ( etype == fe_mitc3_shell361 .and. nn == 6 ) .or. &
+      ( etype == fe_mitc4_shell .and. nn == 4 ) .or. &
+      ( etype == fe_mitc4_shell361 .and. nn == 8 ) .or. &
+      ( etype == fe_mitc9_shell .and. nn == 9 )
+  end function ShellSupportsFiniteRotation
+
+  !--------------------------------------------------------------------
+  !> Surface of an element of the finite-rotation formulation: its element type and number of nodes, and the offset to
+  !> its nodes with the rotations, which 761 and 781 have after the nodes of the surface. nnode is 0 for other elements.
+  subroutine ShellRotationNodes( etype, surface_etype, nnode, offset )
+    integer(kind=kint), intent(in)  :: etype
+    integer(kind=kint), intent(out) :: surface_etype, nnode, offset
+
+    surface_etype = etype
+    nnode = 0
+    offset = 0
+    select case( etype )
+    case( fe_mitc3_shell, fe_mitc4_shell, fe_mitc9_shell )
+      nnode = getNumberOfNodes( etype )
+    case( fe_mitc3_shell361 )
+      surface_etype = fe_mitc3_shell
+      nnode = 3
+      offset = 3
+    case( fe_mitc4_shell361 )
+      surface_etype = fe_mitc4_shell
+      nnode = 4
+      offset = 4
+    end select
+  end subroutine ShellRotationNodes
+
+  !--------------------------------------------------------------------
+  !> Return whether the element with the material is computed by the finite-rotation formulation.
+  logical function ShellUsesFiniteRotation( etype, nn, material )
+    use mMaterial, only: tMaterial, TOTALLAG, UPDATELAG, isElastic
+    integer(kind=kint), intent(in) :: etype
+    integer(kind=kint), intent(in) :: nn
+    type(tMaterial), intent(in)    :: material
+
+    ShellUsesFiniteRotation = ( ShellSupportsFiniteRotation( etype, nn ) &
+      .and. ( material%nlgeom_flag == TOTALLAG .or. material%nlgeom_flag == UPDATELAG ) &
+      .and. isElastic( material%mtype ) )
+  end function ShellUsesFiniteRotation
+
+  !--------------------------------------------------------------------
+  !> Return whether the element and material are supported by the
+  !> plane-stress J2 shell path.
+  logical function ShellUsesPlaneStressJ2( etype, nn, material )
+    use mMaterial, only: tMaterial, INFINITESIMAL, M_PLCONST2, isElastoplastic, &
+      getElasticType, getYieldFunction, getHardenType
+    integer(kind=kint), intent(in) :: etype
+    integer(kind=kint), intent(in) :: nn
+    type(tMaterial), intent(in)    :: material
+
+    ShellUsesPlaneStressJ2 = .false.
+    if( etype /= fe_mitc4_shell .or. nn /= 4 ) return
+    if( material%nlgeom_flag /= INFINITESIMAL ) return
+    if( .not. isElastoplastic(material%mtype) ) return
+    if( getElasticType(material%mtype) /= 0 ) return
+    if( getYieldFunction(material%mtype) /= 0 ) return
+    if( getHardenType(material%mtype) /= 0 ) return
+    if( abs(material%variables(M_PLCONST2)) > tiny(1.0d0) ) return
+    ShellUsesPlaneStressJ2 = .true.
+  end function ShellUsesPlaneStressJ2
+
+  !--------------------------------------------------------------------
   !> Resolve the shell formulation once at an entry point.
   !> Results are returned as plain scalars; no persistent formulation object is created.
   subroutine ShellMITC_ResolveFormulation(etype, nn, ndof, gauss, has_nodal_state, &
       has_element_state, require_layer_state, kinematics, ndof_shell, finite_rotation, &
       use_director_tangent, use_green_lagrange, add_geometric_stiffness, update_state)
     use mMechGauss, only: tGaussStatus
-    use mMaterial, only: INFINITESIMAL, TOTALLAG, UPDATELAG, isElastic, isElastoplastic
+    use mMaterial, only: INFINITESIMAL, TOTALLAG, isElastoplastic
     implicit none
 
     integer(kind=kint), intent(in) :: etype, nn, ndof
@@ -131,9 +207,8 @@ contains
     kinematics = gauss%pMaterial%nlgeom_flag
     if( .not. has_nodal_state ) kinematics = INFINITESIMAL
     ndof_shell = min(ndof, 6_kint)
-    finite_rotation = (kinematics == TOTALLAG .or. kinematics == UPDATELAG) &
-      .and. ndof_shell >= 6 .and. fstr_is_finite_rotation_shell_element(etype, nn) .and. isElastic(gauss%pMaterial%mtype)
-    plane_stress_j2 = fstr_uses_plane_stress_j2_shell(etype, nn, gauss%pMaterial)
+    finite_rotation = has_nodal_state .and. ndof_shell >= 6 .and. ShellUsesFiniteRotation(etype, nn, gauss%pMaterial)
+    plane_stress_j2 = ShellUsesPlaneStressJ2(etype, nn, gauss%pMaterial)
     use_director_tangent = finite_rotation
     use_green_lagrange = kinematics == TOTALLAG .and. finite_rotation
     add_geometric_stiffness = kinematics /= INFINITESIMAL
@@ -305,7 +380,7 @@ contains
     integration_jacobian = ShellMITC_CovariantJacobian(reference_basis)
 
     ! Finite-rotation shells use the current covariant tangent basis built above.
-    if( .not. fstr_is_finite_rotation_shell_element(etype, nn) ) then
+    if( .not. ShellSupportsFiniteRotation(etype, nn) ) then
       covariant_basis(:, SHELL_XI:SHELL_ETA) = covariant_basis(:, SHELL_XI:SHELL_ETA) + translation_gradient
       tangent_basis = covariant_basis(:, SHELL_XI:SHELL_ETA)
     endif
@@ -443,6 +518,66 @@ contains
       director(:, nb) = 0.5D0*thick*v3(:, nb)
     end do
   end subroutine ShellMITC_SetupReferenceDirectors
+
+  !--------------------------------------------------------------------
+  !> Reference nodal frame at a MITC3/MITC4/MITC9 node: e3 from the surface
+  !> normal (g1 x g2), e2 = e3 x e0, e1 = e2 x e3, then orthonormalized.
+  subroutine ShellReferenceTriad( etype, nn, ecoord, inode, triad )
+    implicit none
+
+    integer(kind=kint), intent(in) :: etype
+    integer(kind=kint), intent(in) :: nn
+    integer(kind=kint), intent(in) :: inode
+    real(kind=kreal), intent(in)  :: ecoord(3, nn)
+    real(kind=kreal), intent(out) :: triad(3, 3)
+
+    real(kind=kreal) :: center(2), nncoord(nn, 2), shapederiv(nn, 2)
+    real(kind=kreal) :: g1(3), g2(3), e0(3), trial(3, 3), normv
+    integer(kind=kint) :: i
+
+    call ShellIdentityTriad( trial )
+    if( .not. ((etype == fe_mitc3_shell .and. nn == 3) .or. &
+        (etype == fe_mitc4_shell .and. nn == 4) .or. &
+        (etype == fe_mitc9_shell .and. nn == 9)) .or. &
+        inode < 1 .or. inode > nn ) then
+      triad(1:3, 1:3) = trial(1:3, 1:3)
+      return
+    endif
+
+    center = 0.0D0
+    if( etype == fe_mitc3_shell ) center = 1.0D0/3.0D0
+    call getShapeDeriv( etype, center, shapederiv )
+    e0(1:3) = 0.0D0
+    do i = 1, nn
+      e0(1:3) = e0(1:3) + shapederiv(i, 1)*ecoord(1:3, i)
+    end do
+
+    call getNodalNaturalCoord( etype, nncoord )
+    call getShapeDeriv( etype, nncoord(inode, 1:2), shapederiv )
+    g1(1:3) = 0.0D0
+    g2(1:3) = 0.0D0
+    do i = 1, nn
+      g1(1:3) = g1(1:3) + shapederiv(i, 1)*ecoord(1:3, i)
+      g2(1:3) = g2(1:3) + shapederiv(i, 2)*ecoord(1:3, i)
+    end do
+
+    trial(1, 3) = g1(2)*g2(3) - g1(3)*g2(2)
+    trial(2, 3) = g1(3)*g2(1) - g1(1)*g2(3)
+    trial(3, 3) = g1(1)*g2(2) - g1(2)*g2(1)
+
+    trial(1, 2) = trial(2, 3)*e0(3) - trial(3, 3)*e0(2)
+    trial(2, 2) = trial(3, 3)*e0(1) - trial(1, 3)*e0(3)
+    trial(3, 2) = trial(1, 3)*e0(2) - trial(2, 3)*e0(1)
+    normv = dsqrt( dot_product( trial(1:3, 2), trial(1:3, 2) ) )
+    if( normv > 1.0D-14 ) trial(1:3, 2) = trial(1:3, 2)/normv
+
+    trial(1, 1) = trial(2, 2)*trial(3, 3) - trial(3, 2)*trial(2, 3)
+    trial(2, 1) = trial(3, 2)*trial(1, 3) - trial(1, 2)*trial(3, 3)
+    trial(3, 1) = trial(1, 2)*trial(2, 3) - trial(2, 2)*trial(1, 3)
+
+    call ShellOrthonormalizeTriad( trial, triad )
+
+  end subroutine ShellReferenceTriad
 
   !--------------------------------------------------------------------
   !> Build the shell displacement interpolation matrix at one integration point.
@@ -1612,7 +1747,7 @@ contains
       return
     endif
 
-    if( .not.fstr_uses_plane_stress_j2_shell(etype, nn, gauss%pMaterial) ) then
+    if( .not.ShellUsesPlaneStressJ2(etype, nn, gauss%pMaterial) ) then
       call ShellMITC_AbortElastoplasticUnsupported(etype)
     endif
     if( .not.associated(gauss%fstatus) .or. .not.associated(gauss%istatus) ) &
@@ -1655,7 +1790,7 @@ contains
         call ShellMITC_AbortMaterialError(etype, J2_BAD_STATE)
       endif
       block
-        ! Perfect plasticity uses the two-entry state allocated by fstr_init_gauss.
+        ! Perfect plasticity uses the two-entry state allocated by initGauss.
         real(kind=kreal) :: fstatus_out(2)
         real(kind=kreal) :: shell_strain_increment(6), local_strain_increment(6), local_stress_bak(6)
         real(kind=kreal) :: local_stress(6), local_strain_increment_out(6), local_tangent(5,5)
@@ -1965,7 +2100,7 @@ contains
     real(kind=kreal) :: tying_director_second_variation(5, 3, 3, nn, 6, 3)
     real(kind=kreal) :: Cv(ndof*nn), Cv_disp
 
-    ny = fstr_shell_num_thickness_points(etype, element)
+    ny = ShellNumThicknessPoints(etype, element)
     layer_weight = gausses(1)%pMaterial%shell_var(ilayer)%weight
     stress_vec = 0.0D0
     director_second_variation = 0.0D0
@@ -1980,7 +2115,7 @@ contains
     endif
 
     do ly = 1, ny
-      call fstr_shell_layer_quadrature_gauss(etype, gausses(1), ilayer, ly, zeta_ly, thickness_weight, ierr, ny)
+      call ShellLayerQuadratureGauss(etype, gausses(1), ilayer, ly, zeta_ly, thickness_weight, ierr, ny)
       if( ierr /= 0 ) cycle
 
       ! MITC9 tying data depend on the physical thickness coordinate.
@@ -2009,8 +2144,8 @@ contains
           material_reciprocal_basis, material_local_basis, integration_jacobian, director_contribution)
 
         if( present(element) .and. (add_geometric_stiffness .or. &
-            fstr_uses_plane_stress_j2_shell(etype, nn, gausses(lx)%pMaterial)) ) then
-          ishell = fstr_shell_layer_gauss_index(element, lx, ilayer, ly)
+            ShellUsesPlaneStressJ2(etype, nn, gausses(lx)%pMaterial)) ) then
+          ishell = ShellLayerGaussIndex(element, lx, ilayer, ly)
         else
           ishell = 0
         endif
@@ -2051,7 +2186,7 @@ contains
         endif
 
         DB = matmul(D, B)
-        if( kinematics == UPDATELAG .and. fstr_is_finite_rotation_shell_element(etype, nn) ) then
+        if( kinematics == UPDATELAG .and. ShellSupportsFiniteRotation(etype, nn) ) then
           if( ishell > 0 ) then
             stress_old_vec = element%shell_layer_gausses(ishell)%stress_bak(1:6)
             trace_coeff = ShellPlaneStressTraceCoeff(element%shell_layer_gausses(ishell), ilayer)
@@ -2143,7 +2278,7 @@ contains
     real(kind=kreal) :: reference_jacobian, current_jacobian
     real(kind=kreal) :: Cv(ndof*nn), Cv_disp
 
-    ny = fstr_shell_num_thickness_points(etype, element)
+    ny = ShellNumThicknessPoints(etype, element)
     layer_weight = gausses(1)%pMaterial%shell_var(ilayer)%weight
     ! MITC3/MITC4 tying is evaluated at zeta=0 once for this layer.
     if( etype /= fe_mitc9_shell ) then
@@ -2153,7 +2288,7 @@ contains
     endif
 
     do ly = 1, ny
-      call fstr_shell_layer_quadrature_gauss(etype, gausses(1), ilayer, ly, zeta_ly, thickness_weight, ierr, ny)
+      call ShellLayerQuadratureGauss(etype, gausses(1), ilayer, ly, zeta_ly, thickness_weight, ierr, ny)
       if( ierr /= 0 ) cycle
 
       if( etype == fe_mitc9_shell ) then
@@ -2178,7 +2313,7 @@ contains
         ishell = 0
         store_state = .false.
         if( update_state .and. present(element) ) then
-          ishell = fstr_shell_layer_gauss_index(element, lx, ilayer, ly)
+          ishell = ShellLayerGaussIndex(element, lx, ilayer, ly)
           store_state = ishell > 0
         endif
         if( update_state .and. .not. store_state ) then
@@ -2227,7 +2362,7 @@ contains
             gauss%stress_out(1:6) = gauss%stress(1:6)
           else
             call ShellStressVectorToTensor(stress, stress_tensor)
-            if( fstr_uses_plane_stress_j2_shell(etype, nn, gauss%pMaterial) ) then
+            if( ShellUsesPlaneStressJ2(etype, nn, gauss%pMaterial) ) then
               call ShellMITC_StrainVectorToTensor(gauss%strain(1:6), strain_tensor)
             endif
             call ShellMITC_TransformOutput(use_green_lagrange, stress_tensor, strain_tensor, &
@@ -2251,7 +2386,7 @@ contains
         endif
         qf_work = qf_work+integration_weight*layer_weight*alpha*Cv*Cv_disp
         if( store_state ) then
-          if( fstr_uses_plane_stress_j2_shell(etype, nn, gauss%pMaterial) ) then
+          if( ShellUsesPlaneStressJ2(etype, nn, gauss%pMaterial) ) then
             ! Quasi-Newton sums the integrated potential at the surface Gauss points.
             if( ilayer == 1 .and. ly == 1 ) element%gausses(lx)%strain_energy = 0.0D0
             element%gausses(lx)%strain_energy = element%gausses(lx)%strain_energy &
@@ -2476,7 +2611,7 @@ contains
 
     call ShellMITC_EvaluateTyingStrains(etype, nn, zeta, elem, edisp, director, &
       director_increment, use_green_lagrange, tying_strain)
-    call fstr_shell_layer_zeta(gausses(1), n_layer, zeta, zeta_ly, ierr_quad)
+    call ShellLayerZeta(gausses(1), n_layer, zeta, zeta_ly, ierr_quad)
     if( ierr_quad /= 0 ) stop "Invalid shell layer zeta"
 
     npoints = nn
@@ -2565,13 +2700,13 @@ contains
         end do
       end do
     else
-      ny = fstr_shell_num_thickness_points(etype, element)
+      ny = ShellNumThicknessPoints(etype, element)
       call ShellMITC_SetupReferenceDirectors(etype, nn, thick, elem, v1, v2, v3, director)
       nlayer = gausses(1)%pMaterial%totallyr
       do ilayer = 1, nlayer
         layer_weight = gausses(1)%pMaterial%shell_var(ilayer)%weight
         do ly = 1, ny
-          call fstr_shell_layer_quadrature_gauss(etype, gausses(1), ilayer, ly, zeta, thickness_weight, ierr_quad, ny)
+          call ShellLayerQuadratureGauss(etype, gausses(1), ilayer, ly, zeta, thickness_weight, ierr_quad, ny)
           if (ierr_quad /= 0) cycle
           do lx = 1, NumOfQuadPoints(etype)
             call getQuadPoint(etype, lx, naturalcoord)
@@ -2822,7 +2957,7 @@ contains
     do ilayer = 1, nlayer
       layer_weight = gausses(1)%pMaterial%shell_var(ilayer)%weight
       do ly = 1, ny
-        call fstr_shell_layer_quadrature_gauss(etype, gausses(1), ilayer, ly, zeta, thickness_weight, ierr_quad)
+        call ShellLayerQuadratureGauss(etype, gausses(1), ilayer, ly, zeta, thickness_weight, ierr_quad)
         if (ierr_quad /= 0) cycle
         do lx = 1, NumOfQuadPoints(etype)
           call getQuadPoint(etype, lx, naturalcoord)

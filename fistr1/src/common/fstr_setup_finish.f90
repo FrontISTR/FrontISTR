@@ -1207,7 +1207,7 @@ contains
   end subroutine fstr_check_ndof4_inputs
 
   subroutine fstr_check_shell_gauss_output(hecMESH, fstrSOLID)
-    use mMechGauss, only: fstr_shell_output_point_count
+    use mMechGauss, only: ShellOutputPointCount
     type(hecmwST_local_mesh), intent(in) :: hecMESH
     type(fstr_solid), intent(in) :: fstrSOLID
     integer(kind=kint) :: i
@@ -1215,7 +1215,7 @@ contains
     if( hecMESH%n_dof /= 6 ) return
     if( .not.any(fstrSOLID%output_ctrl(3)%outinfo%on(9:10)) ) return
     do i=1,hecMESH%n_elem
-      if( fstr_shell_output_point_count(fstrSOLID%elements(i))>0 ) cycle
+      if( ShellOutputPointCount(fstrSOLID%elements(i))>0 ) cycle
       write(*,*) '###ERROR### : ISTRAIN/ISTRESS require shell thickness-point output support; element type = ', &
         hecMESH%elem_type(i)
       call hecmw_abort(hecmw_comm_get_comm())
@@ -1279,6 +1279,7 @@ contains
 
   subroutine fstr_check_shell_j2_inputs(hecMESH, fstrSOLID, fstrPARAM)
     use m_ElastoPlastic, only: checkPlaneStressJ2Material, PlaneStressJ2ErrorMessage
+    use m_static_LIB_shell, only: ShellUsesPlaneStressJ2
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     type(hecmwST_local_mesh), intent(in) :: hecMESH
     type(fstr_solid), intent(in) :: fstrSOLID
@@ -1299,7 +1300,7 @@ contains
       call checkPlaneStressJ2Material(material, ierr)
       if( ierr /= 0 ) then
         message = PlaneStressJ2ErrorMessage(ierr)
-      else if( .not.fstr_uses_plane_stress_j2_shell(741, nn, material) ) then
+      else if( .not.ShellUsesPlaneStressJ2(741, nn, material) ) then
         message = 'Elastoplastic MITC4 shells require INFINITESIMAL material kinematics'
       else if( fstrPARAM%solution_type /= kstSTATIC .or. .not.fstrPARAM%nlgeom ) then
         message = 'Elastoplastic MITC4 shells require !SOLUTION, TYPE=STATIC, NONLINEAR'
