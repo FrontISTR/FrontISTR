@@ -78,7 +78,7 @@ contains
       val = fstrSOLID%CLOAD_ngrp_val(ig0)
 
       flag_u = 0
-      call fstr_get_amplitude_dyn(hecMESH, fstrSOLID, fstrDYNAMIC, ig0, t_curr, val, flag_u)
+      call fstr_get_amplitude_dyn(hecMESH, fstrSOLID, ig0, t_curr, val, flag_u)
 
       iS0= hecMESH%node_group%grp_index(ig-1)+1
       iE0= hecMESH%node_group%grp_index(ig  )
@@ -258,7 +258,7 @@ contains
         ! VALUE=ABSOLUTE replace it with the amplitude value, while
         ! VALUE=RELATIVE reduces the factor on vect to a(t).
         f_t = params(0)
-        call fstr_get_amplitude_dyn(hecMESH, fstrSOLID, fstrDYNAMIC, ig0, t_curr, f_t, flag_u)
+        call fstr_get_amplitude_dyn(hecMESH, fstrSOLID, ig0, t_curr, f_t, flag_u)
         if (dabs(params(0)) > 1.d-30) then
           f_t = f_t / params(0)
         else

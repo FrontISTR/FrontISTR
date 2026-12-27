@@ -375,7 +375,7 @@ contains
 
     !C-- active elements at the time of the loads (fstr_get_amplitude_dyn)
     if( fstrSOLID%elemact%ELEMACT_egrp_tot > 0 ) then
-      call fstr_update_elemact_solid( hecMESH, fstrSOLID, cstep, fstrDYN%t_curr-fstrDYN%t_delta, 0.d0, is_changed )
+      call fstr_update_elemact_solid( hecMESH, fstrSOLID, cstep, fstrDYN%t_curr, 0.d0, is_changed )
       if( is_changed ) then
         call fstr_set_explicit_mass( hecMESH, hecMAT, hecMATmpc, fstrSOLID, fstrEIG, fstrDYN, ndof, nnod )
         fstrSOLID%dunode(:) = 0.d0
@@ -438,8 +438,11 @@ contains
 
       !C
       !C-- geometrical boundary condition
+      ! The displacement condition gives the displacement this increment solves for, at the end of the
+      ! increment. The velocity and acceleration conditions give the central difference velocity and
+      ! acceleration, at the time of the loads.
 
-      call dynamic_explicit_ass_bc(cstep, hecMESH, hecMATmpc, fstrSOLID, fstrDYN, fstrDYN%t_curr)
+      call dynamic_explicit_ass_bc(cstep, hecMESH, hecMATmpc, fstrSOLID, fstrDYN, fstrDYN%t_curr+fstrDYN%t_delta)
       call dynamic_explicit_ass_vl(cstep, hecMESH, hecMATmpc, fstrSOLID, fstrDYN, fstrDYN%t_curr)
       call dynamic_explicit_ass_ac(cstep, hecMESH, hecMATmpc, fstrSOLID, fstrDYN, fstrDYN%t_curr)
 

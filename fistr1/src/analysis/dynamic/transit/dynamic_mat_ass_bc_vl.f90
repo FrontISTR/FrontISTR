@@ -69,7 +69,7 @@ contains
     do ig0 = 1, fstrSOLID%VELOCITY_ngrp_tot
       call get_bc_group(cstep, hecMESH, fstrSOLID, flag_u, ig0, bc)
       if( .not. bc%active ) cycle
-      call fstr_get_amplitude_dyn(hecMESH, fstrSOLID, fstrDYNAMIC, ig0, t_curr, bc%val, flag_u)
+      call fstr_get_amplitude_dyn(hecMESH, fstrSOLID, ig0, t_curr, bc%val, flag_u)
 
       if( fstrSOLID%VELOCITY_ngrp_rotID(ig0) > 0 ) then ! setup rotation information
         call fstr_RotInfo_set(rinfo, fstrSOLID%VELOCITY_ngrp_rotID(ig0), fstrSOLID%VELOCITY_ngrp_centerID(ig0), &
@@ -166,7 +166,7 @@ contains
     do ig0 = 1, fstrSOLID%VELOCITY_ngrp_tot
       call get_bc_group(1, hecMESH, fstrSOLID, flag_u, ig0, bc)
       if( .not. bc%active ) cycle
-      call fstr_get_amplitude_dyn(hecMESH, fstrSOLID, fstrDYNAMIC, ig0, t_curr, bc%val, flag_u)
+      call fstr_get_amplitude_dyn(hecMESH, fstrSOLID, ig0, t_curr, bc%val, flag_u)
 
       if( fstrSOLID%VELOCITY_ngrp_rotID(ig0) > 0 ) then ! setup rotation information
         call fstr_RotInfo_set(rinfo, fstrSOLID%VELOCITY_ngrp_rotID(ig0), fstrSOLID%VELOCITY_ngrp_centerID(ig0), &
@@ -257,7 +257,7 @@ contains
     do ig0 = 1, fstrSOLID%VELOCITY_ngrp_tot
       call get_bc_group(cstep, hecMESH, fstrSOLID, flag_u, ig0, bc)
       if( .not. bc%active ) cycle
-      call fstr_get_amplitude_dyn(hecMESH, fstrSOLID, fstrDYNAMIC, ig0, t_curr, bc%val, flag_u)
+      call fstr_get_amplitude_dyn(hecMESH, fstrSOLID, ig0, t_curr, bc%val, flag_u)
 
       if( fstrSOLID%VELOCITY_ngrp_rotID(ig0) > 0 ) then ! setup rotation information
         call fstr_RotInfo_set(rinfo, fstrSOLID%VELOCITY_ngrp_rotID(ig0), fstrSOLID%VELOCITY_ngrp_centerID(ig0), &
