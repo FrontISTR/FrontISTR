@@ -14,6 +14,7 @@ module hecmw_mf_dist
   private
   public :: hecmwST_mf_map
   public :: hecmw_mf_dist_map_build
+  public :: hecmw_mf_dist_map_single
   public :: hecmw_mf_dist_map_finalize
   public :: hecmw_mf_dist_rowtiles
   public :: hecmw_mf_dist_fsgrid
@@ -27,6 +28,7 @@ module hecmw_mf_dist
   public :: hecmw_mf_dist_gmat_words
   public :: hecmw_mf_dist_gmat_finalize
   public :: hecmw_mf_dist_gather_vec
+  public :: hecmw_mf_dist_local_vec
 
   !> Subtree-to-subcube mapping over the supernodal tree: every supernode carries the rank
   !> set rbeg/rcnt that processes it; a supernode whose rank set spans more than one rank
@@ -48,7 +50,7 @@ module hecmw_mf_dist
 
   !> The part of the global matrix this rank holds, assembled from the internal rows of
   !> the distributed matrix (complete in the overlapped HEC-MW assembly). The global rows
-  !> are numbered by ascending user node id (gid, g2s). The structure is gathered once
+  !> are numbered by ascending row id (gid, g2s). The structure is gathered once
   !> (hecmw_mf_dist_gmat_build), the full profile living on rank 0 only until the ordering
   !> has read it; the partial profile and the value routing are then derived from the
   !> mapping (hecmw_mf_dist_gmat_part), and the values move to their holding ranks before
@@ -64,7 +66,7 @@ module hecmw_mf_dist
     integer(kind=kint), allocatable :: stream(:)  !< gathered structure stream, freed by gmat_part
     integer(kind=kint), allocatable :: xptr(:)    !< per global row the missing transposed columns (0:ng), freed by gmat_part
     integer(kind=kint), allocatable :: xcol(:)    !< their column ids, ascending within a row
-    integer(kind=kint), allocatable :: gid(:)     !< user node id of every global row, for messages
+    integer(kind=kint), allocatable :: gid(:)     !< row id of every global row, for messages
     integer(kind=kint), allocatable :: g2s(:)     !< gathered (rank, local) index to the gid-ascending row numbering
     integer(kind=kint), allocatable :: scnt(:)    !< blocks sent to rank r at scnt(r+1)
     integer(kind=kint), allocatable :: ssel(:)    !< sent blocks as local stream indices, grouped by destination
@@ -390,6 +392,22 @@ contains
     enddo
   end subroutine mf_map_split
 
+  !> The map of a factorization by the calling process alone, whatever the number of processes
+  !> of the run: it owns every supernode, and no front is an upper front.
+  subroutine hecmw_mf_dist_map_single(sym, map)
+    implicit none
+    type(hecmwST_mf_symbolic), intent(in) :: sym
+    type(hecmwST_mf_map), intent(out) :: map
+    integer(kind=kint) :: ns
+
+    ns = sym%nsuper
+    allocate(map%owner(ns), map%upper(ns), map%uplist(1), map%rbeg(ns), map%rcnt(ns))
+    map%owner(1:ns) = 0
+    map%upper(1:ns) = .false.
+    map%rbeg(1:ns) = 0
+    map%rcnt(1:ns) = 1
+  end subroutine hecmw_mf_dist_map_single
+
   subroutine hecmw_mf_dist_map_finalize(map)
     implicit none
     type(hecmwST_mf_map), intent(inout) :: map
@@ -559,11 +577,15 @@ contains
   !> per row, the neighbor count and the global column ids, and is kept in gmat until
   !> hecmw_mf_dist_gmat_part derives the partial profile and the value routing from it;
   !> only rank 0 builds the full matrix profile (structure only, the columns of a row
-  !> sorted ascending), which the ordering and the symbolic stage read.
-  subroutine hecmw_mf_dist_gmat_build(hecMESH, hecMAT, gmat)
+  !> sorted ascending), which the ordering and the symbolic stage read. A row is a block row
+  !> of hecMAT, and nothing but row_id and row_owner tells which row of the whole matrix it is,
+  !> so the rows need not be the nodes of a mesh.
+  subroutine hecmw_mf_dist_gmat_build(hecMAT, row_id, row_owner, gmat)
     implicit none
-    type(hecmwST_local_mesh), intent(in) :: hecMESH
     type(hecmwST_matrix), intent(in) :: hecMAT
+    integer(kind=kint), intent(in) :: row_id(:)    !< id of every internal row, unique over the ranks
+    integer(kind=kint), intent(in) :: row_owner(:) !< local index of row j on its owner and the owner rank,
+                                                   !< at (2j-1,2j) like node_ID of the mesh
     type(hecmwST_mf_gmat), intent(inout) :: gmat
     integer(kind=kint), allocatable :: ibuf(:), ilen(:), idisp(:), gc(:), sidx(:), itmp(:)
     integer(kind=kint) :: np, me, comm, nd, n, ng, i, j, k, l, m, r, ptr, ncols, grow, maxcols
@@ -583,8 +605,8 @@ contains
     enddo
     ng = gmat%ndisp(np+1)
     allocate(gmat%gid(ng))
-    call hecmw_allgatherv_int(hecMESH%global_node_ID, n, gmat%gid, gmat%nn, gmat%ndisp, comm)
-    ! the global rows are numbered by ascending user node id, not by rank concatenation,
+    call hecmw_allgatherv_int(row_id, n, gmat%gid, gmat%nn, gmat%ndisp, comm)
+    ! the global rows are numbered by ascending row id, not by rank concatenation,
     ! so the ordering input does not depend on the process count or the partitioning
     allocate(gmat%g2s(ng), sidx(ng), itmp(ng))
     do i = 1, ng
@@ -607,11 +629,11 @@ contains
       ibuf(ptr) = (hecMAT%indexL(i) - hecMAT%indexL(i-1)) + (hecMAT%indexU(i) - hecMAT%indexU(i-1))
       do k = hecMAT%indexL(i-1)+1, hecMAT%indexL(i)
         ptr = ptr + 1
-        ibuf(ptr) = mf_global_node(hecMESH, gmat, me, hecMAT%itemL(k))
+        ibuf(ptr) = global_row(hecMAT%itemL(k))
       enddo
       do k = hecMAT%indexU(i-1)+1, hecMAT%indexU(i)
         ptr = ptr + 1
-        ibuf(ptr) = mf_global_node(hecMESH, gmat, me, hecMAT%itemU(k))
+        ibuf(ptr) = global_row(hecMAT%itemU(k))
       enddo
     enddo
     call hecmw_allgather_int_1(m, ilen, comm)
@@ -725,7 +747,20 @@ contains
 
   contains
 
-    !> heapsort of idx by ascending user node id
+    !> row of the rank-concatenated numbering for local row j0: an internal row by the rank
+    !> offset, an external row through its owner
+    function global_row(j0) result(g0)
+      integer(kind=kint), intent(in) :: j0
+      integer(kind=kint) :: g0
+
+      if (j0 <= n) then
+        g0 = gmat%ndisp(me+1) + j0
+      else
+        g0 = gmat%ndisp(row_owner(2*j0) + 1) + row_owner(2*j0-1)
+      endif
+    end function global_row
+
+    !> heapsort of idx by ascending row id
     subroutine sort_by_gid(idx, n0)
       integer(kind=kint), intent(inout) :: idx(:)
       integer(kind=kint), intent(in) :: n0
@@ -861,23 +896,6 @@ contains
     end function found
 
   end subroutine mf_gmat_closure
-
-  !> Global node id of a local node: internal nodes by the rank offset, external nodes
-  !> through the (owner rank, local id) pair of node_ID, as the sparse matrix interface
-  !> of the external direct solvers converts them.
-  function mf_global_node(hecMESH, gmat, me, j) result(g)
-    implicit none
-    type(hecmwST_local_mesh), intent(in) :: hecMESH
-    type(hecmwST_mf_gmat), intent(in) :: gmat
-    integer(kind=kint), intent(in) :: me, j
-    integer(kind=kint) :: g
-
-    if (j <= hecMESH%nn_internal) then
-      g = gmat%ndisp(me+1) + j
-    else
-      g = gmat%ndisp(hecMESH%node_ID(2*j) + 1) + hecMESH%node_ID(2*j-1)
-    endif
-  end function mf_global_node
 
   !> Derive from the mapping the partial profile of this rank and the value routing, and
   !> drop the gathered structure stream (rank 0 also drops the full profile the ordering
@@ -1294,8 +1312,8 @@ contains
 
   end subroutine hecmw_mf_dist_gmat_extract
 
-  !> Gather the internal parts of a distributed nodal vector into the replicated global
-  !> vector, in the global node numbering.
+  !> Gather the internal parts of a distributed vector into the replicated global vector, in
+  !> the global row numbering.
   subroutine hecmw_mf_dist_gather_vec(gmat, v, gv)
     implicit none
     type(hecmwST_mf_gmat), intent(in) :: gmat
@@ -1324,6 +1342,24 @@ contains
     enddo
     deallocate(vlen, vdisp, vg)
   end subroutine hecmw_mf_dist_gather_vec
+
+  !> Take the internal rows of this rank from the replicated global vector.
+  subroutine hecmw_mf_dist_local_vec(gmat, gv, v)
+    implicit none
+    type(hecmwST_mf_gmat), intent(in) :: gmat
+    real(kind=kreal), intent(in) :: gv(:)
+    real(kind=kreal), intent(inout) :: v(:)
+    integer(kind=kint) :: me, nd, i, d, g
+
+    me = hecmw_comm_get_rank()
+    nd = gmat%mat%NDOF
+    do i = 1, gmat%nn(me+1)
+      g = gmat%g2s(gmat%ndisp(me+1) + i)
+      do d = 1, nd
+        v((i-1)*nd + d) = gv((g-1)*nd + d)
+      enddo
+    enddo
+  end subroutine hecmw_mf_dist_local_vec
 
   subroutine hecmw_mf_dist_gmat_finalize(gmat)
     implicit none

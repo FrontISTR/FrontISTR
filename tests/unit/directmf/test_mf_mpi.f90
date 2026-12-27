@@ -169,19 +169,19 @@ contains
     call hecmw_mf_numeric_finalize(fct0)
 
     ! distributed factorization and solve
-    call hecmw_mf_numeric_init(graph, sym, tile, blr, merge(MF_BLR_ETA, 0, blr), fct)
+    call hecmw_mf_numeric_init(graph, sym, tile, blr, merge(MF_BLR_ETA, 0, blr), fct, map)
     fct%blr = blr
     fct%eps = eps
     resid = 0.0d0
     if (ok) then
-      call hecmw_mf_numeric_factor_mpi(pmat, sym, map, fct, ierr)
+      call hecmw_mf_numeric_factor(pmat, sym, fct, ierr)
       if (ierr /= 0) then
         if (me == 0) write(*,'(a,a,a,i0)') '  ', name, ': distributed factorization failed, ierr = ', ierr
         ok = .false.
       endif
     endif
     if (ok) then
-      call hecmw_mf_numeric_solve_mpi(sym, map, fct, hecMAT%B, x1)
+      call hecmw_mf_numeric_solve(sym, fct, hecMAT%B, x1)
       ! (a) residual at the single process level
       call residual(hecMAT, x1, r)
       resid = sqrt(dot_product(r, r)) / bnrm
@@ -197,8 +197,8 @@ contains
     endif
     if (ok) then
       ! (b) repeated distributed run is bitwise reproducible
-      call hecmw_mf_numeric_factor_mpi(pmat, sym, map, fct, ierr)
-      call hecmw_mf_numeric_solve_mpi(sym, map, fct, hecMAT%B, x2)
+      call hecmw_mf_numeric_factor(pmat, sym, fct, ierr)
+      call hecmw_mf_numeric_solve(sym, fct, hecMAT%B, x2)
       if (.not. reduced(all(x2 == x1) .and. ierr == 0)) then
         if (me == 0) write(*,'(a,a,a)') '  ', name, ': repeated distributed run is not bitwise reproducible'
         ok = .false.
@@ -279,7 +279,7 @@ contains
         call residual(hecMAT, x2, r)
         rir = sqrt(dot_product(r, r)) / bnrm
         if (reduced(rir <= irtol)) exit
-        call hecmw_mf_numeric_solve_mpi(sym, map, fct, r, dd)
+        call hecmw_mf_numeric_solve(sym, fct, r, dd)
         x2 = x2 + dd
       enddo
       if (.not. reduced(rir <= irtol)) then
@@ -354,16 +354,16 @@ contains
     bnrm = sqrt(dot_product(hecMAT%B, hecMAT%B))
 
     ! (r2)
-    call hecmw_mf_numeric_init(graph, sym, tile, .true., MF_BLR_ETA, fct)
+    call hecmw_mf_numeric_init(graph, sym, tile, .true., MF_BLR_ETA, fct, map)
     fct%eps = 1.0d-8
     fct%blr_reuse = .true.
     fct%blr = .true.
-    call hecmw_mf_numeric_factor_mpi(pmat, sym, map, fct, ierr)
+    call hecmw_mf_numeric_factor(pmat, sym, fct, ierr)
     iw(1) = int(fct%blr_tiles_lr, kind=kint)
     fct%blr = .false.
-    if (ierr == 0) call hecmw_mf_numeric_factor_mpi(pmat, sym, map, fct, ierr)
+    if (ierr == 0) call hecmw_mf_numeric_factor(pmat, sym, fct, ierr)
     fct%blr = .true.
-    if (ierr == 0) call hecmw_mf_numeric_factor_mpi(pmat, sym, map, fct, ierr)
+    if (ierr == 0) call hecmw_mf_numeric_factor(pmat, sym, fct, ierr)
     iw(2) = int(fct%blr_tiles_lr, kind=kint)
     call hecmw_allreduce_I_comm(iw, 2, hecmw_sum, hecmw_comm_get_comm())
     if (me == 0) write(*,'(a,a,a,i0,a,i0)') '  ', name, ': low rank tiles first ', iw(1), &

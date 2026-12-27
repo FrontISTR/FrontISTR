@@ -24,6 +24,8 @@ module m_solve_LINEQ_mf_contact
   !> values through uniform NDOF blocks only, and the scalar Lagrange rows cannot join the
   !> node blocks, so the whole system is expanded to DOF granularity instead
   type (hecmwST_matrix), save :: mfMAT
+  !> how hecmw_direct_mf_factor identifies the rows of mfMAT
+  integer(kind=kint), allocatable, save :: ROW_ID(:), ROW_OWNER(:)
 
   !> refinement defaults of this path; the refinement runs by default because the first
   !> factorization after a contact activation can leave the residual near 1e-8
@@ -52,10 +54,10 @@ contains
     type (hecmwST_matrix), intent(inout) :: hecMAT
     type (hecmwST_ebc), intent(inout) :: hecEBC
     integer(kind=kint), intent(out) :: istat
-    integer(kind=kint) :: ntdf, npndof, mpc_method, iterlog, timelog, irmax, it, i, row
+    integer(kind=kint) :: ntdf, npndof, mpc_method, iterlog, timelog, irmax, it, i, row, dof
     character(len=64) :: place
     real(kind=kreal) :: bnrm, rnrm, rprev, irtol, t1, t2
-    real(kind=kreal), allocatable :: bb(:), xx(:), rr(:), xp(:)
+    real(kind=kreal), allocatable :: rr(:), dd(:), xp(:)
     ! the unit hecmw_solve passes to the direct solvers for error messages
     integer(kind=kint), parameter :: imsg = 51
 
@@ -87,11 +89,10 @@ contains
     do i = 1, hecMAT%lagmat%num_lagrange
       mfMAT%B(npndof+i) = hecMAT%lagmat%B_lagrange(i)
     enddo
-    mfMAT%X(1:ntdf) = 0.0d0
     mfMAT%Iarray(97) = 1
     mfMAT%symmetric = IS_SYMMETRIC
 
-    call hecmw_solve_direct_mf(hecMESH, mfMAT, imsg, istat, row)
+    call hecmw_direct_mf_factor(mfMAT, ROW_ID, ROW_OWNER, imsg, istat, row, dof)
     if (istat /= 0) then
       if (row <= npndof) then
         write(place,'(a,i0,a,i0)') 'node ', hecMESH%global_node_ID((row-1)/hecMAT%NDOF + 1), &
@@ -102,9 +103,10 @@ contains
       call hecmw_mf_print_no_pivot(imsg, place)
       return
     endif
+    call hecmw_direct_mf_solve(mfMAT, imsg, mfMAT%B, mfMAT%X)
 
-    ! refine on the saddle-point system itself: the refinement of the driver measures its
-    ! norms through the mesh, which does not cover the Lagrange rows
+    ! refine on the saddle-point system itself: the refinement of hecmw_solve_direct_mf measures
+    ! its norms through the mesh, which does not cover the Lagrange rows
     irmax = hecMAT%Iarray(44)
     if (irmax == 0) irmax = MFC_IR_STEPS
     if (irmax > 0) then
@@ -112,34 +114,30 @@ contains
       timelog = hecmw_mat_get_timelog(hecMAT)
       irtol = hecMAT%Rarray(42)
       if (.not. (irtol > 0.0d0)) irtol = MFC_IR_TOL
-      allocate(bb(ntdf), xx(ntdf), rr(ntdf), xp(ntdf))
-      bb(1:ntdf) = mfMAT%B(1:ntdf)
-      xx(1:ntdf) = mfMAT%X(1:ntdf)
-      bnrm = sqrt(dot_product(bb(1:ntdf), bb(1:ntdf)))
+      allocate(rr(ntdf), dd(ntdf), xp(ntdf))
+      bnrm = sqrt(dot_product(mfMAT%B(1:ntdf), mfMAT%B(1:ntdf)))
       t1 = hecmw_wtime()
       rprev = huge(rprev)
       do it = 1, irmax
-        call mf_contact_resid(ntdf, xx, bb, rr)
+        call mf_contact_resid(ntdf, mfMAT%X, mfMAT%B, rr)
         rnrm = sqrt(dot_product(rr(1:ntdf), rr(1:ntdf))) / max(bnrm, tiny(bnrm))
         if (iterlog > 0) write(*,'(a,i0,a,1pe11.4)') '[DIRECTmf]: refinement ', it - 1, ': residual = ', rnrm
         if (rnrm <= irtol) exit
         ! a step that grew the residual would hand back a worse solution than it got,
         ! so the step is undone and the sweep stops with a warning
         if (rnrm > rprev) then
-          xx(1:ntdf) = xp(1:ntdf)
+          mfMAT%X(1:ntdf) = xp(1:ntdf)
           write(*,'(a,1pe11.4)') '[DIRECTmf]: WARNING: refinement diverged, reverted to residual = ', rprev
           exit
         endif
         rprev = rnrm
-        xp(1:ntdf) = xx(1:ntdf)
-        mfMAT%B(1:ntdf) = rr(1:ntdf)
-        call hecmw_solve_direct_mf(hecMESH, mfMAT, imsg, istat)
-        xx(1:ntdf) = xx(1:ntdf) + mfMAT%X(1:ntdf)
+        xp(1:ntdf) = mfMAT%X(1:ntdf)
+        call hecmw_direct_mf_solve(mfMAT, imsg, rr, dd)
+        mfMAT%X(1:ntdf) = mfMAT%X(1:ntdf) + dd(1:ntdf)
       enddo
       t2 = hecmw_wtime()
       if (timelog > 0) write(*,'(a,f10.3,a)') '[DIRECTmf]: refinement done (', t2 - t1, ' sec)'
-      mfMAT%X(1:ntdf) = xx(1:ntdf)
-      deallocate(bb, xx, rr, xp)
+      deallocate(rr, dd, xp)
     endif
 
     hecMAT%X(1:npndof) = mfMAT%X(1:npndof)
@@ -181,6 +179,13 @@ contains
     allocate(mfMAT%itemL(npl), mfMAT%itemU(npu))
     allocate(mfMAT%D(ntdf), mfMAT%AL(npl), mfMAT%AU(npu))
     allocate(mfMAT%B(ntdf), mfMAT%X(ntdf))
+    if (allocated(ROW_ID)) deallocate(ROW_ID, ROW_OWNER)
+    allocate(ROW_ID(ntdf), ROW_OWNER(2*ntdf))
+    do i = 1, ntdf
+      ROW_ID(i) = i
+      ROW_OWNER(2*i-1) = i
+      ROW_OWNER(2*i) = hecmw_comm_get_rank()
+    enddo
 
     cl = 0
     cu = 0
@@ -236,10 +241,7 @@ contains
       if (hecmw_comm_get_rank() == 0) write(*,*) &
         '[DIRECTmf]: BLR is not available in contact analysis without elimination; disabled'
     endif
-    ! the refinement stays with the caller (mf_contact_resid); the driver would measure it
-    ! through the mesh
     mfMAT%Iarray(43) = 0
-    mfMAT%Iarray(44) = -1
     mfMAT%Iarray(48) = 0
     mfMAT%Iarray(98) = 1
   end subroutine mf_contact_set_profile
