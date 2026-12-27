@@ -88,8 +88,14 @@ contains
       endif
       call initialize_contact_output_vectors(fstrSOLID,hecMAT)
       call setup_contact_elesurf_for_area( hecMESH, fstrSOLID )
-      call forward_increment_Lagrange(1,ndof,fstrDYN%VEC1,hecMESH,fstrSOLID,infoCTChange,&
-        & fstrSOLID%ddunode,restrt_step_count == 0)
+      if( restrt_step_count == 0 ) then
+        call forward_increment_Lagrange(1,ndof,fstrDYN%VEC1,hecMESH,fstrSOLID,infoCTChange,&
+          & fstrSOLID%ddunode,.true.)
+      else
+        ! The first increment goes on from the contact state of the restart file, as the increment
+        ! of a calculation without restart does: one more correction here would change that state.
+        infoCTChange%contactNode_current = infoCTChange%contactNode_previous
+      endif
     endif
 
     if( restrt_step_count == 0 ) then

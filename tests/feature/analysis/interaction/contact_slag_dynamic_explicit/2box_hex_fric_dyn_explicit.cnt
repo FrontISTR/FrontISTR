@@ -1,13 +1,18 @@
 ###################################
 #####   SOLVER INFORMATION    #####
 ###################################
+# The time increment 0.01 is stable: the largest displacement of every increment
+# is the prescribed one, 0.01 per increment and 0.1 at the end. The references
+# are valid for that. With 0.02 the calculation diverges.
+# _half.cnt and _restart.cnt restart the run at the increment 4, and must give
+# the same results.
 !VERSION
  3
 !SOLUTION, TYPE=DYNAMIC, NONLINEAR
 !CONTACT_ALGO,TYPE=SLAGRANGE
 !DYNAMIC, TYPE=NONLINEAR
  11, 1
- 0.0, 0.1, 5, 0.02
+ 0.0, 0.1, 10, 0.01
  0.5, 0.25
  1, 1, 0.0, 0.0
  1, 1, 1
@@ -62,8 +67,8 @@ CP1,0.3,5.0E+2
 ###################################
 #####       STEP CONTROL      #####
 ###################################
-!STEP, SUBSTEPS=5, CONVERG=1.0e-6
- 0.02, 0.1
+!STEP, SUBSTEPS=10, CONVERG=1.0e-6
+ 0.01, 0.1
 BOUNDARY,1
 BOUNDARY,2
 BOUNDARY,3

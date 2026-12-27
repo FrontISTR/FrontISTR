@@ -5,10 +5,10 @@
  3
 !SOLUTION, TYPE=DYNAMIC, NONLINEAR
 !CONTACT_ALGO,TYPE=SLAGRANGE
-!RESTART,FREQUENCY=2
+!RESTART,FREQUENCY=4
 !DYNAMIC, TYPE=NONLINEAR
  11, 1
- 0.0, 0.04, 2, 0.02
+ 0.0, 0.04, 4, 0.01
  0.5, 0.25
  1, 1, 0.0, 0.0
  1, 1, 1
@@ -63,8 +63,8 @@ CP1,0.3,5.0E+2
 ###################################
 #####       STEP CONTROL      #####
 ###################################
-!STEP, SUBSTEPS=2, CONVERG=1.0e-6
- 0.02, 0.04
+!STEP, SUBSTEPS=4, CONVERG=1.0e-6
+ 0.01, 0.04
 BOUNDARY,1
 BOUNDARY,2
 BOUNDARY,3
