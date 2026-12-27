@@ -198,6 +198,8 @@ module hecmw_mf_numeric
     integer(kind=kint), allocatable :: blk(:)
     integer(kind=kint), allocatable :: blkr(:)
     integer(kind=kint), allocatable :: cmapdof(:)
+    integer(kind=kint), allocatable :: crun(:)      !< runs of cmapdof (see mf_cb_runs)
+    integer(kind=kint), allocatable :: crptr(:)
     integer(kind=kint), allocatable :: ctb(:)
     integer(kind=8), allocatable :: ccoloff(:)
     real(kind=kreal), allocatable :: bval(:)        !< BLR: U, V (and D*V in LDLt mode) of the
@@ -1067,6 +1069,131 @@ contains
     enddo
     if (amax > 0.0d0) fct%asym = asym / amax
   end subroutine mf_asymmetry
+
+  !> gval <- gval + the nd x nd block at v(base+1:), its rows at the positions roff+1.. and its
+  !> columns at the positions coff+1.. of the front. The rows of a node always lie in one tile,
+  !> and so do its columns. The block is stored by columns, or by rows when byrow is set.
+  subroutine mf_add_block(g, nd, roff, coff, v, base, byrow, gval)
+    implicit none
+    type(mf_grid), intent(in) :: g
+    integer(kind=kint), intent(in) :: nd, roff, coff
+    real(kind=kreal), intent(in) :: v(:)
+    integer(kind=8), intent(in) :: base
+    logical, intent(in) :: byrow
+    real(kind=kreal), intent(inout) :: gval(*)
+    integer(kind=kint) :: a, b, h
+    integer(kind=8) :: o
+
+    h = g%tb(g%dtile(roff)) - g%tb(g%dtile(roff)-1)
+    o = mf_idx(g, roff+1, coff+1) - 1
+    do b = 1, nd
+      if (byrow) then
+        do a = 1, nd
+          gval(o+a) = gval(o+a) + v(base + (a-1)*nd + b)
+        enddo
+      else
+        do a = 1, nd
+          gval(o+a) = gval(o+a) + v(base + (b-1)*nd + a)
+        enddo
+      endif
+      o = o + h
+    enddo
+  end subroutine mf_add_block
+
+  !> Cut the rows of a child contribution block into runs: the rows of a run follow each other
+  !> in the parent front (cmap holds their positions there) and stay within one tile of the
+  !> child (boundaries ctb) and one tile of the parent. Run q covers the rows
+  !> crun(q):crun(q+1)-1, and the runs of child tile i are crptr(i):crptr(i+1)-1.
+  subroutine mf_cb_runs(g, cnb, ctb, cmap, crptr, crun)
+    implicit none
+    type(mf_grid), intent(in) :: g
+    integer(kind=kint), intent(in) :: cnb
+    integer(kind=kint), intent(in) :: ctb(0:)
+    integer(kind=kint), intent(in) :: cmap(:)
+    integer(kind=kint), allocatable, intent(inout) :: crptr(:), crun(:)
+    integer(kind=kint) :: i, r, n
+
+    call mf_grow_i(crptr, cnb + 1)
+    call mf_grow_i(crun, ctb(cnb) + 1)
+    n = 0
+    do i = 1, cnb
+      crptr(i) = n + 1
+      do r = ctb(i-1) + 1, ctb(i)
+        if (r > ctb(i-1) + 1) then
+          if (cmap(r) == cmap(r-1) + 1) then
+            if (g%dtile(cmap(r)-1) == g%dtile(cmap(r-1)-1)) cycle
+          endif
+        endif
+        n = n + 1
+        crun(n) = r
+      enddo
+    enddo
+    crptr(cnb+1) = n + 1
+    crun(n+1) = ctb(cnb) + 1
+  end subroutine mf_cb_runs
+
+  !> Extend-add of tile column j of a child contribution block cval into the front fval (and
+  !> fvalu in LU mode, where the upper face of the block follows the lower one at cval(half+1:)).
+  !> An entry (r,cc) goes to the parent position (cmap(r),cmap(cc)). A delayed column of the
+  !> child lies behind the own columns of the parent, so a run of rows can also fall before the
+  !> column: it is then added along a row of the transposed position.
+  subroutine mf_extend_add(g, j, cnb, ctb, ccoloff, half, cval, cmap, crptr, crun, fval, fvalu)
+    implicit none
+    type(mf_grid), intent(in) :: g
+    integer(kind=kint), intent(in) :: j, cnb
+    integer(kind=kint), intent(in) :: ctb(0:)
+    integer(kind=8), intent(in) :: ccoloff(:)
+    integer(kind=8), intent(in) :: half
+    real(kind=kreal), intent(in) :: cval(*)
+    integer(kind=kint), intent(in) :: cmap(:), crptr(:), crun(:)
+    real(kind=kreal), intent(inout) :: fval(*)
+    real(kind=kreal), intent(inout), optional :: fvalu(*)
+    integer(kind=kint) :: i, q, cc, r, r0, l, n, h, pc, pr
+    integer(kind=8) :: base, o, d
+    logical :: lu
+
+    lu = present(fvalu)
+    do i = j, cnb
+      base = ccoloff(j) + int(ctb(i-1) - ctb(j-1), 8)*(ctb(j) - ctb(j-1))
+      do cc = ctb(j-1) + 1, ctb(j)
+        ! entry (r,cc) of the block is cval(o+r)
+        o = base + int(cc - 1 - ctb(j-1), 8)*(ctb(i) - ctb(i-1)) - ctb(i-1)
+        pc = cmap(cc)
+        do q = crptr(i), crptr(i+1) - 1
+          r0 = max(cc, crun(q))
+          n = crun(q+1) - r0
+          if (n <= 0) cycle
+          pr = cmap(r0)
+          if (pr >= pc) then
+            d = mf_idx(g, pr, pc) - r0
+            do r = r0, r0 + n - 1
+              fval(d+r) = fval(d+r) + cval(o+r)
+            enddo
+            if (lu) then
+              ! the diagonal entry belongs to the lower face only
+              if (r0 == cc) r0 = r0 + 1
+              do r = r0, crun(q+1) - 1
+                fvalu(d+r) = fvalu(d+r) + cval(o+half+r)
+              enddo
+            endif
+          else
+            h = g%tb(g%dtile(pc-1)) - g%tb(g%dtile(pc-1)-1)
+            d = mf_idx(g, pc, pr)
+            if (lu) then
+              do l = 0, n - 1
+                fvalu(d+int(l, 8)*h) = fvalu(d+int(l, 8)*h) + cval(o+r0+l)
+                fval(d+int(l, 8)*h) = fval(d+int(l, 8)*h) + cval(o+half+r0+l)
+              enddo
+            else
+              do l = 0, n - 1
+                fval(d+int(l, 8)*h) = fval(d+int(l, 8)*h) + cval(o+r0+l)
+              enddo
+            endif
+          endif
+        enddo
+      enddo
+    enddo
+  end subroutine mf_extend_add
 
   !> Push the contribution block of the grid gval (positions beyond npiv) at sval(top+1:): the
   !> cndel delayed positions as one tile followed by the contribution tiles, cnb tiles of
@@ -4876,12 +5003,11 @@ contains
     integer(kind=kint), intent(in) :: s
     real(kind=kreal), intent(in) :: zero
     integer(kind=kint), intent(out) :: ierr
-    integer(kind=kint) :: nown, nrow_nodes, ncol0, ndel, c, i, i0, j, k, l, nd, a, b, m, r, cc, pr, pc
+    integer(kind=kint) :: nown, nrow_nodes, ncol0, ndel, c, i, i0, j, k, l, nd, a, b, m, r
     integer(kind=kint) :: j0, ki, kk, coff, roff, cnown, cnb, cndel, cnrow, hi, cnt, cntc, kbeg, nkc
     integer(kind=kint) :: nswap, n2x2, npos, nneg, ntl, nlr, nsk, rmax
-    integer(kind=8) :: o, o2, base, base2, half, pw, fw, rsum, pwa, pwu
+    integer(kind=8) :: o, base, base2, half, pw, fw, rsum, pwa, pwu
     integer(kind=8), allocatable :: pcb(:)
-    real(kind=kreal) :: v
     logical :: par, ruse
 
     ierr = 0
@@ -5006,21 +5132,11 @@ contains
           roff = wrk%rowoff(wrk%pos(ki))
           base = int(kk-1, 8)*nd*nd
           if (.not. fct%lu) then
-            do b = 1, nd
-              do a = 1, nd
-                o = mf_idx(wrk%g, roff+a, coff+b)
-                wrk%fval(o) = wrk%fval(o) + hecMAT%AL(base + (b-1)*nd + a)
-              enddo
-            enddo
+            call mf_add_block(wrk%g, nd, roff, coff, hecMAT%AL, base, .false., wrk%fval)
           else
             base2 = int(fct%mirror(kk)-1, 8)*nd*nd
-            do a = 1, nd
-              do b = 1, nd
-                o = mf_idx(wrk%g, roff+b, coff+a)
-                wrk%fvalu(o) = wrk%fvalu(o) + hecMAT%AL(base + (a-1)*nd + b)
-                wrk%fval(o) = wrk%fval(o) + hecMAT%AU(base2 + (b-1)*nd + a)
-              enddo
-            enddo
+            call mf_add_block(wrk%g, nd, roff, coff, hecMAT%AL, base, .false., wrk%fvalu)
+            call mf_add_block(wrk%g, nd, roff, coff, hecMAT%AU, base2, .true., wrk%fval)
           endif
         enddo
         do kk = hecMAT%indexU(j0-1)+1, hecMAT%indexU(j0)
@@ -5029,21 +5145,11 @@ contains
           roff = wrk%rowoff(wrk%pos(ki))
           base = int(kk-1, 8)*nd*nd
           if (.not. fct%lu) then
-            do b = 1, nd
-              do a = 1, nd
-                o = mf_idx(wrk%g, roff+a, coff+b)
-                wrk%fval(o) = wrk%fval(o) + hecMAT%AU(base + (b-1)*nd + a)
-              enddo
-            enddo
+            call mf_add_block(wrk%g, nd, roff, coff, hecMAT%AU, base, .false., wrk%fval)
           else
             base2 = int(fct%mirroru(kk)-1, 8)*nd*nd
-            do a = 1, nd
-              do b = 1, nd
-                o = mf_idx(wrk%g, roff+b, coff+a)
-                wrk%fvalu(o) = wrk%fvalu(o) + hecMAT%AU(base + (a-1)*nd + b)
-                wrk%fval(o) = wrk%fval(o) + hecMAT%AL(base2 + (b-1)*nd + a)
-              enddo
-            enddo
+            call mf_add_block(wrk%g, nd, roff, coff, hecMAT%AU, base, .false., wrk%fvalu)
+            call mf_add_block(wrk%g, nd, roff, coff, hecMAT%AL, base2, .true., wrk%fval)
           endif
         enddo
       enddo
@@ -5093,44 +5199,17 @@ contains
           wrk%cmapdof(r) = wrk%rowoff(k) + a
         enddo
       enddo
-      ! the LU update is written out in place: ifx (2024.2) miscompiles the host association of an
-      ! internal procedure called inside a task body
+      call mf_cb_runs(wrk%g, cnb, wrk%ctb, wrk%cmapdof, wrk%crptr, wrk%crun)
       !$omp taskgroup
       do j = 1, cnb
-        !$omp task default(shared) firstprivate(j) private(i, base, hi, cc, r, o, o2, v, pr, pc) if(par)
-        do i = j, cnb
-          base = wrk%ccoloff(j) + int(wrk%ctb(i-1) - wrk%ctb(j-1), 8)*(wrk%ctb(j) - wrk%ctb(j-1))
-          hi = wrk%ctb(i) - wrk%ctb(i-1)
-          do cc = wrk%ctb(j-1) + 1, wrk%ctb(j)
-            do r = max(cc, wrk%ctb(i-1) + 1), wrk%ctb(i)
-              o = base + int(cc - 1 - wrk%ctb(j-1), 8)*hi + (r - 1 - wrk%ctb(i-1)) + 1
-              v = fct%sn(c)%cval(o)
-              if (.not. fct%lu) then
-                o = mf_idx(wrk%g, max(wrk%cmapdof(r), wrk%cmapdof(cc)), min(wrk%cmapdof(r), wrk%cmapdof(cc)))
-                wrk%fval(o) = wrk%fval(o) + v
-              else
-                pr = wrk%cmapdof(r)
-                pc = wrk%cmapdof(cc)
-                if (pr >= pc) then
-                  o2 = mf_idx(wrk%g, pr, pc)
-                  wrk%fval(o2) = wrk%fval(o2) + v
-                else
-                  o2 = mf_idx(wrk%g, pc, pr)
-                  wrk%fvalu(o2) = wrk%fvalu(o2) + v
-                endif
-                if (r > cc) then
-                  if (pc >= pr) then
-                    o2 = mf_idx(wrk%g, pc, pr)
-                    wrk%fval(o2) = wrk%fval(o2) + fct%sn(c)%cval(o + half)
-                  else
-                    o2 = mf_idx(wrk%g, pr, pc)
-                    wrk%fvalu(o2) = wrk%fvalu(o2) + fct%sn(c)%cval(o + half)
-                  endif
-                endif
-              endif
-            enddo
-          enddo
-        enddo
+        !$omp task default(shared) firstprivate(j) if(par)
+        if (fct%lu) then
+          call mf_extend_add(wrk%g, j, cnb, wrk%ctb, wrk%ccoloff, half, fct%sn(c)%cval, wrk%cmapdof, &
+            wrk%crptr, wrk%crun, wrk%fval, wrk%fvalu)
+        else
+          call mf_extend_add(wrk%g, j, cnb, wrk%ctb, wrk%ccoloff, half, fct%sn(c)%cval, wrk%cmapdof, &
+            wrk%crptr, wrk%crun, wrk%fval)
+        endif
         !$omp end task
       enddo
       !$omp end taskgroup
