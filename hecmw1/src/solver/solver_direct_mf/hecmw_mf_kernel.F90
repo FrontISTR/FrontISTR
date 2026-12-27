@@ -25,6 +25,7 @@ module hecmw_mf_kernel
   public :: hecmw_mf_kernel_panel_piv
   public :: hecmw_mf_kernel_scale
   public :: hecmw_mf_kernel_gemm
+  public :: hecmw_mf_kernel_gemm_lower
   public :: hecmw_mf_kernel_trsv
   public :: hecmw_mf_kernel_trsv_t
   public :: hecmw_mf_kernel_dsolve
@@ -42,6 +43,9 @@ module hecmw_mf_kernel
   public :: hecmw_mf_kernel_mult_tn
   public :: hecmw_mf_kernel_mult_tv
   public :: hecmw_mf_kernel_scale_rows
+
+  !> the size at which hecmw_mf_kernel_gemm_lower stops halving the triangle
+  integer(kind=kint), parameter :: LOWER_NB = 32
 
 contains
 
@@ -401,6 +405,27 @@ contains
     enddo
 #endif
   end subroutine hecmw_mf_kernel_gemm
+
+  !> the lower triangle of c(n,n), with the diagonal, <- c - w(n,k) * b(n,k)^T. The other entries of c
+  !> are undefined on return: the square blocks on the diagonal, where the halving ends, are
+  !> computed as a whole.
+  recursive subroutine hecmw_mf_kernel_gemm_lower(n, k, ldw, w, ldb, b, ldc, c)
+    implicit none
+    integer(kind=kint), intent(in) :: n, k, ldw, ldb, ldc
+    real(kind=kreal), intent(in) :: w(ldw,*)
+    real(kind=kreal), intent(in) :: b(ldb,*)
+    real(kind=kreal), intent(inout) :: c(ldc,*)
+    integer(kind=kint) :: h
+
+    if (n <= LOWER_NB) then
+      call hecmw_mf_kernel_gemm(n, n, k, ldw, w, ldb, b, ldc, c)
+      return
+    endif
+    h = (n + 1) / 2
+    call hecmw_mf_kernel_gemm_lower(h, k, ldw, w, ldb, b, ldc, c)
+    call hecmw_mf_kernel_gemm(n-h, h, k, ldw, w(h+1,1), ldb, b, ldc, c(h+1,1))
+    call hecmw_mf_kernel_gemm_lower(n-h, k, ldw, w(h+1,1), ldb, b(h+1,1), ldc, c(h+1,h+1))
+  end subroutine hecmw_mf_kernel_gemm_lower
 
   !> x <- L^-1 x with the unit lower triangle of the tile l(n,n).
   subroutine hecmw_mf_kernel_trsv(n, ldl, l, x)

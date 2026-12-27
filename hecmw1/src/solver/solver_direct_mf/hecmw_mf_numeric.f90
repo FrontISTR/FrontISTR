@@ -729,11 +729,28 @@ contains
     idx = (k-1)*(nt+1) - (k-1)*k/2 + (i - k + 1)
   end function mf_bidx
 
+  !> c(m,n) <- c - w(m,k) * b(n,k)^T, the update of one tile. Of a diagonal tile (diag, m = n) only the
+  !> lower triangle is used, in the LU mode in both grids, so only this is computed.
+  subroutine mf_update_tile(diag, m, n, k, ldw, w, ldb, b, ldc, c)
+    implicit none
+    logical, intent(in) :: diag
+    integer(kind=kint), intent(in) :: m, n, k, ldw, ldb, ldc
+    real(kind=kreal), intent(in) :: w(ldw,*), b(ldb,*)
+    real(kind=kreal), intent(inout) :: c(ldc,*)
+
+    if (diag) then
+      call hecmw_mf_kernel_gemm_lower(n, k, ldw, w, ldb, b, ldc, c)
+    else
+      call hecmw_mf_kernel_gemm(m, n, k, ldw, w, ldb, b, ldc, c)
+    endif
+  end subroutine mf_update_tile
+
   !> c(m,n) <- c - A * B^T where A (m x k) is fa or the low rank ua(m,ra) va(k,ra)^T and
   !> B (n x k) is fb or ub(n,rb) vb(k,rb)^T. A rank of -1 selects the full rank operand,
   !> a rank of 0 makes the product zero.
-  subroutine mf_update_ab(m, n, k, ra, fa, ua, va, rb, fb, ub, vb, c)
+  subroutine mf_update_ab(diag, m, n, k, ra, fa, ua, va, rb, fb, ub, vb, c)
     implicit none
+    logical, intent(in) :: diag
     integer(kind=kint), intent(in) :: m, n, k, ra, rb
     real(kind=kreal), intent(in) :: fa(*), ua(*), va(*), fb(*), ub(*), vb(*)
     real(kind=kreal), intent(inout) :: c(*)
@@ -741,22 +758,22 @@ contains
 
     if (ra == 0 .or. rb == 0) return
     if (ra < 0 .and. rb < 0) then
-      call hecmw_mf_kernel_gemm(m, n, k, m, fa, n, fb, m, c)
+      call mf_update_tile(diag, m, n, k, m, fa, n, fb, m, c)
     else if (ra >= 0 .and. rb < 0) then
       allocate(t(int(n, 8)*ra))
       call hecmw_mf_kernel_mult_nn(n, ra, k, n, fb, k, va, n, t)
-      call hecmw_mf_kernel_gemm(m, n, ra, m, ua, n, t, m, c)
+      call mf_update_tile(diag, m, n, ra, m, ua, n, t, m, c)
       deallocate(t)
     else if (ra < 0) then
       allocate(t(int(m, 8)*rb))
       call hecmw_mf_kernel_mult_nn(m, rb, k, m, fa, k, vb, m, t)
-      call hecmw_mf_kernel_gemm(m, n, rb, m, t, n, ub, m, c)
+      call mf_update_tile(diag, m, n, rb, m, t, n, ub, m, c)
       deallocate(t)
     else
       allocate(s(int(ra, 8)*rb), t(int(m, 8)*rb))
       call hecmw_mf_kernel_mult_tn(ra, rb, k, k, va, k, vb, ra, s)
       call hecmw_mf_kernel_mult_nn(m, rb, ra, m, ua, ra, s, m, t)
-      call hecmw_mf_kernel_gemm(m, n, rb, m, t, n, ub, m, c)
+      call mf_update_tile(diag, m, n, rb, m, t, n, ub, m, c)
       deallocate(s, t)
     endif
   end subroutine mf_update_ab
@@ -4139,14 +4156,14 @@ contains
         oc = fsbase(i2, j2)
         if (.not. fct%lu) then
           call fs_elim_blk(j2, kk, .false., fb)
-          call hecmw_mf_kernel_gemm(hi2, wj2, pk, hi2, wfs(wfo(i2)+1), wj2, fb, hi2, fsv(oc+1))
+          call mf_update_tile(i2 == j2, hi2, wj2, pk, hi2, wfs(wfo(i2)+1), wj2, fb, hi2, fsv(oc+1))
         else
           call fs_elim_blk(i2, kk, .false., fa)
           call fs_elim_blk(j2, kk, .true., fb)
-          call hecmw_mf_kernel_gemm(hi2, wj2, pk, hi2, fa, wj2, fb, hi2, fsv(oc+1))
+          call mf_update_tile(i2 == j2, hi2, wj2, pk, hi2, fa, wj2, fb, hi2, fsv(oc+1))
           call fs_elim_blk(i2, kk, .true., fa)
           call fs_elim_blk(j2, kk, .false., fb)
-          call hecmw_mf_kernel_gemm(hi2, wj2, pk, hi2, fa, wj2, fb, hi2, fsvu(oc+1))
+          call mf_update_tile(i2 == j2, hi2, wj2, pk, hi2, fa, wj2, fb, hi2, fsvu(oc+1))
         endif
         return
       endif
@@ -4166,16 +4183,16 @@ contains
                      ox + int(hi2, 8)*pk + int(pk, 8)*min(hi2, pk) + int(pk, 8)*max(ra2, 1))
         endif
         call bside(kk, j2, .false., rb2, fb, ub, vb)
-        call mf_update_ab(hi2, wj2, pk, ra2, fa, ua, va, rb2, fb, ub, vb, band(oc+1:oc+int(hi2, 8)*wj2))
+        call mf_update_ab(i2 == j2, hi2, wj2, pk, ra2, fa, ua, va, rb2, fb, ub, vb, band(oc+1:oc+int(hi2, 8)*wj2))
       else
         ra2 = xrank_of(t2, kk, .false.)
         rua2 = xrank_of(t2, kk, .true.)
         call aside_lu(kk, t2, hi2, .false., ra2, fa, ua, va)
         call bside(kk, j2, .true., rb2, fb, ub, vb)
-        call mf_update_ab(hi2, wj2, pk, ra2, fa, ua, va, rb2, fb, ub, vb, band(oc+1:oc+int(hi2, 8)*wj2))
+        call mf_update_ab(i2 == j2, hi2, wj2, pk, ra2, fa, ua, va, rb2, fb, ub, vb, band(oc+1:oc+int(hi2, 8)*wj2))
         call aside_lu(kk, t2, hi2, .true., rua2, fa, ua, va)
         call bside(kk, j2, .false., rlb2, fb, ub, vb)
-        call mf_update_ab(hi2, wj2, pk, rua2, fa, ua, va, rlb2, fb, ub, vb, bandu(oc+1:oc+int(hi2, 8)*wj2))
+        call mf_update_ab(i2 == j2, hi2, wj2, pk, rua2, fa, ua, va, rlb2, fb, ub, vb, bandu(oc+1:oc+int(hi2, 8)*wj2))
       endif
     end subroutine update_pair
 
@@ -5474,7 +5491,7 @@ contains
               wj = g%tb(j) - g%tb(j-1)
               ojk = mf_off(g, j, k)
               oij = mf_off(g, i, j)
-              call hecmw_mf_kernel_gemm(hi, wj, pk, hi, wval, wj, fval(ojk+1), hi, fval(oij+1))
+              call mf_update_tile(i == j, hi, wj, pk, hi, wval, wj, fval(ojk+1), hi, fval(oij+1))
             enddo
           enddo
         endif
@@ -5621,7 +5638,7 @@ contains
           ob2 = boff(mf_bidx(g%nt, k, j))
           obv = ob2 + int(wj, 8)*pk
         endif
-        call mf_update_ab(hi, wj, pk, ra, wval(iw+1), bval(oa+1), bval(oav+1), &
+        call mf_update_ab(i == j, hi, wj, pk, ra, wval(iw+1), bval(oa+1), bval(oav+1), &
           rb, fval(mf_off(g, j, k)+1), bval(ob2+1), bval(obv+1), fval(oij+1))
         !$omp end task
       enddo
@@ -5660,7 +5677,7 @@ contains
         wj = g%tb(j) - g%tb(j-1)
         ojk = mf_off(g, j, k)
         oij = mf_off(g, i, j)
-        call hecmw_mf_kernel_gemm(hi, wj, pk, hi, wval(int(g%tb(i-1) - g%tb(k), 8)*pk + 1), wj, &
+        call mf_update_tile(i == j, hi, wj, pk, hi, wval(int(g%tb(i-1) - g%tb(k), 8)*pk + 1), wj, &
           fval(ojk+1), hi, fval(oij+1))
         !$omp end task
       enddo
@@ -6010,9 +6027,9 @@ contains
             oubv = oub + int(wj, 8)*pk
           endif
         endif
-        call mf_update_ab(hi, wj, pk, rla, fval(oik+1), bval(ola+1), bval(olav+1), &
+        call mf_update_ab(i == j, hi, wj, pk, rla, fval(oik+1), bval(ola+1), bval(olav+1), &
           rub, fvalu(ojk+1), bvalu(oub+1), bvalu(oubv+1), fval(oij+1))
-        call mf_update_ab(hi, wj, pk, rua, fvalu(oik+1), bvalu(oua+1), bvalu(ouav+1), &
+        call mf_update_ab(i == j, hi, wj, pk, rua, fvalu(oik+1), bvalu(oua+1), bvalu(ouav+1), &
           rlb, fval(ojk+1), bval(olb+1), bval(olbv+1), fvalu(oij+1))
         !$omp end task
       enddo
@@ -6034,8 +6051,8 @@ contains
         oik = mf_off(g, i, k)
         ojk = mf_off(g, j, k)
         oij = mf_off(g, i, j)
-        call hecmw_mf_kernel_gemm(hi, wj, pk, hi, fval(oik+1), wj, fvalu(ojk+1), hi, fval(oij+1))
-        call hecmw_mf_kernel_gemm(hi, wj, pk, hi, fvalu(oik+1), wj, fval(ojk+1), hi, fvalu(oij+1))
+        call mf_update_tile(i == j, hi, wj, pk, hi, fval(oik+1), wj, fvalu(ojk+1), hi, fval(oij+1))
+        call mf_update_tile(i == j, hi, wj, pk, hi, fvalu(oik+1), wj, fval(ojk+1), hi, fvalu(oij+1))
         !$omp end task
       enddo
       !$omp end taskgroup
