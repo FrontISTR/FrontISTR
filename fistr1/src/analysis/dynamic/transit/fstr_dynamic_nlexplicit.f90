@@ -93,8 +93,11 @@ contains
     endif
 
     if( restrt_step_count == 0 ) then
+      ! ----- kinetic energy of the initial velocity
+      call hecmw_innerProduct_R( hecMESH, ndof, fstrEIG%mass*fstrDYN%VEL(:,1), fstrDYN%VEL(:,1), fstrDYN%kineticEnergy )
+      fstrDYN%kineticEnergy = 0.5d0*fstrDYN%kineticEnergy
       call fstr_dynamic_Output(1, 0, 0.d0, hecMESH, fstrSOLID, fstrDYN, fstrPARAM, .true.)
-      call dynamic_output_monit(1, 0, 0.d0, hecMESH, fstrDYN, fstrEIG, fstrSOLID)
+      call dynamic_output_monit(1, 0, 0.d0, hecMESH, fstrDYN, fstrSOLID)
     end if
 
     step_count = restrt_step_count
@@ -136,7 +139,7 @@ contains
         call fstr_dynamic_Output(tot_step, step_count, fstrDYN%t_curr, hecMESH, fstrSOLID, fstrDYN, fstrPARAM, is_OutPoint)
 
           !C-- output result of monitoring node
-        call dynamic_output_monit(tot_step, sub_step, fstrDYN%t_curr, hecMESH, fstrDYN, fstrEIG, fstrSOLID)
+        call dynamic_output_monit(tot_step, sub_step, fstrDYN%t_curr, hecMESH, fstrDYN, fstrSOLID)
 
         if( fstr_TimeInc_isStepFinished( fstrSOLID%step_ctrl(tot_step) ) ) exit
 
@@ -550,8 +553,11 @@ contains
       fstrDYN%DISP(j,3) = fstrDYN%DISP(j,1)
       fstrDYN%DISP(j,1) = hecMAT%X(j)
       hecMAT%X(j)  = fstrSOLID%dunode(j)
-      fstrDYN%kineticEnergy = fstrDYN%kineticEnergy + 0.5d0*fstrEIG%mass(j)*fstrDYN%VEL(j,1)*fstrDYN%VEL(j,1)
     end do
+
+    ! ----- kinetic energy of the lumped mass, summed over the domains
+    call hecmw_innerProduct_R( hecMESH, ndof, fstrEIG%mass*fstrDYN%VEL(:,1), fstrDYN%VEL(:,1), fstrDYN%kineticEnergy )
+    fstrDYN%kineticEnergy = 0.5d0*fstrDYN%kineticEnergy
 
     ! ----- update strain, stress, and internal force
     call fstr_UpdateNewton( hecMESH, hecMAT, fstrSOLID, fstrPARAM, fstrDYN%t_curr, fstrDYN%t_delta, 0 )

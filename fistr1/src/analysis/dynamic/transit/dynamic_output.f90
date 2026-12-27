@@ -367,14 +367,13 @@ contains
   !C================================================================C
   !C-- subroutine dynamic_output_monit
   !C================================================================C
-  subroutine dynamic_output_monit(cstep, istep, t_curr, hecMESH, fstrDYNAMIC, fstrEIG, fstrSOLID)
+  subroutine dynamic_output_monit(cstep, istep, t_curr, hecMESH, fstrDYNAMIC, fstrSOLID)
     use m_fstr
     integer, intent(in)      :: cstep       !< current step number
     integer, intent(in)      :: istep       !< current substep number
     real(kind=kreal), intent(in) :: t_curr      !< current time
     type(hecmwST_local_mesh) :: hecMESH
     type(fstr_dynamic)       :: fstrDYNAMIC
-    type(fstr_eigen)         :: fstrEIG
     type(fstr_solid)         :: fstrSOLID
 
     integer(kind=kint) :: idx, ii, jj, ierr, ncmp
@@ -460,13 +459,6 @@ contains
           endif
           write( fstrDYNAMIC%dynamic_IW10, * ) &
             ' time step', '     time    ', '  kinetic energy', '   strain energy', '   total energy'
-        endif
-        if(istep==0 .and. fstrDYNAMIC%idx_eqa==11) then
-          fstrDYNAMIC%kineticEnergy = 0.0d0
-          do ii = 1, hecMESH%n_node*hecMESH%n_dof
-            fstrDYNAMIC%kineticEnergy = fstrDYNAMIC%kineticEnergy &
-              + 0.5d0 * fstrEIG%mass(ii) * fstrDYNAMIC%VEL(ii,idx) * fstrDYNAMIC%VEL(ii,idx)
-          enddo
         endif
         fstrDYNAMIC%totalEnergy = fstrDYNAMIC%kineticEnergy + fstrDYNAMIC%strainEnergy
         write( fstrDYNAMIC%dynamic_IW10, '(i10, i10,1pe13.4e3,1p3e16.4e3)' ) &
