@@ -122,13 +122,6 @@ contains
         ! Evaluate isTimePoint before time advance, then OR with isStepFinished after
         is_OutPoint = fstr_TimeInc_isTimePoint( fstrSOLID%step_ctrl(tot_step), fstrPARAM )
 
-        if( fstrDYN%restart_nout > 0 ) then
-          if ( mod(step_count,fstrDYN%restart_nout).eq.0 ) then
-            call fstr_write_restart_dyna_nl(tot_step,sub_step,hecMESH,fstrSOLID,fstrDYN,fstrPARAM,&
-              .false.,infoCTChange%contactNode_current,step_count)
-          end if
-        end if
-
         call fstr_proceed_time()
         fstrDYN%t_curr = fstr_get_time()
 
@@ -140,6 +133,16 @@ contains
 
           !C-- output result of monitoring node
         call dynamic_output_monit(tot_step, sub_step, fstrDYN%t_curr, hecMESH, fstrDYN, fstrSOLID)
+
+        ! ----- Restart info
+        ! The file must hold the time of its state, the end of the increment: a restart starts the
+        ! next increment from the time in the file.
+        if( fstrDYN%restart_nout > 0 ) then
+          if ( mod(step_count,fstrDYN%restart_nout).eq.0 ) then
+            call fstr_write_restart_dyna_nl(tot_step,sub_step,hecMESH,fstrSOLID,fstrDYN,fstrPARAM,&
+              .false.,infoCTChange%contactNode_current,step_count)
+          end if
+        end if
 
         if( fstr_TimeInc_isStepFinished( fstrSOLID%step_ctrl(tot_step) ) ) exit
 
