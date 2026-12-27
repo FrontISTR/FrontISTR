@@ -34,8 +34,10 @@ contains
     integer(kind=kint) :: i, j, num_monit, ig, is, iE, ik, in, ing, iunitS, iunit, ierror, flag, limit
     character(len=HECMW_FILENAME_LEN) :: fname, header
     integer(kind=kint) :: restart_step_num, restart_substep_num, restart_step_count, ndof
+    logical :: write_energy, is_continued
 
     num_monit = 0
+    write_energy = .false.
 
     if(dabs(fstrDYNAMIC%t_delta) < 1.0e-20) then
       if( hecMESH%my_rank == 0 ) then
@@ -137,6 +139,24 @@ contains
           call hecmw_abort( hecmw_comm_get_comm())
         end if
       enddo
+
+      ! the energies are those of the whole model, written by one process
+      write_energy = ( hecMESH%my_rank == 0 .and. any(fstrDYNAMIC%iout_list(1:3) == 1) )
+      if( write_energy ) then
+        inquire(file='dyna_energy.txt', exist=is_continued)
+        is_continued = ( is_continued .and. fstrDYNAMIC%restart_nout < 0 )
+        if( is_continued ) then
+          open(fstrDYNAMIC%dynamic_IW10, file='dyna_energy.txt', position = 'append', iostat=ierror)
+        else
+          open(fstrDYNAMIC%dynamic_IW10, file='dyna_energy.txt', status = 'replace', iostat=ierror)
+        endif
+        if( ierror /= 0 ) then
+          write(*,*) 'stop due to file opening error <dyna_energy.txt>'
+          call hecmw_abort( hecmw_comm_get_comm())
+        end if
+        if( .not. is_continued ) write(fstrDYNAMIC%dynamic_IW10,*) &
+          ' time step', '     time    ', '  kinetic energy', '   strain energy', '   total energy'
+      endif
     endif
 
     !C
@@ -239,6 +259,7 @@ contains
         close(iunitS + fstrDYNAMIC%dynamic_IW8)
         close(iunitS + fstrDYNAMIC%dynamic_IW9)
       enddo
+      if( write_energy ) close(fstrDYNAMIC%dynamic_IW10)
     endif
     !C-- end of finalization
 

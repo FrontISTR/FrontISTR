@@ -376,9 +376,8 @@ contains
     type(fstr_dynamic)       :: fstrDYNAMIC
     type(fstr_solid)         :: fstrSOLID
 
-    integer(kind=kint) :: idx, ii, jj, ierr, ncmp
+    integer(kind=kint) :: idx, ii, jj, ncmp
     integer(kind=kint) :: num_monit, ig, is, iE, ik, iunitS, iunit
-    logical :: yes
 
     if( mod(istep,fstrDYNAMIC%nout_monit)/=0 ) return
     if( fstrDYNAMIC%ngrp_monit <= 0 ) return
@@ -450,22 +449,11 @@ contains
 
     if( hecMESH%my_rank==0 ) then
       if( any(fstrDYNAMIC%iout_list(1:3)==1) ) then
-        inquire( file='dyna_energy.txt', opened=yes )
-        if( .not. yes ) then
-          open( fstrDYNAMIC%dynamic_IW10, file='dyna_energy.txt', status='replace', iostat=ierr )
-          if( ierr/=0 ) then
-            write(*,*) 'stop due to file opening error <dyna_energy.txt>'
-            call hecmw_abort( hecmw_comm_get_comm() )
-          endif
-          write( fstrDYNAMIC%dynamic_IW10, * ) &
-            ' time step', '     time    ', '  kinetic energy', '   strain energy', '   total energy'
-        endif
         fstrDYNAMIC%totalEnergy = fstrDYNAMIC%kineticEnergy + fstrDYNAMIC%strainEnergy
         write( fstrDYNAMIC%dynamic_IW10, '(i10, i10,1pe13.4e3,1p3e16.4e3)' ) &
           cstep, istep, t_curr, &
           fstrDYNAMIC%kineticEnergy, fstrDYNAMIC%strainEnergy, fstrDYNAMIC%totalEnergy
       endif
-      if( istep==fstrDYNAMIC%n_step ) close(fstrDYNAMIC%dynamic_IW10)
     endif
   end subroutine dynamic_output_monit
 
