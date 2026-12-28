@@ -1,0 +1,24 @@
+!!
+!! Control File for FSTR solver
+!!
+!! Checks that a solution that the solver accepted with SCALING=YES is not rejected after the
+!! solve. The solver judges the residual of the scaled matrix. That of the original matrix is
+!! about 1000 times as large here, since Young's moduli of the two materials differ by 1e6.
+!!
+!! A column fixed at the bottom and pushed sideways at the top. The lower half is stiff, the
+!! upper half (length L=4, width 2, depth 1, E=0.2, nu=0.3) is soft, and the force is F=6e-5.
+!! The deflection of the soft half by hand is F*L^3/(3*E*I)+1.2*F*L/(G*A) = 0.0096+0.0019 = 0.0115.
+!! Reference: 0.0106 at the top; agrees with METHOD=DIRECTmf to 10 digits.
+!!
+!VERSION
+ 3
+!SOLUTION, TYPE=STATIC
+!BOUNDARY
+ FIX, 1, 3, 0.0
+!CLOAD
+ TOP, 1, 1.0e-5
+!SOLVER, METHOD=CG, PRECOND=3, SCALING=YES, ITERLOG=YES, TIMELOG=YES
+ 10000, 1
+ 1.0e-8, 1.0, 0.0
+!WRITE, RESULT
+!END

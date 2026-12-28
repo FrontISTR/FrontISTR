@@ -1,0 +1,19 @@
+!!
+!! Control File for FSTR solver
+!!
+!! Checks that the matrix with 6 dof per node is restored after a solve with SCALING=YES. The
+!! eigenvalue analysis solves with the same matrix many times, and does not converge if a solve
+!! leaves it changed.
+!! Reference: that of analysis/eigen/section_nsm/mitc_nsm, which is the same model without scaling.
+!!
+!SOLUTION, TYPE=EIGEN
+!SECTION, SECNUM=1, NSM=5.0E-04
+!EIGEN
+ 2
+!BOUNDARY
+ FIX, 1, 6, 0.0
+!SOLVER,METHOD=CG,PRECOND=3,SCALING=YES,ITERLOG=NO,TIMELOG=NO
+ 10000, 1
+ 1.0e-10, 1.0, 0.0
+!WRITE,RESULT
+!END

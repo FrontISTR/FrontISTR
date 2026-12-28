@@ -188,7 +188,10 @@ contains
       !C +---------------+
       !C===
       call hecmw_InnerProduct_R(hecMESH, NDOF, WW(:,R), WW(:,R), DNRM2, Tcomm)
-      if (DNRM2 == 0.d0) exit ! converged
+      if (DNRM2 == 0.d0) then ! converged
+        RESID= 0.d0
+        exit
+      endif
 
       RNORM= dsqrt(DNRM2)
       coef= ONE/RNORM
