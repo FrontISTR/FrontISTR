@@ -10,6 +10,11 @@
 ## The increment 27, from t=0.13 to t=0.135, is the first that takes the load.
 ## midstep.res.0.27 is valid since the displacement is dt^2 F / m = 2.0e-4 on TIP and
 ## 0 on the other nodes, as in amp_cload.
+## midstep.energy holds the lines of dyna_energy.txt, one for every 5 increments. The
+## run of midstep_half.cnt is stopped by fstr_abort, and must leave its lines to the
+## restart run. It is valid since the energies are 0 until the load acts, and the
+## total energy of the later lines agrees, within 1 %, with the work of the load,
+## 4 x 1.0 x the displacement of TIP in dyna_disp_17.txt.
 ###############################################
 !VERSION
  3

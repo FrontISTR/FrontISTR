@@ -139,6 +139,9 @@ module m_fstr
   integer(kind=kint), parameter :: IFVS = 53 ! visual.ini file
   integer(kind=kint), parameter :: IRESOUT = 100 ! ~110, keeping for result output file
 
+  !> Units of the monitor files of a dynamic analysis while they are open: fstr_abort flushes them.
+  integer(kind=kint), allocatable :: monit_units(:)
+
   !> OUTPUT STRESS/STRAIN TYPE
   integer(kind=kint), parameter :: kOPSS_SOLUTION = 1
   integer(kind=kint), parameter :: kOPSS_MATERIAL = 2
@@ -719,15 +722,23 @@ contains
 
   !> Terminate the analysis with a classified exit status.
   !> MPI_ABORT does not perform the Fortran I/O finalization, so the log
-  !> units opened by FrontISTR itself are flushed here before the abort.
+  !> units and the monitor units opened by FrontISTR itself are flushed here
+  !> before the abort.
   subroutine fstr_abort( code )
     integer(kind=kint), intent(in) :: code
-    integer(kind=kint) :: ios
+    integer(kind=kint) :: ios, i
+    logical :: is_open
 
     flush( ILOG, iostat=ios )
     if( myrank == 0 ) then
       flush( ISTA, iostat=ios )
       flush( IMSG, iostat=ios )
+    endif
+    if( allocated(monit_units) ) then
+      do i = 1, size(monit_units)
+        inquire( unit=monit_units(i), opened=is_open )
+        if( is_open ) flush( monit_units(i), iostat=ios )
+      enddo
     endif
     call hecmw_abort( hecmw_comm_get_comm(), code )
   end subroutine fstr_abort

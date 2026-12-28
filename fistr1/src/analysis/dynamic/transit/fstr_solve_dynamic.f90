@@ -157,6 +157,16 @@ contains
         if( .not. is_continued ) write(fstrDYNAMIC%dynamic_IW10,*) &
           ' time step', '     time    ', '  kinetic energy', '   strain energy', '   total energy'
       endif
+
+      ! An analysis stopped by fstr_abort must keep the lines written so far: the units are
+      ! handed to it. A unit that is not open is listed too, and fstr_abort skips it.
+      allocate( monit_units(6*num_monit+1) )
+      do i=1,num_monit
+        iunitS = 10*(i-1)
+        monit_units(6*i-5:6*i) = iunitS + (/ fstrDYNAMIC%dynamic_IW4, fstrDYNAMIC%dynamic_IW5, &
+          fstrDYNAMIC%dynamic_IW6, fstrDYNAMIC%dynamic_IW7, fstrDYNAMIC%dynamic_IW8, fstrDYNAMIC%dynamic_IW9 /)
+      enddo
+      monit_units(6*num_monit+1) = fstrDYNAMIC%dynamic_IW10
     endif
 
     !C
@@ -260,6 +270,7 @@ contains
         close(iunitS + fstrDYNAMIC%dynamic_IW9)
       enddo
       if( write_energy ) close(fstrDYNAMIC%dynamic_IW10)
+      if( allocated(monit_units) ) deallocate(monit_units)
     endif
     !C-- end of finalization
 
