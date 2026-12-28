@@ -903,9 +903,9 @@ contains
           call dict_add_key( dict, MC_YIELD, mttable )
         end select
         if( ipt==3 ) then     ! Drucker-Prager
-          matval(M_PLCONST3) = 2.d0*sin(phi)/ ( sqrt(3.d0)*(3.d0+sin(phi)) ) ! eta
+          matval(M_PLCONST3) = 6.d0*sin(phi)/ ( sqrt(3.d0)*(3.d0+sin(phi)) ) ! eta
           matval(M_PLCONST4) = 6.d0*cos(phi)/ ( sqrt(3.d0)*(3.d0+sin(phi)) ) ! xi
-          matval(M_PLCONST5) = 2.d0*sin(psi)/ ( sqrt(3.d0)*(3.d0+sin(psi)) ) ! etabar
+          matval(M_PLCONST5) = 6.d0*sin(psi)/ ( sqrt(3.d0)*(3.d0+sin(psi)) ) ! etabar
         else                  ! Mohr-Coulomb
           matval(M_PLCONST3) = phi
           matval(M_PLCONST4) = psi
