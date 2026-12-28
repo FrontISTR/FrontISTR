@@ -9,7 +9,7 @@ if(WITH_OPENMP)
   list(APPEND las_unit_parallels openmp)
 endif()
 
-foreach(test IN ITEMS matvec ordering)
+foreach(test IN ITEMS matvec ordering scaling)
   # The tests use the modules of hecmw, which are written to its binary directory.
   add_executable(las_unit_${test} test_${test}.F90)
   SetFortranMainLinker(las_unit_${test})
