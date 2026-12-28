@@ -254,7 +254,7 @@ contains
         stress(1:6) = gausses(LX)%stress
         if( flag == TOTALLAG ) then
           coeff = Jratio(LX)
-          sff = dot_product(stress(1:6),dstrain(1:6))
+          sff = stress(1)+stress(2)+stress(3)+2.d0*dot_product(stress(1:6),dstrain(1:6))
         else if( flag == UPDATELAG ) then
           coeff = 1.d0
           sff = stress(1)+stress(2)+stress(3)
@@ -608,12 +608,12 @@ contains
         B2(1:6, 1:nn*ndof) = 0.0D0
         do j = 1, nn
           Z1(1:3) = (gderiv1_ave(j,1:3)-gderiv1(j,1:3))/3.d0
-          B2(1,3*j-2:3*j) = (2.d0*dstrain(1)+1.d0)*Z1(1:3)
-          B2(2,3*j-2:3*j) = (2.d0*dstrain(2)+1.d0)*Z1(1:3)
-          B2(3,3*j-2:3*j) = (2.d0*dstrain(3)+1.d0)*Z1(1:3)
-          B2(4,3*j-2:3*j) = 2.d0*dstrain(4)*Z1(1:3)
-          B2(5,3*j-2:3*j) = 2.d0*dstrain(5)*Z1(1:3)
-          B2(6,3*j-2:3*j) = 2.d0*dstrain(6)*Z1(1:3)
+          B2(1,3*j-2:3*j) = (2.d0*gausses(LX)%strain(1)+1.d0)*Z1(1:3)
+          B2(2,3*j-2:3*j) = (2.d0*gausses(LX)%strain(2)+1.d0)*Z1(1:3)
+          B2(3,3*j-2:3*j) = (2.d0*gausses(LX)%strain(3)+1.d0)*Z1(1:3)
+          B2(4,3*j-2:3*j) = 2.d0*gausses(LX)%strain(4)*Z1(1:3)
+          B2(5,3*j-2:3*j) = 2.d0*gausses(LX)%strain(5)*Z1(1:3)
+          B2(6,3*j-2:3*j) = 2.d0*gausses(LX)%strain(6)*Z1(1:3)
         end do
 
         ! BL = R^2*(BL0 + BL1)+BL2

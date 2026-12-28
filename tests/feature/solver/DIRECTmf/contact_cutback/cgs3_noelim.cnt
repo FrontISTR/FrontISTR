@@ -5,6 +5,7 @@
 !! the factorization finds no acceptable pivot. The analysis must cut back the increment and
 !! reach the same result. The iteration in which the pivot is lost depends on the rounding, so
 !! the message is not checked here.
+!! MAXITER of STEP2 is larger than in that test, so that the iteration goes on to the failure.
 #  Control File for FISTR
 ## Analysis Control
 !VERSION
@@ -35,7 +36,7 @@
  1.0, 1.0, 1E-5, 1.0
  BOUNDARY, 1
  CONTACT,  1
-!STEP, SUBSTEPS=9999, CONVERG=1.0e-5, MAXITER=10, INC_TYPE=AUTO,AUTOINCPARAM=AP1,MAXRES=100,MAXCONTITER=3
+!STEP, SUBSTEPS=9999, CONVERG=1.0e-5, MAXITER=20, INC_TYPE=AUTO,AUTOINCPARAM=AP1,MAXRES=100,MAXCONTITER=3
  1.0, 1.0, 1E-5, 1.0
  BOUNDARY, 2
  CONTACT,  1
