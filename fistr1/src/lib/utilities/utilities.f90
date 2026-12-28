@@ -636,7 +636,7 @@ contains
         &                 0.d0, 2.d0*x(2),      0.d0,             x(4),             x(5),             0.d0,&
         &                 0.d0,      0.d0, 2.d0*x(3),             0.d0,             x(5),             x(6),&
         &                 x(4),      x(4),      0.d0, (x(1)+x(2))/2.d0,        x(6)/2.d0,        x(5)/2.d0,&
-        &                 0.d0,      x(5),      x(6),        x(6)/2.d0, (x(2)+x(3))/2.d0,        x(4)/2.d0,&
+        &                 0.d0,      x(5),      x(5),        x(6)/2.d0, (x(2)+x(3))/2.d0,        x(4)/2.d0,&
         &                 x(6),      0.d0,      x(6),        x(5)/2.d0,        x(4)/2.d0, (x(1)+x(3))/2.d0],&
         [6, 6])
     m1 = maxloc(px, 1)
@@ -647,7 +647,7 @@ contains
       m2 = 6 - (m1 + m3)
     endif
     xmax = maxval(abs(px), 1)
-    if( xmax < EPS ) xmax = 1.d0
+    if( xmax <= 0.d0 ) xmax = 1.d0
     dif12 = abs(px(m1) - px(m2)) / xmax
     dif23 = abs(px(m2) - px(m3)) / xmax
     if( dif12 < EPS .and. dif23 < EPS ) then

@@ -95,6 +95,9 @@ contains
       elseif( isKinematicHarden( gauss%pMaterial%mtype ) ) then
         ! (1) trial eq. plastic strain, (2:7) trial back stress, (8:13) converged back stress
         allocate( gauss%fstatus(7+6) )
+      elseif( getYieldFunction( gauss%pMaterial%mtype )==1 ) then  ! Mohr-Coulomb
+        ! (1) trial eq. plastic strain, (2:7) stress before the return mapping, or converged stress
+        allocate( gauss%fstatus(7) )
       else
         allocate( gauss%fstatus(2) )    ! (1) trial eq. plastic strain, (2) unused
       endif
