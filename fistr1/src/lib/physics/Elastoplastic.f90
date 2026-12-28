@@ -831,7 +831,7 @@ contains
     real(kind=kreal) :: C1, C2, CS1, CS2, CS3
     real(kind=kreal) :: sinphi, cosphi, sinpsi, sphsps, r2cosphi, r4cos2phi, cotphi
     real(kind=kreal) :: da, db, dc, depv, detinv, dlambdb, dum, eps, eqvsb, fb
-    real(kind=kreal) :: pt, p, resid
+    real(kind=kreal) :: pt, p, resid, scale
 
     phi = matl%variables(M_PLCONST3)
     psi = matl%variables(M_PLCONST4)
@@ -854,11 +854,12 @@ contains
     eqvs = prnstre(m1)-prnstre(m3) + (prnstre(m1)+prnstre(m3))*sinphi
     cohe = calCurrYield( matl, plstrain, temp )
     f = eqvs - r2cosphi*cohe
+    scale = prnstre(m1)-prnstre(m3) + abs(prnstre(m1)+prnstre(m3))*sinphi + abs(r2cosphi*cohe)  ! cohe may be zero
 
-    if( abs(f/cohe)<tol ) then  ! yielded
+    if( abs(f)<tol*scale ) then  ! yielded
       istat = MC_PLASTIC_SURF
       return
-    elseif( f<0.d0 ) then   ! not yielded or unloading
+    elseif( f<=0.d0 ) then   ! not yielded or unloading
       istat = MC_ELASTIC
       return
     endif
@@ -898,7 +899,7 @@ contains
       pstrain = plstrain + r2cosphi*dlambda
       cohe = calCurrYield( matl, pstrain, temp )
       f = eqvs - C1*dlambda - r2cosphi*cohe
-      if( abs(f/cohe)<tol ) exit
+      if( abs(f)<tol*scale ) exit
       ! if( i==MAXITER ) then
       !   stop 'ERROR: BackwardEuler_MC: convergence failure'
       ! endif
@@ -977,7 +978,7 @@ contains
           cohe = calCurrYield( matl, pstrain,temp )
           p = pt-K*depv
           resid = cotphi*cohe-p
-          if( abs(resid/cohe)<tol ) exit
+          if( abs(resid)<tol*scale ) exit
           ! if( i==MAXITER ) then
           !   stop 'ERROR: BackwardEuler_MC: convergence failure(3)'
           ! endif
@@ -1018,7 +1019,7 @@ contains
     real(kind=kreal) :: youngs, poisson, pstrain, xi, ina(1), ee(2)
     real(kind=kreal) :: J1,J2,H, dd, eqvst, eqvs, cohe, G, K, devia(6), eta, etabar, pt, p
     logical          :: ierr
-    real(kind=kreal) :: alpha, beta, depv, factor, resid
+    real(kind=kreal) :: alpha, beta, depv, factor, resid, scale
 
     eta = matl%variables(M_PLCONST3)
     xi = matl%variables(M_PLCONST4)
@@ -1034,11 +1035,13 @@ contains
     eqvst = sqrt(J2)
     cohe = calCurrYield( matl, plstrain, temp )
     f = eqvst + eta*pt - xi*cohe
+    scale = eqvst + eta*abs(pt) + abs(xi*cohe)  ! cohe may be zero
 
-    if( abs(f/cohe)<tol ) then  ! yielded
+    if( abs(f)<tol*scale ) then  ! yielded
       istat = DP_PLASTIC_SURF
+      if( eqvst<tol*scale ) istat = DP_PLASTIC_APEX
       return
-    elseif( f<0.d0 ) then   ! not yielded or unloading
+    elseif( f<=0.d0 ) then   ! not yielded or unloading
       istat = DP_ELASTIC
       return
     endif
@@ -1078,7 +1081,7 @@ contains
       eqvs = eqvst-G*dlambda
       p = pt-K*etabar*dlambda
       f = eqvs + eta*p- xi*cohe
-      if( abs(f/cohe)<tol ) exit
+      if( abs(f)<tol*scale ) exit
       ! if( i==MAXITER ) then
       !   stop 'ERROR: BackwardEuler_DP: convergence failure'
       ! endif
@@ -1104,7 +1107,7 @@ contains
         cohe = calCurrYield( matl, pstrain, temp )
         p = pt-K*depv
         resid = beta*cohe - p
-        if( abs(resid/cohe)<tol ) then
+        if( abs(resid)<tol*scale ) then
           dlambda=depv/etabar
           exit
         endif

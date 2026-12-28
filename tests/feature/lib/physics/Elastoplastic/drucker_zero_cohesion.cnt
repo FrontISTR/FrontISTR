@@ -1,0 +1,49 @@
+!VERSION
+    3
+!SOLUTION, TYPE = NLSTATIC
+# Drucker-Prager without cohesion, friction angle 30 deg, dilatancy angle 10 deg.
+# Element 1: isotropic compression of 100, then triaxial compression in z.
+# Element 2: all nodes are fixed, so that its stress stays zero. The yield condition
+# must be evaluated also there, where the stress and the cohesion are both zero.
+# At failure the deviator of element 1 is 6*100*sin(phi)/(3-sin(phi)) = 120,
+# so that its stress in z is -220.
+!BOUNDARY, GRPID = 1
+        1,        1,        3,   0.0
+        2,        2,        3,   0.0
+        3,        3,        3,   0.0
+        4,        1,        1,   0.0
+        4,        3,        3,   0.0
+        5,        1,        2,   0.0
+        6,        2,        2,   0.0
+        8,        1,        1,   0.0
+     IDLE,        1,        3,   0.0
+!BOUNDARY, GRPID = 2
+        5,        3,        3,   -0.03
+        6,        3,        3,   -0.03
+        7,        3,        3,   -0.03
+        8,        3,        3,   -0.03
+!DLOAD, GRPID = 1
+        1,       P2,     100.0
+        1,       P4,     100.0
+        1,       P5,     100.0
+!STEP, SUBSTEPS = 1, CONVERG = 1.0E-6, MAXITER = 10
+  BOUNDARY,    1
+  LOAD,        1
+!STEP, SUBSTEPS = 30, CONVERG = 1.0E-6, MAXITER = 10
+  BOUNDARY,    1
+  BOUNDARY,    2
+  LOAD,        1
+!MATERIAL, NAME=M1
+!ELASTIC
+  10.0E+04,   0.33
+!PLASTIC, YIELD=DRUCKER-PRAGER
+  0.0, 30., 0.0, 10.0
+!WRITE,RESULT,FREQUENCY=100
+!OUTPUT_RES
+   ESTRAIN, ON
+   ESTRESS, ON
+   PL_ISTRAIN, ON
+!SOLVER, METHOD = BiCGSTAB, PRECOND = 1, ITERLOG = NO, TIMELOG = NO
+  10000,       1
+ 1.0E-12,     1.0,     0.0
+!END
