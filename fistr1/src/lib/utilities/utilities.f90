@@ -75,10 +75,11 @@ contains
     ! Check discriminant to ensure all eigenvalues are real
     ! For a 3x3 symmetric matrix, Delta = R^2 - Q^3 must be negative or zero
     if(R*R - Q*Q*Q > SMALL*(XX(1,1)+XX(2,2)+XX(3,3))**3) then
-      write(*,*) 'ERROR in tensor_eigen3: Discriminant R^2 - Q^3 > 0'
-      write(*,*) 'This indicates the algorithm has numerical issues.'
-      write(*,*) 'Discriminant =', R*R - Q*Q*Q
-      stop 'Eigenvalue calculation failed - possible numerical error'
+      !$omp critical
+      write(*,*) '###ERROR### : The principal values of a tensor could not be computed'
+      write(*,*) '  R^2 - Q^3 of the characteristic equation is positive: ', R*R - Q*Q*Q
+      !$omp end critical
+      call hecmw_abort( hecmw_comm_get_comm(), HECMW_EXIT_INTERNAL )
     endif
 
     ! Add handling for special cases (when Q is close to 0)
@@ -205,7 +206,11 @@ contains
     !
     !     If convergence is not achieved stops
     !
-    stop       ' Jacobi iteration unable to converge'
+    !$omp critical
+    write(*,*) '###ERROR### : The principal values of a tensor could not be computed'
+    write(*,*) '  The Jacobi iteration did not converge'
+    !$omp end critical
+    call hecmw_abort( hecmw_comm_get_comm(), HECMW_EXIT_INTERNAL )
   end subroutine eigen3
 
   !> Compute determinant for symmetric 3*3 matrix
@@ -260,12 +265,12 @@ contains
     real(kind=kreal) :: W,WMAX,PIVOT,API,EPS,DET
     data EPS/1.0E-35/
     DET=1.d0
-    LR = 0
     do I=1,NN
       IP(I)=I
     enddo
     do K=1,NN
       WMAX=0.d0
+      LR=K
       do I=K,NN
         W=dabs(A(I,K))
         if (W.GT.WMAX) then
@@ -277,9 +282,11 @@ contains
       API=abs(PIVOT)
       if(API.LE.EPS) then
         !$omp critical
-        write(*,'(''PIVOT ERROR AT'',I5)') K
+        write(*,*) '###ERROR### : A matrix of an element is singular and cannot be inverted'
+        write(*,*) '                 Check the material and the size of the increment'
+        write(*,'(a,i0,a,i0)') '  column ', K, ' of ', NN
         !$omp end critical
-        stop
+        call hecmw_abort( hecmw_comm_get_comm(), HECMW_EXIT_INTERNAL )
       end if
       DET=DET*PIVOT
       if (LR.NE.K) then
