@@ -96,6 +96,11 @@ contains
       write(*,'(a,a,a,i0)') '  ', name, ': factorization failed, ierr = ', ierr
       ok = .false.
     else
+      if (fct%live_front /= 0 .or. fct%live_cb /= 0) then
+        write(*,'(a,a,a,i0,a,i0)') '  ', name, ': words not released: fronts ', fct%live_front, &
+          ', contribution blocks ', fct%live_cb
+        ok = .false.
+      endif
       call hecmw_mf_numeric_solve(sym, fct, hecMAT%B, hecMAT%X)
       allocate(r(n*ndof))
       call residual(hecMAT, r)

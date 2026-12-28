@@ -45,7 +45,7 @@
   <!-- ===== extend-add arrow ===== -->
   <path d="M400,280 C450,260 500,240 552,222" fill="none" stroke="#d97a1a" stroke-width="2.4" marker-end="url(#arrow-orange)"/>
   <text x="470" y="170" fill="#b35c00" text-anchor="middle">extend-add:</text>
-  <text x="470" y="186" fill="#b35c00" text-anchor="middle">DOF 単位の対応表 cmapdof</text>
+  <text x="470" y="186" fill="#b35c00" text-anchor="middle">子ごとの対応表 mf_child</text>
   <text x="470" y="202" fill="#b35c00" text-anchor="middle">（cmap の展開＋遅延 DOF）で</text>
   <text x="470" y="218" fill="#b35c00" text-anchor="middle">cb の行を親の位置へ写して加算</text>
 
