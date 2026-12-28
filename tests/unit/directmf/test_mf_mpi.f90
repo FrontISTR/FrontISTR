@@ -13,7 +13,8 @@
 !> For each case:
 !>   (a) the relative residual of the serial run is below 1e-8 and the one of the distributed
 !>       run matches the single process level
-!>   (b) a repeated distributed factorization and solve is bitwise reproducible
+!>   (b) a repeated distributed factorization and solve is bitwise reproducible, also on one thread
+!>       when the test runs on more
 !>   (c) the returned solution is bitwise identical on every rank
 !>   (d) the per-rank factor words sum to the serial factor words
 !>   (e) the solution is compared bitwise with the serial (np=1 equivalent) run on the same
@@ -35,6 +36,7 @@
 !> of 8 or more fully summed tiles; the zd_grid2d_d1_t2, zd_grid3d_d1_t3 and sad_grid2d_d3_t3 cases and
 !> their LU counterparts update tiles on it.
 program test_mf_mpi
+  !$ use omp_lib
   use hecmw_util
   use m_hecmw_comm_f
   use hecmw_ordering
@@ -112,7 +114,7 @@ contains
     integer(kind=kint), allocatable :: xadj(:), adjncy(:), perm(:), invp(:), nd(:)
     logical, allocatable :: ismult(:)
     real(kind=kreal), allocatable :: r(:), x0(:), x1(:), x2(:), dd(:)
-    integer(kind=kint) :: n, it, ss, iw(1), iref(2), iw2(2)
+    integer(kind=kint) :: n, it, ss, iw(1), iref(2), iw2(2), nthreads
     integer(kind=8) :: wref, wupref, wup
     logical :: hascb
     real(kind=kreal) :: resid0, resid, rir, bnrm, limit, w1(1)
@@ -210,6 +212,18 @@ contains
       if (.not. reduced(all(x2 == x1) .and. ierr == 0)) then
         if (me == 0) write(*,'(a,a,a)') '  ', name, ': repeated distributed run is not bitwise reproducible'
         ok = .false.
+      endif
+      nthreads = 1
+      !$ nthreads = omp_get_max_threads()
+      if (nthreads > 1) then
+        !$ call omp_set_num_threads(1)
+        call hecmw_mf_numeric_factor(pmat, sym, fct, ierr)
+        call hecmw_mf_numeric_solve(sym, fct, hecMAT%B, x2)
+        !$ call omp_set_num_threads(nthreads)
+        if (.not. reduced(all(x2 == x1) .and. ierr == 0)) then
+          if (me == 0) write(*,'(a,a,a,i0,a)') '  ', name, ': the solutions on 1 and on ', nthreads, ' threads differ'
+          ok = .false.
+        endif
       endif
     endif
     if (ok) then

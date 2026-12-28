@@ -1,0 +1,18 @@
+!! Multifrontal direct solver with a BLR tolerance too coarse for iterative refinement
+!! (METHOD=DIRECTmf, the input of A341_blr with a larger tolerance): the first step increases
+!! the residual. The log check asserts that the step is undone with a warning, so that the
+!! final residual is the one before the step. The solution is not accurate, so there is no
+!! reference result.
+!BOUNDARY
+  FIX, 1, 3,   0.0
+!CLOAD
+  CL1,    3,  -1.0
+!!
+!! SOLVER CONTROL
+!!
+!SOLVER,METHOD=DIRECTmf,ITERLOG=YES,TIMELOG=YES,LOGLEVEL=1
+ 10000, 1
+ 1.0e-8, 1.0, 0.0
+ 0, 0, 1, 40, 12, 0, -1
+ 1.0e-2, 1.0e-9
+!END

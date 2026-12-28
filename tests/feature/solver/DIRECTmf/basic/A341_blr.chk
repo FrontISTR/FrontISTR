@@ -1,2 +1,4 @@
 # the BLR compression must actually engage
 \[DIRECTmf\]: BLR: tiles compressed = [1-9]
+# the refinement must have corrected the solution
+\[DIRECTmf\]: refinement 1: residual =

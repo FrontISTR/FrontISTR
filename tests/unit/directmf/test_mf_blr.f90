@@ -23,13 +23,15 @@
 !>       only to rounding)
 !>   (b) the residual of the eps sweep stays below C*eps (C prints with the case)
 !>   (c) iterative refinement with the BLR factor reaches 1e-10
-!>   (d) a repeated factorization and solve at the largest eps is bitwise reproducible
+!>   (d) a repeated factorization and solve at the largest eps is bitwise reproducible, also on one
+!>       thread when the test runs on more
 !> and separately:
 !>   (e) the compression of a single tile follows eps, which (a) cannot tell on tiles of exact low
 !>       rank: a zero tile compresses at rank 0, and a rank 2 tile with a 1e-12 perturbation
 !>       (which keeps every trailing QR column away from zero under any BLAS) stays full rank at
 !>       eps = 1e-30 and compresses at rank 2 at eps = 1e-10
 program test_mf_blr
+  !$ use omp_lib
   use hecmw_util
   use hecmw_ordering
   use hecmw_mf_graph
@@ -80,7 +82,7 @@ contains
     integer(kind=kint), allocatable :: xadj(:), adjncy(:), perm(:), invp(:), nd(:)
     logical, allocatable :: ismult(:)
     real(kind=kreal), allocatable :: r(:), x0(:), x1(:), dd(:)
-    integer(kind=kint) :: n, i, ie, it, ierr
+    integer(kind=kint) :: n, i, ie, it, ierr, nthreads
     integer(kind=8) :: nlr
     real(kind=kreal) :: resid0, resid, rir, bnrm
     logical :: ok, want_large
@@ -218,6 +220,18 @@ contains
       if (.not. all(dd == x1)) then
         write(*,'(a,a,a)') '  ', name, ': repeated BLR run is not bitwise reproducible'
         ok = .false.
+      endif
+      nthreads = 1
+      !$ nthreads = omp_get_max_threads()
+      if (nthreads > 1) then
+        !$ call omp_set_num_threads(1)
+        call hecmw_mf_numeric_factor(hecMAT, sym, fct, ierr)
+        call hecmw_mf_numeric_solve(sym, fct, hecMAT%B, dd)
+        !$ call omp_set_num_threads(nthreads)
+        if (.not. all(dd == x1)) then
+          write(*,'(a,a,a,i0,a)') '  ', name, ': the BLR solutions on 1 and on ', nthreads, ' threads differ'
+          ok = .false.
+        endif
       endif
       fct%blr_reuse = .true.
       call hecmw_mf_numeric_factor(hecMAT, sym, fct, ierr)

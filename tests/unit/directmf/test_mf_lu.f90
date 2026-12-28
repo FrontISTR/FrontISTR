@@ -16,8 +16,10 @@
 !> The mode chosen by the factorization must match the kind, the relative residual must be
 !> below 1e-10 (1e-9 for zerodiag, as in test_mf_pivot) and is printed with that of dgetrs.
 !> A case marked large must have a front of at least MF_PAR_ROWS rows, which more than one
-!> thread factors with parallel loops; the dense matrix for dgetrs is too large for it.
+!> thread factors with parallel loops; the dense matrix for dgetrs is too large for it. When the
+!> test runs on more than one thread, one thread must give bitwise the same solution.
 program test_mf_lu
+  !$ use omp_lib
   use hecmw_util
   use hecmw_ordering
   use hecmw_mf_graph
@@ -67,8 +69,8 @@ contains
     type(hecmwST_matrix) :: hecMAT
     integer(kind=kint), allocatable :: xadj(:), adjncy(:), perm(:), invp(:), nd(:)
     logical, allocatable :: ismult(:)
-    real(kind=kreal), allocatable :: r(:), xsym(:)
-    integer(kind=kint) :: n, i, ierr
+    real(kind=kreal), allocatable :: r(:), xsym(:), x1(:)
+    integer(kind=kint) :: n, i, ierr, nthreads
     real(kind=kreal) :: resid, resid_ref, diff
     character(len=10) :: ref
     logical :: ok, want_lu, want_large
@@ -158,6 +160,20 @@ contains
             write(*,'(a,a,a)') '  ', name, ': pivoting happened or the factor size differs from the estimate'
             ok = .false.
           endif
+        endif
+        nthreads = 1
+        !$ nthreads = omp_get_max_threads()
+        if (nthreads > 1) then
+          allocate(x1(n*ndof), source=0.0d0)
+          !$ call omp_set_num_threads(1)
+          call hecmw_mf_numeric_factor(hecMAT, sym, fct, ierr)
+          if (ierr == 0) call hecmw_mf_numeric_solve(sym, fct, hecMAT%B, x1)
+          !$ call omp_set_num_threads(nthreads)
+          if (.not. all(x1 == hecMAT%X)) then
+            write(*,'(a,a,a,i0,a)') '  ', name, ': the solutions on 1 and on ', nthreads, ' threads differ'
+            ok = .false.
+          endif
+          deallocate(x1)
         endif
       endif
     endif

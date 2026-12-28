@@ -1,0 +1,6 @@
+# the residual before and after the first step
+\[DIRECTmf\]: refinement 0: residual =  3\.5
+\[DIRECTmf\]: refinement 1: residual =  4\.5
+\[DIRECTmf\]: WARNING: refinement diverged, reverted to residual =  3\.5
+# the final solution must be the one before the step
+Relative residual = 3\.5
