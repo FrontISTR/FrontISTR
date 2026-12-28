@@ -42,7 +42,7 @@ module hecmw_precond_SAAMG_coarse_mf
   !> DIRECTmf driver defaults, mirrored here because this backend calls the
   !! factorization API directly (there is no solver option line on this path)
   integer(kind=kint), parameter :: CMF_RELAX_COLS = 16  !< relaxed amalgamation target in DOFs
-  integer(kind=kint), parameter :: CMF_TILE = 256       !< factor tile size in DOFs
+  integer(kind=kint), parameter :: CMF_TILE = 96        !< factor tile size in DOFs
 #endif
 
   !> Redundant sparse DIRECTmf coarsest solver state: the gathered coarse operator

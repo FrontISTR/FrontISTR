@@ -39,7 +39,7 @@ module hecmw_solver_direct_mf
   !> relaxed amalgamation target in columns (DOFs); converted to nodes with the block size
   integer(kind=kint), parameter :: MF_RELAX_COLS = 16
   !> target tile size in DOFs
-  integer(kind=kint), parameter :: MF_TILE = 256
+  integer(kind=kint), parameter :: MF_TILE = 96
   !> default refinement steps; a negative option turns the refinement off
   integer(kind=kint), parameter :: MF_IR_STEPS = 5
   !> default refinement stopping residual
