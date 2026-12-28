@@ -96,7 +96,6 @@ extern void hecmw_ctrl_finalize_if();
     int boundary_id[]={1};
     fstr_api_step_set_active_boundary(step,1,boundary_id);
 
-    fstr_api_param_setup_finish(param);
     fstr_api_solid_setup_finish(mesh,param,solid);
 
     int step_count=0;

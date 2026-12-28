@@ -865,6 +865,20 @@ contains
       fstrPARAM%global_local_ID(2,i) = i
     end do
     call fstr_sort_index( fstrPARAM%global_local_ID, hecMESH%nn_internal )
+
+    if( .not. associated(fstrPARAM%ainc) ) then
+      allocate( fstrPARAM%ainc(0:0) )
+      call init_AincParam( fstrPARAM%ainc(0) )
+    end if
+    if( .not. associated(fstrPARAM%cnvparam) ) then
+      allocate( fstrPARAM%cnvparam(0:0) )
+      call init_ConvergParam( fstrPARAM%cnvparam(0) )
+    end if
+    if( .not. associated(fstrPARAM%contactparam) ) then
+      allocate( fstrPARAM%contactparam(0:0) )
+      call init_ContactParam( fstrPARAM%contactparam(0) )
+    end if
+
   end subroutine fstr_param_init
 
   subroutine fstr_initial_condition_finalize( cond )

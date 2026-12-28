@@ -106,15 +106,18 @@ contains
       end do
     endif
     if( counts%local_coords>0 ) allocate( g_LocalCoordSys(counts%local_coords) )
+    if( associated(fstrPARAM%ainc) ) deallocate(fstrPARAM%ainc)
     allocate( fstrPARAM%ainc(0:counts%autoinc_params) )
     do i=0,counts%autoinc_params
       call init_AincParam( fstrPARAM%ainc(i) )
     end do
+    if( associated(fstrPARAM%cnvparam) ) deallocate(fstrPARAM%cnvparam)
     allocate( fstrPARAM%cnvparam(0:counts%converg_params) )
     do i=0,counts%converg_params
       call init_ConvergParam( fstrPARAM%cnvparam(i) )
     end do
     if( counts%time_points>0 ) allocate( fstrPARAM%timepoints(counts%time_points) )
+    if( associated(fstrPARAM%contactparam) ) deallocate(fstrPARAM%contactparam)
     allocate( fstrPARAM%contactparam(0:counts%contact_params) )
     do i=0,counts%contact_params
       call init_ContactParam( fstrPARAM%contactparam(i) )
