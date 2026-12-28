@@ -1265,28 +1265,36 @@ contains
         !
         local_nid=g_LocalCoordSys(cdsys_ID)%node_ID(1)
         ik = hecMESH%elem_node_item(iSS+local_nid)
-        coords(1,:)= hecMESH%node(3*ik-2:3*ik)+fstrSOLID%unode(3*ik-2:3*ik)  &
-          + fstrSOLID%dunode(3*ik-2:3*ik)
+        coords(1,:)= current_position(ik)
         local_nid=g_LocalCoordSys(cdsys_ID)%node_ID(2)
         ik = hecMESH%elem_node_item(iSS+local_nid)
-        coords(2,:)= hecMESH%node(3*ik-2:3*ik)+fstrSOLID%unode(3*ik-2:3*ik)  &
-          + fstrSOLID%dunode(3*ik-2:3*ik)
+        coords(2,:)= current_position(ik)
         local_nid=g_LocalCoordSys(cdsys_ID)%node_ID(3)
         ik = hecMESH%elem_node_item(iSS+local_nid)
-        coords(3,:)= hecMESH%node(3*ik-2:3*ik)+fstrSOLID%unode(3*ik-2:3*ik)  &
-          + fstrSOLID%dunode(3*ik-2:3*ik)
+        coords(3,:)= current_position(ik)
       else
         ik=g_LocalCoordSys(cdsys_ID)%node_ID(1)
-        coords(1,:)= hecMESH%node(3*ik-2:3*ik)+fstrSOLID%unode(3*ik-2:3*ik)  &
-          + fstrSOLID%dunode(3*ik-2:3*ik)
+        coords(1,:)= current_position(ik)
         ik=g_LocalCoordSys(cdsys_ID)%node_ID(2)
-        coords(2,:)= hecMESH%node(3*ik-2:3*ik)+fstrSOLID%unode(3*ik-2:3*ik)  &
-          + fstrSOLID%dunode(3*ik-2:3*ik)
+        coords(2,:)= current_position(ik)
         ik=g_LocalCoordSys(cdsys_ID)%node_ID(3)
-        if(ik>0) coords(3,:)= hecMESH%node(3*ik-2:3*ik)+fstrSOLID%unode(3*ik-2:3*ik)  &
-          + fstrSOLID%dunode(3*ik-2:3*ik)
+        if(ik>0) coords(3,:)= current_position(ik)
       endif
     endif
+
+  contains
+
+    function current_position( inod ) result( x )
+      integer, intent(in) :: inod
+      real(kind=kreal)    :: x(3)
+      integer :: is, n
+
+      ! shells have 6 dof per node, of which the first 3 are the displacement, and plane elements have 2
+      is = hecMESH%n_dof*(inod-1)
+      n = min( hecMESH%n_dof, 3 )
+      x(1:3) = hecMESH%node(3*inod-2:3*inod)
+      x(1:n) = x(1:n) + fstrSOLID%unode(is+1:is+n) + fstrSOLID%dunode(is+1:is+n)
+    end function current_position
   end subroutine get_coordsys
 
   !> Save the initial coordinates to coord and put in hecMESH%node the configuration the stiffness is formed on,

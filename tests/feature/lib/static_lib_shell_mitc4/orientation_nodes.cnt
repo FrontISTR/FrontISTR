@@ -1,0 +1,22 @@
+!VERSION
+ 3
+!SOLUTION, TYPE=NLSTATIC
+# Strip of orthotropic 741, clamped at the root, whose tip is pulled sideways and upwards.
+# The material direction is defined by nodes that are clamped, so that it does not change. The reference result was
+# computed with the same direction by DEFINITION=COORDINATES.
+# The nodes are numbered from the tip, so that taking the displacement of other nodes changes the direction.
+# The three nodes are in both domains in whatever way the 6 nodes are divided into 3 and 3.
+!BOUNDARY, GRPID=1
+ FIX, 1, 6, 0.0
+!CLOAD, GRPID=1
+ TIP, 2, 2000.0
+ TIP, 3, 20.0
+!STEP, SUBSTEPS=1, CONVERG=1.0E-8, MAXITER=30
+ BOUNDARY, 1
+ LOAD, 1
+!ORIENTATION, NAME=O1, DEFINITION=NODES
+ 3, 4, 5
+!SECTION, SECNUM=1, ORIENTATION=O1
+!SOLVER, METHOD=DIRECTmf
+!WRITE, RESULT, FREQUENCY=100
+!END
