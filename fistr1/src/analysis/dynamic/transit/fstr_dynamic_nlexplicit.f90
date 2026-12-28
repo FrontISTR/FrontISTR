@@ -493,6 +493,7 @@ contains
     real(kind=kreal), parameter :: PI = 3.14159265358979323846D0
     real(kind=kreal)   :: a1, a2
     real(kind=kreal)   :: b1, b2, b3, a3
+    real(kind=kreal)   :: xmax
     logical            :: is_changed
 
     !C-- central-difference coefficients (depend only on dt)
@@ -578,16 +579,21 @@ contains
       call dynamic_explicit_ass_ac(cstep, hecMESH, hecMATmpc, fstrSOLID, fstrDYN, fstrDYN%t_curr)
 
       ! Finish the calculation
+      xmax = 0.d0
       do j = 1 ,ndof*nnod
         hecMATmpc%X(j) = hecMATmpc%B(j) / fstrDYN%VEC1(j)
-        if(dabs(hecMATmpc%X(j)) > 1.0d+5) then
-          if( hecMESH%my_rank == 0 ) then
-            print *, 'Displacement increment too large, please adjust your step size!',istep,hecMATmpc%X(j)
-            write(imsg,*) 'Displacement increment too large, please adjust your step size!',istep,hecMATmpc%B(j),fstrDYN%VEC1(j)
-          end if
-          call fstr_abort( HECMW_EXIT_NOCONV )
-        end if
+        if(dabs(hecMATmpc%X(j)) > xmax) xmax = dabs(hecMATmpc%X(j))
       end do
+      ! The processes must agree on the divergence and stop together: one that stops alone leaves
+      ! the rank 0 no time to write the message, and the others none to flush their files.
+      call hecmw_allreduce_R1(hecMESH, xmax, hecmw_max)
+      if(xmax > 1.0d+5) then
+        if( hecMESH%my_rank == 0 ) then
+          print *, 'Displacement increment too large, please adjust your step size!',istep,xmax
+          write(imsg,*) 'Displacement increment too large, please adjust your step size!',istep,xmax
+        end if
+        call fstr_abort( HECMW_EXIT_NOCONV )
+      end if
       call hecmw_mpc_tback_sol(hecMESH, hecMAT, hecMATmpc)
 
       !C *****************************************************
