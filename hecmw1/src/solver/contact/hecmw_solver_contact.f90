@@ -23,6 +23,7 @@ module m_solve_LINEQ_contact
   private
   public :: solve_LINEQ_contact_init
   public :: solve_LINEQ_contact
+  public :: matvec_LINEQ_contact
 
 contains
 
@@ -214,62 +215,27 @@ contains
     type (hecmwST_matrix),     intent(in) :: hecMAT
     real(kind=kreal) :: resid
 
-    integer(kind=kint) :: ndof, ndof2, nndof, npndof, i, idof, jdof, j, k, l, irow
-    real(kind=kreal), allocatable :: y(:), yc(:), bc(:)
+    integer(kind=kint) :: ndof, nndof, npndof, i, jdof, j, l
+    real(kind=kreal), allocatable :: y(:), bc(:)
     real(kind=kreal) :: bi, rl, sums(2)
 
     ndof = hecMAT%NDOF
-    ndof2 = ndof*ndof
     nndof = hecMAT%N*ndof
     npndof = hecMAT%NP*ndof
 
-    allocate(y(npndof), yc(npndof), bc(npndof))
-    call hecmw_matvec(hecMESH, hecMAT, hecMAT%X, y)
+    allocate(y(npndof), bc(npndof))
+    call matvec_LINEQ_contact(hecMESH, hecMAT, hecMAT%X, hecMAT%lagmat%X_lagrange, y)
 
-    ! the external rows and the multiplier columns have entries that are this rank's share
-    ! of the rows of the owner rank
-    yc(:) = 0.0d0
+    ! the external rows have entries that are this rank's share of the rows of the owner rank
     do i = 1, npndof
       bc(i) = hecMAT%B(i)
     enddo
-    do i = hecMAT%N+1, hecMAT%NP
-      do idof = 1, ndof
-        irow = ndof*(i-1)+idof
-        do jdof = 1, ndof
-          yc(irow) = yc(irow) + hecMAT%D(ndof2*(i-1)+ndof*(idof-1)+jdof)*hecMAT%X(ndof*(i-1)+jdof)
-        enddo
-        do k = hecMAT%indexL(i-1)+1, hecMAT%indexL(i)
-          j = hecMAT%itemL(k)
-          do jdof = 1, ndof
-            yc(irow) = yc(irow) + hecMAT%AL(ndof2*(k-1)+ndof*(idof-1)+jdof)*hecMAT%X(ndof*(j-1)+jdof)
-          enddo
-        enddo
-        do k = hecMAT%indexU(i-1)+1, hecMAT%indexU(i)
-          j = hecMAT%itemU(k)
-          do jdof = 1, ndof
-            yc(irow) = yc(irow) + hecMAT%AU(ndof2*(k-1)+ndof*(idof-1)+jdof)*hecMAT%X(ndof*(j-1)+jdof)
-          enddo
-        enddo
-      enddo
-    enddo
     call hecmw_assemble_R(hecMESH, bc, hecMAT%NP, ndof)
-    if( hecMAT%lagmat%num_lagrange > 0 )then
-      do i = 1, hecMAT%NP
-        do l = hecMAT%lagmat%indexU_lagrange(i-1)+1, hecMAT%lagmat%indexU_lagrange(i)
-          j = hecMAT%lagmat%itemU_lagrange(l)
-          do idof = 1, ndof
-            irow = ndof*(i-1)+idof
-            yc(irow) = yc(irow) + hecMAT%lagmat%AU_lagrange(ndof*(l-1)+idof)*hecMAT%lagmat%X_lagrange(j)
-          enddo
-        enddo
-      enddo
-    endif
-    call hecmw_assemble_R(hecMESH, yc, hecMAT%NP, ndof)
 
     sums(:) = 0.0d0
     do i = 1, nndof
       bi = bc(i)
-      sums(1) = sums(1) + (bi - (y(i) + yc(i)))**2
+      sums(1) = sums(1) + (bi - y(i))**2
       sums(2) = sums(2) + bi**2
     enddo
 
@@ -289,8 +255,66 @@ contains
     if( .not. (sums(2) > 0.0d0) ) sums(2) = 1.0d0
     resid = sqrt(sums(1)/sums(2))
 
-    deallocate(y, yc, bc)
+    deallocate(y, bc)
   end function rel_resid_lagrange
+
+  !> y = K x + Bu lag of the rows of the internal nodes, with K and the columns Bu of the Lagrange multipliers of hecMAT.
+  !> The rows of the external nodes hold this rank's share of the rows of the owner rank, unlike in hecmw_matvec.
+  subroutine matvec_LINEQ_contact(hecMESH, hecMAT, x, lag, y)
+    type (hecmwST_local_mesh), intent(in) :: hecMESH
+    type (hecmwST_matrix),     intent(in) :: hecMAT
+    real(kind=kreal), intent(inout) :: x(:)   !< its values of the external nodes are updated
+    real(kind=kreal), pointer, intent(in) :: lag(:)  !< can be null without a Lagrange multiplier
+    real(kind=kreal), intent(out)   :: y(:)
+
+    integer(kind=kint) :: ndof, ndof2, i, idof, jdof, j, k, l, irow
+    real(kind=kreal), allocatable :: yc(:)
+
+    ndof = hecMAT%NDOF
+    ndof2 = ndof*ndof
+
+    call hecmw_matvec(hecMESH, hecMAT, x, y)
+
+    allocate(yc(hecMAT%NP*ndof))
+    yc(:) = 0.0d0
+    do i = hecMAT%N+1, hecMAT%NP
+      do idof = 1, ndof
+        irow = ndof*(i-1)+idof
+        do jdof = 1, ndof
+          yc(irow) = yc(irow) + hecMAT%D(ndof2*(i-1)+ndof*(idof-1)+jdof)*x(ndof*(i-1)+jdof)
+        enddo
+        do k = hecMAT%indexL(i-1)+1, hecMAT%indexL(i)
+          j = hecMAT%itemL(k)
+          do jdof = 1, ndof
+            yc(irow) = yc(irow) + hecMAT%AL(ndof2*(k-1)+ndof*(idof-1)+jdof)*x(ndof*(j-1)+jdof)
+          enddo
+        enddo
+        do k = hecMAT%indexU(i-1)+1, hecMAT%indexU(i)
+          j = hecMAT%itemU(k)
+          do jdof = 1, ndof
+            yc(irow) = yc(irow) + hecMAT%AU(ndof2*(k-1)+ndof*(idof-1)+jdof)*x(ndof*(j-1)+jdof)
+          enddo
+        enddo
+      enddo
+    enddo
+    if( hecMAT%lagmat%num_lagrange > 0 )then
+      do i = 1, hecMAT%NP
+        do l = hecMAT%lagmat%indexU_lagrange(i-1)+1, hecMAT%lagmat%indexU_lagrange(i)
+          j = hecMAT%lagmat%itemU_lagrange(l)
+          do idof = 1, ndof
+            irow = ndof*(i-1)+idof
+            yc(irow) = yc(irow) + hecMAT%lagmat%AU_lagrange(ndof*(l-1)+idof)*lag(j)
+          enddo
+        enddo
+      enddo
+    endif
+    call hecmw_assemble_R(hecMESH, yc, hecMAT%NP, ndof)
+
+    do i = 1, hecMAT%N*ndof
+      y(i) = y(i) + yc(i)
+    enddo
+    deallocate(yc)
+  end subroutine matvec_LINEQ_contact
 
 
 end module m_solve_LINEQ_contact

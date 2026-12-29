@@ -3000,12 +3000,13 @@ contains
         ! ELEMCHECK and NZPROF run no analysis at all (fstr_input_precheck returns before
         ! the solver dispatch and never touches the contact pairs), so they are let through.
         if( fstrPARAM%solution_type /= kstSTATIC .and. &
+          & fstrPARAM%solution_type /= kstSTATICEIGEN .and. &
           & fstrPARAM%solution_type /= kstPRECHECK .and. &
           & fstrPARAM%solution_type /= kstNZPROF ) then
           write(*,*)    '### Error: MORTAR=YES is supported only in static analysis : ', i+is
           write(ILOG,*) '### Error: MORTAR=YES is supported only in static analysis : ', i+is
-          write(*,*)    '           Specify !SOLUTION, TYPE=STATIC or TYPE=NLSTATIC.'
-          write(ILOG,*) '           Specify !SOLUTION, TYPE=STATIC or TYPE=NLSTATIC.'
+          write(*,*)    '           Specify !SOLUTION, TYPE=STATIC, TYPE=NLSTATIC or TYPE=STATICEIGEN.'
+          write(ILOG,*) '           Specify !SOLUTION, TYPE=STATIC, TYPE=NLSTATIC or TYPE=STATICEIGEN.'
           stop HECMW_EXIT_MODEL
         endif
         ! Restart is not supported. The restart file keeps the node-level contact state

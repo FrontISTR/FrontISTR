@@ -7,7 +7,7 @@ module m_fstr_EIG_lanczos
 contains
 
   !> SOLVE EIGENVALUE PROBLEM
-  subroutine fstr_solve_lanczos(hecMESH, hecMAT, fstrSOLID, fstrEIG, hecEBC)
+  subroutine fstr_solve_lanczos(hecMESH, hecMAT, fstrSOLID, fstrEIG, hecEBC, is_contact)
     use m_fstr
     use hecmw_util
     use m_eigen_lib
@@ -23,15 +23,18 @@ contains
     type(fstr_solid)         :: fstrSOLID
     type(fstr_eigen)         :: fstrEIG
     type(hecmwST_ebc)        :: hecEBC
+    logical, intent(in)      :: is_contact  !< hecMAT has the terms of the contact or !EMBED (fstr_solve_eigen)
     type(fstr_tri_diag)      :: Tri
     type(fstr_eigen_vec), pointer :: Q(:)
     integer(kind=kint) :: N, NP, NDOF, NNDOF, NPNDOF
     integer(kind=kint) :: iter, maxiter
     integer(kind=kint) :: i, j, in, jn, ik
     integer(kind=kint) :: ig, ig0, is0, ie0
+    integer(kind=kint) :: nconst, nlag
     real(kind=kreal)   :: t1, t2
     real(kind=kreal)   :: alpha, beta, beta0, resid
     real(kind=kreal), allocatable :: s(:), t(:), p(:)
+    real(kind=kreal), allocatable :: lag(:,:)  ! Lagrange multipliers of the solution of each iteration
     integer(kind=kint), allocatable :: mark(:)
     character(len=HECMW_MSG_LEN) :: msg(2), place
     logical :: is_converge, unusable
@@ -58,7 +61,16 @@ contains
     enddo
     jn = jn + hecmw_ebc_count_local(hecEBC, NP)
 
-    if(hecmw_mat_get_mpc_method(hecMAT) == 3)then
+    nconst = 0
+    nlag   = 0
+    if(is_contact)then
+      ! solve_LINEQ_contact gives the solution at the slave dofs of !EQUATION too, so they are not filtered
+      allocate(mark(NPNDOF))
+      call hecmw_mpc_mark_slave(hecMESH, hecMAT, mark)
+      nlag   = hecMAT%lagmat%num_lagrange
+      nconst = count(mark(1:NNDOF) == 1) + nlag
+      deallocate(mark)
+    else if(hecmw_mat_get_mpc_method(hecMAT) == 3)then
       allocate(mark(NPNDOF))
       call hecmw_mpc_mark_slave(hecMESH, hecMAT, mark)
       do i = 1, NPNDOF
@@ -91,7 +103,7 @@ contains
     do i = 1, NNDOF
       if(fstrEIG%filter(i) == 1.0d0) in = in + 1
     enddo
-    in = in - hecmw_ebc_count_local(hecEBC, N)
+    in = in - hecmw_ebc_count_local(hecEBC, N) - nconst
     call hecmw_allreduce_I1(hecMESH, in, hecmw_sum)
 
     fstrEIG%maxiter = fstrEIG%maxiter + 1
@@ -118,6 +130,7 @@ contains
     allocate(t(NPNDOF))
     allocate(s(NPNDOF))
     allocate(p(NPNDOF))
+    allocate(lag(nlag, maxiter))
 
     fstrEIG%eigval = 0.0d0
     fstrEIG%eigvec = 0.0d0
@@ -130,7 +143,7 @@ contains
     Tri%beta  = 0.0d0
     hecMAT%X  = 0.0d0
 
-    call lanczos_set_initial_value(hecMESH, hecMAT, fstrEIG, hecEBC, fstrEIG%eigvec, p, Q(1)%q, Tri%beta(1))
+    call lanczos_set_initial_value(hecMESH, hecMAT, fstrEIG, hecEBC, is_contact, fstrEIG%eigvec, p, Q(1)%q, Tri%beta(1))
 
     hecMAT%Iarray(98) = 1 !Assembly complete
     hecMAT%Iarray(97) = 1 !Need numerical factorization
@@ -142,16 +155,30 @@ contains
 
     do iter = 1, maxiter-1
       !> q = A^{-1} p
-      do i = 1, NPNDOF
-        hecMAT%B(i) = p(i)
-      enddo
+      if(is_contact)then
+        call lanczos_solve_contact(hecMESH, hecMAT, hecEBC, p)
+        if(nlag > 0) lag(:,iter) = hecMAT%lagmat%X_lagrange(1:nlag)
+      else
+        do i = 1, NPNDOF
+          hecMAT%B(i) = p(i)
+        enddo
 
-      call solve_LINEQ(hecMESH, hecMAT)
+        call solve_LINEQ(hecMESH, hecMAT)
+      endif
 
       ! the Lanczos vectors are built from this solution, so a solver that fell short of its tolerance is
       ! tolerated only while the solution stays usable
       if(hecmw_mat_get_flag_diverged(hecMAT) /= kNO .or. hecmw_mat_get_flag_converged(hecMAT) == kNO)then
-        resid = hecmw_rel_resid_L2(hecMESH, hecMAT)
+        if(is_contact)then
+          t1 = 0.0d0
+          do i = 1, NNDOF
+            t1 = t1 + p(i)**2
+          enddo
+          call hecmw_allreduce_R1(hecMESH, t1, hecmw_sum)
+          resid = lanczos_contact_residual(hecMESH, hecMAT, hecEBC, hecMAT%X, hecMAT%lagmat%X_lagrange, p)/dsqrt(t1)
+        else
+          resid = hecmw_rel_resid_L2(hecMESH, hecMAT)
+        endif
         unusable = (resid >= RESID_UNUSABLE .or. resid /= resid)  ! the second test catches NaN
         write(place,'(a,i0,a,1pe12.5)') ' at Lanczos iteration ', iter, '; relative residual =', resid
         if(.not. unusable)then
@@ -247,6 +274,26 @@ contains
       if(is_converge) exit
     enddo
 
+    ! The modes are sums of the Lanczos vectors, and so are their Lagrange multipliers. The solutions above are of the
+    ! right-hand sides [M]{q}, which are 1/(eigenvalue + shift) times the ones of the modes.
+    if(is_contact)then
+      allocate(fstrEIG%lagrange(nlag, fstrEIG%nget))
+      fstrEIG%lagrange = 0.0d0
+      do j = 1, fstrEIG%nget
+        do i = 1, fstrEIG%iter
+          t1 = 0.0d0
+          do in = 1, NNDOF
+            t1 = t1 + Q(i)%q(in) * fstrEIG%mass(in) * fstrEIG%eigvec(in,j)
+          enddo
+          call hecmw_allreduce_R1(hecMESH, t1, hecmw_sum)
+          fstrEIG%lagrange(:,j) = fstrEIG%lagrange(:,j) + t1 * lag(:,i)
+        enddo
+        t1 = fstrEIG%eigval(j)
+        if(fstrEIG%is_free) t1 = t1 + fstrEIG%sigma
+        fstrEIG%lagrange(:,j) = t1 * fstrEIG%lagrange(:,j)
+      enddo
+    endif
+
     do i = 0, iter
       if(associated(Q(i)%q)) deallocate(Q(i)%q)
     enddo
@@ -255,6 +302,7 @@ contains
     deallocate(t)
     deallocate(s)
     deallocate(p)
+    deallocate(lag)
 
     t2 = hecmw_Wtime()
 

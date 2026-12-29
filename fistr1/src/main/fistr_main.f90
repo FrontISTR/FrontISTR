@@ -386,6 +386,7 @@ contains
       write(*,*) ' ***   Stage 1: Nonlinear static analysis   **'
     endif
 
+    call fstr_check_eigen_contact( hecMESH, fstrSOLID, fstrPARAM )
     call fstr_solve_NLGEOM( hecMESH, hecMAT, fstrSOLID, fstrPARAM )
 
     if(myrank == 0) then

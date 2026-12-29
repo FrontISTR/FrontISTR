@@ -37,6 +37,7 @@ contains
         do i = 1, NNDOF
           eigvec(i,j) = eigvec(i,j) * chk
         enddo
+        if(associated(fstrEIG%lagrange) .and. j <= fstrEIG%nget) fstrEIG%lagrange(:,j) = fstrEIG%lagrange(:,j) * chk
       endif
     enddo
   end subroutine fstr_eigen_normalize
@@ -97,6 +98,46 @@ contains
     deallocate(t)
     deallocate(u)
   end subroutine fstr_eigen_residual
+
+  !> fstr_eigen_residual of the stiffness with the terms of the contact or !EMBED
+  subroutine fstr_eigen_residual_contact(hecMESH, hecMAT, fstrEIG, hecEBC)
+    use m_fstr
+    use m_fstr_EIG_lanczos_util
+    use hecmw_ebc_defer
+    implicit none
+    type(hecmwST_local_mesh) :: hecMESH
+    type(hecmwST_matrix)     :: hecMAT
+    type(fstr_eigen)         :: fstrEIG
+    type(hecmwST_ebc)        :: hecEBC
+
+    integer(kind=kint) :: NNDOF, NPNDOF, i, j
+    real(kind=kreal)   :: shift
+    real(kind=kreal), allocatable :: f(:), u(:)
+    real(kind=kreal), pointer     :: lag(:)
+
+    NNDOF  = hecMAT%N *hecMAT%NDOF
+    NPNDOF = hecMAT%NP*hecMAT%NDOF
+
+    allocate(fstrEIG%resid(fstrEIG%nget))
+    allocate(f(NPNDOF), u(NPNDOF))
+    f = 0.0d0
+    u = 0.0d0
+
+    ! the free-free case works on [K] + sigma [M], see lanczos_set_initial_value
+    shift = 0.0d0
+    if(fstrEIG%is_free) shift = fstrEIG%sigma
+
+    do j = 1, fstrEIG%nget
+      do i = 1, NNDOF
+        u(i) = fstrEIG%eigvec(i,j)
+        f(i) = (fstrEIG%eigval(j) + shift)*fstrEIG%mass(i)*u(i)
+      enddo
+      lag => fstrEIG%lagrange(:,j)
+      fstrEIG%resid(j) = lanczos_contact_residual(hecMESH, hecMAT, hecEBC, u, lag, f)
+    enddo
+
+    deallocate(f, u)
+  end subroutine fstr_eigen_residual_contact
 
   subroutine fstr_eigen_output(hecMESH, hecMAT, fstrEIG)
     use m_fstr

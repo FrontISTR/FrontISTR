@@ -654,6 +654,8 @@ module m_fstr
     real   (kind=kreal), pointer :: mass(:) => null()
     real   (kind=kreal), pointer :: effmass(:) => null()
     real   (kind=kreal), pointer :: partfactor(:) => null()
+    !> Lagrange multipliers of the contact and !EMBED of each mode, scaled as eigvec. Null without them
+    real   (kind=kreal), pointer :: lagrange(:,:) => null()
     !> Rotational dummy nodes of 641/761/781, whose mass is a rotary inertia
     logical, allocatable :: is_dummy_node(:)
     logical :: is_free = .false.
