@@ -195,8 +195,8 @@ contains
 
   end subroutine fstr_setup_inp
 
-  !> Sets the default of an inp file for the equations, the elimination, unless MPCMETHOD of *SOLVER is given. Chained
-  !> equations, which the elimination does not satisfy, are solved by the penalty method.
+  !> Sets the default of an inp file for the equations, the elimination, unless MPCMETHOD of *SOLVER is given. Equations
+  !> which are still chained, since they could not be rewritten when the mesh was read, are solved by the penalty method.
   !> The solver of the contact analysis, which an implicit dynamic analysis also uses without contact, eliminates the
   !> equations with a direct method only with CONTACT_ELIM=1. It is not set with contact, where it also changes how the
   !> Lagrange multipliers of the contact are solved, and the penalty method stays.
@@ -213,6 +213,11 @@ contains
     if( n_equation == 0 .or. hecmw_mat_get_mpc_method(hecMAT) /= 0 ) return
     if( fstr_setup_inp_chained_equations( hecMESH ) ) then
       call hecmw_mat_set_mpc_method( hecMAT, 1 )  ! if not set, the elimination is used with an iterative method
+      if( hecMAT%Iarray(99) == 1 .and. hecMESH%my_rank == 0 ) then
+        write(*,'(a)') ' Warning: *EQUATION : The penalty method is used, since the equations were not rewritten when the mesh'// &
+          ' was read. An iterative solver may converge to a wrong solution with it.'
+        write(*,'(a)') '  Correct the equations as the warning HECMW-IO-W1034 tells'
+      endif
       return
     endif
     if( hecmw_mat_get_contact_elim(hecMAT) == 0 .and. .not. has_contact ) call hecmw_mat_set_contact_elim( hecMAT, 1 )
@@ -220,7 +225,7 @@ contains
   end subroutine fstr_setup_inp_mpc_method
 
   !> Whether the first term of an equation is also in another equation. The elimination replaces the first term of each
-  !> equation by its other terms only once, and does not satisfy such equations.
+  !> equation by its other terms only once, and is not supported yet for such equations.
   logical function fstr_setup_inp_chained_equations( hecMESH )
     implicit none
     type(hecmwST_local_mesh), intent(in) :: hecMESH

@@ -1,10 +1,10 @@
 **
 ** Chained *EQUATION read from this inp file alone: the first term of an equation is also in another equation. The
-** elimination replaces the first terms only once and does not satisfy them, so the default is the penalty method.
+** equations are rewritten when the mesh is read, and are eliminated by default.
 **
 ** A cube of 1 x 1 x 1 with E = 1000 and nu = 0 is fixed at z = 0. The equations 8 = 7, 7 = 6 and 6 = 5 of u3 move its
-** top together, and the force 1 at the node 5 gives u3 = 1 / 1000 = 1.0E-03 at the four nodes. The penalty method
-** gives it within 5.0E-07. The elimination gives 1.4E-03 and 3.3E-03.
+** top together, and the force 1 at the node 5 gives u3 = 1 / 1000 = 1.0E-03 at the four nodes. The reference is that
+** of the penalty method, which gives it within 5.0E-07.
 **
 *HEADING
 a cube whose top moves together
