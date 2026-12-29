@@ -1,0 +1,1 @@
+^ *ERROR: a boundary condition is given to node 11 dof 1, the slave of an !EQUATION with more than one master

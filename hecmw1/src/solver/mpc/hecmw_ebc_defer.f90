@@ -16,6 +16,8 @@ module hecmw_ebc_defer
   public :: hecmw_ebc_set
   public :: hecmw_ebc_set_local
   public :: hecmw_ebc_apply
+  public :: hecmw_ebc_extend
+  public :: hecmw_ebc_convert_slave
   public :: hecmw_ebc_project_local
   public :: hecmw_ebc_prescribe_local
   public :: hecmw_ebc_count_local
@@ -447,7 +449,8 @@ contains
   !C***
   !C
   !> The projection of a node mixes its three DOFs, so it would break a condition in
-  !> global axes on the same node.
+  !> global axes on the same node. Remove this error when the two conditions are imposed
+  !> together.
   subroutine hecmw_ebc_check_local(hecMESH, hecMAT, hecEBC)
     implicit none
     type (hecmwST_local_mesh), intent(in) :: hecMESH
@@ -460,7 +463,7 @@ contains
       if (all(hecEBC%mark(3*i-2:3*i) == 0)) cycle
       write(*,'(a,i0,a)') 'ERROR: node ', hecMESH%global_node_ID(i), &
           ' has a boundary condition in global axes, moved from the slave of an !EQUATION,' // &
-          ' and one in local axes; this combination is not supported'
+          ' and one in local axes; this combination is not supported yet'
       call hecmw_abort(hecmw_comm_get_comm())
     enddo
   end subroutine hecmw_ebc_check_local

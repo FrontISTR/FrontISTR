@@ -22,6 +22,7 @@ module fstr_dynamic_nlexplicit
   use m_fstr_contact_elem_common, only: computeTm_Tt
   use m_fstr_TimeInc
   use m_fstr_elemact
+  use hecmw_ebc_defer
 
 contains
 
@@ -578,6 +579,7 @@ contains
       call dynamic_explicit_ass_bc(cstep, hecMESH, hecMATmpc, fstrSOLID, fstrDYN, fstrDYN%t_curr+fstrDYN%t_delta)
       call dynamic_explicit_ass_vl(cstep, hecMESH, hecMATmpc, fstrSOLID, fstrDYN, fstrDYN%t_curr)
       call dynamic_explicit_ass_ac(cstep, hecMESH, hecMATmpc, fstrSOLID, fstrDYN, fstrDYN%t_curr)
+      call move_explicit_bc_of_mpc_slave(cstep, hecMESH, hecMATmpc, fstrSOLID, fstrDYN%VEC1)
 
       ! Finish the calculation
       xmax = 0.d0
@@ -740,6 +742,70 @@ contains
     call fstr_UpdateState( hecMESH, fstrSOLID, fstrDYN%t_delta )
 
   end subroutine fstr_update_dynamic_explicit
+
+  !> The slave DOF of an !EQUATION is computed from its masters, so that the displacement given to it
+  !> as B = u*VEC1 is moved to the master, as in the static and the implicit dynamic analysis
+  subroutine move_explicit_bc_of_mpc_slave(cstep, hecMESH, hecMATmpc, fstrSOLID, vec1)
+    integer(kind=kint), intent(in)          :: cstep
+    type(hecmwST_local_mesh), intent(in)    :: hecMESH
+    type(hecmwST_matrix), intent(inout)     :: hecMATmpc
+    type(fstr_solid), intent(in)            :: fstrSOLID
+    real(kind=kreal), intent(in)            :: vec1(:)
+    type(hecmwST_ebc)                       :: hecEBC
+    integer(kind=kint), allocatable         :: is_slave(:)
+    real(kind=kreal), allocatable           :: free_dof(:)
+    integer(kind=kint) :: ndof, n_moved, in, idof, j
+
+    n_moved = hecMESH%mpc%n_mpc
+    call hecmw_allreduce_I1(hecMESH, n_moved, hecmw_sum)
+    if( n_moved == 0 ) return
+
+    ndof = hecMATmpc%NDOF
+    allocate( is_slave(hecMATmpc%NP*ndof), free_dof(hecMATmpc%NP*ndof) )
+    call hecmw_mpc_mark_slave(hecMESH, hecMATmpc, is_slave)
+    free_dof(:) = 1.d0
+    call mask_explicit_contact_constraints(cstep, ndof, hecMESH, fstrSOLID, free_dof)
+    n_moved = count( is_slave == 1 .and. free_dof == 0.d0 )
+    call hecmw_allreduce_I1(hecMESH, n_moved, hecmw_sum)
+    if( n_moved == 0 ) return
+
+    call hecmw_ebc_init(hecMATmpc, hecEBC)
+    do in = 1, hecMESH%n_node
+      if( has_local_bc(in) ) cycle
+      do idof = 1, ndof
+        j = ndof*(in-1)+idof
+        if( free_dof(j) == 0.d0 ) call hecmw_ebc_set(hecEBC, in, idof, hecMATmpc%B(j)/vec1(j))
+      enddo
+    enddo
+    call hecmw_ebc_extend(hecMESH, hecMATmpc, hecEBC)
+    call hecmw_ebc_convert_slave(hecMESH, hecMATmpc, hecEBC)
+    do in = 1, hecMESH%n_node
+      do idof = 1, ndof
+        j = ndof*(in-1)+idof
+        if( hecEBC%mark(j) == 0 ) cycle
+        ! The moved value replaces a global component of the node, which breaks its condition along the local axis.
+        ! Remove this error when the two conditions are imposed together.
+        if( has_local_bc(in) ) then
+          write(*,'(a,i0,a)') '### Error: node ', hecMESH%global_node_ID(in), &
+            ' has a boundary condition in global axes, moved from the slave of an !EQUATION,'// &
+            ' and one in local axes; this combination is not supported yet'
+          call hecmw_abort( hecmw_comm_get_comm() )
+        endif
+        hecMATmpc%B(j) = hecEBC%val(j)*vec1(j)
+      enddo
+    enddo
+    call hecmw_ebc_finalize(hecEBC)
+
+  contains
+
+    logical function has_local_bc(in)
+      integer(kind=kint), intent(in) :: in
+      has_local_bc = .false.
+      if( fstrSOLID%TRANSFORM_ngrp_tot == 0 ) return
+      has_local_bc = fstrSOLID%node_frame(in) > 0 .and. any( free_dof(ndof*(in-1)+1:ndof*in) == 0.d0 )
+    end function has_local_bc
+
+  end subroutine move_explicit_bc_of_mpc_slave
 
   !< This subroutine implements Forward increment Lagrange multiplier method( NJ Carpenter et al. Int.J.Num.Meth.Eng.,32(1991),103-128 )
   subroutine forward_increment_Lagrange(cstep,ndof,mmat,hecMESH,fstrSOLID,infoCTChange,uc,is_init)
