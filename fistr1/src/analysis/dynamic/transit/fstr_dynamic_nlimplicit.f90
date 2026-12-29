@@ -414,6 +414,8 @@ contains
         call fstr_solve_dynamic_nlimplicit_couple_pre(hecMESH, hecMAT, fstrSOLID, &
           & fstrPARAM, fstrDYNAMIC, fstrCPL, restart_step_num, istep)
 
+        ! the force of the first term of an !EQUATION may be on an external node
+        call hecmw_update_R( hecMESH, hecMAT%B, hecMESH%n_node, hecMESH%n_dof )
         call fstr_Update_NDForce_MPC( hecMESH, hecMAT%B )
 
         call hecmw_mat_clear_external( hecMAT )
