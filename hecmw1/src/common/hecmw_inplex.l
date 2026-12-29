@@ -38,6 +38,13 @@ file		([a-zA-Z]:)*[\\/._a-zA-Z0-9-]+
 
 %%
 
+ /* A card or a comment after blanks is read again from '*' as one at the beginning of a line */
+<*>^{ws}"*"[a-zA-Z*].*	{
+						yyless((int)strspn(yytext, " \t"));
+						yy_set_bol(1);
+						set_flag_header(0);
+					}
+
 <HEADER>{comment}	{ lineno++; set_flag_header(0); }
 <HEADER>{nl}		{ lineno++; set_flag_header(0); }
 <HEADER>"*HEADING".*	{ return flag_header ? HECMW_INPLEX_H_HEADING : ' '; }
@@ -101,8 +108,8 @@ file		([a-zA-Z]:)*[\\/._a-zA-Z0-9-]+
 			}
 ^"*"INCLUDE	{ set_flag_header(1); return HECMW_INPLEX_H_INCLUDE; }
 "*"INCLUDE	{ return flag_header ? HECMW_INPLEX_H_INCLUDE : ' '; }
-^"*"INITIAL" "?CONDITIONS	{ set_flag_header(1); return HECMW_INPLEX_H_INITIAL; }
-"*"INITIAL" "?CONDITIONS	{ return flag_header ? HECMW_INPLEX_H_INITIAL : ' '; }
+^"*"INITIAL" "?CONDITIONS?	{ set_flag_header(1); return HECMW_INPLEX_H_INITIAL; }
+"*"INITIAL" "?CONDITIONS?	{ return flag_header ? HECMW_INPLEX_H_INITIAL : ' '; }
 ^"*"MATERIAL	{ set_flag_header(1); return HECMW_INPLEX_H_MATERIAL; }
 "*"MATERIAL		{ return flag_header ? HECMW_INPLEX_H_MATERIAL : ' '; }
 ^"*"NODE" "?OUTPUT	{ set_flag_header(1); return HECMW_INPLEX_H_NODE_OUTPUT; }

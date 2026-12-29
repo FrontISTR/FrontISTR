@@ -263,13 +263,13 @@ fstr_ctrl_data *c_fstr_ctrl_open(const char *filename) {
 /*-----------------------------------------------------------------------------------*/
 /* inp format
  *
- * A keyword line starts with '*', and a comment line with '**'. A keyword line
- * that ends with ',' continues on the next line, and the lines are joined into
- * one record. The data lines of the mesh keywords and *HEADING are read by
- * hecmw1, so they are not kept. The records have the same layout as those of a
- * cnt file, so the functions for the parameters and the data lines are used as
- * they are. They copy a record into a buffer of buffsize, so a longer record is
- * an error.
+ * A keyword line starts with '*', and a comment line with '**', also after
+ * blanks. A keyword line that ends with ',' continues on the next line, and the
+ * lines are joined into one record. The data lines of the mesh keywords and
+ * *HEADING are read by hecmw1, so they are not kept. The records have the same
+ * layout as those of a cnt file, so the functions for the parameters and the
+ * data lines are used as they are. They copy a record into a buffer of
+ * buffsize, so a longer record is an error.
  */
 
 /* line_no == 0: the error is not of a line */
@@ -385,7 +385,7 @@ static int read_whole_line(FILE *fp, char *buff, int size, int *is_long) {
 }
 
 /* Reads the next line other than comment lines and blank lines, with the tabs
- * as blanks */
+ * as blanks, and without the blanks before '*' */
 static int next_inp_line(FILE *fp, char *buff, int size, int *line_no,
                          int *is_long) {
   char *p;
@@ -397,6 +397,12 @@ static int next_inp_line(FILE *fp, char *buff, int size, int *line_no,
       if (*p == '\t') {
         *p = ' ';
       }
+    }
+
+    p = buff + strspn(buff, " ");
+
+    if (*p == '*') {
+      memmove(buff, p, strlen(p) + 1);
     }
 
     if (!is_inp_comment_or_blank_line(buff)) {

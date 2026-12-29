@@ -66,6 +66,7 @@ contains
       beam_angle1, beam_angle2, beam_angle3,&
       beam_angle4, beam_angle5, beam_angle6
     type(tshellmat),pointer :: shmat(:)
+    logical :: uses_elastic, is_anisotropic
 
     hecMESH => P%MESH
     fstrPARAM => P%PARAM
@@ -151,6 +152,8 @@ contains
 
     call fstr_solid_init_section( hecMESH, fstrSOLID, fstrPARAM )
 
+    uses_elastic = fstrPARAM%solution_type == kstSTATIC .or. fstrPARAM%solution_type == kstDYNAMIC .or. &
+      fstrPARAM%solution_type == kstEIGEN .or. fstrPARAM%solution_type == kstSTATICEIGEN
     if( hecMESH%section%n_sect >0 ) then
       do i=1,hecMESH%section%n_sect
         if( hecMESH%section%sect_type(i) == HECMW_SECT_TYPE_INTERFACE ) cycle
@@ -165,8 +168,7 @@ contains
           fstrSOLID%sections(i)%thickness = hecMESH%section%sect_R_item( hecMESH%section%sect_R_index(i-1) + 1 )
           fstrSOLID%materials(cid)%name = hecMESH%material%mat_name(cid)
           fstrSOLID%materials(cid)%variables(M_DENSITY) = rho
-          if( fstrPARAM%solution_type == kstSTATIC .or. fstrPARAM%solution_type == kstDYNAMIC .or. &
-              fstrPARAM%solution_type == kstEIGEN .or. fstrPARAM%solution_type == kstSTATICEIGEN ) then
+          if( uses_elastic ) then
             if( hecMESH%section%sect_type(i) /= HECMW_SECT_TYPE_SOLID ) call fstr_setup_util_err_stop( '### Error: material '// &
               trim(hecMESH%material%mat_name(cid))//' : a shell or a beam needs the elastic constants in the mesh' )
           else
@@ -174,6 +176,10 @@ contains
           endif
           cycle
         endif
+        is_anisotropic = fstr_mesh_is_anisotropic( hecMESH, cid )
+        if( is_anisotropic .and. hecMESH%section%sect_type(i) == HECMW_SECT_TYPE_SHELL ) &
+          call fstr_setup_util_err_stop( '### Error: material '//trim(hecMESH%material%mat_name(cid))// &
+          ' : a shell supports only TYPE=ISOTROPIC of *ELASTIC' )
         nullify(shmat)
         call fstr_get_prop(hecMESH,shmat,i,ee,pp,rho,alpha,thick,&
           n_totlyr,alpha_over_mu, &
@@ -193,7 +199,8 @@ contains
         fstrSOLID%materials(cid)%variables(M_BEAM_ANGLE4)=beam_angle4
         fstrSOLID%materials(cid)%variables(M_BEAM_ANGLE5)=beam_angle5
         fstrSOLID%materials(cid)%variables(M_BEAM_ANGLE6)=beam_angle6
-        fstrSOLID%materials(cid)%mtype = ELASTIC
+        ! an anisotropic material also stays undefined until its material cards are read
+        if( .not. ( is_anisotropic .and. uses_elastic ) ) fstrSOLID%materials(cid)%mtype = ELASTIC
         if( hecMESH%section%sect_type(i) == HECMW_SECT_TYPE_SHELL ) then
           fstrSOLID%materials(cid)%totallyr = n_totlyr
           fstrSOLID%materials(cid)%shell_var => shmat
@@ -997,8 +1004,12 @@ contains
     do i = 1, hecMESH%section%n_sect
       if( hecMESH%section%sect_type(i) == HECMW_SECT_TYPE_INTERFACE ) cycle
       cid = hecMESH%section%sect_mat_ID_item(i)
-      if( fstrSOLID%materials(cid)%mtype == -1 ) call fstr_setup_util_err_stop( '### Error: material '// &
-        trim(hecMESH%material%mat_name(cid))//' : no material card defines it' )
+      if( fstrSOLID%materials(cid)%mtype /= -1 ) cycle
+      if( fstr_mesh_is_anisotropic( hecMESH, cid ) ) call fstr_setup_util_err_stop( '### Error: material '// &
+        trim(hecMESH%material%mat_name(cid))//' : *ELASTIC of the mesh is read with a cnt file only if TYPE=ISOTROPIC.'// &
+        ' Define the material by !MATERIAL' )
+      call fstr_setup_util_err_stop( '### Error: material '//trim(hecMESH%material%mat_name(cid))// &
+        ' : no material card defines it' )
     enddo
   end subroutine fstr_check_material_inputs
 

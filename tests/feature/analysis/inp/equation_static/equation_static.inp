@@ -1,0 +1,83 @@
+**
+** *EQUATION in a linear static analysis read from this inp file alone, whose default is to eliminate the equations.
+**
+** The four nodes of the bottom of the cube 2 are at those of the top of the cube 1. They have the same u1 and u2,
+** and u3 of the cube 2 is 0.1 of that of the cube 1, as by a lever. The force f = 2.5 in z on each of the four nodes
+** of the cube 2 is 0.1 f on those of the cube 1, whose stress is 4 * 0.25 / 1 = 1. With E = 1000 and nu = 0,
+** u3 = 0.001 at the top of the cube 1. The cube 2 moves by u3 = 0.0001 without strain.
+**
+** The error of the penalty method in u3 of the cube 2 is larger than the tolerance of the comparison.
+**
+*HEADING
+two cubes and a lever
+*NODE
+1, 0.0, 0.0, 0.0
+2, 1.0, 0.0, 0.0
+3, 1.0, 1.0, 0.0
+4, 0.0, 1.0, 0.0
+5, 0.0, 0.0, 1.0
+6, 1.0, 0.0, 1.0
+7, 1.0, 1.0, 1.0
+8, 0.0, 1.0, 1.0
+9, 0.0, 0.0, 1.0
+10, 1.0, 0.0, 1.0
+11, 1.0, 1.0, 1.0
+12, 0.0, 1.0, 1.0
+13, 0.0, 0.0, 2.0
+14, 1.0, 0.0, 2.0
+15, 1.0, 1.0, 2.0
+16, 0.0, 1.0, 2.0
+*ELEMENT, TYPE=C3D8, ELSET=EALL
+1, 1, 2, 3, 4, 5, 6, 7, 8
+2, 9, 10, 11, 12, 13, 14, 15, 16
+*NSET, NSET=FIX
+1, 2, 3, 4
+*NSET, NSET=LEVER
+9, 10, 11, 12
+*MATERIAL, NAME=M1
+*ELASTIC
+1000.0, 0.0
+*SOLID SECTION, ELSET=EALL, MATERIAL=M1
+*EQUATION
+2
+9, 1, 1.0, 5, 1, -1.0
+*EQUATION
+2
+10, 1, 1.0, 6, 1, -1.0
+*EQUATION
+2
+11, 1, 1.0, 7, 1, -1.0
+*EQUATION
+2
+12, 1, 1.0, 8, 1, -1.0
+*EQUATION
+2
+9, 2, 1.0, 5, 2, -1.0
+*EQUATION
+2
+10, 2, 1.0, 6, 2, -1.0
+*EQUATION
+2
+11, 2, 1.0, 7, 2, -1.0
+*EQUATION
+2
+12, 2, 1.0, 8, 2, -1.0
+*EQUATION
+2
+9, 3, 1.0, 5, 3, -0.1
+*EQUATION
+2
+10, 3, 1.0, 6, 3, -0.1
+*EQUATION
+2
+11, 3, 1.0, 7, 3, -0.1
+*EQUATION
+2
+12, 3, 1.0, 8, 3, -0.1
+*BOUNDARY
+FIX, 1, 3
+*STEP
+*STATIC
+*CLOAD
+LEVER, 3, 2.5
+*END STEP

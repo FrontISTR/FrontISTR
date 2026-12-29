@@ -335,7 +335,7 @@ static int is_material_zone(void) { return flag_material_zone; }
 
 static void set_material_zone(int flag) { flag_material_zone = flag ? 1 : 0; }
 
-static void free_mat_item(struct hecmw_io_matitem *item) {
+static void clear_mat_item(struct hecmw_io_matitem *item) {
   struct hecmw_io_matsubitem *p, *q;
 
   for (p = item->subitem; p; p = q) {
@@ -343,6 +343,12 @@ static void free_mat_item(struct hecmw_io_matitem *item) {
     HECMW_free(p->val);
     HECMW_free(p);
   }
+  item->nval    = 0;
+  item->subitem = NULL;
+}
+
+static void free_mat_item(struct hecmw_io_matitem *item) {
+  clear_mat_item(item);
   HECMW_free(item);
 }
 
@@ -1708,6 +1714,38 @@ static int read_element_header(void) {
   return 0;
 }
 
+/* The elements solved by a formulation other than that of their names */
+static struct other_formulation {
+  const char *type;
+  const char *solved;
+  int warned;
+} other_formulation[] = {
+    {"CPS4I", "solved as CPS4, without the incompatible modes", 0},
+    {"CPE4I", "solved as CPE4, without the incompatible modes", 0},
+    {"CAX4I", "solved as CAX4, without the incompatible modes", 0},
+    {"S3R", "solved as the MITC3 element, not by the reduced integration", 0},
+    {"S4R", "solved as the MITC4 element, not by the reduced integration", 0},
+};
+
+#define N_OTHER_FORMULATION \
+  (sizeof(other_formulation) / sizeof(other_formulation[0]))
+
+/* Warns once in a file, since a set of elements may be given by many cards */
+static void warn_other_formulation(const char *text) {
+  char type[HECMW_NAME_LEN + 1];
+  size_t i;
+
+  snprintf(type, sizeof(type), "%s", text);
+  HECMW_toupper(type);
+  for (i = 0; i < N_OTHER_FORMULATION; i++) {
+    if (other_formulation[i].warned) continue;
+    if (strcmp(other_formulation[i].type, type)) continue;
+    log_warn(HECMW_IO_INP_W0097, "*ELEMENT: TYPE=%s is %s", type,
+             other_formulation[i].solved);
+    other_formulation[i].warned = 1;
+  }
+}
+
 static int read_element_param_type(int *hecmw_etype, int *inp_etype,
                                    struct spring_block **spring) {
   int token;
@@ -1733,6 +1771,7 @@ static int read_element_param_type(int *hecmw_etype, int *inp_etype,
     set_err(HECMW_IO_INP_E0601, "Invalid type: %s", HECMW_inplex_get_text());
     return -1;
   }
+  if (is_control_input) warn_other_formulation(HECMW_inplex_get_text());
   return 0;
 }
 
@@ -2830,6 +2869,9 @@ static int read_elastic(void) {
     } else if (state == ST_DATA_LINE) {
       struct hecmw_io_matitem *item;
       if (read_elastic_data(type, dependencies, &item)) return -1;
+      /* fstr_get_prop takes the first two constants as E and nu. The empty
+       * item tells fistr1 that they are not (fstr_mesh_is_anisotropic). */
+      if (type != HECMW_INPLEX_K_ISOTROPIC) clear_mat_item(item);
       if (add_mat_data(HECMW_INPLEX_H_ELASTIC, item)) return -1;
       state = ST_FINISHED;
     } else {
@@ -3059,7 +3101,7 @@ static int read_nset_param_instance() {
   token = HECMW_inplex_next_token();
   if (token != HECMW_INPLEX_NAME) {
     set_err_token(token, HECMW_IO_INP_E1500,
-                  "NSET must begin with a letter");
+                  "INSTANCE must begin with a letter");
     return -1;
   }
   return 0;
@@ -3310,7 +3352,7 @@ static int read_nset(void) {
         /* optional */
         log_warn(HECMW_IO_INP_W0097, "UNSORTED is not supported. Ignored.");
       } else if (token == HECMW_INPLEX_K_INSTANCE) {
-        read_nset_param_instance();
+        if (read_nset_param_instance()) return -1;
       } else {
         set_err_token(token, HECMW_IO_INP_E1500, "Unknown parameter");
         return -1;
@@ -3751,6 +3793,8 @@ static int read_shellsect_param_material(char *material, size_t material_len) {
   return 0;
 }
 
+/* THICKNESS[, INTEGPOINTS]. INTEGPOINTS is 5 if not given, the default of the
+ * Simpson's rule in the inp format. */
 static int read_shellsect_data(double *thickness, int *integpoints) {
   int token;
 
@@ -3771,23 +3815,22 @@ static int read_shellsect_data(double *thickness, int *integpoints) {
   }
 
   /* ',' */
-  token = HECMW_inplex_next_token();
+  *integpoints = 5;
+  token        = HECMW_inplex_next_token();
+  if (token == HECMW_INPLEX_NL) return 0;
   if (token != ',') {
     set_err_token(token, HECMW_IO_INP_E1700, "',' required after THICKNESS");
     return -1;
   }
 
   /* INTEGPOINTS */
-  *integpoints = 0;
-  token        = HECMW_inplex_next_token();
-  if (token == HECMW_INPLEX_NL) {
-    HECMW_inplex_unput_token();
-  } else if (token == HECMW_INPLEX_INT) {
-    *integpoints = HECMW_inplex_get_number();
-  } else {
+  token = HECMW_inplex_next_token();
+  if (token == HECMW_INPLEX_NL) return 0;
+  if (token != HECMW_INPLEX_INT) {
     set_err_token(token, HECMW_IO_INP_E1700, "INTEGPOINTS required");
     return -1;
   }
+  *integpoints = HECMW_inplex_get_number();
   if (*integpoints <= 0) {
     set_err(HECMW_IO_INP_E1706, "");
     return -1;
@@ -5738,6 +5781,7 @@ static int post_inp(void) {
 /* read only. Not make hecmwST_local_mesh */
 int HECMW_read_inp_mesh(const char *filename) {
   FILE *fp;
+  size_t i;
 
   is_control_input = 0;
   HECMW_log(HECMW_LOG_DEBUG, "Start to read INP mesh");
@@ -5756,6 +5800,7 @@ int HECMW_read_inp_mesh(const char *filename) {
 
   snprintf(grid_filename, sizeof(grid_filename), "%s", filename);
   is_control_input = HECMW_ctrl_is_control_file(filename);
+  for (i = 0; i < N_OTHER_FORMULATION; i++) other_formulation[i].warned = 0;
   HECMW_io_set_gridfile(grid_filename);
 
   if ((fp = fopen(filename, "r")) == NULL) {

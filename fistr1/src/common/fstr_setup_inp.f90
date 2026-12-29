@@ -141,6 +141,7 @@ contains
     counts%interaction_properties = fstr_card_total( T, total, 'SURFACE INTERACTION' )
     P%STATE%n_contact_pair = fstr_card_total( T, total, 'CONTACT PAIR' )
     counts%contact_pairs  = P%STATE%n_contact_pair + fstr_card_total( T, total, 'TIE' )
+    call fstr_setup_inp_mpc_method( hecMESH, hecMAT, counts%contact_pairs > 0 )
     if( counts%steps > 0 .and. fstr_card_total( T, total, 'analysis' ) /= counts%steps ) &
       call fstr_setup_util_err_stop( '### Error: *STEP : each step needs one *STATIC, *VISCO or *DYNAMIC' )
     if( P%PARAM%solution_type /= kstDYNAMIC .and. P%SOLID%VELOCITY_ngrp_tot + P%SOLID%ACCELERATION_ngrp_tot > 0 ) &
@@ -174,6 +175,63 @@ contains
     rcode = fstr_ctrl_close( ctrl )
 
   end subroutine fstr_setup_inp
+
+  !> Sets the default of an inp file for the equations, the elimination, unless MPCMETHOD of *SOLVER is given. Chained
+  !> equations, which the elimination does not satisfy, are solved by the penalty method.
+  !> The solver of the contact analysis, which an implicit dynamic analysis also uses without contact, eliminates the
+  !> equations with a direct method only with CONTACT_ELIM=1. It is not set with contact, where it also changes how the
+  !> Lagrange multipliers of the contact are solved, and the penalty method stays.
+  subroutine fstr_setup_inp_mpc_method( hecMESH, hecMAT, has_contact )
+    implicit none
+    type(hecmwST_local_mesh), intent(in) :: hecMESH
+    type(hecmwST_matrix), intent(inout) :: hecMAT
+    logical, intent(in) :: has_contact
+
+    integer(kind=kint) :: n_equation
+
+    n_equation = hecMESH%mpc%n_mpc
+    call hecmw_allreduce_I1( hecMESH, n_equation, hecmw_sum )
+    if( n_equation == 0 .or. hecmw_mat_get_mpc_method(hecMAT) /= 0 ) return
+    if( fstr_setup_inp_chained_equations( hecMESH ) ) then
+      call hecmw_mat_set_mpc_method( hecMAT, 1 )  ! if not set, the elimination is used with an iterative method
+      return
+    endif
+    if( hecmw_mat_get_contact_elim(hecMAT) == 0 .and. .not. has_contact ) call hecmw_mat_set_contact_elim( hecMAT, 1 )
+    if( hecmw_mat_get_contact_elim(hecMAT) == 1 ) call hecmw_mat_set_mpc_method( hecMAT, 3 )
+  end subroutine fstr_setup_inp_mpc_method
+
+  !> Whether the first term of an equation is also in another equation. The elimination replaces the first term of each
+  !> equation by its other terms only once, and does not satisfy such equations.
+  logical function fstr_setup_inp_chained_equations( hecMESH )
+    implicit none
+    type(hecmwST_local_mesh), intent(in) :: hecMESH
+
+    integer(kind=kint) :: ndof, i, j, k, chained
+    integer(kind=kint), allocatable :: is_first(:)
+
+    ndof = hecMESH%n_dof
+    allocate( is_first(ndof*hecMESH%n_node), source=0 )
+    chained = 0
+    do i = 1, hecMESH%mpc%n_mpc
+      j = hecMESH%mpc%mpc_index(i-1) + 1
+      if( any( hecMESH%mpc%mpc_dof(j:hecMESH%mpc%mpc_index(i)) > ndof ) ) cycle  ! not used, as in hecmw_mpc_mark_slave
+      k = ndof*(hecMESH%mpc%mpc_item(j) - 1) + hecMESH%mpc%mpc_dof(j)
+      if( is_first(k) == 1 ) chained = 1
+      is_first(k) = 1
+    enddo
+    ! the domain of a node has all the equations of the node
+    call hecmw_update_I( hecMESH, is_first, hecMESH%n_node, ndof )
+    do i = 1, hecMESH%mpc%n_mpc
+      j = hecMESH%mpc%mpc_index(i-1) + 1
+      if( any( hecMESH%mpc%mpc_dof(j:hecMESH%mpc%mpc_index(i)) > ndof ) ) cycle
+      do j = hecMESH%mpc%mpc_index(i-1) + 2, hecMESH%mpc%mpc_index(i)
+        k = ndof*(hecMESH%mpc%mpc_item(j) - 1) + hecMESH%mpc%mpc_dof(j)
+        if( is_first(k) == 1 ) chained = 1
+      enddo
+    enddo
+    call hecmw_allreduce_I1( hecMESH, chained, hecmw_max )
+    fstr_setup_inp_chained_equations = chained == 1
+  end function fstr_setup_inp_chained_equations
 
   !> Adds the cards of an inp file to the table T, by the names without the '*' of the header.
   !> The cards of the inp format are read in the first reading, so that fstr_setup_prepare knows the analysis type,
@@ -260,6 +318,9 @@ contains
     ! They do not change the results at the end of a step.
     call fstr_card_add( T, 'CONTROLS',       first=fstr_setup_inp_skipped )
     call fstr_card_add( T, 'TIME POINTS',    first=fstr_setup_inp_skipped )
+    call fstr_card_add( T, 'CONTACT CONTROLS',   first=fstr_setup_inp_skipped )
+    call fstr_card_add( T, 'SOLUTION TECHNIQUE', first=fstr_setup_inp_skipped )
+    call fstr_card_add( T, 'DIAGNOSTICS',        first=fstr_setup_inp_skipped )
 
     ! Output requests, skipped with a warning. FrontISTR writes its own result file.
     call fstr_card_add( T, 'NODE PRINT',     first=fstr_setup_inp_output_request )
@@ -273,6 +334,23 @@ contains
     call fstr_card_add( T, 'NODE OUTPUT',    first=fstr_setup_inp_output_request )
     call fstr_card_add( T, 'ELEMENT OUTPUT', first=fstr_setup_inp_output_request )
     call fstr_card_add( T, 'CONTACT OUTPUT', first=fstr_setup_inp_output_request )
+    call fstr_card_add( T, 'PREPRINT',           first=fstr_setup_inp_output_request )
+    call fstr_card_add( T, 'PRINT',              first=fstr_setup_inp_output_request )
+    call fstr_card_add( T, 'FILE FORMAT',        first=fstr_setup_inp_output_request )
+    call fstr_card_add( T, 'MONITOR',            first=fstr_setup_inp_output_request )
+    call fstr_card_add( T, 'ENERGY PRINT',       first=fstr_setup_inp_output_request )
+    call fstr_card_add( T, 'ENERGY FILE',        first=fstr_setup_inp_output_request )
+    call fstr_card_add( T, 'ENERGY OUTPUT',      first=fstr_setup_inp_output_request )
+    call fstr_card_add( T, 'MODAL PRINT',        first=fstr_setup_inp_output_request )
+    call fstr_card_add( T, 'MODAL FILE',         first=fstr_setup_inp_output_request )
+    call fstr_card_add( T, 'MODAL OUTPUT',       first=fstr_setup_inp_output_request )
+    call fstr_card_add( T, 'RADIATION PRINT',    first=fstr_setup_inp_output_request )
+    call fstr_card_add( T, 'RADIATION FILE',     first=fstr_setup_inp_output_request )
+    call fstr_card_add( T, 'RADIATION OUTPUT',   first=fstr_setup_inp_output_request )
+    call fstr_card_add( T, 'VIEW FACTOR OUTPUT', first=fstr_setup_inp_output_request )
+    call fstr_card_add( T, 'SECTION FILE',       first=fstr_setup_inp_output_request )
+    call fstr_card_add( T, 'INTEGRATED OUTPUT',  first=fstr_setup_inp_output_request )
+    call fstr_card_add( T, 'RESTART',            first=fstr_setup_inp_RESTART )
   end subroutine fstr_setup_inp_cards
 
   !> Reads the cards of the inp file in order, and calls the reader of each card in the table T for the reading ipass
@@ -297,6 +375,8 @@ contains
     pos(:) = 0
     do
       rcode = fstr_ctrl_get_c_h_name_inp( ctrl, header_name, HECMW_NAME_LEN )
+      k = fstr_setup_inp_card_find( T, header_name(2:), P%STATE%version )
+      if( k > 0 ) header_name = '*'//trim(T%card(k)%name)
       if( ipass == 1 ) then
         if( header_name == '*STEP' ) P%STATE%in_step = .true.
         if( header_name == '*END STEP' ) P%STATE%in_step = .false.
@@ -364,10 +444,10 @@ contains
               supported = param == 'ELSET' .or. param == 'ORIENTATION'
               if( .not. supported ) call fstr_setup_inp_err_stop( ctrl, trim(param)//' is not supported yet' )
             end select
-            ! FrontISTR cannot shift the time of an amplitude
-            if( param == 'TIME DELAY' .and. ( header_name == '*BOUNDARY' .or. header_name == '*CLOAD' &
-              .or. header_name == '*DLOAD' .or. header_name == '*DSLOAD' ) ) &
-              call fstr_setup_inp_err_stop( ctrl, 'TIME DELAY is not supported yet' )
+            ! FrontISTR cannot shift the time of an amplitude, and does not read the conditions of another file
+            if( ( param == 'TIME DELAY' .or. param == 'INPUT' ) .and. ( header_name == '*BOUNDARY' &
+              .or. header_name == '*CLOAD' .or. header_name == '*DLOAD' .or. header_name == '*DSLOAD' ) ) &
+              call fstr_setup_inp_err_stop( ctrl, trim(param)//' is not supported yet' )
             if( ( header_name == '*DLOAD' .and. ( param == 'LOAD CASE' .or. param == 'SECTOR' ) ) .or. &
               ( header_name == '*DSLOAD' .and. param == 'SUBMODEL' ) .or. &
               ( header_name == '*DYNAMIC' .and. param == 'RELATIVE TO ABSOLUTE' ) ) &
@@ -386,7 +466,6 @@ contains
           enddo
         end select
       endif
-      k = fstr_card_find( T, header_name(2:), P%STATE%version )
       if( k > 0 ) then
         call fstr_card_read( ctrl, T, k, ipass, header_name, pos, total, P )
       else if( ipass == 1 ) then
@@ -402,6 +481,45 @@ contains
     end do
     if( ipass == 1 ) total(:) = pos(:)
   end subroutine fstr_setup_inp_read_cards
+
+  !> Index of the row of the card name for !VERSION version in the table T, or 0 if there is none. As in the inp format,
+  !> the spaces between the words and the last S of the name in T can be omitted. A name shorter than that may be of
+  !> another card, and is not found.
+  integer(kind=kint) function fstr_setup_inp_card_find( T, name, version )
+    implicit none
+    type(fstr_card_table), intent(in) :: T
+    character(len=*), intent(in) :: name
+    integer(kind=kint), intent(in) :: version
+
+    integer(kind=kint) :: i
+
+    fstr_setup_inp_card_find = fstr_card_find( T, name, version )
+    if( fstr_setup_inp_card_find > 0 .or. name(1:1) == ' ' ) return  ! hecmw1 does not read a name with a space after '*'
+    do i = 1, T%n_card
+      if( .not. fstr_setup_inp_is_card( name, T%card(i)%name ) ) cycle
+      fstr_setup_inp_card_find = fstr_card_find( T, T%card(i)%name, version )
+      if( fstr_setup_inp_card_find > 0 ) return
+    enddo
+  end function fstr_setup_inp_card_find
+
+  !> Whether name is card, or card without some of its spaces or its last S. A space in name that card does not have
+  !> makes another name, which hecmw1 would not read.
+  logical function fstr_setup_inp_is_card( name, card )
+    implicit none
+    character(len=*), intent(in) :: name, card
+
+    integer(kind=kint) :: i, j
+
+    fstr_setup_inp_is_card = .false.
+    j = 1
+    do i = 1, len_trim(name)
+      if( j > len_trim(card) ) return
+      if( card(j:j) == ' ' .and. name(i:i) /= ' ' ) j = j + 1
+      if( name(i:i) /= card(j:j) ) return
+      j = j + 1
+    enddo
+    fstr_setup_inp_is_card = card(j:) == ' ' .or. card(j:) == 'S'
+  end function fstr_setup_inp_is_card
 
   !> Gets the names of the parameters of the card at the current header of ctrl into names(1:n), in upper case and
   !> without the values. A name of the inp format may have spaces, with which fstr_ctrl_get_param_ex does not find it.
@@ -2599,6 +2717,25 @@ contains
     write(*,'(a,a,a,i0,a)') ' Warning: ', trim(header_name), ' (line:', fstr_ctrl_get_c_h_line_no( ctrl ), &
       ') is skipped. The results are written to the result file of FrontISTR'
   end subroutine fstr_setup_inp_output_request
+
+  !-----------------------------------------------------------------------------!
+  !> Read in *RESTART                                                           !
+  !-----------------------------------------------------------------------------!
+  !> The writing is skipped with a warning. READ stops, since it gives the state at the start of the analysis.
+  subroutine fstr_setup_inp_RESTART( ctrl, P )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+
+    integer(kind=kint) :: n, j
+    character(len=256) :: names(20)
+
+    call fstr_setup_inp_param_names( ctrl, names, n )
+    do j = 1, n
+      if( names(j) == 'READ' ) call fstr_setup_inp_err_stop( ctrl, 'READ is not supported yet' )
+    enddo
+    call fstr_setup_inp_skipped( ctrl, P )
+  end subroutine fstr_setup_inp_RESTART
 
   !> A card of the inp format skipped with a warning
   subroutine fstr_setup_inp_skipped( ctrl, P )

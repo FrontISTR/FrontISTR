@@ -1,0 +1,42 @@
+  ** The cards and the comments of this inp file start after blanks or tabs, also the first line. It is the mesh of
+  ** the cnt file.
+  **
+  ** The bar of blank_before_card: u1 is 0.02 at x = 1 and 0.03 at x = 2, where the initial temperature is 0.001 x, and
+  ** the density 0.015 and 0.02 of it. These two are only in this file.
+  *HEADING
+a bar, whose cards start after blanks
+  a line of the heading after blanks
+  *NODE, NSET=NALL
+1, 0.0, 0.0, 0.0
+2, 1.0, 0.0, 0.0
+3, 2.0, 0.0, 0.0
+4, 0.0, 1.0, 0.0
+5, 1.0, 1.0, 0.0
+6, 2.0, 1.0, 0.0
+  ** a comment between the data lines
+7, 0.0, 0.0, 1.0
+8, 1.0, 0.0, 1.0
+9, 2.0, 0.0, 1.0
+10, 0.0, 1.0, 1.0
+11, 1.0, 1.0, 1.0
+12, 2.0, 1.0, 1.0
+	*ELEMENT, TYPE=C3D8, ELSET=EALL
+1, 1, 2, 5, 4, 7, 8, 11, 10
+2, 2, 3, 6, 5, 8, 9, 12, 11
+ *NSET, NSET=X0
+1, 4, 7, 10
+	 *NSET, NSET=Y0
+1, 2, 3, 7, 8, 9
+ 	*NSET, NSET=Z0
+1, 2, 3, 4, 5, 6
+  *NSET, NSET=TIP
+3, 6, 9, 12
+  *MATERIAL, NAME=M1
+  *ELASTIC
+	** a comment after a card
+1000.0, 0.0
+  *DENSITY
+1.0
+  *SOLID SECTION, ELSET=EALL, MATERIAL=M1
+  *INITIAL CONDITION, TYPE=TEMPERATURE
+NALL, 20.0
