@@ -1,0 +1,49 @@
+!HEADER
+ a column of four unit cubes, and a separate tetrahedron without stiffness
+!NODE
+  1, 0.0, 0.0, 0.0
+  2, 1.0, 0.0, 0.0
+  3, 1.0, 1.0, 0.0
+  4, 0.0, 1.0, 0.0
+  5, 0.0, 0.0, 1.0
+  6, 1.0, 0.0, 1.0
+  7, 1.0, 1.0, 1.0
+  8, 0.0, 1.0, 1.0
+  9, 0.0, 0.0, 2.0
+ 10, 1.0, 0.0, 2.0
+ 11, 1.0, 1.0, 2.0
+ 12, 0.0, 1.0, 2.0
+ 13, 0.0, 0.0, 3.0
+ 14, 1.0, 0.0, 3.0
+ 15, 1.0, 1.0, 3.0
+ 16, 0.0, 1.0, 3.0
+ 17, 0.0, 0.0, 4.0
+ 18, 1.0, 0.0, 4.0
+ 19, 1.0, 1.0, 4.0
+ 20, 0.0, 1.0, 4.0
+ 21, 3.0, 0.0, 0.0
+ 22, 4.0, 0.0, 0.0
+ 23, 3.0, 1.0, 0.0
+ 24, 3.0, 0.0, 1.0
+!ELEMENT, TYPE=361, EGRP=COLUMN
+  1,  1,  2,  3,  4,  5,  6,  7,  8
+  2,  5,  6,  7,  8,  9, 10, 11, 12
+  3,  9, 10, 11, 12, 13, 14, 15, 16
+  4, 13, 14, 15, 16, 17, 18, 19, 20
+!ELEMENT, TYPE=341, EGRP=NOSTIFF
+  5, 21, 22, 23, 24
+!SECTION, TYPE=SOLID, EGRP=COLUMN, MATERIAL=M1
+  1.0
+!SECTION, TYPE=SOLID, EGRP=NOSTIFF, MATERIAL=M2
+  1.0
+!MATERIAL, NAME=M1, ITEM=1
+!ITEM=1, SUBITEM=2
+  1000.0, 0.0
+!MATERIAL, NAME=M2, ITEM=1
+!ITEM=1, SUBITEM=2
+  0.0, 0.0
+!NGROUP, NGRP=BOTTOM
+  1, 2, 3, 4
+!NGROUP, NGRP=TOP
+ 17, 18, 19, 20
+!END

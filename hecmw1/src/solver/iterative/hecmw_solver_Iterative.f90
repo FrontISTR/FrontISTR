@@ -54,7 +54,7 @@ contains
     integer(kind=kint) :: nrecycle0, maxit0, maxit_first, niter_setup
     logical :: reused, setup_now, by_method_sym
     character(len=64) :: reason
-    logical, save :: warned_unsymmetric = .false.
+    logical, save :: warned_unsymmetric = .false., warned_no_precond = .false.
 
     !C PARAMETERs
     ITER      = hecmw_mat_get_iter(hecMAT)
@@ -91,6 +91,11 @@ contains
 
     !C ERROR CHECK
     call hecmw_solve_check_zerodiag(hecMESH, hecMAT) !C-- ZERO DIAGONAL component
+
+    if (iterPREmax <= 0 .and. .not. warned_no_precond) then
+      call hecmw_solve_error(hecMESH, HECMW_SOLVER_ERROR_NO_PRECOND)
+      warned_no_precond = .true.
+    endif
 
     ! the caller judges the symmetry, the same on all ranks. It is kept as it is for the solves that follow,
     ! whatever method is used here
@@ -464,6 +469,7 @@ contains
       case default
         msg_precond="Unlabeled"
     end select
+    if (iterPREmax <= 0) msg_precond="no preconditioning"   ! whatever PRECOND is
     if (hecMESH%my_rank.eq.0 .and. (ITERlog.eq.1 .or. TIMElog.ge.1)) then
       write (*,'(a,i0,a,i0,a,a,a,a,a,i0)') '### ',hecMAT%NDOF,'x',hecMAT%NDOF,' BLOCK ', &
         &   trim(msg_method),", ",trim(msg_precond),", ", iterPREmax
