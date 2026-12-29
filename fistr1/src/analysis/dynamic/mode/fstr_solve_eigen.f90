@@ -156,6 +156,24 @@ contains
       fstr_is_contact_symmetric(fstrPARAM%contact_algo, fstrSOLID, hecMESH) )
   end subroutine fstr_add_eigen_contact
 
+  !> After a linear static analysis, which gave the displacements and the stresses in the infinitesimal strains, sets up
+  !> the stiffness of the eigen analysis: with fstrEIG%with_preload it is the tangent of the finite strains at them,
+  !> and otherwise that of the undeformed shape without them
+  subroutine fstr_set_eigen_preload( fstrSOLID, fstrEIG )
+    use m_fstr
+
+    implicit none
+
+    type(fstr_solid)             :: fstrSOLID
+    type(fstr_eigen), intent(in) :: fstrEIG
+
+    if( fstrEIG%with_preload ) then
+      fstrSOLID%materials(:)%nlgeom_flag = TOTALLAG
+    else
+      fstrSOLID%unode(:) = 0.0d0
+    endif
+  end subroutine fstr_set_eigen_preload
+
   !> Before the static analysis, stops at a contact that the eigen analysis after it does not solve, and warns of the
   !> penalty in its stiffness. The multipliers of the augmented Lagrangian, which correct the static analysis, are not
   !> updated for the modes.

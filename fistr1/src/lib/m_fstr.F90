@@ -659,6 +659,8 @@ module m_fstr
     !> Rotational dummy nodes of 641/761/781, whose mass is a rotary inertia
     logical, allocatable :: is_dummy_node(:)
     logical :: is_free = .false.
+    !> The stiffness has the displacements and the stresses of the linear static analysis before, which only an inp file has
+    logical :: with_preload = .false.
   end type fstr_eigen
 
   !> Data for coupling analysis

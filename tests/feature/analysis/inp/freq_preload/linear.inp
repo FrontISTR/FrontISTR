@@ -1,0 +1,49 @@
+**
+** *FREQUENCY after a linear *STATIC, without PERTURBATION of its *STEP: the stretch of the cube in *STATIC is not in
+** the stiffness.
+**
+** The model is a unit cube of one element (E = 1000, nu = 0, rho = 2). The bottom is fixed, and the top is stretched
+** along z by e = 0.1 in *STATIC. At the top only x is free in *FREQUENCY.
+**
+** Hand calculation: the lowest mode is the uniform shear u_x = z, which the element gives exactly. Its stiffness and
+** lumped mass are
+**   K = G + S,  G = E / 2 = 500,  M = rho / 2 = 1,  eigenvalue 1 = K / M
+** where S is the second Piola-Kirchhoff stress along z in the stiffness:
+**   linear.inp          0                    that of the undeformed cube       500
+**   linear_preload.inp  E e = 100            that of the infinitesimal strain  600
+**   nlgeom.inp          E (e + e^2/2) = 105  that of the Green strain          605
+** The reference results agree with them in all the digits.
+**
+*NODE, NSET=NALL
+1, 0., 0., 0.
+2, 1., 0., 0.
+3, 1., 1., 0.
+4, 0., 1., 0.
+5, 0., 0., 1.
+6, 1., 0., 1.
+7, 1., 1., 1.
+8, 0., 1., 1.
+*ELEMENT, TYPE=C3D8, ELSET=E1
+1, 1, 2, 3, 4, 5, 6, 7, 8
+*NSET, NSET=BOTTOM
+1, 2, 3, 4
+*NSET, NSET=TOP
+5, 6, 7, 8
+*MATERIAL, NAME=M1
+*ELASTIC
+1000., 0.
+*DENSITY
+2.
+*SOLID SECTION, ELSET=E1, MATERIAL=M1
+*BOUNDARY
+BOTTOM, 1, 3
+TOP, 2
+*STEP
+*STATIC
+*BOUNDARY
+TOP, 3, 3, 0.1
+*END STEP
+*STEP
+*FREQUENCY
+1
+*END STEP

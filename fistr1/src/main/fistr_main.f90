@@ -396,6 +396,7 @@ contains
       write(*,*) ' ***   Stage 2: Eigenvalue analysis   **'
     endif
 
+    if( .not. fstrPARAM%nlgeom ) call fstr_set_eigen_preload( fstrSOLID, fstrEIG )
     call fstr_solve_EIGEN( hecMESH, hecMAT, fstrEIG, fstrSOLID, fstrRESULT, fstrPARAM )
 
     call fstr_solid_finalize( fstrSOLID )

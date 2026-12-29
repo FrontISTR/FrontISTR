@@ -75,7 +75,11 @@ foreach(case data_line solver_twice parameters unknown_card static_frequency fre
     steady_state_load_case steady_state_load_dof steady_state_unconverged steady_state_names
     steady_state_mode_range steady_state_mode_range_all steady_state_free steady_state_load_parameter
     steady_state_plastic steady_state_unused steady_state_boundary_velocity steady_state_boundary_acceleration
-    steady_state_boundary_value steady_state_damping_part steady_state_points)
+    steady_state_boundary_value steady_state_damping_part steady_state_points
+    eigen_step_perturbation eigen_step_nlgeom eigen_step_temperature eigen_step_contact eigen_step_boundary
+    eigen_step_later eigen_step_missing eigen_step_static_perturbation eigen_step_friction
+    eigen_step_plastic eigen_step_penalty eigen_step_multiplier
+    frequency_conditions)
   add_test(NAME test_serial_unit/input/${case}
     COMMAND ${CMAKE_COMMAND}
       -DPROGRAM=$<TARGET_FILE:fistr1>
@@ -88,7 +92,7 @@ foreach(case data_line solver_twice parameters unknown_card static_frequency fre
 endforeach()
 
 foreach(case shell_plastic shell_cnt_no_elastic shell_thickness shell_thickness_comma shell_no_points shell_formulation
-    shell_ortho_cnt)
+    shell_ortho_cnt shell_eigen_step)
   add_test(NAME test_serial_unit/input/${case}
     COMMAND ${CMAKE_COMMAND}
       -DPROGRAM=$<TARGET_FILE:fistr1>

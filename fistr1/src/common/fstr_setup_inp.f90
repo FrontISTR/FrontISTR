@@ -89,7 +89,7 @@ contains
     type(fstr_card_table) :: T
     integer(kind=kint) :: total(FSTR_CARD_MAX)
     type(fstr_setup_counts) :: counts
-    logical :: is_hyperelastic
+    logical :: is_hyperelastic, is_static
     character(len=HECMW_MSG_LEN) :: msg
 
     ! packaging
@@ -125,20 +125,23 @@ contains
     call fstr_setup_inp_find_analysis( ctrl, T, P )
     call fstr_setup_inp_read_cards( ctrl, T, 1, total, P )
     ! *HYPERELASTIC is solved only in a geometrically nonlinear analysis, with or without NLGEOM
-    is_hyperelastic = P%PARAM%solution_type == kstSTATIC .and. P%STATE%hyperelastic
+    is_static = P%PARAM%solution_type == kstSTATIC .or. P%PARAM%solution_type == kstSTATICEIGEN
+    is_hyperelastic = is_static .and. P%STATE%hyperelastic
     if( P%STATE%nlgeom_later > 0 .and. .not. is_hyperelastic ) then
       write( msg, '(a,i0,a)' ) '### Error: *STEP (line:', P%STATE%nlgeom_later, &
         ') : NLGEOM given first in a later step is not supported yet'
       call fstr_setup_util_err_stop( trim(msg) )
     endif
     ! A static analysis without NLGEOM is in the infinitesimal strains, in which *PLASTIC and *CREEP cannot be solved yet
-    if( P%PARAM%solution_type == kstSTATIC .and. .not. P%PARAM%nlgeom .and. fstr_card_total( T, total, 'PLASTIC' ) &
+    if( is_static .and. .not. P%PARAM%nlgeom .and. fstr_card_total( T, total, 'PLASTIC' ) &
       + fstr_card_total( T, total, 'CREEP' ) > 0 ) &
       call fstr_setup_util_err_stop( '### Error: *PLASTIC or *CREEP without NLGEOM of *STEP is not supported yet' )
     if( is_hyperelastic .and. P%STATE%nlgeom_no > 0 .and. P%MESH%my_rank == 0 ) &
       write(*,'(a,i0,a)') ' Warning: *STEP (line:', P%STATE%nlgeom_no, &
       ') : NLGEOM=NO is not used, since *HYPERELASTIC makes the analysis geometrically nonlinear'
     if( is_hyperelastic ) P%PARAM%nlgeom = .true.
+    if( P%PARAM%solution_type == kstSTATICEIGEN ) &
+      call fstr_setup_inp_check_eigen_step( P, fstr_card_total( T, total, 'CONTACT PAIR' ) )
     ! The pressures follow the deformation in a geometrically nonlinear analysis, as the default FOLLOW=YES of !DLOAD.
     ! Set here, since the cards after *DLOAD and *DSLOAD may also make the analysis so.
     P%SOLID%DLOAD_follow = 0
@@ -146,9 +149,9 @@ contains
 
     ! ----- the other counts stay 0: the materials are those of the mesh,
     ! and the other cards are not stored in the arrays that fstr_setup_prepare allocates.
-    ! The steps are those of a static or a dynamic analysis. An eigen analysis takes the default step, as without *STEP.
-    ! So does a frequency response analysis.
-    if( P%PARAM%solution_type == kstSTATIC .or. ( P%PARAM%solution_type == kstDYNAMIC .and. P%DYN%idx_resp == 1 ) ) &
+    ! The steps are those of a static or a dynamic analysis. An eigen analysis takes the default step, as without *STEP,
+    ! or the last step of the static analysis before it. So does a frequency response analysis take the default step.
+    if( is_static .or. ( P%PARAM%solution_type == kstDYNAMIC .and. P%DYN%idx_resp == 1 ) ) &
       counts%steps = fstr_card_total( T, total, 'STEP' )
     counts%autoinc_params = fstr_card_total( T, total, 'AUTOINC_PARAM' )
     counts%converg_params = fstr_card_total( T, total, 'CONVERG_PARAM' )
@@ -161,6 +164,7 @@ contains
     call fstr_setup_inp_mpc_method( hecMESH, hecMAT, counts%contact_pairs > 0 )
     if( counts%steps > 0 .and. fstr_card_total( T, total, 'analysis' ) /= counts%steps ) &
       call fstr_setup_util_err_stop( '### Error: *STEP : each step needs one *STATIC, *VISCO or *DYNAMIC' )
+    if( P%PARAM%solution_type == kstSTATICEIGEN ) counts%steps = counts%steps - 1  ! without the step of *FREQUENCY
     if( P%PARAM%solution_type /= kstDYNAMIC .and. P%SOLID%VELOCITY_ngrp_tot + P%SOLID%ACCELERATION_ngrp_tot > 0 ) &
       call fstr_setup_util_err_stop( '### Error: *BOUNDARY : TYPE=VELOCITY and TYPE=ACCELERATION need *DYNAMIC' )
     ! A dynamic analysis stops at any temperatures given, with or without a thermal expansion (dynamic_mat_ass_load)
@@ -189,6 +193,10 @@ contains
     call fstr_setup_inp_materials_end( P )
     call fstr_setup_inp_steps( P )
     call fstr_setup_inp_check_displacements( P )
+    ! fstr_setup_prepare takes the finite strains for STATICEIGEN, and fstr_setup_finish does not change the materials of
+    ! an inp file
+    if( P%PARAM%solution_type == kstSTATICEIGEN .and. .not. P%PARAM%nlgeom ) &
+      P%SOLID%materials(:)%nlgeom_flag = INFINITESIMAL
 
     call fstr_setup_finish( P, counts )
     rcode = fstr_ctrl_close( ctrl )
@@ -383,26 +391,37 @@ contains
     call fstr_card_add( T, 'RESTART',            first=fstr_setup_inp_RESTART )
   end subroutine fstr_setup_inp_cards
 
-  !> Finds a heat analysis and a frequency response analysis before the cards are read, since a condition and the cards
-  !> not supported with them can be given before *HEAT TRANSFER and *STEADY STATE DYNAMICS
+  !> Finds a heat analysis, a frequency response analysis and the step of *FREQUENCY after the first one before the cards
+  !> are read, since a condition and the cards not supported with them can be given before *HEAT TRANSFER,
+  !> *STEADY STATE DYNAMICS and *FREQUENCY
   subroutine fstr_setup_inp_find_analysis( ctrl, T, P )
     implicit none
     integer(kind=kint) :: ctrl
     type(fstr_card_table), intent(in) :: T
     type(fstr_param_pack) :: P
 
-    integer(kind=kint) :: rcode, k
+    integer(kind=kint) :: rcode, k, step
     character(len=HECMW_NAME_LEN) :: header_name
 
+    step = 0
     do
       rcode = fstr_ctrl_get_c_h_name_inp( ctrl, header_name, HECMW_NAME_LEN )
       k = fstr_setup_inp_card_find( T, header_name(2:), P%STATE%version )
       if( k > 0 ) then
-        if( T%card(k)%name == 'HEAT TRANSFER' ) P%PARAM%solution_type = kstHEAT
-        if( T%card(k)%name == 'STEADY STATE DYNAMICS' ) P%STATE%freq_response = .true.
+        select case( T%card(k)%name )
+        case( 'HEAT TRANSFER' )
+          P%PARAM%solution_type = kstHEAT
+        case( 'STEADY STATE DYNAMICS' )
+          P%STATE%freq_response = .true.
+        case( 'STEP' )
+          step = step + 1
+        case( 'FREQUENCY' )
+          if( step > 1 .and. P%STATE%eigen_step == 0 ) P%STATE%eigen_step = step
+        end select
       endif
       if( fstr_ctrl_seek_next_header( ctrl ) == 0 ) exit
     enddo
+    if( P%PARAM%solution_type == kstHEAT .or. P%STATE%freq_response ) P%STATE%eigen_step = 0
     rcode = fstr_ctrl_rewind( ctrl )
   end subroutine fstr_setup_inp_find_analysis
 
@@ -426,6 +445,14 @@ contains
       if( P%STATE%step < 2 .and. ( header_name == '*CLOAD' .or. header_name == '*DLOAD' .or. header_name == '*DSLOAD' ) ) &
         call fstr_setup_inp_warn( ctrl, P, &
         'the load is skipped. Only *CLOAD in the step of *STEADY STATE DYNAMICS is used in the response' )
+    endif
+    if( P%STATE%step > 0 .and. P%STATE%step == P%STATE%eigen_step ) then
+      select case( header_name )
+      case( '*BOUNDARY', '*TEMPERATURE' )
+        call fstr_setup_inp_err_stop( ctrl, 'in the step of *FREQUENCY after *STATIC is not supported yet' )
+      case( '*CLOAD', '*DLOAD', '*DSLOAD' )
+        call fstr_setup_inp_warn( ctrl, P, 'the load is skipped, since the step of *FREQUENCY has no load' )
+      end select
     endif
     select case( header_name )
     case( '*STATIC', '*VISCO', '*FREQUENCY', '*DYNAMIC', '*CLOAD', '*DLOAD', '*DSLOAD', '*TEMPERATURE', '*EQUATION', &
@@ -484,7 +511,7 @@ contains
               if( P%PARAM%solution_type == kstHEAT ) then
                 supported = supported .or. param == 'AMPLITUDE'
               else if( .not. P%STATE%freq_response ) then
-                supported = supported .or. param == 'AUTOINCPARAM' .or. param == 'CONVERGPARAM'
+                supported = supported .or. param == 'AUTOINCPARAM' .or. param == 'CONVERGPARAM' .or. param == 'PERTURBATION'
               endif
             case( '*STATIC' )
               supported = param == 'DIRECT'
@@ -760,16 +787,17 @@ contains
   !> are read, unless *HYPERELASTIC of a section makes all the steps so (fstr_setup_inp).
   !> AMPLITUDE= of a condition stops with more than one step, since FrontISTR takes the amplitude again in each step
   !> a condition is active, while the inp format keeps the value at the end of the step in the later steps.
-  !> *FREQUENCY stops with more than one step, since an eigen analysis takes the default step, except before
-  !> *STEADY STATE DYNAMICS, whose frequency response analysis takes it too. So does *TEMPERATURE,
-  !> since the temperatures are not read in the later steps yet, and *DYNAMIC, since *BOUNDARY is not carried over
+  !> *FREQUENCY in the first step stops with more than one step, since an eigen analysis takes the default step, except
+  !> before *STEADY STATE DYNAMICS, whose frequency response analysis takes it too. *FREQUENCY after the static steps
+  !> must be in the last step, and PERTURBATION of its *STEP is kept for it. *TEMPERATURE stops with more than one step,
+  !> since the temperatures are not read in the later steps yet, and so does *DYNAMIC, since *BOUNDARY is not carried over
   !> the steps of a dynamic analysis yet.
   subroutine fstr_setup_inp_STEP( ctrl, P )
     implicit none
     integer(kind=kint) :: ctrl
     type(fstr_param_pack) :: P
 
-    integer(kind=kint) :: rcode, is_nlgeom, nlgeom
+    integer(kind=kint) :: rcode, is_nlgeom, nlgeom, is_perturbation
 
     call fstr_setup_inp_replace( P )  ! at the end of the previous step
     P%STATE%step = P%STATE%slot%first
@@ -790,6 +818,8 @@ contains
         if( any( P%SOLID%DLOAD_ngrp_amp(1:P%SOLID%DLOAD_ngrp_tot) > 0 ) ) &
           call fstr_setup_inp_steps_err_stop( ctrl, 'AMPLITUDE= of a condition' )
       endif
+      if( P%STATE%eigen_step > 0 .and. P%STATE%step > P%STATE%eigen_step ) &
+        call fstr_setup_inp_err_stop( ctrl, 'a step after the one of *FREQUENCY is not supported yet' )
       if( P%STATE%freq_response .and. P%STATE%step > 2 ) call fstr_setup_inp_err_stop( ctrl, &
         'a third step is not supported yet in a file with *STEADY STATE DYNAMICS' )
       if( P%PARAM%solution_type == kstEIGEN .and. .not. P%STATE%freq_response ) &
@@ -798,6 +828,9 @@ contains
       if( P%SOLID%TEMP_ngrp_tot > 0 ) call fstr_setup_inp_steps_err_stop( ctrl, '*TEMPERATURE' )
     endif
 
+    is_perturbation = 0
+    rcode = fstr_ctrl_get_param_ex( ctrl, 'PERTURBATION ', '# ', 0, 'E', is_perturbation )
+    if( is_perturbation /= 0 ) P%STATE%perturbation = P%STATE%step
     is_nlgeom = 0
     rcode = fstr_ctrl_get_param_ex( ctrl, 'NLGEOM ', '# ', 0, 'E', is_nlgeom )
     if( is_nlgeom == 0 ) return
@@ -828,6 +861,7 @@ contains
 
     P%STATE%step = P%STATE%slot%first
     if( .not. associated(P%SOLID%step_ctrl) ) return  ! an eigen analysis takes the default step
+    if( P%STATE%step == P%STATE%eigen_step ) return   ! or the last step of the static analysis before it
     inc = 100
     rcode = fstr_ctrl_get_param_ex( ctrl, 'INC ', '# ', 0, 'I', inc )
     if( rcode /= 0 ) call fstr_ctrl_err_stop
@@ -855,9 +889,23 @@ contains
     if( P%STATE%slot%first > max( P%STATE%step, 1 ) ) &
       call fstr_setup_inp_err_stop( ctrl, 'only one analysis card is allowed in a step' )
     if( P%STATE%slot%first < P%STATE%step ) call fstr_setup_inp_err_stop( ctrl, 'each step needs one *STATIC or *VISCO' )
+    call fstr_setup_inp_unused_perturbation( ctrl, P )
 
     P%PARAM%solution_type = kstSTATIC
   end subroutine fstr_setup_inp_STATIC
+
+  !> PERTURBATION of the *STEP of the analysis card at the current header of ctrl, other than *FREQUENCY after *STATIC:
+  !> skipped with a warning in the first step, which has no state before it, and stops in the later ones
+  subroutine fstr_setup_inp_unused_perturbation( ctrl, P )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+
+    if( P%STATE%perturbation == 0 .or. P%STATE%perturbation /= P%STATE%step ) return
+    if( P%STATE%step > 1 ) call fstr_setup_inp_err_stop( ctrl, &
+      'PERTURBATION of *STEP is not supported yet except with *FREQUENCY after *STATIC' )
+    call fstr_setup_inp_warn( ctrl, P, 'PERTURBATION of the first *STEP is skipped, since no step is before it' )
+  end subroutine fstr_setup_inp_unused_perturbation
 
   !> Read in *STATIC after fstr_setup_prepare and store its time increments in the step. The data line is the initial
   !> increment, the time period of the step, and the minimum and the maximum increments, used in a geometrically
@@ -957,6 +1005,8 @@ contains
   !> The data line is the number of eigenfrequencies, and the lower and the upper value of a frequency range.
   !> The lowest eigenfrequencies are computed whatever the range is, since the range of the inp format only selects
   !> the ones written out. All of them are written to the result file.
+  !> In the last step after the steps of *STATIC and *VISCO, it is the eigen analysis of STATICEIGEN of !SOLUTION, in
+  !> which the nodes are fixed as in the last of them (fstr_setup_inp_check_eigen_step).
   subroutine fstr_setup_inp_FREQUENCY( ctrl, P )
     implicit none
     integer(kind=kint) :: ctrl
@@ -966,9 +1016,15 @@ contains
     real(kind=kreal) :: fmin, fmax
     character(len=HECMW_NAME_LEN) :: solver
 
-    if( P%STATE%step > 1 ) call fstr_setup_inp_steps_err_stop( ctrl, '*FREQUENCY' )
-    if( P%STATE%slot%first > 1 ) call fstr_setup_inp_err_stop( ctrl, 'only one analysis card is allowed in a step' )
-    if( P%PARAM%nlgeom ) call fstr_setup_inp_err_stop( ctrl, 'NLGEOM is not supported with *FREQUENCY yet' )
+    if( P%STATE%step > 1 .and. P%STATE%eigen_step == 0 ) call fstr_setup_inp_steps_err_stop( ctrl, '*FREQUENCY' )
+    if( P%STATE%slot%first > max( P%STATE%step, 1 ) ) &
+      call fstr_setup_inp_err_stop( ctrl, 'only one analysis card is allowed in a step' )
+    if( P%STATE%slot%first < P%STATE%step ) &
+      call fstr_setup_inp_err_stop( ctrl, 'each step before it needs one *STATIC or *VISCO' )
+    if( P%STATE%step <= 1 ) then
+      if( P%PARAM%nlgeom ) call fstr_setup_inp_err_stop( ctrl, 'NLGEOM is not supported with *FREQUENCY yet' )
+      call fstr_setup_inp_unused_perturbation( ctrl, P )
+    endif
 
     solver = ' '
     rcode = fstr_ctrl_get_param_ex( ctrl, 'SOLVER ', '# ', 0, 'S', solver )
@@ -999,7 +1055,46 @@ contains
     endif
 
     P%PARAM%solution_type = kstEIGEN
+    if( P%STATE%step > 1 ) P%PARAM%solution_type = kstSTATICEIGEN
   end subroutine fstr_setup_inp_FREQUENCY
+
+  !> Chooses the stiffness of *FREQUENCY after *STATIC by NLGEOM and PERTURBATION, after the cards are read. PERTURBATION
+  !> takes the displacements and the stresses at the end of *STATIC into the stiffness (fstr_set_eigen_preload), and
+  !> without it the stiffness is that of the undeformed shape. Without PERTURBATION after NLGEOM, the programs that read the
+  !> inp format differ in it, so it stops. The stiffness of the undeformed shape stops with the contact, whose state
+  !> comes from the loads, and with the temperatures, which the elastic constants may depend on.
+  subroutine fstr_setup_inp_check_eigen_step( P, n_contact_pair )
+    implicit none
+    type(fstr_param_pack) :: P
+    integer(kind=kint), intent(in) :: n_contact_pair
+
+    integer(kind=kint) :: i, etype
+    character(len=HECMW_MSG_LEN) :: msg
+
+    P%EIGEN%with_preload = P%STATE%perturbation == P%STATE%eigen_step
+    if( P%PARAM%nlgeom ) then
+      if( .not. P%EIGEN%with_preload ) call fstr_setup_util_err_stop( &
+        '### Error: *FREQUENCY : without PERTURBATION of its *STEP after *STATIC of NLGEOM is not supported yet. '// &
+        'Give PERTURBATION to take the deformation and the stresses of *STATIC into the stiffness, or give '// &
+        '*FREQUENCY in an inp file without *STATIC not to take them' )
+    else if( P%EIGEN%with_preload ) then
+      do i = 1, P%MESH%n_elem_type
+        etype = P%MESH%elem_type_item(i)
+        if( ( etype > 300 .and. etype < 500 ) .or. etype == 511 ) cycle
+        if( hecmw_is_etype_link(etype) .or. hecmw_is_etype_patch(etype) ) cycle  ! made of *EQUATION and the contact
+        write( msg, '(a,i0,a)' ) '### Error: *FREQUENCY : PERTURBATION of its *STEP after *STATIC without NLGEOM is '// &
+          'not supported yet with the element type ', etype, '. Only the solid elements are supported'
+        call fstr_setup_util_err_stop( trim(msg) )
+      enddo
+      if( P%MESH%my_rank == 0 ) write(*,'(a)') ' Warning: *FREQUENCY : the displacements and the stresses of *STATIC '// &
+        'are taken into the stiffness, since its *STEP has PERTURBATION. Remove PERTURBATION not to take them'
+    else
+      if( n_contact_pair > 0 ) call fstr_setup_util_err_stop( &
+        '### Error: *FREQUENCY : *CONTACT PAIR is not supported yet without PERTURBATION of its *STEP after *STATIC' )
+      if( P%SOLID%TEMP_ngrp_tot > 0 ) call fstr_setup_util_err_stop( &
+        '### Error: *FREQUENCY : *TEMPERATURE is not supported yet without PERTURBATION of its *STEP after *STATIC' )
+    endif
+  end subroutine fstr_setup_inp_check_eigen_step
 
   !-----------------------------------------------------------------------------!
   !> Read in *STEADY STATE DYNAMICS                                             !
@@ -1182,6 +1277,7 @@ contains
     if( .not. P%STATE%in_step ) call fstr_setup_inp_err_stop( ctrl, 'must be given between *STEP and *END STEP' )
     if( P%STATE%step > 1 ) call fstr_setup_inp_steps_err_stop( ctrl, '*DYNAMIC' )
     if( P%STATE%slot%first > 1 ) call fstr_setup_inp_err_stop( ctrl, 'only one analysis card is allowed in a step' )
+    call fstr_setup_inp_unused_perturbation( ctrl, P )
 
     is_direct = 0
     rcode = fstr_ctrl_get_param_ex( ctrl, 'DIRECT ', '# ', 0, 'E', is_direct )
@@ -2052,6 +2148,7 @@ contains
       rcode = fstr_ctrl_get_data_array_ex( ctrl, data_fmt, grp_names, dofs, vals )
       if( rcode /= 0 ) call fstr_ctrl_err_stop
     endif
+    if( P%STATE%step > 0 .and. P%STATE%step == P%STATE%eigen_step ) return  ! warned in fstr_setup_inp_check_analysis
 
     if( P%DYN%idx_resp == 2 ) then
       if( op == 2 .and. P%FREQ%FLOAD_ngrp_tot > 0 ) &
@@ -2193,6 +2290,7 @@ contains
 
     integer(kind=kint) :: op, step, follow, old_size
 
+    if( P%STATE%step > 0 .and. P%STATE%step == P%STATE%eigen_step ) return  ! warned in fstr_setup_inp_check_analysis
     if( amp == ' ' .and. P%STATE%step > 0 .and. P%STATE%visco == P%STATE%step ) &
       call fstr_setup_inp_err_stop( ctrl, 'without AMPLITUDE= in a step of *VISCO is not supported yet' )
     op = op_given
@@ -2671,7 +2769,7 @@ contains
     if( depends == 1 .and. P%MESH%hecmw_flag_initcon == 1 .and. P%SOLID%TEMP_ngrp_tot == 0 ) &
       call fstr_setup_inp_err_stop( ctrl, &
         'a table of temperatures with *INITIAL CONDITIONS and without *TEMPERATURE is not supported yet' )
-    if( depends == 1 .and. P%PARAM%solution_type /= kstSTATIC .and. &
+    if( depends == 1 .and. P%PARAM%solution_type /= kstSTATIC .and. P%PARAM%solution_type /= kstSTATICEIGEN .and. &
         ( P%MESH%hecmw_flag_initcon == 1 .or. P%SOLID%TEMP_ngrp_tot > 0 ) ) &
       call fstr_setup_inp_err_stop( ctrl, 'a table of temperatures with the temperatures given is not supported yet' &
         //' in an eigen or a dynamic analysis' )
@@ -2805,7 +2903,7 @@ contains
       call fstr_setup_inp_err_stop( ctrl, 'not supported yet in a file with *STEADY STATE DYNAMICS' )
     if( P%PARAM%solution_type == kstDYNAMIC ) &
       call fstr_setup_inp_err_stop( ctrl, 'not supported with *DYNAMIC yet' )
-    if( P%PARAM%solution_type /= kstSTATIC ) &
+    if( P%PARAM%solution_type /= kstSTATIC .and. P%PARAM%solution_type /= kstSTATICEIGEN ) &
       call fstr_setup_inp_err_stop( ctrl, 'not supported in an eigen analysis yet' )
     if( cid <= 0 ) return
     if( P%SOLID%materials(cid)%mtype == MN_ORTHOELASTIC ) &
@@ -2901,6 +2999,9 @@ contains
     character(len=9), parameter :: hardening_names(4) = [ 'ISOTROPIC', 'KINEMATIC', 'COMBINED ', 'USER     ' ]
 
     call fstr_setup_inp_nonlinear_material( ctrl, P, cid )
+    ! the eigen analysis takes the plastic tangent, and not the elastic stiffness of unloading
+    if( P%PARAM%solution_type == kstSTATICEIGEN ) &
+      call fstr_setup_inp_err_stop( ctrl, 'not supported yet with *FREQUENCY after *STATIC' )
     if( cid <= 0 ) return
     call fetch_Table( MC_ISOELASTIC, P%SOLID%materials(cid)%dict, elastic, ierr )
     if( ierr ) call fstr_setup_inp_err_stop( ctrl, 'needs *ELASTIC before it in the material' )
@@ -3003,6 +3104,9 @@ contains
     logical :: ierr
 
     call fstr_setup_inp_nonlinear_material( ctrl, P, cid )
+    ! the stiffness of the material without a time increment has not been checked
+    if( P%PARAM%solution_type == kstSTATICEIGEN ) &
+      call fstr_setup_inp_err_stop( ctrl, 'not supported yet with *FREQUENCY after *STATIC' )
     if( cid <= 0 ) return
     call fetch_Table( MC_ISOELASTIC, P%SOLID%materials(cid)%dict, elastic, ierr )
     if( ierr ) call fstr_setup_inp_err_stop( ctrl, 'needs *ELASTIC before it in the material' )

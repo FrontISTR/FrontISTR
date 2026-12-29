@@ -1,0 +1,71 @@
+**
+** *FREQUENCY after a linear *STATIC of two cubes joined by *TIE, without PERTURBATION of its *STEP: the stretch of the
+** cubes in *STATIC is not in the stiffness.
+**
+** Two unit cubes of one element each (E = 1000, nu = 0, rho = 2) are tied at z = 1. The bottom is fixed. The slave nodes
+** of the tie (MID) and the top are fixed in y, and moved by 0.1 and 0.2 in z by *STATIC, so that both cubes are
+** stretched by e = 0.1. Only x is free above the bottom in *FREQUENCY, and the conditions of the slave nodes must act
+** through the tie.
+**
+** Hand calculation: with the uniform shear of each cube, the model is a chain of two springs k and the lumped masses 2 at
+** the interface and 1 at the top. k is the shear stiffness of a cube and the stress along z in the stiffness.
+**   eigenvalue 1 = k (1 - cos(45 degrees))
+**   linear.inp          k = E / 2 = 500        146.446609
+**   linear_preload.inp  k = E / 2 + E e = 600  175.735931
+** The reference results agree with them in all these digits. Without the tie, the upper cube would be free in x.
+**
+*NODE, NSET=NALL
+1, 0., 0., 0.
+2, 1., 0., 0.
+3, 1., 1., 0.
+4, 0., 1., 0.
+5, 0., 0., 1.
+6, 1., 0., 1.
+7, 1., 1., 1.
+8, 0., 1., 1.
+9, 0., 0., 1.
+10, 1., 0., 1.
+11, 1., 1., 1.
+12, 0., 1., 1.
+13, 0., 0., 2.
+14, 1., 0., 2.
+15, 1., 1., 2.
+16, 0., 1., 2.
+*ELEMENT, TYPE=C3D8, ELSET=EA
+1, 1, 2, 3, 4, 5, 6, 7, 8
+*ELEMENT, TYPE=C3D8, ELSET=EB
+2, 9, 10, 11, 12, 13, 14, 15, 16
+*NSET, NSET=BOTTOM
+1, 2, 3, 4
+*NSET, NSET=MID
+9, 10, 11, 12
+*NSET, NSET=TOP
+13, 14, 15, 16
+*SURFACE, NAME=ATOP
+EA, S2
+*SURFACE, NAME=BBOT
+EB, S1
+*MATERIAL, NAME=M1
+*ELASTIC
+1000., 0.
+*DENSITY
+2.
+*SOLID SECTION, ELSET=EA, MATERIAL=M1
+*SOLID SECTION, ELSET=EB, MATERIAL=M1
+*TIE, NAME=GLUE
+BBOT, ATOP
+*SOLVER, METHOD=DIRECTmf, CONTACT_ELIM=1
+*BOUNDARY
+BOTTOM, 1, 3
+MID, 2
+TOP, 2
+*STEP
+*STATIC
+*BOUNDARY
+MID, 3, 3, 0.1
+TOP, 3, 3, 0.2
+*END STEP
+*STEP
+*FREQUENCY
+1
+*END STEP

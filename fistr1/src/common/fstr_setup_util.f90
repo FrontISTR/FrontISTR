@@ -51,6 +51,8 @@ module fstr_setup_util
     integer(kind=kint) :: combined = 0
     integer(kind=kint) :: visco = 0  !< last *STEP of an inp file whose analysis card is *VISCO
     logical :: freq_response = .false.  !< the inp file has *STEADY STATE DYNAMICS
+    integer(kind=kint) :: eigen_step = 0  !< *STEP of an inp file with *FREQUENCY after the first one, 0 if none
+    integer(kind=kint) :: perturbation = 0  !< last *STEP of an inp file with PERTURBATION, 0 if none
     !> of a heat analysis of an inp file: AMPLITUDE=RAMP of the last *STEP, an amplitude of a condition, a temperature
     !> given before the first *STEP, the kinds of the conditions given (fstr_setup_inp_heat_op), and ABSOLUTE ZERO given
     !> and STEFAN BOLTZMANN of *PHYSICAL CONSTANTS
