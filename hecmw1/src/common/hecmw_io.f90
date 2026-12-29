@@ -17,8 +17,17 @@ module hecmw_io
 
   public :: hecmw_get_mesh
   public :: hecmw_put_mesh
+  public :: hecmw_io_get_zero_status
 
 interface
+
+    !> Whether the last mesh read from mesh files, not a distributed mesh, has !ZERO: 1 (yes), 0 (no), or -1 when
+    !> no mesh is read from mesh files
+    function hecmw_io_get_zero_status() bind(C,name='HECMW_io_get_zero_status')
+      use iso_c_binding
+      implicit none
+      integer(c_int) :: hecmw_io_get_zero_status
+    end function
 
     subroutine hecmw_get_entire_mesh_init_if(filename,err,len) bind(C,name='hecmw_get_entire_mesh_init_if')
       use iso_c_binding

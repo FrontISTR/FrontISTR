@@ -96,6 +96,8 @@ contains
     hecMAT%Iarray(2)  = 106
     hecMAT%Iarray(99) = hecMAT%Iarray(2) - 99
     fstrPARAM%fg_result = kON
+    ! an inp file cannot give !ZERO, so that the absolute zero of -273.15 is not warned
+    fstrPARAM%zero_temp_default = .false.
 
     call fstr_setup_inp_cards( T )
 

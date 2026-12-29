@@ -93,11 +93,13 @@ contains
     enddo
   end subroutine heat_fix_dummy_nodes
 
-  subroutine heat_init_log(hecMESH, fstrHEAT)
+  !> zero_temp is the absolute zero in the temperatures
+  subroutine heat_init_log(hecMESH, fstrHEAT, zero_temp)
     use m_fstr
     implicit none
     type(hecmwST_local_mesh) :: hecMESH
     type(fstr_heat) :: fstrHEAT
+    real(kind=kreal), intent(in) :: zero_temp
     integer(kind=kint) :: nradiate
 
     if(hecMESH%my_rank == 0)then
@@ -112,7 +114,7 @@ contains
     nradiate = fstrHEAT%R_SUF_tot
     call hecmw_allreduce_I1(hecMESH, nradiate, hecmw_sum)
     if(nradiate > 0 .and. hecMESH%my_rank == 0)then
-      write(IMSG,"(a,f12.4)")"* Absolute zero temperature for radiation: ", hecMESH%zero_temp
+      write(IMSG,"(a,f12.4)")"* Absolute zero temperature for radiation: ", zero_temp
     endif
   end subroutine heat_init_log
 

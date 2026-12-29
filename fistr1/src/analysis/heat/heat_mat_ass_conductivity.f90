@@ -5,7 +5,8 @@
 module m_heat_mat_ass_conductivity
 contains
 
-  subroutine heat_mat_ass_conductivity( hecMESH,hecMAT,fstrSOLID,fstrHEAT,beta )
+  !> zero_temp is the absolute zero in the temperatures, for the element 541
+  subroutine heat_mat_ass_conductivity( hecMESH,hecMAT,fstrSOLID,fstrHEAT,beta,zero_temp )
     use hecmw
     use m_fstr
     use m_heat_lib_conductivity
@@ -17,13 +18,14 @@ contains
     type(hecmwST_local_mesh) :: hecMESH
     integer(kind=kint) :: itype, is, iE, ic_type, icel, isect, IMAT, NDOF
     integer(kind=kint) :: in0, nn, i, in, j, nodLOCAL(20), jsect
+    real(kind=kreal), intent(in) :: zero_temp
     real(kind=kreal)   :: beta, TZERO, ALPHA, TT(20), SS(400)
     real(kind=kreal)   :: asect, thick, GTH, GHH, GR1, GR2
     real(kind=kreal) :: stiff(20, 20), ecoord(3,20)
     real(kind=kreal), allocatable :: S(:)
 
     NDOF = hecMESH%n_dof
-    TZERO = hecMESH%zero_temp
+    TZERO = zero_temp
     ALPHA = 1.0 - beta
 
     call hecmw_mat_clear(hecMAT)

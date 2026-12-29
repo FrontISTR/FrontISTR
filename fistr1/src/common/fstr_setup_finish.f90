@@ -304,6 +304,7 @@ contains
     call fstr_check_dynamic_displacements(hecMESH, fstrSOLID, fstrDYNAMIC, p%PARAM%solution_type)
     call fstr_check_freq_damping_inputs(fstrSOLID, P%FREQ, fstrDYNAMIC, p%PARAM%solution_type)
     call fstr_check_curing_inputs(hecMESH, fstrSOLID, fstrPARAM)
+    call fstr_check_zero_temp(hecMESH, fstrPARAM, fstrSOLID, P%HEAT)
     call fstr_check_TRANSFORM( hecMESH, fstrSOLID, fstrPARAM, P%FREQ )
     call fstr_element_init( hecMESH, fstrSOLID, p%PARAM%solution_type )
     call fstr_check_connector_orientation( hecMESH, fstrSOLID )
@@ -1111,6 +1112,38 @@ contains
         call curing_input_error( 'curing materials require !STEP, TYPE=VISCO in all steps' )
     endif
   end subroutine fstr_check_curing_inputs
+
+  !> Warns the absolute zero of -273.15 taken since neither the mesh nor the control file gives !ZERO, where it is
+  !> used: the radiation and the element 541 of a heat analysis, and !CURE_KINETICS
+  subroutine fstr_check_zero_temp(hecMESH, fstrPARAM, fstrSOLID, fstrHEAT)
+    type(hecmwST_local_mesh) :: hecMESH
+    type(fstr_param), intent(in) :: fstrPARAM
+    type(fstr_solid), intent(in) :: fstrSOLID
+    type(fstr_heat), intent(in) :: fstrHEAT
+    integer(kind=kint) :: n
+    character(len=64) :: uses
+    character(len=512) :: msg
+
+    if( .not. fstrPARAM%zero_temp_default ) return
+    uses = ''
+    if( fstrPARAM%solution_type == kstHEAT ) then
+      ! the surfaces and the elements are of the rank
+      n = fstrHEAT%R_SUF_tot
+      call hecmw_allreduce_I1( hecMESH, n, hecmw_sum )
+      if( n > 0 ) uses = trim(uses)//', the radiation'
+      n = count( hecMESH%elem_type(1:hecMESH%n_elem) == 541 )
+      call hecmw_allreduce_I1( hecMESH, n, hecmw_sum )
+      if( n > 0 ) uses = trim(uses)//', the element 541'
+    endif
+    if( any( fstrSOLID%materials(:)%is_curing ) ) uses = trim(uses)//', !CURE_KINETICS'
+    if( len_trim(uses) == 0 .or. myrank /= 0 ) return
+
+    write( msg, '(a,1pe12.5,3a)' ) '### Warning: !ZERO is not defined; using ', fstrPARAM%zero_temp, &
+      ' as absolute zero for ', trim(uses(3:)), ', assuming input temperatures are in Celsius. ' // &
+      'Define !ZERO as 0.0 in the mesh or the control file if they are in Kelvin'
+    write(*,'(a)') trim(msg)
+    write(ILOG,'(a)') trim(msg)
+  end subroutine fstr_check_zero_temp
 
   subroutine curing_no_start_warning(name)
     character(len=*), intent(in) :: name

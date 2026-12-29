@@ -42,6 +42,23 @@ contains
   end subroutine fstr_setup_VERSION
 
   !-----------------------------------------------------------------------------!
+  !> Read in !ZERO, the absolute zero in the temperatures of the input. It replaces !ZERO of the mesh.
+  !-----------------------------------------------------------------------------!
+
+  subroutine fstr_setup_ZERO( ctrl, P )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+
+    integer(kind=kint) :: rcode
+
+    rcode = fstr_ctrl_get_data_ex( ctrl, 1, 'r ', P%PARAM%zero_temp )
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
+    P%PARAM%zero_temp_default = .false.
+
+  end subroutine fstr_setup_ZERO
+
+  !-----------------------------------------------------------------------------!
   !> Read in !SOLUTION                                                         !
   !-----------------------------------------------------------------------------!
 

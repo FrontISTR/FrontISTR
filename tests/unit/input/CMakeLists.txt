@@ -116,7 +116,7 @@ foreach(case heat_conductivity_only)
     LABELS unit/input,serial)
 endforeach()
 
-foreach(case absolute_zero_cnt)
+foreach(case absolute_zero_cnt absolute_zero_cnt_given absolute_zero_cnt_unused)
   add_test(NAME test_serial_unit/input/${case}
     COMMAND ${CMAKE_COMMAND}
       -DPROGRAM=$<TARGET_FILE:fistr1>

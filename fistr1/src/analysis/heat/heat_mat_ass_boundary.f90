@@ -8,7 +8,7 @@ module m_heat_mat_ass_boundary
 contains
 
   subroutine heat_mat_ass_boundary(hecMESH, hecMAT, hecMESHmpc, hecMATmpc, &
-     & fstrSOLID, fstrHEAT, ISTEP, next_time, delta_time)
+     & fstrSOLID, fstrHEAT, ISTEP, next_time, delta_time, zero_temp)
     use m_fstr
     use m_heat_mat_ass_bc_CFLUX
     use m_heat_mat_ass_bc_DFLUX
@@ -26,6 +26,7 @@ contains
     type(hecmwST_ebc) :: hecEBC
     integer(kind=kint) :: ISTEP
     real(kind=kreal) :: next_time, delta_time
+    real(kind=kreal), intent(in) :: zero_temp !< absolute zero in the temperatures, for !RADIATE
 
     !> !CFLUX
     call heat_mat_ass_bc_CFLUX(hecMESH, hecMAT, fstrHEAT, ISTEP, next_time)
@@ -37,7 +38,7 @@ contains
     call heat_mat_ass_bc_FILM(hecMESH, hecMAT, fstrSOLID, fstrHEAT, ISTEP, next_time)
 
     !> !RADIATE
-    call heat_mat_ass_bc_RADIATE(hecMESH, hecMAT, fstrSOLID, fstrHEAT, ISTEP, next_time)
+    call heat_mat_ass_bc_RADIATE(hecMESH, hecMAT, fstrSOLID, fstrHEAT, ISTEP, next_time, zero_temp)
 
     !> !BOUNDARY
     call hecmw_ebc_init(hecMAT, hecEBC)

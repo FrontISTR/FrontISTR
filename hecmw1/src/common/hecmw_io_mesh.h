@@ -92,6 +92,8 @@ extern void HECMW_io_set_system(struct hecmw_system_param *system);
 
 extern void HECMW_io_set_zero(struct hecmw_io_zero *zero);
 
+extern int HECMW_io_get_zero_status(void);
+
 extern struct hecmw_io_contact *HECMW_io_add_contact(const char *name, int type,
                                                      const char *slave_grp,
                                                      const char *master_grp);

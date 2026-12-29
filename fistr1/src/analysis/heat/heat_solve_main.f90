@@ -35,12 +35,12 @@ contains
       iterALL = iterALL + 1
       hecMAT%X = 0.0d0
 
-      call heat_mat_ass_conductivity(hecMESH, hecMAT, fstrSOLID, fstrHEAT, fstrHEAT%beta)
+      call heat_mat_ass_conductivity(hecMESH, hecMAT, fstrSOLID, fstrHEAT, fstrHEAT%beta, fstrPARAM%zero_temp)
       if(fstrHEAT%is_steady == 0) call heat_mat_ass_capacity(hecMESH, hecMAT, fstrSOLID, fstrHEAT, delta_time)
       if( fstrHEAT%elemact%ELEMACT_egrp_tot>0 ) &
         &  call heat_mat_ass_inactive_nodes(hecMESH, hecMAT, fstrSOLID, fstrHEAT)
       call heat_mat_ass_boundary(hecMESH, hecMAT, hecMESHmpc, hecMATmpc, &
-       & fstrSOLID, fstrHEAT, ISTEP, next_time, delta_time)
+       & fstrSOLID, fstrHEAT, ISTEP, next_time, delta_time, fstrPARAM%zero_temp)
 
       hecMATmpc%Iarray(97) = 1 !Need numerical factorization
       bup_n_dof = hecMESH%n_dof

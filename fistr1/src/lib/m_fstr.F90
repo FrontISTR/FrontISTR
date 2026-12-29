@@ -159,6 +159,11 @@ module m_fstr
     integer(kind=kint) :: nlsolver_method=0          !< solver method number for nonlinear equation
     logical            :: nlgeom=.false.             !< is geometrical nonlinearity considered
 
+    !> absolute zero in the temperatures of the input, for the radiation, the element 541 and !CURE_KINETICS.
+    !> !ZERO of the control file replaces !ZERO of the mesh, or -273.15 for want of it
+    real(kind=kreal)   :: zero_temp=-273.15d0
+    logical            :: zero_temp_default=.false.  !< zero_temp is -273.15 since neither file gives !ZERO
+
     !> output control
     integer(kind=kint) :: fg_echo=kOFF       !< output echo   (kYES/kNO) (=IECHO)
     integer(kind=kint) :: fg_result=kOFF     !< output result (kYES/kNO) (=IRESULT)
@@ -1117,6 +1122,10 @@ contains
     fstrPARAM%solution_type = kstSTATIC
     fstrPARAM%nlgeom        = .false.
     fstrPARAM%nlsolver_method = knsmNEWTON
+
+    ! absolute zero of the mesh. A distributed mesh does not tell whether !ZERO was given, which the partitioner warns
+    fstrPARAM%zero_temp = hecMESH%zero_temp
+    fstrPARAM%zero_temp_default = hecmw_io_get_zero_status() == 0
 
     ! output control
     fstrPARAM%fg_echo       = kOFF

@@ -105,7 +105,9 @@ contains
     ! in the file, and the cards of the first reading use those read before them.
     ! fstr_setup_prepare uses !SOLUTION, !STATIC and !DYNAMIC, !CONTACT uses !CONTACT_ALGO,
     ! and in the first reading, !STEP uses !VERSION and !DLOAD uses NLGEOM of !SOLUTION, !STATIC and !DYNAMIC.
+    ! !CURE_KINETICS of the second reading uses !ZERO.
     call fstr_card_add( T, 'VERSION',          first=fstr_setup_VERSION )
+    call fstr_card_add( T, 'ZERO',             first=fstr_setup_ZERO )
     call fstr_card_add( T, 'SOLUTION',         first=fstr_setup_SOLUTION )
     call fstr_card_add( T, 'STATIC',           first=fstr_setup_STATIC )
     call fstr_card_add( T, 'DYNAMIC',          first=fstr_setup_DYNAMIC )

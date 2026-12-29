@@ -11,7 +11,8 @@ contains
   !C*** MAT_ASS_RADIATE
   !C***
   !C
-  subroutine heat_mat_ass_bc_RADIATE( hecMESH, hecMAT, fstrSOLID, fstrHEAT, ISTEP, CTIME )
+  !> zero_temp is the absolute zero in the temperatures
+  subroutine heat_mat_ass_bc_RADIATE( hecMESH, hecMAT, fstrSOLID, fstrHEAT, ISTEP, CTIME, zero_temp )
 
     use m_fstr
     use m_heat_get_amplitude
@@ -21,6 +22,7 @@ contains
     integer(kind=kint) :: k, icel, isuf, iam1, iam2, ic_type, isect, nn, is, j, mm, m, ic, ip
     integer(kind=kint) :: jp, ISTEP
     real(kind=kreal)   :: CTIME, TZERO, RR, SINK, thick
+    real(kind=kreal), intent(in) :: zero_temp
     type(fstr_solid)         :: fstrSOLID
     type(fstr_heat)          :: fstrHEAT
     type(hecmwST_matrix)     :: hecMAT
@@ -30,7 +32,7 @@ contains
     real(kind=kreal)   :: term1(64), term2(20), stiff(8,8)
     integer(kind=kint) :: nodLocal(20), nsuf(8), nodSurf(8)
 
-    TZERO = hecMESH%zero_temp
+    TZERO = zero_temp
     !C
     do k = 1, fstrHEAT%R_SUF_tot
       icel    = fstrHEAT%R_SUF_elem(k)

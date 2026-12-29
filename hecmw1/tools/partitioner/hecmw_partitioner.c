@@ -30,6 +30,15 @@ int main(int argc, char **argv) {
   global_mesh = HECMW_get_mesh("part_in");
   if (global_mesh == NULL) goto error;
 
+  /* the distributed meshes keep the absolute zero, but not whether !ZERO was given */
+  if (HECMW_io_get_zero_status() == 0) {
+    HECMW_log(HECMW_LOG_WARN,
+              "!ZERO is not defined; %E is stored as absolute zero, assuming "
+              "input temperatures are in Celsius. Define !ZERO as 0.0 in the "
+              "mesh or the analysis control file if they are in Kelvin\n",
+              global_mesh->zero_temp);
+  }
+
   /* Debug output for large mesh analysis */
   HECMW_log(HECMW_LOG_INFO, "Mesh loaded: nodes=%d, elements=%d", 
             global_mesh->n_node, global_mesh->n_elem);

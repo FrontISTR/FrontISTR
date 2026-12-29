@@ -2328,7 +2328,7 @@ contains
     if( fstrSOLID%materials(cid)%mtype /= ELASTIC ) then
       call fstr_setup_util_err_stop( '### Error: !CURE_KINETICS must follow isotropic !ELASTIC' )
     endif
-    if( fstr_ctrl_get_CURE_KINETICS( ctrl, -P%MESH%zero_temp, kinetics, fstrSOLID%materials(cid)%dict )/=0 ) then
+    if( fstr_ctrl_get_CURE_KINETICS( ctrl, -P%PARAM%zero_temp, kinetics, fstrSOLID%materials(cid)%dict )/=0 ) then
       write(*,*) '### Error: Fail in read in cure kinetics definition : ' , cid
       call fstr_ctrl_err_stop
     endif

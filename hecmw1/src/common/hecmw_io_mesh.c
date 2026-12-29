@@ -1711,19 +1711,21 @@ static int setup_header(struct hecmwST_local_mesh *mesh) {
   return 0;
 }
 
+/* whether the last mesh made by HECMW_io_make_local_mesh has !ZERO: 1 (yes), 0 (no), or -1 when no mesh is made
+   here, as a distributed mesh. The programs that use the absolute zero warn by it, since a control file can also
+   give it */
+static int zero_status = -1;
+
+int HECMW_io_get_zero_status(void) { return zero_status; }
+
 static int setup_zero(struct hecmwST_local_mesh *mesh) {
   HECMW_assert(mesh);
 
   mesh->zero_temp = -273.15; /* default value (input temperature in Celsius) */
+  zero_status = 0;
   if (_zero) {
     mesh->zero_temp = _zero->zero;
-  } else if (!HECMW_ctrl_is_control_file(grid_filename)) {
-    /* a mesh file that is also the control file is an inp file, which cannot have !ZERO */
-    HECMW_log(HECMW_LOG_WARN,
-              "!ZERO is not defined; using %E as absolute zero, assuming "
-              "input temperatures are in Celsius. Define !ZERO as 0.0 if "
-              "they are in Kelvin\n",
-              mesh->zero_temp);
+    zero_status = 1;
   }
 
   return 0;
