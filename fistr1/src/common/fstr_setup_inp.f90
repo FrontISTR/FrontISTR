@@ -34,6 +34,7 @@ module m_fstr_setup_inp
     , fstr_solid_append_cload &
     , fstr_solid_append_dload &
     , fstr_solid_append_temperature &
+    , fstr_solid_append_transform &
     , fstr_solid_append_spring &
     , fstr_solid_append_element_activation
   use m_fstr_param_setup, only &
@@ -58,7 +59,7 @@ module m_fstr_setup_inp
   use m_fstr_setup_finish
   use fstr_ctrl_util_f
   use fstr_ctrl_material, only : fstr_ctrl_get_MATERIAL, fstr_ctrl_set_ELASTICITY, fstr_ctrl_set_EXPANSION_COEFF, &
-    fstr_ctrl_set_HYPERELASTIC, fstr_ctrl_set_PLASTICITY, fstr_ctrl_set_VISCOPLASTICITY, &
+    fstr_ctrl_set_HYPERELASTIC, fstr_ctrl_set_PLASTICITY, fstr_ctrl_set_VISCOPLASTICITY, fstr_ctrl_set_VISCOELASTICITY, &
     fstr_ctrl_set_SPRING_D, fstr_ctrl_set_SPRING_A, fstr_ctrl_set_DASHPOT_D, fstr_ctrl_set_DASHPOT_A
   implicit none
   private
@@ -139,12 +140,17 @@ contains
     if( is_static .and. .not. P%PARAM%nlgeom .and. fstr_card_total( T, total, 'PLASTIC' ) &
       + fstr_card_total( T, total, 'CREEP' ) > 0 ) &
       call fstr_setup_util_err_stop( '### Error: *PLASTIC or *CREEP without NLGEOM of *STEP is not supported yet' )
+    ! nor does it iterate for the stresses that relax in *VISCO
+    if( is_static .and. .not. P%PARAM%nlgeom .and. fstr_card_total( T, total, 'VISCOELASTIC' ) > 0 .and. &
+      P%STATE%visco > 0 ) call fstr_setup_util_err_stop( &
+      '### Error: *VISCOELASTIC with *VISCO and without NLGEOM of *STEP is not supported yet' )
     if( is_hyperelastic .and. P%STATE%nlgeom_no > 0 .and. P%MESH%my_rank == 0 ) &
       write(*,'(a,i0,a)') ' Warning: *STEP (line:', P%STATE%nlgeom_no, &
       ') : NLGEOM=NO is not used, since *HYPERELASTIC makes the analysis geometrically nonlinear'
     if( is_hyperelastic ) P%PARAM%nlgeom = .true.
     if( P%PARAM%solution_type == kstSTATICEIGEN ) &
       call fstr_setup_inp_check_eigen_step( P, fstr_card_total( T, total, 'CONTACT PAIR' ) )
+    call fstr_setup_inp_check_transform( P )
     ! The pressures follow the deformation in a geometrically nonlinear analysis, as the default FOLLOW=YES of !DLOAD.
     ! Set here, since the cards after *DLOAD and *DSLOAD may also make the analysis so.
     P%SOLID%DLOAD_follow = 0
@@ -156,6 +162,7 @@ contains
     ! or the last step of the static analysis before it. So does a frequency response analysis take the default step.
     if( is_static .or. ( P%PARAM%solution_type == kstDYNAMIC .and. P%DYN%idx_resp == 1 ) ) &
       counts%steps = fstr_card_total( T, total, 'STEP' )
+    counts%time_points = fstr_card_total( T, total, 'TIME POINTS' )
     counts%autoinc_params = fstr_card_total( T, total, 'AUTOINC_PARAM' )
     counts%converg_params = fstr_card_total( T, total, 'CONVERG_PARAM' )
     if( P%PARAM%solution_type == kstDYNAMIC .and. P%DYN%idx_resp == 1 ) &
@@ -191,6 +198,10 @@ contains
     P%STATE%contact_cparam(:) = ' '
     allocate( P%STATE%overclosure(counts%interaction_properties) )
     P%STATE%overclosure(:) = kpoNONE
+    allocate( P%STATE%output_interval(max( fstr_card_total( T, total, 'STEP' ), 1 )) )
+    allocate( P%STATE%output_points(size(P%STATE%output_interval)) )
+    P%STATE%output_interval(:) = 0
+    P%STATE%output_points(:) = 0
 
     ! -----
     rcode = fstr_ctrl_rewind( ctrl )
@@ -202,7 +213,9 @@ contains
     call fstr_setup_inp_contacts( P, fstr_card_total( T, total, 'CONTACT_ALGO' ) > 0 )
     call fstr_setup_inp_orthotropic( P )
     call fstr_setup_inp_materials_end( P )
+    call fstr_setup_inp_check_viscoelastic( P )
     call fstr_setup_inp_steps( P )
+    call fstr_setup_inp_output_end( P, fstr_card_total( T, total, 'WRITE' ) > 0 )
     call fstr_setup_inp_check_displacements( P )
     ! fstr_setup_prepare takes the finite strains for STATICEIGEN, and fstr_setup_finish does not change the materials of
     ! an inp file
@@ -309,6 +322,7 @@ contains
       second=fstr_setup_inp_INITIAL_VELOCITY )
     ! The orientations are read first, since *SOLID SECTION may refer to one given after it
     call fstr_card_add( T, 'ORIENTATION', first=fstr_setup_inp_ORIENTATION )
+    call fstr_card_add( T, 'TRANSFORM',   first=fstr_setup_inp_TRANSFORM )
 
     ! The material constants, stored in the material of the last *MATERIAL. hecmw1 also reads *ELASTIC
     ! and *DENSITY into the materials of the mesh, where a material without *ELASTIC has no elastic constants
@@ -322,6 +336,7 @@ contains
     call fstr_card_add( T, 'PLASTIC',   second=fstr_setup_inp_PLASTIC )
     call fstr_card_add( T, 'CYCLIC HARDENING', second=fstr_setup_inp_CYCLIC_HARDENING )
     call fstr_card_add( T, 'CREEP',     second=fstr_setup_inp_CREEP )
+    call fstr_card_add( T, 'VISCOELASTIC', second=fstr_setup_inp_VISCOELASTIC )
 
     ! The springs and the dashpots. hecmw1 made a material and a section, or a node group for the springs to the
     ! ground, for each card, whose name is of the type of the elements and the number of the card.
@@ -364,26 +379,25 @@ contains
     call fstr_card_add( T, 'EQUATION' )
     call fstr_card_add( T, 'AMPLITUDE' )
 
-    ! The controls of the iterations and the times of the output requests, skipped with a warning.
-    ! They do not change the results at the end of a step.
+    ! The controls of the iterations, skipped with a warning. They do not change the results at the end of a step.
     call fstr_card_add( T, 'CONTROLS',       first=fstr_setup_inp_skipped )
-    call fstr_card_add( T, 'TIME POINTS',    first=fstr_setup_inp_skipped )
     call fstr_card_add( T, 'CONTACT CONTROLS',   first=fstr_setup_inp_skipped )
     call fstr_card_add( T, 'SOLUTION TECHNIQUE', first=fstr_setup_inp_skipped )
     call fstr_card_add( T, 'DIAGNOSTICS',        first=fstr_setup_inp_skipped )
 
-    ! Output requests, skipped with a warning. FrontISTR writes its own result file.
-    call fstr_card_add( T, 'NODE PRINT',     first=fstr_setup_inp_output_request )
-    call fstr_card_add( T, 'EL PRINT',       first=fstr_setup_inp_output_request )
-    call fstr_card_add( T, 'NODE FILE',      first=fstr_setup_inp_output_request )
-    call fstr_card_add( T, 'EL FILE',        first=fstr_setup_inp_output_request )
-    call fstr_card_add( T, 'CONTACT PRINT',  first=fstr_setup_inp_output_request )
-    call fstr_card_add( T, 'CONTACT FILE',   first=fstr_setup_inp_output_request )
-    call fstr_card_add( T, 'SECTION PRINT',  first=fstr_setup_inp_output_request )
-    call fstr_card_add( T, 'OUTPUT',         first=fstr_setup_inp_output_request )
-    call fstr_card_add( T, 'NODE OUTPUT',    first=fstr_setup_inp_output_request )
-    call fstr_card_add( T, 'ELEMENT OUTPUT', first=fstr_setup_inp_output_request )
-    call fstr_card_add( T, 'CONTACT OUTPUT', first=fstr_setup_inp_output_request )
+    ! Output requests, skipped with a warning. FrontISTR writes its own result file, at the interval of these cards.
+    call fstr_card_add( T, 'TIME POINTS',    second=fstr_setup_inp_TIME_POINTS )
+    call fstr_card_add( T, 'NODE PRINT',     first=fstr_setup_inp_output_request, second=fstr_setup_inp_output_interval )
+    call fstr_card_add( T, 'EL PRINT',       first=fstr_setup_inp_output_request, second=fstr_setup_inp_output_interval )
+    call fstr_card_add( T, 'NODE FILE',      first=fstr_setup_inp_output_request, second=fstr_setup_inp_output_interval )
+    call fstr_card_add( T, 'EL FILE',        first=fstr_setup_inp_output_request, second=fstr_setup_inp_output_interval )
+    call fstr_card_add( T, 'CONTACT PRINT',  first=fstr_setup_inp_output_request, second=fstr_setup_inp_output_interval )
+    call fstr_card_add( T, 'CONTACT FILE',   first=fstr_setup_inp_output_request, second=fstr_setup_inp_output_interval )
+    call fstr_card_add( T, 'SECTION PRINT',  first=fstr_setup_inp_output_request, second=fstr_setup_inp_output_interval )
+    call fstr_card_add( T, 'OUTPUT',         first=fstr_setup_inp_output_request, second=fstr_setup_inp_output_interval )
+    call fstr_card_add( T, 'NODE OUTPUT',    first=fstr_setup_inp_output_request, second=fstr_setup_inp_output_interval )
+    call fstr_card_add( T, 'ELEMENT OUTPUT', first=fstr_setup_inp_output_request, second=fstr_setup_inp_output_interval )
+    call fstr_card_add( T, 'CONTACT OUTPUT', first=fstr_setup_inp_output_request, second=fstr_setup_inp_output_interval )
     call fstr_card_add( T, 'PREPRINT',           first=fstr_setup_inp_output_request )
     call fstr_card_add( T, 'PRINT',              first=fstr_setup_inp_output_request )
     call fstr_card_add( T, 'FILE FORMAT',        first=fstr_setup_inp_output_request )
@@ -513,7 +527,8 @@ contains
             '*SURFACE INTERACTION', '*SURFACE BEHAVIOR', '*FRICTION', '*HYPERELASTIC', '*PLASTIC', &
             '*CYCLIC HARDENING', '*CREEP', '*VISCO', '*ORIENTATION', '*SPRING', '*DASHPOT', '*HEAT TRANSFER', &
             '*CFLUX', '*DFLUX', '*DSFLUX', '*FILM', '*SFILM', '*RADIATE', '*SRADIATE', '*PHYSICAL CONSTANTS', &
-            '*STEADY STATE DYNAMICS', '*MODAL DAMPING', '*MODEL CHANGE' )
+            '*STEADY STATE DYNAMICS', '*MODAL DAMPING', '*MODEL CHANGE', '*TRANSFORM', '*VISCOELASTIC', &
+            '*TIME POINTS' )
           call fstr_setup_inp_param_names( ctrl, names, n )
           do j = 1, n
             param = names(j)
@@ -552,7 +567,7 @@ contains
             case( '*INITIAL CONDITIONS' )
               supported = param == 'TYPE' .or. param == 'INPUT'
             case( '*ELASTIC' )
-              supported = param == 'TYPE'
+              supported = param == 'TYPE' .or. param == 'MODULI'
             case( '*EXPANSION' )
               supported = param == 'TYPE' .or. param == 'ZERO'
             case( '*DAMPING' )
@@ -586,6 +601,14 @@ contains
               if( .not. supported ) call fstr_setup_inp_err_stop( ctrl, trim(param)//' is not supported yet' )
             case( '*MODEL CHANGE' )
               supported = param == 'TYPE' .or. param == 'REMOVE' .or. param == 'ADD'
+              if( .not. supported ) call fstr_setup_inp_err_stop( ctrl, trim(param)//' is not supported yet' )
+            case( '*TRANSFORM' )
+              supported = param == 'NSET' .or. param == 'TYPE'
+              if( .not. supported ) call fstr_setup_inp_err_stop( ctrl, trim(param)//' is not supported yet' )
+            case( '*TIME POINTS' )
+              supported = param == 'NAME' .or. param == 'TIME' .or. param == 'GENERATE'
+            case( '*VISCOELASTIC' )
+              supported = param == 'TIME'
               if( .not. supported ) call fstr_setup_inp_err_stop( ctrl, trim(param)//' is not supported yet' )
             case( '*HEAT TRANSFER' )
               supported = param == 'STEADY STATE' .or. param == 'DIRECT' .or. param == 'DELTMX' .or. param == 'SOLVER'
@@ -724,9 +747,9 @@ contains
     implicit none
     character(len=*), intent(inout) :: name
 
-    character(len=19), parameter :: spaced(12) = [ character(len=19) :: 'STEADY STATE', 'MODAL DYNAMIC', 'TIME RESET', &
+    character(len=19), parameter :: spaced(13) = [ character(len=19) :: 'STEADY STATE', 'MODAL DYNAMIC', 'TIME RESET', &
       'TOTAL TIME AT START', 'FILM AMPLITUDE', 'RADIATION AMPLITUDE', 'ABSOLUTE ZERO', 'STEFAN BOLTZMANN', &
-      'NEWTON GRAVITY', 'MASS FLOW', 'FREQUENCY SCALE', 'LOAD CASE' ]
+      'NEWTON GRAVITY', 'MASS FLOW', 'FREQUENCY SCALE', 'LOAD CASE', 'TIME POINTS' ]
     integer(kind=kint) :: i
 
     do i = 1, size(spaced)
@@ -2744,6 +2767,75 @@ contains
   end subroutine fstr_setup_inp_change_pairs
 
   !-----------------------------------------------------------------------------!
+  !> Read in *TRANSFORM                                                         !
+  !-----------------------------------------------------------------------------!
+  !> The dofs of *BOUNDARY and *CLOAD at the nodes of NSET are those of the local system, as !TRANSFORM of a cnt file.
+  !> The data line is the coordinates of the points a and b of !TRANSFORM, 0 if omitted.
+  !> A heat analysis has no vectors, and does not use the card.
+  subroutine fstr_setup_inp_TRANSFORM( ctrl, P )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+
+    integer(kind=kint) :: rcode, itype
+    character(len=HECMW_NAME_LEN) :: grp_name(1), type_name
+    real(kind=kreal) :: a(3), b(3)
+    logical :: given
+
+    if( P%PARAM%solution_type == kstHEAT ) then
+      call fstr_setup_inp_warn( ctrl, P, 'the local systems are not used in a heat analysis' )
+      return
+    endif
+    if( P%STATE%step > 0 ) call fstr_setup_inp_err_stop( ctrl, 'in a step is not supported yet' )
+    rcode = fstr_ctrl_get_param_ex( ctrl, 'NSET ', '# ', 1, 'S', grp_name(1) )
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
+    call fstr_setup_inp_get_param( ctrl, 'TYPE', type_name, given )
+    if( .not. given ) type_name = 'R'
+    select case( type_name )
+    case( 'R' )
+      itype = 1
+    case( 'C' )
+      itype = 2
+    case default
+      call fstr_setup_inp_err_stop( ctrl, 'TYPE='//trim(type_name)//' is not supported yet' )
+    end select
+    if( fstr_ctrl_get_data_line_n( ctrl ) /= 1 ) call fstr_setup_inp_err_stop( ctrl, 'one data line is needed' )
+    a(:) = 0.0d0
+    b(:) = 0.0d0
+    rcode = fstr_ctrl_get_data_ex( ctrl, 1, 'rrrrrr ', a(1), a(2), a(3), b(1), b(2), b(3) )
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
+    call fstr_solid_append_transform( P%MESH, P%SOLID, '*TRANSFORM', 'NSET', grp_name, itype, a, b )
+  end subroutine fstr_setup_inp_TRANSFORM
+
+  !> Stops at a node of *TRANSFORM in *EQUATION. The equation has the dofs of the local system in the inp format, but
+  !> FrontISTR takes them in the global system.
+  subroutine fstr_setup_inp_check_transform( P )
+    implicit none
+    type(fstr_param_pack) :: P
+
+    integer(kind=kint) :: i, j, ig
+    logical, allocatable :: is_local(:)
+    character(len=HECMW_MSG_LEN) :: msg
+
+    if( P%SOLID%TRANSFORM_ngrp_tot == 0 .or. P%MESH%mpc%n_mpc == 0 ) return
+    allocate( is_local(P%MESH%n_node) )
+    is_local(:) = .false.
+    do i = 1, P%SOLID%TRANSFORM_ngrp_tot
+      ig = P%SOLID%TRANSFORM_ngrp_ID(i)
+      do j = P%MESH%node_group%grp_index(ig-1) + 1, P%MESH%node_group%grp_index(ig)
+        is_local( P%MESH%node_group%grp_item(j) ) = .true.
+      enddo
+    enddo
+    do j = 1, P%MESH%mpc%mpc_index( P%MESH%mpc%n_mpc )
+      i = P%MESH%mpc%mpc_item(j)
+      if( .not. is_local(i) ) cycle
+      write( msg, '(a,i0,a)' ) '### Error: *EQUATION : node ', P%MESH%global_node_ID(i), &
+        ' has a local system of *TRANSFORM, which is not supported yet'
+      call fstr_setup_util_err_stop( trim(msg) )
+    enddo
+  end subroutine fstr_setup_inp_check_transform
+
+  !-----------------------------------------------------------------------------!
   !> Read in *INITIAL CONDITIONS                                                !
   !-----------------------------------------------------------------------------!
   !> hecmw1 reads the initial temperatures of TYPE=TEMPERATURE into the mesh, and FrontISTR uses them as given to every node.
@@ -3003,6 +3095,10 @@ contains
       call fstr_setup_inp_err_stop( ctrl, 'must be before *PLASTIC in the material' )
     if( isCreep( P%SOLID%materials(cid)%mtype ) ) &
       call fstr_setup_inp_err_stop( ctrl, 'must be before *CREEP in the material' )
+    if( isViscoelastic( P%SOLID%materials(cid)%mtype ) ) &
+      call fstr_setup_inp_err_stop( ctrl, 'must be before *VISCOELASTIC in the material' )
+    call fstr_setup_inp_get_param( ctrl, 'MODULI', type_name, given )  ! hecmw1 stops at the other values
+    P%STATE%instantaneous = type_name == 'INSTANTANEOUS'
     call fstr_setup_inp_get_param( ctrl, 'TYPE', type_name, given )
     if( .not. given ) type_name = 'ISOTROPIC'
     select case( type_name )
@@ -3170,6 +3266,8 @@ contains
     if( cid <= 0 ) return
     if( P%SOLID%materials(cid)%mtype == MN_ORTHOELASTIC ) &
       call fstr_setup_inp_err_stop( ctrl, 'with an orthotropic *ELASTIC in the material is not supported yet' )
+    if( isViscoelastic( P%SOLID%materials(cid)%mtype ) ) &
+      call fstr_setup_inp_err_stop( ctrl, 'after *VISCOELASTIC in the material is not supported yet' )
   end subroutine fstr_setup_inp_nonlinear_material
 
   !-----------------------------------------------------------------------------!
@@ -3397,6 +3495,113 @@ contains
     if( rcode /= 0 ) call fstr_setup_inp_err_stop( ctrl, 'the data lines are not stored' )
     P%SOLID%materials(cid)%nlgeom_flag = UPDATELAG
   end subroutine fstr_setup_inp_CREEP
+
+  !-----------------------------------------------------------------------------!
+  !> Read in *VISCOELASTIC                                                      !
+  !-----------------------------------------------------------------------------!
+  !> Stored as !VISCOELASTIC of a cnt file in the material of the last *MATERIAL, which must have an isotropic *ELASTIC
+  !> before it. A data line of TIME=PRONY is the ratios g and k of the shear and the bulk moduli that relax to the
+  !> instantaneous ones, and the relaxation time. k other than 0 stops, since FrontISTR relaxes only the shear modulus.
+  !> *ELASTIC gives the moduli after a long time (MODULI=LONG TERM, the default) or the instantaneous ones, which
+  !> FrontISTR takes. The instantaneous shear modulus is that after a long time divided by 1 - the sum of g, and the
+  !> bulk modulus is the same. The stresses relax in the steps of *VISCO.
+  subroutine fstr_setup_inp_VISCOELASTIC( ctrl, P )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+
+    integer(kind=kint) :: rcode, cid, n, i
+    character(len=HECMW_NAME_LEN) :: time
+    real(kind=kreal), allocatable :: g(:), k(:), tau(:), fval(:,:)
+    real(kind=kreal) :: bulk, shear
+    type(tTable), pointer :: moduli
+    logical :: ierr, given
+
+    call fstr_setup_inp_nonlinear_material( ctrl, P, cid )
+    ! the stiffness of the material without a time increment has not been checked
+    if( P%PARAM%solution_type == kstSTATICEIGEN ) &
+      call fstr_setup_inp_err_stop( ctrl, 'not supported yet with *FREQUENCY after *STATIC' )
+    if( cid <= 0 ) return
+    call fetch_Table( MC_ISOELASTIC, P%SOLID%materials(cid)%dict, moduli, ierr )
+    if( ierr ) call fstr_setup_inp_err_stop( ctrl, 'needs *ELASTIC before it in the material' )
+    if( P%SOLID%materials(cid)%mtype /= ELASTIC ) &
+      call fstr_setup_inp_err_stop( ctrl, 'with *PLASTIC or *CREEP in the material is not supported yet' )
+    call fstr_setup_inp_get_param( ctrl, 'TIME', time, given )
+    if( time /= 'PRONY' ) call fstr_setup_inp_err_stop( ctrl, 'only TIME=PRONY is supported yet' )
+
+    n = fstr_ctrl_get_data_line_n( ctrl )
+    if( n == 0 ) call fstr_setup_inp_err_stop( ctrl, 'a data line is required' )
+    allocate( g(n), k(n), tau(n) )
+    k(:) = 0.0d0
+    rcode = fstr_ctrl_get_data_array_ex( ctrl, 'RrR ', g, k, tau )
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
+    if( any( abs( k(:) ) > 0.0d0 ) ) &
+      call fstr_setup_inp_err_stop( ctrl, 'the relaxation of the bulk modulus is not supported yet' )
+    if( any( g(:) < 0.0d0 ) .or. sum( g ) >= 1.0d0 ) &
+      call fstr_setup_inp_err_stop( ctrl, 'the ratios of the shear modulus must be 0 or more, and their sum less than 1' )
+    if( any( tau(:) <= 0.0d0 ) ) call fstr_setup_inp_err_stop( ctrl, 'the relaxation times must be more than 0' )
+    do i = 2, n
+      if( any( abs( tau(1:i-1) - tau(i) ) <= 0.0d0 ) ) &  ! init_table needs a line for each of them
+        call fstr_setup_inp_err_stop( ctrl, 'two data lines of the same relaxation time are not supported yet' )
+    enddo
+
+    if( .not. P%STATE%instantaneous ) then
+      fval = moduli%tbval
+      do i = 1, size(fval, 2)
+        bulk = fval(1,i)/(3.0d0*(1.0d0 - 2.0d0*fval(2,i)))
+        shear = fval(1,i)/(2.0d0*(1.0d0 + fval(2,i)))/(1.0d0 - sum( g ))
+        fval(1,i) = 9.0d0*bulk*shear/(3.0d0*bulk + shear)
+        fval(2,i) = (3.0d0*bulk - 2.0d0*shear)/(2.0d0*(3.0d0*bulk + shear))
+      enddo
+      rcode = fstr_ctrl_set_ELASTICITY( P%SOLID%materials(cid)%mtype, P%SOLID%materials(cid)%variables, &
+        P%SOLID%materials(cid)%dict, 1, moduli%ndepends, fval )
+      if( rcode /= 0 ) call fstr_setup_inp_err_stop( ctrl, 'the elastic constants are not stored' )
+      deallocate( fval )
+    endif
+    allocate( fval(2,n) )
+    fval(1,:) = g
+    fval(2,:) = tau
+    rcode = fstr_ctrl_set_VISCOELASTICITY( P%SOLID%materials(cid)%mtype, P%SOLID%materials(cid)%dict, 0, fval )
+    if( rcode /= 0 ) call fstr_setup_inp_err_stop( ctrl, 'the data lines are not stored' )
+  end subroutine fstr_setup_inp_VISCOELASTIC
+
+  !> After the cards are read, checks the elements and the steps of the viscoelastic materials of the sections. Only the
+  !> solid elements in 3D have the material. A step of *STATIC takes the instantaneous moduli for the total strains, not
+  !> for their increments (Update_Stress3D), so that it would lose the relaxation of the steps of *VISCO before it.
+  subroutine fstr_setup_inp_check_viscoelastic( P )
+    implicit none
+    type(fstr_param_pack) :: P
+
+    integer(kind=kint) :: i, k
+    logical :: found
+
+    found = .false.
+    do i = 1, P%MESH%section%n_sect
+      found = found .or. isViscoelastic( P%SOLID%materials(P%MESH%section%sect_mat_ID_item(i))%mtype )
+    enddo
+    if( .not. found ) return
+    do i = 1, P%MESH%n_elem
+      if( hecmw_is_etype_link(P%MESH%elem_type(i)) .or. hecmw_is_etype_patch(P%MESH%elem_type(i)) ) cycle
+      if( .not. isViscoelastic( P%SOLID%materials(P%MESH%section%sect_mat_ID_item(P%MESH%section_ID(i)))%mtype ) ) cycle
+      if( .not. hecmw_is_etype_solid(P%MESH%elem_type(i)) .or. getSpaceDimension(P%MESH%elem_type(i)) /= 3 ) &
+        call fstr_setup_util_err_stop( &
+        '### Error: *VISCOELASTIC : the material is supported only in the solid elements in 3D yet' )
+    enddo
+    ! the relaxation of an element while it is removed has not been checked
+    if( associated(P%STATE%elemact_removed) ) call fstr_setup_util_err_stop( &
+      '### Error: *VISCOELASTIC : *MODEL CHANGE of elements in a file with the material is not supported yet' )
+    if( .not. associated(P%SOLID%step_ctrl) ) return
+    if( .not. any( P%SOLID%step_ctrl(:)%solution == stepVisco ) ) then
+      if( P%MESH%my_rank == 0 ) write(*,'(a)') ' Warning: *VISCOELASTIC : the stresses do not relax, since they relax'// &
+        ' only in a step of *VISCO'
+      return
+    endif
+    do k = 2, size(P%SOLID%step_ctrl)
+      if( P%SOLID%step_ctrl(k)%solution /= stepStatic ) cycle
+      if( any( P%SOLID%step_ctrl(1:k-1)%solution == stepVisco ) ) call fstr_setup_util_err_stop( &
+        '### Error: *VISCOELASTIC : a step of *STATIC after a step of *VISCO is not supported yet' )
+    enddo
+  end subroutine fstr_setup_inp_check_viscoelastic
 
   !> Stops if *PLASTIC, HARDENING=COMBINED of the material read last has no *CYCLIC HARDENING after it,
   !> at the next *MATERIAL and after the material cards are read
@@ -4050,6 +4255,168 @@ contains
     write(*,'(a,a,a,i0,a)') ' Warning: ', trim(header_name), ' (line:', fstr_ctrl_get_c_h_line_no( ctrl ), &
       ') is skipped. The results are written to the result file of FrontISTR'
   end subroutine fstr_setup_inp_output_request
+
+  !> Read in *TIME POINTS as !TIME_POINTS of a cnt file. The data lines are the times, up to 8 on a line, or the start,
+  !> the end and the interval of the times of GENERATE.
+  subroutine fstr_setup_inp_TIME_POINTS( ctrl, P )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+
+    real(kind=kreal), parameter :: blank = -huge(1.0d0)
+    type(time_points), pointer :: tp
+    integer(kind=kint) :: rcode, n, i, j, first
+    character(len=HECMW_NAME_LEN) :: s
+    character(len=256) :: extra
+    real(kind=kreal) :: v(8)
+    real(kind=kreal), allocatable :: t(:)
+    logical :: given, is_generate
+
+    tp => P%PARAM%timepoints(P%STATE%slot%first)
+    call fstr_setup_inp_get_param( ctrl, 'NAME', s, given )
+    if( s == ' ' ) call fstr_setup_inp_err_stop( ctrl, 'NAME is required' )
+    tp%name = s
+    call fstr_setup_inp_get_param( ctrl, 'TIME', s, given )
+    select case( s )
+    case( ' ', 'STEP TIME' )
+      tp%range_type = tprSTEP
+    case( 'TOTAL TIME', 'TOTALTIME' )
+      tp%range_type = tprTOTAL
+    case default
+      call fstr_setup_inp_err_stop( ctrl, 'TIME='//trim(s)//' is not supported yet' )
+    end select
+    call fstr_setup_inp_get_param( ctrl, 'GENERATE', s, is_generate )
+
+    allocate( t(0) )
+    do i = 1, fstr_ctrl_get_data_line_n( ctrl )
+      v(:) = blank
+      extra = ' '
+      rcode = fstr_ctrl_get_data_ex( ctrl, i, 'rrrrrrrrs256 ', v(1), v(2), v(3), v(4), v(5), v(6), v(7), v(8), extra )
+      if( rcode /= 0 ) call fstr_ctrl_err_stop
+      if( extra /= ' ' ) call fstr_setup_inp_err_stop( ctrl, 'more than 8 times on a line are not supported yet' )
+      if( is_generate ) then
+        if( any( v(1:3) <= blank ) .or. v(3) <= 0.0d0 .or. v(2) < v(1) ) call fstr_setup_inp_err_stop( ctrl, &
+          'a line of GENERATE must be the start, the end not before it, and an interval more than 0' )
+        first = 0
+        if( size(t) > 0 ) then  ! the start of a line may be the end of the line before it
+          if( abs( t(size(t)) - v(1) ) <= 1.0d-6*v(3) ) first = 1
+        endif
+        t = [ t, ( v(1) + dble(j)*v(3), j = first, int( (v(2) - v(1))/v(3) + 1.0d-6 ) ) ]
+      else
+        t = [ t, pack( v, v > blank ) ]
+      endif
+    enddo
+    n = size(t)
+    if( n == 0 ) call fstr_setup_inp_err_stop( ctrl, 'a data line is required' )
+    if( any( t(2:n) <= t(1:n-1) ) ) call fstr_setup_inp_err_stop( ctrl, 'the times must be in ascending order' )
+    tp%n_points = n
+    allocate( tp%points(n) )
+    tp%points(:) = t
+  end subroutine fstr_setup_inp_TIME_POINTS
+
+  !> FREQUENCY and TIME POINTS of an output request. FrontISTR has one result file, which is written every FREQUENCY
+  !> increments, at the time points, and at the end of each step. It takes the shortest interval of the requests of the
+  !> step, 1 of a request without the two parameters, so that no result asked for is missing. *NODE OUTPUT, *ELEMENT
+  !> OUTPUT and *CONTACT OUTPUT without them have those of *OUTPUT before them. A request of FREQUENCY=0 writes nothing.
+  subroutine fstr_setup_inp_output_interval( ctrl, P )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+
+    integer(kind=kint) :: rcode, k, i, n, id
+    character(len=HECMW_NAME_LEN) :: name, header_name
+    logical :: has_interval, has_points
+
+    call fstr_setup_inp_get_param( ctrl, 'FREQUENCY', name, has_interval )
+    call fstr_setup_inp_get_param( ctrl, 'TIME POINTS', name, has_points )
+    rcode = fstr_ctrl_get_c_h_name_inp( ctrl, header_name, HECMW_NAME_LEN )
+    if( .not. has_interval .and. .not. has_points .and. index( header_name, 'OUTPUT' ) > 2 ) return
+    n = 1
+    if( has_points ) n = huge(n)
+    if( has_interval ) then
+      rcode = fstr_ctrl_get_param_ex( ctrl, 'FREQUENCY ', '# ', 0, 'I', n )
+      if( rcode /= 0 ) call fstr_ctrl_err_stop
+      if( n < 1 ) return
+    endif
+    id = 0
+    if( has_points .and. associated(P%PARAM%timepoints) ) then
+      do i = 1, size(P%PARAM%timepoints)
+        if( hecmw_streqr( P%PARAM%timepoints(i)%name, name ) ) id = i
+      enddo
+    endif
+    if( has_points .and. id == 0 ) &
+      call fstr_setup_inp_err_stop( ctrl, 'TIME POINTS='//trim(name)//' needs *TIME POINTS of the name before it' )
+
+    k = max( P%STATE%step, 1 )
+    if( P%STATE%output_interval(k) == 0 ) then
+      P%STATE%output_interval(k) = n
+      P%STATE%output_points(k) = id
+      return
+    endif
+    if( P%STATE%output_interval(k) /= n ) call fstr_setup_inp_warn( ctrl, P, &
+      'the interval of the output differs from the one before it in the step. The shortest one is used' )
+    P%STATE%output_interval(k) = min( P%STATE%output_interval(k), n )
+    if( P%STATE%output_points(k) == 0 ) P%STATE%output_points(k) = id
+    if( id > 0 .and. P%STATE%output_points(k) /= id ) call fstr_setup_inp_warn( ctrl, P, &
+      'TIME POINTS='//trim(name)//' is not used, since a step has only the first *TIME POINTS given in it' )
+  end subroutine fstr_setup_inp_output_interval
+
+  !> After the cards are read, gives the time points to the steps, and the interval to the result file unless *WRITE of
+  !> FrontISTR gives it. A step without an output request has those of the step before it. FrontISTR has one interval of
+  !> the analysis, counted over the steps, and one *TIME POINTS of a heat analysis. The time points need automatic
+  !> increments, which are cut at them.
+  subroutine fstr_setup_inp_output_end( P, has_write )
+    implicit none
+    type(fstr_param_pack) :: P
+    logical, intent(in) :: has_write
+
+    integer(kind=kint) :: n, k
+    logical :: is_heat, is_fixed
+
+    is_heat = P%PARAM%solution_type == kstHEAT
+    n = 0
+    if( is_heat ) then
+      n = P%HEAT%STEPtot
+    else if( associated(P%SOLID%step_ctrl) ) then
+      n = size(P%SOLID%step_ctrl)
+    endif
+    if( P%STATE%output_interval(1) == 0 ) P%STATE%output_interval(1) = 1
+    do k = 2, n
+      if( P%STATE%output_interval(k) > 0 ) cycle
+      P%STATE%output_interval(k) = P%STATE%output_interval(k-1)
+      P%STATE%output_points(k) = P%STATE%output_points(k-1)
+    enddo
+    do k = 1, n
+      if( P%STATE%output_points(k) == 0 ) cycle
+      if( is_heat ) then
+        is_fixed = P%HEAT%STEP_DELMIN(k) <= 0.0d0
+      else
+        is_fixed = P%SOLID%step_ctrl(k)%inc_type == stepFixedInc
+      endif
+      if( is_fixed ) then
+        P%STATE%output_points(k) = 0
+        P%STATE%output_interval(k) = 1
+        if( P%MESH%my_rank == 0 ) write(*,'(a,i0,a)') ' Warning: *TIME POINTS is not used in step ', k, &
+          ', whose increments are fixed. The results of all the increments are written'
+      else if( is_heat ) then
+        if( P%HEAT%timepoint_id == 0 ) P%HEAT%timepoint_id = P%STATE%output_points(k)
+      else
+        P%SOLID%step_ctrl(k)%timepoint_id = P%STATE%output_points(k)
+      endif
+    enddo
+    if( n > 0 .and. P%MESH%my_rank == 0 ) then
+      if( is_heat ) then
+        if( P%HEAT%timepoint_id > 0 .and. &
+            any( P%HEAT%STEP_DELMIN(1:n) > 0.0d0 .and. P%STATE%output_points(1:n) /= P%HEAT%timepoint_id ) ) &
+          write(*,'(a)') ' Warning: *TIME POINTS '//trim(P%PARAM%timepoints(P%HEAT%timepoint_id)%name)// &
+          ' is used in all the steps of automatic increments, since a heat analysis has only one'
+      endif
+      if( .not. has_write .and. any( P%STATE%output_interval(1:n) /= P%STATE%output_interval(1) ) ) write(*,'(a)') &
+        ' Warning: the intervals of the output differ between the steps. The shortest one is used in all the steps'
+    endif
+    if( n > 0 .and. .not. has_write ) P%SOLID%output_ctrl(3)%frequency = minval( P%STATE%output_interval(1:n) )
+    deallocate( P%STATE%output_interval, P%STATE%output_points )
+  end subroutine fstr_setup_inp_output_end
 
   !-----------------------------------------------------------------------------!
   !> Read in *RESTART                                                           !

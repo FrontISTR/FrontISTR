@@ -1,0 +1,45 @@
+**
+** *TRANSFORM of TYPE=R for the supports and the loads of a cube turned by 30 degrees about z.
+**
+** The model is a unit cube of one element (E = 1000, nu = 0.25). Its faces at the local x, y and z of 0 are supported in
+** their normal directions, and the load on the face at the local x of 1 is 4 in the local x.
+**
+** Hand calculation: the load stretches the cube by 4e-3 in the local x and by -1e-3 in y and z. At the corner of the
+** local (1, 1, 1), node 7, the displacement in the global axes is
+**   (4e-3 c + 1e-3 s, 4e-3 s - 1e-3 c, -1e-3) = (3.964102e-3, 1.133975e-3, -1.000000e-3), c and s of 30 degrees
+** The reference result agrees with it in all these digits.
+**
+*NODE, NSET=NALL
+1, 0., 0., 0.
+2, 0.8660254037844386, 0.5, 0.
+3, 0.3660254037844386, 1.3660254037844386, 0.
+4, -0.5, 0.8660254037844386, 0.
+5, 0., 0., 1.
+6, 0.8660254037844386, 0.5, 1.
+7, 0.3660254037844386, 1.3660254037844386, 1.
+8, -0.5, 0.8660254037844386, 1.
+*ELEMENT, TYPE=C3D8, ELSET=E1
+1, 1, 2, 3, 4, 5, 6, 7, 8
+*NSET, NSET=X0
+1, 4, 5, 8
+*NSET, NSET=X1
+2, 3, 6, 7
+*NSET, NSET=Y0
+1, 2, 5, 6
+*NSET, NSET=Z0
+1, 2, 3, 4
+*TRANSFORM, NSET=NALL, TYPE=R
+0.8660254037844386, 0.5, 0., -0.5, 0.8660254037844386, 0.
+*MATERIAL, NAME=M1
+*ELASTIC
+1000., 0.25
+*SOLID SECTION, ELSET=E1, MATERIAL=M1
+*BOUNDARY
+X0, 1
+Y0, 2
+Z0, 3
+*STEP
+*STATIC
+*CLOAD
+X1, 1, 1.
+*END STEP

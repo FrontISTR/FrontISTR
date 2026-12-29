@@ -1245,16 +1245,13 @@ contains
   !-----------------------------------------------------------------------------!
 
   subroutine fstr_setup_TRANSFORM( ctrl, P )
-    use hecmw_setup_util, only &
-      : hecmw_expand_integer_array &
-      , hecmw_expand_real_array
     implicit none
     integer(kind=kint) :: ctrl
     type(fstr_param_pack) :: P
 
-    integer(kind=kint) :: rcode, itype, n, ig, local_id, nfound
+    integer(kind=kint) :: rcode, itype
     character(HECMW_NAME_LEN) :: grp_id_name(1)
-    real(kind=kreal) :: a(3), b(3), c(3)
+    real(kind=kreal) :: a(3), b(3)
     character(len=HECMW_MSG_LEN) :: msg
 
     grp_id_name(1) = ' '
@@ -1273,45 +1270,7 @@ contains
     endif
     rcode = fstr_ctrl_get_data_ex( ctrl, 1, 'RRRRRR ', a(1), a(2), a(3), b(1), b(2), b(3) )
     if( rcode /= 0 ) call fstr_ctrl_err_stop
-    if( itype == 1 ) then
-      call cross_product( a, b, c )
-      if( dot_product(a, a) == 0.d0 .or. &
-        & dsqrt(dot_product(c, c)) <= 1.d-12 * dsqrt(dot_product(a, a)) * dsqrt(dot_product(b, b)) ) then
-        write(msg,'(3a)') '### Error: !TRANSFORM, NGRP=', trim(grp_id_name(1)), ', TYPE=R : point a must not be' // &
-          ' the origin, and points a and b must not lie on one line through the origin'
-        call fstr_setup_util_err_stop( trim(msg) )
-      endif
-    else
-      c = b - a
-      if( dsqrt(dot_product(c, c)) <= 1.d-12 * max(dsqrt(dot_product(a, a)), dsqrt(dot_product(b, b))) ) then
-        write(msg,'(3a)') '### Error: !TRANSFORM, NGRP=', trim(grp_id_name(1)), ', TYPE=C : the two points on the axis coincide'
-        call fstr_setup_util_err_stop( trim(msg) )
-      endif
-    endif
-
-    n = P%SOLID%TRANSFORM_ngrp_tot + 1
-    call hecmw_expand_integer_array( P%SOLID%TRANSFORM_ngrp_ID, n-1, n )
-    call hecmw_expand_integer_array( P%SOLID%TRANSFORM_type, n-1, n )
-    call hecmw_expand_real_array( P%SOLID%TRANSFORM_ab, 6*(n-1), 6*n )
-    P%SOLID%TRANSFORM_ngrp_tot = n
-    call node_grp_name_to_id_ex( P%MESH, '!TRANSFORM', 1, grp_id_name, P%SOLID%TRANSFORM_ngrp_ID(n:) )
-    ! A node number or a node group with no node in the analysis mesh gives an empty group, as
-    ! for !BOUNDARY, but here the conditions meant for those nodes would be taken in global axes
-    ig = P%SOLID%TRANSFORM_ngrp_ID(n)
-    nfound = P%MESH%node_group%grp_index(ig) - P%MESH%node_group%grp_index(ig-1)
-    call hecmw_allreduce_I1( P%MESH, nfound, hecmw_sum )
-    if( nfound == 0 ) then
-      if( get_local_member_index( P%MESH, 'node', grp_id_name(1), local_id ) >= 0 ) then
-        write(msg,'(3a)') '### Error: !TRANSFORM : node ', trim(grp_id_name(1)), ' does not exist.'
-      else
-        write(msg,'(3a)') '### Error: !TRANSFORM : Node group "', trim(grp_id_name(1)), &
-          '" has no node in the analysis mesh.'
-      endif
-      call fstr_setup_util_err_stop( trim(msg) )
-    endif
-    P%SOLID%TRANSFORM_type(n) = itype
-    P%SOLID%TRANSFORM_ab(6*n-5:6*n-3) = a
-    P%SOLID%TRANSFORM_ab(6*n-2:6*n) = b
+    call fstr_solid_append_transform( P%MESH, P%SOLID, '!TRANSFORM', 'NGRP', grp_id_name, itype, a, b )
   end subroutine fstr_setup_TRANSFORM
 
   !> Read in !DLOAD
@@ -2610,6 +2569,66 @@ contains
     call node_grp_name_to_id_ex( hecMESH, header_name, n, grp_names, fstrSOLID%TEMP_ngrp_ID(old_size+1:))
 
   end subroutine fstr_solid_append_temperature
+
+  !-----------------------------------------------------------------------------!
+  !> Append !TRANSFORM                                                          !
+  !-----------------------------------------------------------------------------!
+  !> itype is 1 for TYPE=R and 2 for TYPE=C. param_name is the parameter of the node group in the card header_name.
+  subroutine fstr_solid_append_transform( hecMESH, fstrSOLID, header_name, param_name, grp_id_name, itype, a, b )
+    implicit none
+    type(hecmwST_local_mesh), target          :: hecMESH
+    type(fstr_solid)                          :: fstrSOLID
+    character(len=*), intent(in)              :: header_name
+    character(len=*), intent(in)              :: param_name
+    character(len=HECMW_NAME_LEN), intent(in) :: grp_id_name(1)
+    integer(kind=kint), intent(in)            :: itype
+    real(kind=kreal), intent(in)              :: a(3), b(3)
+
+    integer(kind=kint) :: n, ig, local_id, nfound
+    real(kind=kreal) :: c(3)
+    character(len=HECMW_MSG_LEN) :: msg
+
+    if( itype == 1 ) then
+      call cross_product( a, b, c )
+      if( dot_product(a, a) == 0.d0 .or. &
+        & dsqrt(dot_product(c, c)) <= 1.d-12 * dsqrt(dot_product(a, a)) * dsqrt(dot_product(b, b)) ) then
+        write(msg,'(7a)') '### Error: ', header_name, ', ', param_name, '=', trim(grp_id_name(1)), &
+          ', TYPE=R : point a must not be the origin, and points a and b must not lie on one line through the origin'
+        call fstr_setup_util_err_stop( trim(msg) )
+      endif
+    else
+      c = b - a
+      if( dsqrt(dot_product(c, c)) <= 1.d-12 * max(dsqrt(dot_product(a, a)), dsqrt(dot_product(b, b))) ) then
+        write(msg,'(7a)') '### Error: ', header_name, ', ', param_name, '=', trim(grp_id_name(1)), &
+          ', TYPE=C : the two points on the axis coincide'
+        call fstr_setup_util_err_stop( trim(msg) )
+      endif
+    endif
+
+    n = fstrSOLID%TRANSFORM_ngrp_tot + 1
+    call hecmw_expand_integer_array( fstrSOLID%TRANSFORM_ngrp_ID, n-1, n )
+    call hecmw_expand_integer_array( fstrSOLID%TRANSFORM_type, n-1, n )
+    call hecmw_expand_real_array( fstrSOLID%TRANSFORM_ab, 6*(n-1), 6*n )
+    fstrSOLID%TRANSFORM_ngrp_tot = n
+    call node_grp_name_to_id_ex( hecMESH, header_name, 1, grp_id_name, fstrSOLID%TRANSFORM_ngrp_ID(n:) )
+    ! A node number or a node group with no node in the analysis mesh gives an empty group, as
+    ! for !BOUNDARY, but here the conditions meant for those nodes would be taken in global axes
+    ig = fstrSOLID%TRANSFORM_ngrp_ID(n)
+    nfound = hecMESH%node_group%grp_index(ig) - hecMESH%node_group%grp_index(ig-1)
+    call hecmw_allreduce_I1( hecMESH, nfound, hecmw_sum )
+    if( nfound == 0 ) then
+      if( get_local_member_index( hecMESH, 'node', grp_id_name(1), local_id ) >= 0 ) then
+        write(msg,'(5a)') '### Error: ', header_name, ' : node ', trim(grp_id_name(1)), ' does not exist.'
+      else
+        write(msg,'(5a)') '### Error: ', header_name, ' : Node group "', trim(grp_id_name(1)), &
+          '" has no node in the analysis mesh.'
+      endif
+      call fstr_setup_util_err_stop( trim(msg) )
+    endif
+    fstrSOLID%TRANSFORM_type(n) = itype
+    fstrSOLID%TRANSFORM_ab(6*n-5:6*n-3) = a
+    fstrSOLID%TRANSFORM_ab(6*n-2:6*n) = b
+  end subroutine fstr_solid_append_transform
 
   !-----------------------------------------------------------------------------!
   !> Append !SPRING                                                             !

@@ -2896,18 +2896,35 @@ static int read_elastic_param_type(int *type) {
 
 static int read_elastic_param_moduli(int *moduli) {
   int token;
+  char name[HECMW_NAME_LEN + 1];
 
   token = HECMW_inplex_next_token();
   if (token != '=') {
-    set_err_token(token, HECMW_IO_INP_E2300, "'=' required after TYPE");
+    set_err_token(token, HECMW_IO_INP_E2300, "'=' required after MODULI");
     return -1;
   }
   token = HECMW_inplex_next_token();
+  /* LONG TERM, the default, is not a keyword of the lexer, which gives its
+   * words as names */
+  if (token == HECMW_INPLEX_NAME) {
+    snprintf(name, sizeof(name), "%s", HECMW_inplex_get_text());
+    HECMW_toupper(name);
+    if (strcmp(name, "LONGTERM") == 0) return 0;
+    if (strcmp(name, "LONG") == 0) {
+      token = HECMW_inplex_next_token();
+      if (token == HECMW_INPLEX_NAME) {
+        snprintf(name, sizeof(name), "%s", HECMW_inplex_get_text());
+        HECMW_toupper(name);
+        if (strcmp(name, "TERM") == 0) return 0;
+      }
+    }
+  }
   switch (token) {
     case HECMW_INPLEX_K_INSTANTANEOUS:
       break;
     default:
-      set_err_token(token, HECMW_IO_INP_E2300, "Invalid TYPE");
+      set_err_token(token, HECMW_IO_INP_E2300,
+                    "MODULI must be LONG TERM or INSTANTANEOUS");
       return -1;
   }
   *moduli = token;

@@ -83,6 +83,14 @@ foreach(case data_line solver_twice parameters unknown_card static_frequency fre
     model_change_no_data model_change_strain_free model_change_with_strain model_change_dynamic
     model_change_pair_undefined model_change_pair_line model_change_pair_tied
     model_change_dload model_change_dsload model_change_dload_added model_change_dload_nlgeom model_change_dload_other
+    transform_type transform_parameter transform_step transform_lines transform_axes transform_equation
+    viscoelastic_time viscoelastic_frequency viscoelastic_bulk viscoelastic_sum viscoelastic_time_zero
+    viscoelastic_time_twice viscoelastic_no_elastic viscoelastic_creep viscoelastic_eigen_step viscoelastic_plastic
+    viscoelastic_elastic_after viscoelastic_moduli viscoelastic_no_nlgeom viscoelastic_static_after
+    viscoelastic_model_change viscoelastic_static
+    time_points_order time_points_no_name time_points_time time_points_generate time_points_line time_points_undefined
+    time_points_auto time_points_second time_points_fixed output_interval_frequency output_interval_shortest
+    output_interval_all output_interval_output output_interval_steps
     frequency_conditions amplitude_displacement_later amplitude_displacement_start
     amplitude_displacement_absolute amplitude_cload_part amplitude_dload_part temperature_op_new
     temperature_op_new_second temperature_steps_plane temperature_steps_frequency
@@ -111,7 +119,7 @@ foreach(case shell_plastic shell_cnt_no_elastic shell_thickness shell_thickness_
     LABELS unit/input,serial)
 endforeach()
 
-foreach(case ortho_plane plane_formulation axisym_formulation)
+foreach(case ortho_plane plane_formulation axisym_formulation plane_viscoelastic)
   add_test(NAME test_serial_unit/input/${case}
     COMMAND ${CMAKE_COMMAND}
       -DPROGRAM=$<TARGET_FILE:fistr1>
@@ -142,7 +150,7 @@ foreach(case heat_transfer_warnings heat_transfer_no_conductivity heat_transfer_
     heat_transfer_outside heat_transfer_static heat_transfer_later_condition heat_transfer_steady_amplitude
     heat_transfer_later_steady_amplitude heat_transfer_boundary_dof heat_transfer_boundary_new
     heat_transfer_cflux_dof heat_transfer_undefined_set heat_transfer_film_label heat_transfer_no_stefan_boltzmann
-    heat_transfer_op_new heat_transfer_no_face
+    heat_transfer_op_new heat_transfer_no_face heat_transfer_transform heat_transfer_time_points
     heat_transfer_radiation_amplitude heat_transfer_line heat_transfer_axisymmetric heat_transfer_equation
     heat_transfer_equation_temperature heat_transfer_names heat_transfer_cflux_amplitudes heat_transfer_parameter
     heat_transfer_boundary_parameter heat_transfer_constants_parameter heat_transfer_no_absolute_zero)

@@ -1,0 +1,50 @@
+**
+** *TIME POINTS with GENERATE and TIME=TOTAL TIME, in two steps of automatic increments. The data lines (start, end,
+** interval) give the points 0.2, 0.45, 0.7 and 1.5 in the time from the start of the first step. The step 2 has no
+** *NODE FILE, and takes over the time points of the step 1.
+**
+** The cube is that of time_points.inp. The load on its top is 1 at the end of the step 1 and 2 at the end of the step 2,
+** and each step has the period 1 and the first increment 0.3, so without the time points no increment would end at them.
+**
+** Hand calculation: the displacement of the top is 1e-6 times the total time. The results are those of the points and of
+** the end of each step, 0.2, 0.45, 0.7, 1, 1.5 and 2.
+** The reference results differ from them by less than 1e-11, which is the effect of the finite strains.
+**
+*NODE, NSET=NALL
+1, 0., 0., 0.
+2, 1., 0., 0.
+3, 1., 1., 0.
+4, 0., 1., 0.
+5, 0., 0., 1.
+6, 1., 0., 1.
+7, 1., 1., 1.
+8, 0., 1., 1.
+*ELEMENT, TYPE=C3D8, ELSET=E1
+1, 1, 2, 3, 4, 5, 6, 7, 8
+*NSET, NSET=BOTTOM
+1, 2, 3, 4
+*NSET, NSET=TOP
+5, 6, 7, 8
+*MATERIAL, NAME=M1
+*ELASTIC
+1.0e6, 0.
+*SOLID SECTION, ELSET=E1, MATERIAL=M1
+*TIME POINTS, NAME=T1, GENERATE, TIME=TOTAL TIME
+0.2, 0.7, 0.25
+0.7, 1.5, 0.8
+*BOUNDARY
+BOTTOM, 1, 3
+*STEP, NLGEOM
+*STATIC
+0.3, 1.
+*CLOAD
+TOP, 3, 0.25
+*NODE FILE, TIME POINTS=T1
+U
+*END STEP
+*STEP, NLGEOM
+*STATIC
+0.3, 1.
+*CLOAD
+TOP, 3, 0.5
+*END STEP

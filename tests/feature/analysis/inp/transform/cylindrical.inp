@@ -1,0 +1,41 @@
+**
+** *TRANSFORM of TYPE=C for the supports and the loads of a sector of a ring about z. The axis is given by two points
+** with blank entries for 0.
+**
+** The model is a sector of 30 degrees of the radii 1 and 2 of one element (E = 1000, nu = 0.25), in which only the
+** radial displacement is free, 0.01 at the inner nodes, with the load 5 of each outer node in the radial direction.
+**
+** Calculation outside FrontISTR by the stiffness matrix of the B-bar element: the outer nodes move by 0.02330537 in the
+** radial direction. At the angle of 15 degrees, the displacements in the global x and y are
+**   9.659258e-3 and 2.588190e-3 at the inner nodes 4 and 8,  2.251126e-2 and 6.031874e-3 at the outer nodes 3 and 7
+** The reference result agrees with them in all these digits.
+**
+*NODE, NSET=NALL
+1, 0.9659258262890683, -0.2588190451025207, 0.
+2, 1.9318516525781366, -0.5176380902050415, 0.
+3, 1.9318516525781366, 0.5176380902050415, 0.
+4, 0.9659258262890683, 0.2588190451025207, 0.
+5, 0.9659258262890683, -0.2588190451025207, 1.
+6, 1.9318516525781366, -0.5176380902050415, 1.
+7, 1.9318516525781366, 0.5176380902050415, 1.
+8, 0.9659258262890683, 0.2588190451025207, 1.
+*ELEMENT, TYPE=C3D8, ELSET=E1
+1, 1, 2, 3, 4, 5, 6, 7, 8
+*NSET, NSET=INNER
+1, 4, 5, 8
+*NSET, NSET=OUTER
+2, 3, 6, 7
+*TRANSFORM, NSET=NALL, TYPE=C
+, , , 0., 0., 1.
+*MATERIAL, NAME=M1
+*ELASTIC
+1000., 0.25
+*SOLID SECTION, ELSET=E1, MATERIAL=M1
+*BOUNDARY
+INNER, 1, 1, 0.01
+NALL, 2, 3
+*STEP
+*STATIC
+*CLOAD
+OUTER, 1, 5.
+*END STEP

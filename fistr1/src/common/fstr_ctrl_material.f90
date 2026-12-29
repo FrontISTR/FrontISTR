@@ -503,7 +503,6 @@ contains
     integer(kind=kint) :: rcode, depends, ipt, n
     real(kind=kreal), allocatable :: fval(:,:)
     character(len=HECMW_NAME_LEN) :: data_fmt
-    type( tTable )        :: mattable
     character(len=256) :: s
 
     fstr_ctrl_get_VISCOELASTICITY = -1
@@ -560,21 +559,45 @@ contains
           fval(3,:) = fval3
         end block
       endif
-      if( fstr_ctrl_get_VISCOELASTICITY ==0 ) then
-        call init_table( mattable, 1, 2+depends,n, fval )
-        call dict_add_key( dict, MC_VISCOELASTIC, mattable )
-        !         call print_table( mattable, 6 ); pause
-      endif
-      mattype = VISCOELASTIC
+      if( fstr_ctrl_get_VISCOELASTICITY ==0 ) &
+        fstr_ctrl_get_VISCOELASTICITY = fstr_ctrl_set_VISCOELASTICITY( mattype, dict, depends, fval )
 
     else
       stop "ERROR: Material type not supported"
 
     endif
 
-    call finalize_table( mattable )
     if( allocated(fval) ) deallocate(fval)
   end function fstr_ctrl_get_VISCOELASTICITY
+
+  !----------------------------------------------------------------------
+  !> Store !VISCOELASTIC of TYPE=ISOTROPIC in the material.
+  !> fval(:,i) holds the i-th data line, with the temperature in its last column if depends=1.
+  !> Returns 1 if depends or the shape of fval is out of these. Writes the reason and returns 1
+  !> if fval has no line.
+  integer function fstr_ctrl_set_VISCOELASTICITY( mattype, dict, depends, fval )
+    integer(kind=kint), intent(inout) :: mattype
+    type(DICT_STRUCT), pointer        :: dict
+    integer(kind=kint), intent(in)    :: depends
+    real(kind=kreal), intent(in)      :: fval(:,:)
+
+    type( tTable )        :: mattable
+
+    fstr_ctrl_set_VISCOELASTICITY = 1
+    if( depends<0 .or. depends>1 .or. size(fval,1)/=2+depends ) return
+    if( size(fval,2)<1 ) then
+      call write_store_error( 'VISCOELASTIC : data lines are required.' )
+      return
+    endif
+    fstr_ctrl_set_VISCOELASTICITY = 0
+
+    call init_table( mattable, 1, 2+depends,size(fval,2), fval )
+    call dict_add_key( dict, MC_VISCOELASTIC, mattable )
+    !         call print_table( mattable, 6 ); pause
+    mattype = VISCOELASTIC
+
+    call finalize_table( mattable )
+  end function fstr_ctrl_set_VISCOELASTICITY
 
 
   !> Read in !TRS

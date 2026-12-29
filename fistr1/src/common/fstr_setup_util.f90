@@ -50,6 +50,7 @@ module fstr_setup_util
     integer(kind=kint), pointer :: overclosure(:) => null()
     !> line of *PLASTIC of an inp file with HARDENING=COMBINED until its *CYCLIC HARDENING is read, 0 otherwise
     integer(kind=kint) :: combined = 0
+    logical :: instantaneous = .false.  !< the last *ELASTIC of an inp file has MODULI=INSTANTANEOUS
     integer(kind=kint) :: visco = 0  !< last *STEP of an inp file whose analysis card is *VISCO
     logical :: freq_response = .false.  !< the inp file has *STEADY STATE DYNAMICS
     integer(kind=kint) :: eigen_step = 0  !< *STEP of an inp file with *FREQUENCY after the first one, 0 if none
@@ -58,6 +59,10 @@ module fstr_setup_util
     !> !ELEMENT_ACTIVATION entry, which have no element in common, and each contact pair. Null without the card
     logical, pointer :: elemact_removed(:,:) => null()
     logical, pointer :: contact_removed(:,:) => null()
+    !> of each *STEP of an inp file, the interval of the increments at which the results are written, huge for the end of
+    !> the step only and 0 without an output request, and the *TIME POINTS at which they are written, 0 if none
+    integer(kind=kint), pointer :: output_interval(:) => null()
+    integer(kind=kint), pointer :: output_points(:) => null()
     !> of a heat analysis of an inp file: AMPLITUDE=RAMP of the last *STEP, an amplitude of a condition, a temperature
     !> given before the first *STEP, the kinds of the conditions given (fstr_setup_inp_heat_op), and ABSOLUTE ZERO given
     !> and STEFAN BOLTZMANN of *PHYSICAL CONSTANTS

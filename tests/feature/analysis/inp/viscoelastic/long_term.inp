@@ -1,0 +1,58 @@
+**
+** The stress relaxation of *VISCOELASTIC, TIME=PRONY. *ELASTIC without MODULI is the elasticity after a long time.
+**
+** A unit cube is stretched along x by e = 1e-4 in *STATIC, with no lateral strain, and held for the time 1 in *VISCO of
+** 10 increments of dt = 0.1. Only the shear modulus relaxes:
+**   s(t) = (K + 4/3 G(t)) e,  G(t) = G0 (1 - sum_i gi (1 - exp(-t / ti))),  g = 0.3 and 0.2, t = 1 and 10
+** E = 1e7 and nu = 0.25 give K = 2e7 / 3, and G = 4e6 as
+**   long_term.inp      G after a long time, so that G0 = G / (1 - 0.3 - 0.2) = 8e6
+**   instantaneous.inp  G0
+**
+** Calculation outside FrontISTR by these formulas. FrontISTR integrates them with a strain that changes linearly in an
+** increment, and takes the strain of *STATIC as given in the first increment of *VISCO. So exp(-t / ti) becomes
+** hi exp(-(t - dt) / ti), hi = (1 - exp(-dt / ti)) / (dt / ti), which is nearly the relaxation from the time dt / 2:
+**   time in *VISCO        0          0.1        0.5        1          exact value at 1
+**   long_term.inp         1733.3333  1716.7905  1608.0730  1517.8091  1510.75
+**   instantaneous.inp     1200.0000  1191.7286  1137.3698  1092.2379  1088.71
+** The stresses of the reference results are higher than them by 0.015 %, which is the effect of the finite strains.
+**
+*NODE, NSET=NALL
+1, 0., 0., 0.
+2, 0.5, 0., 0.
+3, 1., 0., 0.
+4, 0., 1., 0.
+5, 0.5, 1., 0.
+6, 1., 1., 0.
+7, 0., 0., 1.
+8, 0.5, 0., 1.
+9, 1., 0., 1.
+10, 0., 1., 1.
+11, 0.5, 1., 1.
+12, 1., 1., 1.
+*ELEMENT, TYPE=C3D8, ELSET=EALL
+1, 1, 2, 5, 4, 7, 8, 11, 10
+2, 2, 3, 6, 5, 8, 9, 12, 11
+*NSET, NSET=X0
+1, 4, 7, 10
+*NSET, NSET=X1
+3, 6, 9, 12
+*MATERIAL, NAME=M1
+*ELASTIC
+1.0e7, 0.25
+*VISCOELASTIC, TIME=PRONY
+0.3, 0., 1.
+0.2, 0., 10.
+*SOLID SECTION, ELSET=EALL, MATERIAL=M1
+*BOUNDARY
+X0, 1
+NALL, 2, 3
+*STEP, NLGEOM
+*STATIC, DIRECT
+1., 1.
+*BOUNDARY
+X1, 1, 1, 1.0e-4
+*END STEP
+*STEP, NLGEOM
+*VISCO, DIRECT
+0.1, 1.
+*END STEP

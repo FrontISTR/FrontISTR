@@ -1,0 +1,42 @@
+**
+** *TIME POINTS of an output request in a step of automatic increments, which end at the points 0.25 and 0.7 of the
+** step.
+**
+** A unit cube of one element (E = 1e6, nu = 0) is pulled by the total load 1 along z, which grows with the time in the
+** step of the period 1. The first increment is 0.3, so without the time points no increment would end at 0.25 and 0.7.
+**
+** Hand calculation: the displacement of the top is 1e-6 times the time. The increments end at 0.25, 0.55, 0.7 and 1.0,
+** and the results are those of the numbers 1 and 3, and 4 at the end of the step: 2.5e-7, 7.0e-7 and 1.0e-6.
+** The reference results differ from them by less than 1e-11, which is the effect of the finite strains.
+**
+*NODE, NSET=NALL
+1, 0., 0., 0.
+2, 1., 0., 0.
+3, 1., 1., 0.
+4, 0., 1., 0.
+5, 0., 0., 1.
+6, 1., 0., 1.
+7, 1., 1., 1.
+8, 0., 1., 1.
+*ELEMENT, TYPE=C3D8, ELSET=E1
+1, 1, 2, 3, 4, 5, 6, 7, 8
+*NSET, NSET=BOTTOM
+1, 2, 3, 4
+*NSET, NSET=TOP
+5, 6, 7, 8
+*MATERIAL, NAME=M1
+*ELASTIC
+1.0e6, 0.
+*SOLID SECTION, ELSET=E1, MATERIAL=M1
+*TIME POINTS, NAME=T1
+0.25, 0.7
+*BOUNDARY
+BOTTOM, 1, 3
+*STEP, NLGEOM
+*STATIC
+0.3, 1.
+*CLOAD
+TOP, 3, 0.25
+*NODE FILE, TIME POINTS=T1
+U
+*END STEP
