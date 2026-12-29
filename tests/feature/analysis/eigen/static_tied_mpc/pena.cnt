@@ -1,0 +1,37 @@
+!!
+!! STATICEIGEN with a tied contact and !EQUATION taken in by the penalty (MPCMETHOD=1).
+!!
+!! The model and the hand calculation are those of elim.cnt, 66.987298. The penalty must act in every solution of the
+!! eigen analysis, or the linear solver does not converge. It leaves a small gap, so the reference result is lower by
+!! 0.0005 %.
+!!
+!VERSION
+ 3
+!SOLUTION, TYPE=STATICEIGEN
+!CONTACT_ALGO, TYPE=SLAGRANGE
+!EIGEN
+ 1, 1.0E-10, 30
+!BOUNDARY, GRPID=1
+ BOTTOM, 1, 3, 0.0
+ UPPER, 2, 3, 0.0
+!CLOAD, GRPID=1
+ TOP, 1, 1.0E-6
+!CONTACT_PARAM, NAME=CPARAM1
+ 1.0e-2, 5.0e-3, 1.0e-2, 1.0e-4
+ 1.0e-2, 1.0e-2, 1.0, -1.0e-8
+!CONTACT, INTERACTION=TIED, CONTACTPARAM=CPARAM1, GRPID=1
+ CP1
+!STEP, SUBSTEPS=1, CONVERG=1.0E-8
+ BOUNDARY, 1
+ LOAD, 1
+ CONTACT, 1
+!MATERIAL, NAME=M1
+!ELASTIC, INFINITESIMAL
+ 1000.0, 0.0
+!DENSITY
+ 2.0
+!SOLVER, METHOD=CG, PRECOND=1, ITERLOG=NO, TIMELOG=NO, MPCMETHOD=1
+ 10000, 1
+ 1.0e-9, 1.0, 0.0
+!WRITE, RESULT, FREQUENCY=9999
+!END

@@ -1,0 +1,21 @@
+# Free vibration of the cantilever of eigen/cantilever_modes in two parts joined by a tied contact
+#   L = 10, b = h = 1 (A = 1, I = 1/12), E = 4000, nu = 0.3, rho = 8.01e-10
+#   clamped at x = 0
+#   The beam is cut at x = 5. The section has 2 x 2 elements on the clamped side and 3 x 3 on
+#   the free side, so that the nodes of the two sides do not meet at the cut.
+#   The eigen analysis follows a static analysis with a force on the tip that is too small to
+#   change the stiffness.
+#
+# Euler-Bernoulli beam theory (lambda = omega^2)
+#   lambda_n = (beta_n L)^4 E I / (rho A L^4),  beta_1 L = 1.87510
+#   lambda_1 = 5.1446e8  (f_1 = 3610 Hz)
+# The first two modes bend in y and in z with this same value.
+#
+# Both modes are compared within 2 %, as in eigen/cantilever_modes.
+#   Shear and rotary inertia, which the theory neglects, lower lambda_1 by about 1.6 %.
+#   The clamped section, which cannot contract, raises it by about 1 %, and the coarse mesh by
+#   about 0.4 %.
+#
+# variant  step  item        at      reference  tolerance
+*          1     EIGENVALUE  global  5.1446e8   2%
+*          2     EIGENVALUE  global  5.1446e8   2%

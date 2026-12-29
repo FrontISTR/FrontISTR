@@ -1,0 +1,35 @@
+!!
+!! STATICEIGEN with a tied contact, whose linear solver does not converge in the eigen analysis.
+!!
+!! The model is that of slag.cnt. Without a load, the static analysis ends at the solution 0 also with 1 iteration of the
+!! solver, which is too few for the eigen analysis. It must stop with the status of a solver that does not converge, not
+!! go on to wrong eigenvalues. The residual in the message is not compared, since it differs with MPI and OpenMP.
+!!
+!VERSION
+ 3
+!SOLUTION, TYPE=STATICEIGEN
+!CONTACT_ALGO, TYPE=SLAGRANGE
+!EIGEN
+ 2, 1.0E-10, 30
+!BOUNDARY, GRPID=1
+ BOTTOM, 1, 3, 0.0
+ SLAVE, 2, 3, 0.0
+ TOP, 2, 3, 0.0
+!CONTACT_PARAM, NAME=CPARAM1
+ 1.0e-2, 5.0e-3, 1.0e-2, 1.0e-4
+ 1.0e-2, 1.0e-2, 1.0, -1.0e-8
+!CONTACT, INTERACTION=TIED, CONTACTPARAM=CPARAM1, GRPID=1
+ CP1
+!STEP, SUBSTEPS=1, CONVERG=1.0E-8
+ BOUNDARY, 1
+ CONTACT, 1
+!MATERIAL, NAME=M1
+!ELASTIC, INFINITESIMAL
+ 1000.0, 0.0
+!DENSITY
+ 2.0
+!SOLVER, METHOD=CG, PRECOND=1, ITERLOG=NO, TIMELOG=NO
+ 1, 1
+ 1.0e-12, 1.0, 0.0
+!WRITE, RESULT, FREQUENCY=9999
+!END

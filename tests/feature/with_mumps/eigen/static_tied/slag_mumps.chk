@@ -1,0 +1,2 @@
+# the multipliers are not eliminated, as they would be for an iterative solver
+solve contact without elimination

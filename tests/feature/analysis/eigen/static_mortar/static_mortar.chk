@@ -1,0 +1,2 @@
+# the penalty per unit area of the mortar method, which would be 1.030E+06 at a node without MORTAR=YES
+Contact \[CP1\] set penalty: normal & tied +4\.120E\+06

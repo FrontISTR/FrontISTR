@@ -1,0 +1,45 @@
+!!
+!! STATICEIGEN with a tied contact after two steps of a finite deformation, in one run and through a restart after the
+!! first step (slag_steps_half.cnt and slag_steps_restart.cnt).
+!!
+!! The two cubes are those of slag.cnt with the elasticity of finite strains. Each step stretches both of them by 0.1
+!! along z, by the displacements 0.1 of the slave nodes and 0.2 of the top, and y is fixed at these nodes.
+!!
+!! Hand calculation, with which the reference result agrees in all these digits: with the stretch e = 0.2 at the end, the
+!! spring of the uniform shear is that of the undeformed cube and the second Piola-Kirchhoff stress along z.
+!!   k = E / 2 + E (e + e^2 / 2) = 500 + 220 = 720,  eigenvalue 1 = k (1 - cos(45 degrees)) = 210.883118
+!! With e = 0.1, that of the step 1 or of the step 2 without the restart file, it would be 177.200397.
+!!
+!VERSION
+ 3
+!SOLUTION, TYPE=STATICEIGEN
+!CONTACT_ALGO, TYPE=SLAGRANGE
+!EIGEN
+ 1, 1.0E-10, 30
+!BOUNDARY, GRPID=1
+ BOTTOM, 1, 3, 0.0
+ SLAVE, 2, 2, 0.0
+ SLAVE, 3, 3, 0.1
+ TOP, 2, 2, 0.0
+ TOP, 3, 3, 0.2
+!CONTACT_PARAM, NAME=CPARAM1
+ 1.0e-2, 5.0e-3, 1.0e-2, 1.0e-4
+ 1.0e-2, 1.0e-2, 1.0, -1.0e-8
+!CONTACT, INTERACTION=TIED, CONTACTPARAM=CPARAM1, GRPID=1
+ CP1
+!STEP, SUBSTEPS=2, CONVERG=1.0E-8
+ BOUNDARY, 1
+ CONTACT, 1
+!STEP, SUBSTEPS=2, CONVERG=1.0E-8
+ BOUNDARY, 1
+ CONTACT, 1
+!MATERIAL, NAME=M1
+!ELASTIC
+ 1000.0, 0.0
+!DENSITY
+ 2.0
+!SOLVER, METHOD=CG, PRECOND=1, ITERLOG=NO, TIMELOG=NO
+ 10000, 1
+ 1.0e-12, 1.0, 0.0
+!WRITE, RESULT, FREQUENCY=9999
+!END

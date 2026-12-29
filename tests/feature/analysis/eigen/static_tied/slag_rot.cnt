@@ -1,0 +1,45 @@
+!!
+!! STATICEIGEN with a tied contact of the Lagrange multipliers, whose slave nodes are fixed by ROT_CENTER of !BOUNDARY:
+!! the rotation 0 about the node 1 fixes their three displacements.
+!!
+!! The model is that of slag.cnt except for the slave nodes. As the contact fixes the interface of the lower cube too, only
+!! the top of the upper cube is free, in x.
+!!
+!! Hand calculation of the two lowest eigenvalues, with which the reference results agree in all these digits:
+!!   1. The uniform shear of the upper cube: k / 1 = E / 2 = 500
+!!   2. The second mode of slag.cnt with only the top: 5166.7/9 = 574.074074
+!! If the displacements of the slave nodes did not act through the contact, the interface could move, and the eigenvalue 1
+!! would be 80.7.
+!!
+!VERSION
+ 3
+!SOLUTION, TYPE=STATICEIGEN
+!CONTACT_ALGO, TYPE=SLAGRANGE
+!EIGEN
+ 2, 1.0E-10, 30
+!BOUNDARY, GRPID=1
+ BOTTOM, 1, 3, 0.0
+ TOP, 2, 3, 0.0
+!BOUNDARY, GRPID=1, ROT_CENTER=1
+ SLAVE, 3, 3, 0.0
+!CLOAD, GRPID=1
+ TOP, 1, 1.0E-6
+!CONTACT_PARAM, NAME=CPARAM1
+ 1.0e-2, 5.0e-3, 1.0e-2, 1.0e-4
+ 1.0e-2, 1.0e-2, 1.0, -1.0e-8
+!CONTACT, INTERACTION=TIED, CONTACTPARAM=CPARAM1, GRPID=1
+ CP1
+!STEP, SUBSTEPS=1, CONVERG=1.0E-8
+ BOUNDARY, 1
+ LOAD, 1
+ CONTACT, 1
+!MATERIAL, NAME=M1
+!ELASTIC, INFINITESIMAL
+ 1000.0, 0.0
+!DENSITY
+ 2.0
+!SOLVER, METHOD=CG, PRECOND=1, ITERLOG=NO, TIMELOG=NO
+ 10000, 1
+ 1.0e-12, 1.0, 0.0
+!WRITE, RESULT, FREQUENCY=9999
+!END

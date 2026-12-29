@@ -1,0 +1,42 @@
+!!
+!! STATICEIGEN of a model without constraints, with a tied contact of the Lagrange multipliers. The eigen analysis shifts
+!! the stiffness by the mass, and the rows of the interface nodes must have this shift only once with MPI too.
+!!
+!! The cubes are those of slag.cnt with E = 1 in place of 1000. The shift is 0.01 times the mass, so with a large E the
+!! iterative solver would not converge. There is no load, and the static analysis does not move the model.
+!!
+!! The modes 1 to 6 are those of the rigid body, whose eigenvalues are 0 but for the rounding. The mode 6, the largest of
+!! them, has a reference result. A reference value of 0 is compared by the difference, which must be less than 1e-4, not
+!! by the ratio.
+!!
+!! Hand calculation of the modes 7 and 10, the twist about z: each cube is a spring G (1/12 + 1/12) = 1/12 between the
+!! sections, whose polar moments of inertia are 1/2 at both ends and 1 at the interface.
+!!   mode 7   (1/12) / (1/2) = 1/6 = 0.166667, where the interface does not turn
+!!   mode 10  twice of it = 0.333333
+!! The modes 8 and 9, the bending in two directions, are (3 - sqrt(3)) / 6 = 0.211325, and the mode 11 is 0.348081. They
+!! are from the stiffness of the B-bar elements and the lumped masses of two cubes that share the interface nodes, made
+!! outside FrontISTR. The reference results agree with these values in all these digits.
+!!
+!VERSION
+ 3
+!SOLUTION, TYPE=STATICEIGEN
+!CONTACT_ALGO, TYPE=SLAGRANGE
+!EIGEN
+ 12, 1.0E-10, 60
+!CONTACT_PARAM, NAME=CPARAM1
+ 1.0e-2, 5.0e-3, 1.0e-2, 1.0e-4
+ 1.0e-2, 1.0e-2, 1.0, -1.0e-8
+!CONTACT, INTERACTION=TIED, CONTACTPARAM=CPARAM1, GRPID=1
+ CP1
+!STEP, SUBSTEPS=1, CONVERG=1.0E-8
+ CONTACT, 1
+!MATERIAL, NAME=M1
+!ELASTIC, INFINITESIMAL
+ 1.0, 0.0
+!DENSITY
+ 2.0
+!SOLVER, METHOD=CG, PRECOND=1, ITERLOG=NO, TIMELOG=NO
+ 10000, 1
+ 1.0e-12, 1.0, 0.0
+!WRITE, RESULT, FREQUENCY=9999
+!END

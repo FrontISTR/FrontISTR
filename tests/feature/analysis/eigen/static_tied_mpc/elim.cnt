@@ -1,0 +1,42 @@
+!!
+!! STATICEIGEN with a tied contact and !EQUATION taken in by the elimination (MPCMETHOD=3).
+!!
+!! Three unit cubes of one element each (E = 1000, nu = 0, rho = 2) are stacked along z, the lower two tied by the
+!! contact and the upper two by !EQUATION. The bottom is fixed, and only x is free above it.
+!!
+!! Hand calculation, with which the reference result agrees in all these digits: in the lowest mode each cube has a
+!! uniform shear, so the model is a chain of three springs k = E / 2 = 500 and the lumped masses 2 at the interfaces and
+!! 1 at the top.
+!!   eigenvalue 1 = k (1 - cos(30 degrees)) = 66.987298
+!! Without the contact or !EQUATION, the cubes above would be free in x.
+!!
+!VERSION
+ 3
+!SOLUTION, TYPE=STATICEIGEN
+!CONTACT_ALGO, TYPE=SLAGRANGE
+!EIGEN
+ 1, 1.0E-10, 30
+!BOUNDARY, GRPID=1
+ BOTTOM, 1, 3, 0.0
+ UPPER, 2, 3, 0.0
+!CLOAD, GRPID=1
+ TOP, 1, 1.0E-6
+!CONTACT_PARAM, NAME=CPARAM1
+ 1.0e-2, 5.0e-3, 1.0e-2, 1.0e-4
+ 1.0e-2, 1.0e-2, 1.0, -1.0e-8
+!CONTACT, INTERACTION=TIED, CONTACTPARAM=CPARAM1, GRPID=1
+ CP1
+!STEP, SUBSTEPS=1, CONVERG=1.0E-8
+ BOUNDARY, 1
+ LOAD, 1
+ CONTACT, 1
+!MATERIAL, NAME=M1
+!ELASTIC, INFINITESIMAL
+ 1000.0, 0.0
+!DENSITY
+ 2.0
+!SOLVER, METHOD=CG, PRECOND=1, ITERLOG=NO, TIMELOG=NO, MPCMETHOD=3
+ 10000, 1
+ 1.0e-12, 1.0, 0.0
+!WRITE, RESULT, FREQUENCY=9999
+!END

@@ -1,0 +1,49 @@
+!!
+!! STATICEIGEN with a contact that the static analysis closes in the step 1 and opens in the step 2, with MUMPS.
+!!
+!! Two unit cubes of one element each (E = 1000, nu = 0, rho = 2) are stacked along z. The bottom is fixed, and only z is
+!! free above it. The top is on springs of 25 at each node, 100 in all. The step 1 pushes the top down and closes the
+!! contact, and the step 2 pulls it up and opens the contact.
+!!
+!! Hand calculation, with which the reference result agrees in all these digits: with the contact open, the upper cube is
+!! a spring k = E = 1000 between the lumped masses 1 at its bottom and its top, and its top is on the spring K = 100.
+!!   eigenvalue 1 = k + K / 2 - sqrt(k^2 + (K / 2)^2) = 48.750780
+!! The lower cube alone gives k / 1 = 1000. With the contact closed, the lowest eigenvalue would be 341.1.
+!! The contact has the damping DAMP_ALPHA, which acts also on the open contact within DAMP_GACT. It is not a stiffness,
+!! and must not change the eigenvalue.
+!!
+!VERSION
+ 3
+!SOLUTION, TYPE=STATICEIGEN
+!CONTACT_ALGO, TYPE=SLAGRANGE
+!EIGEN
+ 1, 1.0E-10, 30
+!BOUNDARY, GRPID=1
+ NALL, 1, 2, 0.0
+ BOTTOM, 3, 3, 0.0
+!SPRING, GRPID=3
+ TOP, 3, 25.0
+!CLOAD, GRPID=1
+ TOP, 3, -1.0
+!CLOAD, GRPID=2
+ TOP, 3, 1.0
+!CONTACT, INTERACTION=SSLID, GRPID=1, DAMP_ALPHA=1.0, DAMP_GACT=0.1
+ CP1, 0.0, 1000.0
+!STEP, SUBSTEPS=1, CONVERG=1.0E-8
+ BOUNDARY, 1
+ LOAD, 1
+ LOAD, 3
+ CONTACT, 1
+!STEP, SUBSTEPS=1, CONVERG=1.0E-8
+ BOUNDARY, 1
+ LOAD, 2
+ LOAD, 3
+ CONTACT, 1
+!MATERIAL, NAME=M1
+!ELASTIC, INFINITESIMAL
+ 1000.0, 0.0
+!DENSITY
+ 2.0
+!SOLVER, METHOD=MUMPS, ITERLOG=NO, TIMELOG=NO
+!WRITE, RESULT, FREQUENCY=9999
+!END
