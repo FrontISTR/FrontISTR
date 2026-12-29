@@ -50,11 +50,11 @@ contains
 
     fstrSOLID%dunode = 0.0d0
     call fstr_CreateMatrix_and_DampingForce(hecMESH, hecMAT, fstrSOLID, 0.0d0, 0.0d0)
-    call fstr_AddSPRING(1, hecMESH, hecMAT, fstrSOLID)
+    call fstr_AddSPRING(cstep, hecMESH, hecMAT, fstrSOLID)
     if( is_contact ) call fstr_add_eigen_contact(cstep, hecMESH, hecMAT, fstrSOLID, fstrPARAM)
 
     call hecmw_ebc_init(hecMAT, hecEBC)
-    call fstr_AddBC(1,  hecMESH, hecMAT, fstrSOLID, fstrPARAM, 2, hecEBC)
+    call fstr_AddBC(cstep, hecMESH, hecMAT, fstrSOLID, fstrPARAM, 2, hecEBC)
     if( .not. is_contact ) then  ! otherwise done in solve_LINEQ_contact
       call hecmw_mpc_mat_ass(hecMESH, hecMAT, hecMESHmpc, hecMATmpc)
       call hecmw_mpc_trans_rhs(hecMESH, hecMAT, hecMATmpc)
