@@ -9,7 +9,7 @@
 **   bar C: no stress and no displacement
 ** ZERO of *EXPANSION, the reference temperature of the coefficient, does not change the thermal strain
 ** of a coefficient independent of the temperature. The data line of *EXPANSION of MB has a temperature.
-** OP=NEW of *TEMPERATURE, which does not change the conditions of a single step, is skipped with a warning.
+** OP=NEW of *TEMPERATURE has no effect in the first step, which has no temperatures of an earlier step.
 *HEADING
 three bars of 2 C3D8 elements, heated in a static step
 *NODE, NSET=NALL

@@ -1,0 +1,68 @@
+**
+** *TEMPERATURE in two steps. Bar 2 is heated in step 1 and again in step 2, and bar 1 only in step 1, so that it keeps
+** its temperature in step 2.
+**
+** Each bar is a unit cube of one element, free to expand. Each step has two equal increments, which need NLGEOM. The
+** temperature changes linearly over the step from that at the end of the step before.
+**
+** Hand calculation: the elongation is a (T - 20) with a = 1e-8 and the initial temperature 20. In 1e-6, at the times
+** 0.5, 1, 1.5 and 2:
+**   bar 1 (x = 0)  120 at the end of the step 1, and not given in the step 2      0.5  1  1  1
+**   bar 2 (x = 3)  120 at the end of the step 1, and 320 at the end of the step 2  0.5  1  2  3
+** The reference results differ from them by less than 1e-11, which is the effect of the finite strains.
+** The bars have no stress. With E = 1 its rounding errors are far below the 1e-8 under which it is compared as 0.
+**
+*NODE, NSET=NALL
+1, 0., 0., 0.
+2, 1., 0., 0.
+3, 1., 1., 0.
+4, 0., 1., 0.
+5, 0., 0., 1.
+6, 1., 0., 1.
+7, 1., 1., 1.
+8, 0., 1., 1.
+11, 3., 0., 0.
+12, 4., 0., 0.
+13, 4., 1., 0.
+14, 3., 1., 0.
+15, 3., 0., 1.
+16, 4., 0., 1.
+17, 4., 1., 1.
+18, 3., 1., 1.
+*ELEMENT, TYPE=C3D8, ELSET=E1
+1, 1, 2, 3, 4, 5, 6, 7, 8
+*ELEMENT, TYPE=C3D8, ELSET=E2
+2, 11, 12, 13, 14, 15, 16, 17, 18
+*NSET, NSET=BAR2
+11, 12, 13, 14, 15, 16, 17, 18
+*NSET, NSET=X0
+1, 4, 5, 8, 11, 14, 15, 18
+*NSET, NSET=Y0
+1, 2, 5, 6, 11, 12, 15, 16
+*NSET, NSET=Z0
+1, 2, 3, 4, 11, 12, 13, 14
+*MATERIAL, NAME=M1
+*ELASTIC
+1., 0.3
+*EXPANSION
+1.0e-8
+*SOLID SECTION, ELSET=E1, MATERIAL=M1
+*SOLID SECTION, ELSET=E2, MATERIAL=M1
+*INITIAL CONDITIONS, TYPE=TEMPERATURE
+NALL, 20.
+*BOUNDARY
+X0, 1
+Y0, 2
+Z0, 3
+*STEP, NLGEOM
+*STATIC, DIRECT
+0.5, 1.
+*TEMPERATURE
+NALL, 120.
+*END STEP
+*STEP
+*STATIC, DIRECT
+0.5, 1.
+*TEMPERATURE
+BAR2, 320.
+*END STEP

@@ -173,6 +173,14 @@ contains
     ! A dynamic analysis stops at any temperatures given, with or without a thermal expansion (dynamic_mat_ass_load)
     if( P%PARAM%solution_type == kstDYNAMIC .and. P%SOLID%TEMP_ngrp_tot > 0 ) &
       call fstr_setup_util_err_stop( '### Error: *TEMPERATURE : the temperatures are not supported yet with *DYNAMIC' )
+    ! A static analysis without NLGEOM does not iterate, so that a difference between the thermal load and the thermal
+    ! strains of the stresses stays in the displacements of more than one step. The load is made at the deformed shape,
+    ! without the change of the elastic constants (#1080), and it is not that of the strains in the elements in 2D
+    ! (#1046, #982), in some formulations of the hexahedra (#1219) and in the beams with solid elements (#1223).
+    ! Remove this check when they are fixed.
+    if( is_static .and. .not. P%PARAM%nlgeom .and. counts%steps > 1 .and. P%SOLID%TEMP_ngrp_tot > 0 ) &
+      call fstr_setup_util_err_stop( '### Error: *TEMPERATURE : in a static analysis of more than one step without '// &
+      'NLGEOM is not supported yet' )
     if( P%PARAM%solution_type == kstHEAT ) call fstr_setup_inp_heat( P, fstr_card_total( T, total, 'STEP' ) )
     if( P%DYN%idx_resp == 2 ) call fstr_setup_inp_freq_response( P )
     call fstr_setup_inp_groups( P, counts%steps )
@@ -540,7 +548,7 @@ contains
               supported = param == 'AMPLITUDE' .or. param == 'OP'
             case( '*TEMPERATURE' )
               supported = param == 'AMPLITUDE' .or. param == 'USER' .or. param == 'SUBMODEL' .or. param == 'FILE' &
-                .or. param == 'INPUT'
+                .or. param == 'INPUT' .or. param == 'OP'
             case( '*INITIAL CONDITIONS' )
               supported = param == 'TYPE' .or. param == 'INPUT'
             case( '*ELASTIC' )
@@ -767,9 +775,9 @@ contains
     call fstr_setup_inp_err_stop( ctrl, what//' with more than one step is not supported yet' )
   end subroutine fstr_setup_inp_steps_err_stop
 
-  !> OP=NEW of a *BOUNDARY, a *CLOAD, or a *DLOAD or *DSLOAD in a step is used only on the first card of header_name
-  !> in the step, as in the inp format, where header_name is '*DLOAD or *DSLOAD' for the last two. The card is not the
-  !> first if the groups grpid(1:n) of the conditions read so far have the step.
+  !> OP=NEW of a *BOUNDARY, a *CLOAD, a *TEMPERATURE, or a *DLOAD or *DSLOAD in a step is used only on the first card
+  !> of header_name in the step, as in the inp format, where header_name is '*DLOAD or *DSLOAD' for the last two. The
+  !> card is not the first if the groups grpid(1:n) of the conditions read so far have the step.
   subroutine fstr_setup_inp_first_op( ctrl, P, header_name, grpid, n, step, op )
     implicit none
     integer(kind=kint) :: ctrl
@@ -793,13 +801,10 @@ contains
   !> as NLSTATIC of !SOLUTION, and stays in the later steps as in the inp format. Since a FrontISTR analysis is
   !> geometrically nonlinear in all the steps or in none, NLGEOM given first in a later step stops after the cards
   !> are read, unless *HYPERELASTIC of a section makes all the steps so (fstr_setup_inp).
-  !> AMPLITUDE= of a condition stops with more than one step, since FrontISTR takes the amplitude again in each step
-  !> a condition is active, while the inp format keeps the value at the end of the step in the later steps.
   !> *FREQUENCY in the first step stops with more than one step, since an eigen analysis takes the default step, except
   !> before *STEADY STATE DYNAMICS, whose frequency response analysis takes it too. *FREQUENCY after the static steps
-  !> must be in the last step, and PERTURBATION of its *STEP is kept for it. *TEMPERATURE stops with more than one step,
-  !> since the temperatures are not read in the later steps yet, and so does *DYNAMIC, since *BOUNDARY is not carried over
-  !> the steps of a dynamic analysis yet.
+  !> must be in the last step, and PERTURBATION of its *STEP is kept for it. *DYNAMIC stops with more than one step,
+  !> since *BOUNDARY is not carried over the steps of a dynamic analysis yet.
   subroutine fstr_setup_inp_STEP( ctrl, P )
     implicit none
     integer(kind=kint) :: ctrl
@@ -814,18 +819,6 @@ contains
       return
     endif
     if( P%STATE%step > 1 ) then
-      if( P%SOLID%BOUNDARY_ngrp_tot > 0 ) then
-        if( any( P%SOLID%BOUNDARY_ngrp_amp(1:P%SOLID%BOUNDARY_ngrp_tot) > 0 ) ) &
-          call fstr_setup_inp_steps_err_stop( ctrl, 'AMPLITUDE= of a condition' )
-      endif
-      if( P%SOLID%CLOAD_ngrp_tot > 0 ) then
-        if( any( P%SOLID%CLOAD_ngrp_amp(1:P%SOLID%CLOAD_ngrp_tot) > 0 ) ) &
-          call fstr_setup_inp_steps_err_stop( ctrl, 'AMPLITUDE= of a condition' )
-      endif
-      if( P%SOLID%DLOAD_ngrp_tot > 0 ) then
-        if( any( P%SOLID%DLOAD_ngrp_amp(1:P%SOLID%DLOAD_ngrp_tot) > 0 ) ) &
-          call fstr_setup_inp_steps_err_stop( ctrl, 'AMPLITUDE= of a condition' )
-      endif
       if( P%STATE%eigen_step > 0 .and. P%STATE%step > P%STATE%eigen_step ) &
         call fstr_setup_inp_err_stop( ctrl, 'a step after the one of *FREQUENCY is not supported yet' )
       if( P%STATE%freq_response .and. P%STATE%step > 2 ) call fstr_setup_inp_err_stop( ctrl, &
@@ -833,7 +826,6 @@ contains
       if( P%PARAM%solution_type == kstEIGEN .and. .not. P%STATE%freq_response ) &
         call fstr_setup_inp_steps_err_stop( ctrl, '*FREQUENCY' )
       if( P%PARAM%solution_type == kstDYNAMIC ) call fstr_setup_inp_steps_err_stop( ctrl, '*DYNAMIC' )
-      if( P%SOLID%TEMP_ngrp_tot > 0 ) call fstr_setup_inp_steps_err_stop( ctrl, '*TEMPERATURE' )
     endif
 
     is_perturbation = 0
@@ -993,7 +985,11 @@ contains
       call fstr_setup_inp_err_stop( ctrl, '*CLOAD with OP=NEW in the step is not supported yet' )
     if( P%STATE%dload_new == P%STATE%step ) &
       call fstr_setup_inp_err_stop( ctrl, '*DLOAD or *DSLOAD with OP=NEW in the step is not supported yet' )
-    if( P%SOLID%TEMP_ngrp_tot > 0 ) call fstr_setup_inp_err_stop( ctrl, '*TEMPERATURE in the step is not supported yet' )
+    n = P%SOLID%TEMP_ngrp_tot
+    if( n > 0 ) then
+      if( any( P%SOLID%TEMP_ngrp_GRPID(1:n) == P%STATE%step ) ) &
+        call fstr_setup_inp_err_stop( ctrl, '*TEMPERATURE in the step is not supported yet' )
+    endif
   end subroutine fstr_setup_inp_VISCO
 
   !> Read in *VISCO after fstr_setup_prepare and store its time increments in the step as those of *STATIC
@@ -2042,7 +2038,9 @@ contains
     amp = ' '
     rcode = fstr_ctrl_get_param_ex( ctrl, 'AMPLITUDE ', '# ', 0, 'S', amp )
     if( rcode /= 0 ) call fstr_ctrl_err_stop
-    if( amp /= ' ' .and. P%STATE%step > 1 ) call fstr_setup_inp_steps_err_stop( ctrl, 'AMPLITUDE= of a condition' )
+    ! fstr_AddBC adds the increments of the amplitude, which do not start from the displacement of the earlier steps
+    if( amp /= ' ' .and. P%STATE%step > 1 ) &
+      call fstr_setup_inp_err_stop( ctrl, 'AMPLITUDE= in a step after the first one is not supported yet' )
     op = 1
     rcode = fstr_ctrl_get_param_ex( ctrl, 'OP ', 'MOD,NEW ', 0, 'P', op )
     if( rcode /= 0 ) call fstr_ctrl_err_stop
@@ -2126,7 +2124,7 @@ contains
   !> steps. The loads of a step replace those of the earlier steps at their nodes and dof, and OP=NEW of the first
   !> *CLOAD in the step replaces all of them, at the end of the step (fstr_setup_inp_replace_cload): they decrease
   !> linearly to zero in the step, which P%STATE%cload_end keeps. The loads given at the same nodes and dof in a step
-  !> are summed.
+  !> are summed. An amplitude is that of the step the load is given in (fstr_setup_inp_total_amplitudes).
   subroutine fstr_setup_inp_CLOAD( ctrl, P )
     implicit none
     integer(kind=kint) :: ctrl
@@ -2141,12 +2139,10 @@ contains
     amp = ' '
     rcode = fstr_ctrl_get_param_ex( ctrl, 'AMPLITUDE ', '# ', 0, 'S', amp )
     if( rcode /= 0 ) call fstr_ctrl_err_stop
-    if( amp /= ' ' .and. P%STATE%step > 1 ) call fstr_setup_inp_steps_err_stop( ctrl, 'AMPLITUDE= of a condition' )
-    if( amp == ' ' .and. P%STATE%step > 0 .and. P%STATE%visco == P%STATE%step ) &
-      call fstr_setup_inp_err_stop( ctrl, 'without AMPLITUDE= in a step of *VISCO is not supported yet' )
     op = 1
     rcode = fstr_ctrl_get_param_ex( ctrl, 'OP ', 'MOD,NEW ', 0, 'P', op )
     if( rcode /= 0 ) call fstr_ctrl_err_stop
+    call fstr_setup_inp_check_visco_load( ctrl, P, amp, op )
     rotc_name = ' '
 
     n = fstr_ctrl_get_data_line_n( ctrl )
@@ -2174,6 +2170,21 @@ contains
     call hecmw_expand_integer_array( P%STATE%cload_end, old_size, P%SOLID%CLOAD_ngrp_tot )
   end subroutine fstr_setup_inp_CLOAD
 
+  !> Stops at the load at the current header of ctrl in a step of *VISCO if it has no amplitude or removes the earlier
+  !> loads, since TYPE=VISCO of !STEP would change them linearly over the step, not at its start (fstr_setup_inp_VISCO)
+  subroutine fstr_setup_inp_check_visco_load( ctrl, P, amp, op )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+    character(len=HECMW_NAME_LEN), intent(in) :: amp
+    integer(kind=kint), intent(in) :: op
+
+    if( P%STATE%step == 0 .or. P%STATE%visco /= P%STATE%step ) return
+    if( amp == ' ' ) call fstr_setup_inp_err_stop( ctrl, 'without AMPLITUDE= in a step of *VISCO is not supported yet' )
+    if( op == 2 .and. P%STATE%step > 1 ) &
+      call fstr_setup_inp_err_stop( ctrl, 'OP=NEW in a step of *VISCO after the first step is not supported yet' )
+  end subroutine fstr_setup_inp_check_visco_load
+
   !-----------------------------------------------------------------------------!
   !> Read in *DLOAD                                                             !
   !-----------------------------------------------------------------------------!
@@ -2196,7 +2207,6 @@ contains
     amp = ' '
     rcode = fstr_ctrl_get_param_ex( ctrl, 'AMPLITUDE ', '# ', 0, 'S', amp )
     if( rcode /= 0 ) call fstr_ctrl_err_stop
-    if( amp /= ' ' .and. P%STATE%step > 1 ) call fstr_setup_inp_steps_err_stop( ctrl, 'AMPLITUDE= of a condition' )
     op = 1
     rcode = fstr_ctrl_get_param_ex( ctrl, 'OP ', 'MOD,NEW ', 0, 'P', op )
     if( rcode /= 0 ) call fstr_ctrl_err_stop
@@ -2260,7 +2270,6 @@ contains
     amp = ' '
     rcode = fstr_ctrl_get_param_ex( ctrl, 'AMPLITUDE ', '# ', 0, 'S', amp )
     if( rcode /= 0 ) call fstr_ctrl_err_stop
-    if( amp /= ' ' .and. P%STATE%step > 1 ) call fstr_setup_inp_steps_err_stop( ctrl, 'AMPLITUDE= of a condition' )
     op = 1
     rcode = fstr_ctrl_get_param_ex( ctrl, 'OP ', 'MOD,NEW ', 0, 'P', op )
     if( rcode /= 0 ) call fstr_ctrl_err_stop
@@ -2299,8 +2308,7 @@ contains
     integer(kind=kint) :: op, step, follow, old_size
 
     if( P%STATE%step > 0 .and. P%STATE%step == P%STATE%eigen_step ) return  ! warned in fstr_setup_inp_check_analysis
-    if( amp == ' ' .and. P%STATE%step > 0 .and. P%STATE%visco == P%STATE%step ) &
-      call fstr_setup_inp_err_stop( ctrl, 'without AMPLITUDE= in a step of *VISCO is not supported yet' )
+    call fstr_setup_inp_check_visco_load( ctrl, P, amp, op_given )
     op = op_given
     step = max( P%STATE%step, 1 )
     follow = P%SOLID%DLOAD_follow  ! set after the cards are read (fstr_setup_inp)
@@ -2464,20 +2472,21 @@ contains
   !> Read in *TEMPERATURE                                                       !
   !-----------------------------------------------------------------------------!
   !> A data line is a node or a node set and its temperature at the end of the step. The temperature gradients of
-  !> shells and beams after it are not read. The nodes not given keep their initial temperature.
-  !> An analysis of more than one step stops (fstr_setup_inp_STEP).
+  !> shells and beams after it are not read. The nodes not given in a step keep the temperature at the end of the step
+  !> before, or their initial temperature. OP=NEW, which takes the temperatures of the earlier steps back to the initial
+  !> ones, stops, since process_thermal_loads keeps the temperature of a node without an active !TEMPERATURE.
+  !> A static analysis of more than one step stops without NLGEOM (fstr_setup_inp).
   subroutine fstr_setup_inp_TEMPERATURE( ctrl, P )
     implicit none
     integer(kind=kint) :: ctrl
     type(fstr_param_pack) :: P
 
-    integer(kind=kint) :: rcode, n, i, is_given
+    integer(kind=kint) :: rcode, n, i, is_given, step, op
     character(len=HECMW_NAME_LEN) :: data_fmt
     character(len=HECMW_NAME_LEN), allocatable :: grp_names(:)
     real(kind=kreal), allocatable :: vals(:)
     character(len=9), parameter :: params(5) = [ 'AMPLITUDE', 'USER     ', 'SUBMODEL ', 'FILE     ', 'INPUT    ' ]
 
-    if( P%STATE%step > 1 ) call fstr_setup_inp_steps_err_stop( ctrl, '*TEMPERATURE' )
     if( P%STATE%step > 0 .and. P%STATE%visco == P%STATE%step ) &
       call fstr_setup_inp_err_stop( ctrl, 'in a step of *VISCO is not supported yet' )
     do i = 1, size(params)
@@ -2485,6 +2494,14 @@ contains
       rcode = fstr_ctrl_get_param_ex( ctrl, params(i)//' ', '# ', 0, 'E', is_given )
       if( is_given /= 0 ) call fstr_setup_inp_err_stop( ctrl, trim(params(i))//' is not supported yet' )
     end do
+    op = 1
+    rcode = fstr_ctrl_get_param_ex( ctrl, 'OP ', 'MOD,NEW ', 0, 'P', op )
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
+    step = max( P%STATE%step, 1 )
+    if( op == 2 .and. P%SOLID%TEMP_ngrp_tot > 0 ) then
+      call fstr_setup_inp_first_op( ctrl, P, '*TEMPERATURE', P%SOLID%TEMP_ngrp_GRPID, P%SOLID%TEMP_ngrp_tot, step, op )
+      if( op == 2 ) call fstr_setup_inp_err_stop( ctrl, 'OP=NEW in a step after the first step is not supported yet' )
+    endif
 
     n = fstr_ctrl_get_data_line_n( ctrl )
     allocate( grp_names(n), vals(n) )
@@ -2494,7 +2511,7 @@ contains
       if( rcode /= 0 ) call fstr_ctrl_err_stop
     endif
 
-    call fstr_solid_append_temperature( P%MESH, P%SOLID, '*TEMPERATURE', 1, n, grp_names, vals )
+    call fstr_solid_append_temperature( P%MESH, P%SOLID, '*TEMPERATURE', step, n, grp_names, vals )
   end subroutine fstr_setup_inp_TEMPERATURE
 
   !-----------------------------------------------------------------------------!
@@ -3016,16 +3033,24 @@ contains
     if( rcode /= 0 ) call fstr_setup_inp_err_stop( ctrl, 'the data lines are not stored' )
   end subroutine fstr_setup_inp_ELASTIC
 
-  !> Read in *DENSITY, whose first line hecmw1 reads into the material of the mesh. A table of temperatures stops
-  !> with the temperatures given, since the density of the first line is used at any temperature.
+  !> Read in *DENSITY, whose first line hecmw1 reads into the material of the mesh. A table of temperatures of different
+  !> densities stops with the temperatures given, since the density of the first line is used at any temperature.
   subroutine fstr_setup_inp_DENSITY( ctrl, P )
     implicit none
     integer(kind=kint) :: ctrl
     type(fstr_param_pack) :: P
 
+    integer(kind=kint) :: rcode, n
+    real(kind=kreal), allocatable :: rho(:), t(:)
+
     if( P%STATE%cid <= 0 ) return
-    if( fstr_ctrl_get_data_line_n( ctrl ) > 1 .and. &
-        ( P%MESH%hecmw_flag_initcon == 1 .or. P%SOLID%TEMP_ngrp_tot > 0 ) ) &
+    n = fstr_ctrl_get_data_line_n( ctrl )
+    if( n < 2 .or. ( P%MESH%hecmw_flag_initcon /= 1 .and. P%SOLID%TEMP_ngrp_tot == 0 ) ) return
+    allocate( rho(n), t(n) )
+    t(:) = 0.d0
+    rcode = fstr_ctrl_get_data_array_ex( ctrl, 'Rr ', rho, t )
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
+    if( any( abs( rho(:) - rho(1) ) > 0.0d0 ) ) &
       call fstr_setup_inp_err_stop( ctrl, 'a table of temperatures with the temperatures given is not supported yet' )
   end subroutine fstr_setup_inp_DENSITY
 
@@ -4127,26 +4152,124 @@ contains
   end function fstr_setup_inp_group_id
 
   !> The group (GRPID) of a load starting in the step first and removed in the step last, or active to the end if last
-  !> is 0, of nstep steps. The group of a load not removed is the step first.
+  !> is 0, of nstep steps. The group of a load not removed is the step first. The last of a load replaced at the start
+  !> of a step is minus the step, which is put after the nstep steps.
   integer(kind=kint) function fstr_setup_inp_load_group_id( first, last, nstep )
     implicit none
     integer(kind=kint), intent(in) :: first, last, nstep
 
     fstr_setup_inp_load_group_id = last*nstep + first
+    if( last < 0 ) fstr_setup_inp_load_group_id = (nstep - last)*nstep + first
   end function fstr_setup_inp_load_group_id
+
+  !> Replaces the amplitudes of the conditions of an inp file of more than one step by those of the total time: an
+  !> amplitude is taken in the step the condition is given in, its value at the end of the step is kept in the later
+  !> steps, and it decreases linearly to zero in the step the load is removed in, as in the inp format. FrontISTR would
+  !> take an amplitude of the step time from its start again in every step in which the condition is active, without
+  !> the decrease of LoadRemoved. An amplitude of *BOUNDARY is of the first step (fstr_setup_inp_BOUNDARY), also if
+  !> fstr_setup_inp_replace_boundary makes the entry start in a later step.
+  subroutine fstr_setup_inp_total_amplitudes( P )
+    implicit none
+    type(fstr_param_pack) :: P
+
+    integer(kind=kint) :: nstep, k, e, last, n_made
+    integer(kind=kint), allocatable :: made(:,:)
+    real(kind=kreal), allocatable :: start(:)
+
+    nstep = size(P%SOLID%step_ctrl)
+    if( nstep < 2 ) return
+    allocate( start(nstep+1) )
+    start(1) = 0.0d0
+    do k = 1, nstep
+      start(k+1) = start(k) + P%SOLID%step_ctrl(k)%elapsetime
+    enddo
+    allocate( made(4, P%SOLID%BOUNDARY_ngrp_tot + P%SOLID%CLOAD_ngrp_tot + P%SOLID%DLOAD_ngrp_tot) )
+    n_made = 0
+    do e = 1, P%SOLID%BOUNDARY_ngrp_tot
+      call fstr_setup_inp_total_amplitude( P%MESH%amp, start, 1, 0, made, n_made, P%SOLID%BOUNDARY_ngrp_amp(e) )
+    enddo
+    do e = 1, P%SOLID%CLOAD_ngrp_tot
+      k = P%SOLID%CLOAD_ngrp_GRPID(e)
+      last = (k-1)/nstep
+      if( last > nstep ) last = 0  ! not active from the step that replaces it
+      call fstr_setup_inp_total_amplitude( P%MESH%amp, start, mod(k-1, nstep) + 1, last, made, n_made, &
+        P%SOLID%CLOAD_ngrp_amp(e) )
+    enddo
+    do e = 1, P%SOLID%DLOAD_ngrp_tot
+      k = P%SOLID%DLOAD_ngrp_GRPID(e)
+      last = (k-1)/nstep
+      if( last > nstep ) last = 0
+      call fstr_setup_inp_total_amplitude( P%MESH%amp, start, mod(k-1, nstep) + 1, last, made, n_made, &
+        P%SOLID%DLOAD_ngrp_amp(e) )
+    enddo
+  end subroutine fstr_setup_inp_total_amplitudes
+
+  !> Sets iamp, an amplitude of the step time in the step first, to that of the total time removed in the step last (0
+  !> if it is not removed). start(k) is the start of the step k. The amplitudes made so far are made(:,1:n_made), of
+  !> the amplitude of the step time, first, last and the amplitude of the total time.
+  subroutine fstr_setup_inp_total_amplitude( amp, start, first, last, made, n_made, iamp )
+    implicit none
+    type(hecmwST_amplitude), intent(inout) :: amp
+    real(kind=kreal), intent(in) :: start(:)
+    integer(kind=kint), intent(in) :: first, last
+    integer(kind=kint), intent(inout) :: made(:,:), n_made, iamp
+
+    integer(kind=kint) :: i, i0, n, type_val
+    real(kind=kreal) :: etime, val_end
+    real(kind=kreal), allocatable :: table(:), val(:)
+    character(len=HECMW_NAME_LEN) :: name
+
+    if( iamp <= 0 ) return
+    do i = n_made, 1, -1
+      if( made(1,i) /= iamp .or. made(2,i) /= first .or. made(3,i) /= last ) cycle
+      iamp = made(4,i)
+      return
+    enddo
+
+    etime = start(first+1) - start(first)
+    i0 = amp%amp_index(iamp-1)
+    allocate( table(amp%amp_index(iamp)-i0+3), val(amp%amp_index(iamp)-i0+3) )
+    n = 0
+    do i = i0 + 1, amp%amp_index(iamp)
+      if( amp%amp_table(i) >= etime ) exit
+      n = n + 1
+      table(n) = start(first) + amp%amp_table(i)
+      val(n) = amp%amp_val(i)
+    enddo
+    val_end = 1.0d0
+    call hecmw_get_amplitude_value( amp, iamp, etime, val_end )
+    n = n + 1
+    table(n) = start(first+1)
+    val(n) = val_end
+    if( last > 0 ) then
+      table(n+1:n+2) = start(last:last+1)
+      val(n+1) = val_end
+      val(n+2) = 0.0d0
+      n = n + 2
+    endif
+
+    write( name, '(3(a,i0))' ) 'FSTR_INP_AMP_', iamp, '_', first, '_', last
+    type_val = amp%amp_type_value(iamp)  ! the array is allocated again in append_new_amplitude
+    call append_new_amplitude( amp, name, HECMW_AMP_TYPEDEF_TABULAR, HECMW_AMP_TYPETIME_TOTAL, type_val, n, val, table )
+    n_made = n_made + 1
+    made(:,n_made) = [ iamp, first, last, amp%n_amp ]
+    iamp = amp%n_amp
+  end subroutine fstr_setup_inp_total_amplitude
 
   !> Makes each step of the inp file take the conditions active in it: the !BOUNDARY, !VELOCITY and !ACCELERATION
   !> entries by the steps in their groups (fstr_setup_inp_groups), the loads not removed of the step and the earlier
   !> steps, and the loads removed in the step or a later step of the step and the earlier steps. The loads removed in
-  !> the step are also its LoadRemoved, which decrease linearly to zero in it.
+  !> the step are also its LoadRemoved, which decrease linearly to zero in it. The loads replaced at the start of a
+  !> step are not of the step.
   subroutine fstr_setup_inp_steps( P )
     implicit none
     type(fstr_param_pack) :: P
 
-    integer(kind=kint) :: nstep, k, e, g, n, i, nb, nv, na, nr, m
+    integer(kind=kint) :: nstep, k, e, g, n, i, nb, nv, na, nr, m, last
     integer(kind=kint), allocatable :: groups(:), grpid(:), removed(:), active(:)
 
     if( .not. associated(P%SOLID%step_ctrl) ) return
+    call fstr_setup_inp_total_amplitudes( P )
     nstep = size(P%SOLID%step_ctrl)
     nb = P%SOLID%BOUNDARY_ngrp_tot
     nv = P%SOLID%VELOCITY_ngrp_tot
@@ -4191,10 +4314,11 @@ contains
         m = 0
         do i = 1, nr
           g = removed(i)
-          if( mod(g-1, nstep) + 1 > k .or. (g-1)/nstep < k ) cycle
+          last = (g-1)/nstep
+          if( mod(g-1, nstep) + 1 > k .or. last < k .or. ( last > nstep .and. last - nstep <= k ) ) cycle
           n = n + 1
           active(n) = g
-          if( (g-1)/nstep == k ) m = m + 1
+          if( last == k ) m = m + 1
         enddo
         allocate( P%SOLID%step_ctrl(k)%Load(k + n) )
         do i = 1, k
@@ -4260,27 +4384,42 @@ contains
 
   !> Stops at a displacement of the step that is not 0 at the start of an implicit *DYNAMIC. The implicit integration
   !> adds the increments of the displacements from the start (DYNAMIC_MAT_ASS_BC), which lack the value at the start.
+  !> So does a static analysis for a displacement with an amplitude: fstr_AddBC multiplies the displacement by the
+  !> increments of the amplitude, which also takes the values of VALUE=ABSOLUTE as factors.
   !> The last of the active entries at a node and a dof is the one that the solver takes.
   subroutine fstr_setup_inp_check_displacements( P )
     implicit none
     type(fstr_param_pack) :: P
 
-    integer(kind=kint) :: e, i, j, dof
+    integer(kind=kint) :: e, i, j, dof, amp
     real(kind=kreal) :: val
+    logical :: is_static, absolute
     logical, allocatable :: given(:,:)
 
-    if( P%PARAM%solution_type /= kstDYNAMIC .or. P%DYN%idx_eqa == 11 ) return
+    is_static = P%PARAM%solution_type == kstSTATIC .or. P%PARAM%solution_type == kstSTATICEIGEN
+    if( .not. is_static .and. ( P%PARAM%solution_type /= kstDYNAMIC .or. P%DYN%idx_eqa == 11 ) ) return
+    if( .not. associated(P%SOLID%step_ctrl) ) return
     allocate( given(P%MESH%n_dof, P%MESH%n_node) )
     given(:,:) = .false.
     do e = P%SOLID%BOUNDARY_ngrp_tot, 1, -1
       if( .not. isBoundaryActive( P%SOLID%BOUNDARY_ngrp_GRPID(e), P%SOLID%step_ctrl(1) ) ) cycle
       dof = mod( P%SOLID%BOUNDARY_ngrp_type(e), 10 )
       if( dof < 1 .or. dof > P%MESH%n_dof ) cycle
+      amp = P%SOLID%BOUNDARY_ngrp_amp(e)
       val = P%SOLID%BOUNDARY_ngrp_val(e)
-      call hecmw_get_amplitude_value( P%MESH%amp, P%SOLID%BOUNDARY_ngrp_amp(e), 0.0d0, val )
+      call hecmw_get_amplitude_value( P%MESH%amp, amp, 0.0d0, val )
+      absolute = .false.
+      if( is_static ) then
+        if( amp == 0 ) val = 0.0d0
+        if( amp > 0 ) absolute = P%MESH%amp%amp_type_value(amp) == HECMW_AMP_TYPEVAL_ABSOLUTE
+      endif
       i = P%SOLID%BOUNDARY_ngrp_ID(e)
       do j = P%MESH%node_group%grp_index(i-1) + 1, P%MESH%node_group%grp_index(i)
         if( given( dof, P%MESH%node_group%grp_item(j) ) ) cycle
+        if( absolute ) call fstr_setup_util_err_stop( '### Error: *BOUNDARY : an amplitude of VALUE=ABSOLUTE is '// &
+          'not supported yet in *STATIC and *VISCO' )
+        if( is_static .and. val /= 0.0d0 ) call fstr_setup_util_err_stop( '### Error: *BOUNDARY : an amplitude that '// &
+          'does not start from 0 is not supported yet in *STATIC and *VISCO for a displacement other than 0' )
         if( val /= 0.0d0 ) call fstr_setup_util_err_stop( '### Error: *BOUNDARY : the implicit *DYNAMIC needs '// &
           'AMPLITUDE= that starts from 0 for a displacement other than 0' )
         given( dof, P%MESH%node_group%grp_item(j) ) = .true.
@@ -4586,15 +4725,19 @@ contains
   !> or all of them with OP=NEW of the step (P%STATE%cload_new), by setting their step P%STATE%cload_end to k. The
   !> earlier loads of a node group and a dof of which the step k gives some of the nodes are followed by a load of their
   !> sum from the step k, of a new node group of the rest of the nodes.
+  !> The loads of the step k with an amplitude take its value from the start of the step, not from the earlier loads,
+  !> which are then removed at once (-k). Since a load is removed in one way at all of its nodes, and the sum of the
+  !> loads has one amplitude, the analysis stops if the step k replaces some of the nodes with an amplitude of either.
   subroutine fstr_setup_inp_replace_cload( P, k )
     implicit none
     type(fstr_param_pack) :: P
     integer(kind=kint), intent(in) :: k
 
     integer(kind=kint) :: n, m, e, f, i, j, nc
-    integer(kind=kint), allocatable :: cand(:), cgrp(:), cdof(:), part(:), first(:), map(:)
+    integer(kind=kint), allocatable :: cand(:), cgrp(:), cdof(:), part(:), first(:), map(:), cnt(:)
     real(kind=kreal), allocatable :: val(:), scale(:)
-    logical, allocatable :: use(:), mark(:,:)
+    logical, allocatable :: use(:), mark(:,:), with_amp(:)
+    character(len=HECMW_MSG_LEN) :: msg
 
     n = P%SOLID%CLOAD_ngrp_tot
     if( n == 0 ) return
@@ -4607,27 +4750,30 @@ contains
     if( nc == 0 ) return
 
     ! the sum of the earlier loads of each pair; the loads cancelling each other stay, since they give no load
-    allocate( val(nc), scale(nc), first(nc), map(nc) )
+    allocate( val(nc), scale(nc), first(nc), map(nc), with_amp(nc) )
     val(:) = 0.0d0
     scale(:) = 0.0d0
     first(:) = 0
+    with_amp(:) = .false.
     do e = 1, n
       i = cand(e)
       if( i == 0 ) cycle
       val(i) = val(i) + P%SOLID%CLOAD_ngrp_val(e)
       scale(i) = scale(i) + abs( P%SOLID%CLOAD_ngrp_val(e) )
       if( first(i) == 0 ) first(i) = e
+      if( P%SOLID%CLOAD_ngrp_amp(e) > 0 ) with_amp(i) = .true.
     enddo
     m = 0
     do i = 1, nc
       map(i) = 0
-      if( fstr_setup_inp_cancelled( val(i), scale(i) ) ) cycle
+      if( .not. with_amp(i) .and. fstr_setup_inp_cancelled( val(i), scale(i) ) ) cycle
       m = m + 1
       map(i) = m
       cgrp(m) = cgrp(i)
       cdof(m) = cdof(i)
       val(m) = val(i)
       first(m) = first(i)
+      with_amp(m) = with_amp(i)
     enddo
     nc = m
     if( nc == 0 ) return
@@ -4635,26 +4781,39 @@ contains
       if( cand(e) > 0 ) cand(e) = map(cand(e))
     enddo
 
-    allocate( part(nc) )
+    ! the internal nodes of each pair (cnt(2*i-1)), and those of them given only loads with an amplitude in the step k
+    ! (cnt(2*i))
+    allocate( part(nc), cnt(2*nc), mark(maxval(cdof(1:nc)), P%MESH%n_node) )
+    mark(:,:) = .false.
+    call fstr_setup_inp_mark_cload( P, k, .true., .true., mark )
+    call fstr_setup_inp_mark_cload( P, k, .false., .false., mark )
+    cnt(:) = 0
+    do i = 1, nc
+      do j = P%MESH%node_group%grp_index(cgrp(i)-1) + 1, P%MESH%node_group%grp_index(cgrp(i))
+        if( P%MESH%node_group%grp_item(j) > P%MESH%nn_internal ) cycle
+        cnt(2*i-1) = cnt(2*i-1) + 1
+        if( mark( cdof(i), P%MESH%node_group%grp_item(j) ) ) cnt(2*i) = cnt(2*i) + 1
+      enddo
+    enddo
+    call hecmw_allreduce_I( P%MESH, cnt, 2*nc, hecmw_sum )
+
     if( P%STATE%cload_new == k ) then
       part(:) = -1
     else
-      allocate( mark(maxval(cdof(1:nc)), P%MESH%n_node) )
-      mark(:,:) = .false.
-      do e = 1, n
-        if( P%SOLID%CLOAD_ngrp_GRPID(e) /= k ) cycle
-        if( P%SOLID%CLOAD_ngrp_DOF(e) < 1 .or. P%SOLID%CLOAD_ngrp_DOF(e) > size(mark, 1) ) cycle
-        i = P%SOLID%CLOAD_ngrp_ID(e)
-        do j = P%MESH%node_group%grp_index(i-1) + 1, P%MESH%node_group%grp_index(i)
-          mark( P%SOLID%CLOAD_ngrp_DOF(e), P%MESH%node_group%grp_item(j) ) = .true.
-        enddo
-      enddo
+      call fstr_setup_inp_mark_cload( P, k, .false., .true., mark )
       call fstr_setup_inp_split( P%MESH, nc, cgrp, cdof, mark, 'FSTR_INP_CLOAD_', k, part )
     endif
+    do i = 1, nc
+      if( .not. ( part(i) > 0 .and. ( with_amp(i) .or. cnt(2*i) > 0 ) ) .and. &
+        .not. ( part(i) < 0 .and. cnt(2*i) > 0 .and. cnt(2*i) < cnt(2*i-1) ) ) cycle
+      write( msg, '(a,i0,a)' ) '### Error: *CLOAD : step ', k, ' changes a load of an earlier step at some of its'// &
+        ' nodes, with AMPLITUDE= of either load, which is not supported yet'
+      call fstr_setup_util_err_stop( trim(msg) )
+    enddo
 
     do e = 1, n
       if( cand(e) == 0 ) cycle
-      if( part(cand(e)) /= 0 ) P%STATE%cload_end(e) = k
+      if( part(cand(e)) /= 0 ) P%STATE%cload_end(e) = merge( -k, k, cnt(2*cand(e)) > 0 )
     enddo
     m = count( part(1:nc) > 0 )
     if( m == 0 ) return
@@ -4681,11 +4840,34 @@ contains
     P%SOLID%CLOAD_ngrp_tot = n + m
   end subroutine fstr_setup_inp_replace_cload
 
+  !> Sets mark(dof, node) to given at the nodes and dofs of the loads of the step k with an amplitude (with_amp) or
+  !> without one
+  subroutine fstr_setup_inp_mark_cload( P, k, with_amp, given, mark )
+    implicit none
+    type(fstr_param_pack) :: P
+    integer(kind=kint), intent(in) :: k
+    logical, intent(in) :: with_amp, given
+    logical, intent(inout) :: mark(:,:)
+
+    integer(kind=kint) :: e, dof, i, j
+
+    do e = 1, P%SOLID%CLOAD_ngrp_tot
+      if( P%SOLID%CLOAD_ngrp_GRPID(e) /= k .or. ( P%SOLID%CLOAD_ngrp_amp(e) > 0 .neqv. with_amp ) ) cycle
+      dof = P%SOLID%CLOAD_ngrp_DOF(e)
+      if( dof < 1 .or. dof > size(mark, 1) ) cycle
+      i = P%SOLID%CLOAD_ngrp_ID(e)
+      do j = P%MESH%node_group%grp_index(i-1) + 1, P%MESH%node_group%grp_index(i)
+        mark( dof, P%MESH%node_group%grp_item(j) ) = given
+      enddo
+    enddo
+  end subroutine fstr_setup_inp_mark_cload
+
   !> Removes in the step k the distributed loads of the earlier steps active in it that the loads of the step k replace
   !> (fstr_setup_inp_same_dload), or all of them with OP=NEW of the step (P%STATE%dload_new), by setting their step
   !> P%STATE%dload_end to k. The earlier loads of a group, a label and the same direction or axis make a sum
   !> (fstr_setup_inp_dload_value), whose loads are removed if the step k gives all the faces or elements of the group.
   !> Since a load of !DLOAD has one value on all of its group, the analysis stops if the step k gives some of them.
+  !> The loads replaced by those with an amplitude are removed at once (-k), as in fstr_setup_inp_replace_cload.
   !> The faces are counted on the ranks their elements are internal in, and summed over all the ranks in one allreduce,
   !> as in fstr_setup_inp_split, so that all the ranks remove the same loads or stop, as in a serial analysis.
   subroutine fstr_setup_inp_replace_dload( P, k )
@@ -4695,8 +4877,9 @@ contains
 
     integer(kind=kint) :: n, m, e, f, i, j, c, nc, nr, ig
     integer(kind=kint), allocatable :: first(:), next(:), head_e(:), head_s(:), rep(:), mark(:), cnt(:), owner(:)
+    integer(kind=kint), allocatable :: removed(:)
     real(kind=kreal), allocatable :: val(:), scale(:)
-    logical, allocatable :: internal(:), removed(:)
+    logical, allocatable :: internal(:), with_amp(:)
     character(len=HECMW_MSG_LEN) :: msg
     character(len=HECMW_NAME_LEN) :: what, items, header
 
@@ -4707,7 +4890,7 @@ contains
     ! the sums of the earlier loads of a group and the same label and parameters other than the value, from the load
     ! first(c) of each sum c, found by the lists of the sums of each group (head_e, head_s and next); owner(e) is the
     ! load first(c) of the sum of the load e
-    allocate( first(n), next(n), val(n), scale(n), owner(n) )
+    allocate( first(n), next(n), val(n), scale(n), owner(n), with_amp(n) )
     allocate( head_e(P%MESH%elem_group%n_grp), head_s(P%MESH%surf_group%n_grp) )
     head_e(:) = 0
     head_s(:) = 0
@@ -4733,6 +4916,7 @@ contains
         first(c) = e
         val(c) = 0.0d0
         scale(c) = 0.0d0
+        with_amp(c) = .false.
         if( P%SOLID%DLOAD_ngrp_LID(e) == 100 ) then
           next(c) = head_s(ig)
           head_s(ig) = c
@@ -4744,87 +4928,92 @@ contains
       owner(e) = first(c)
       val(c) = val(c) + fstr_setup_inp_dload_value( P, e )
       scale(c) = scale(c) + abs( fstr_setup_inp_dload_value( P, e ) )
+      if( P%SOLID%DLOAD_ngrp_amp(e) > 0 ) with_amp(c) = .true.
     enddo
     ! the sums of the loads not cancelling each other; the others stay, since they give no load
     m = 0
     do c = 1, nc
-      if( fstr_setup_inp_cancelled( val(c), scale(c) ) ) cycle
+      if( .not. with_amp(c) .and. fstr_setup_inp_cancelled( val(c), scale(c) ) ) cycle
       m = m + 1
       first(m) = first(c)
     enddo
     nc = m
     if( nc == 0 ) return
 
-    if( P%STATE%dload_new /= k ) then
-      ! the faces of each sum on the internal elements (cnt(2*c-1)), and those of them given by the loads of the step k
-      ! replacing it (cnt(2*c)), marked by the kinds of the loads of the step k: the pressures, CENTRIF and GRAV of
-      ! each direction, of which the loads rep(1:nr) are the first
-      allocate( internal(P%MESH%n_elem), mark(P%MESH%n_elem), cnt(2*nc), rep(n) )
-      internal(:) = .false.
-      do i = 1, P%MESH%ne_internal
-        internal( P%MESH%elem_internal_list(i) ) = .true.
-      enddo
-      do c = 1, nc
-        cnt(2*c-1) = fstr_setup_inp_dload_faces( P, first(c), 2, mark, internal )
-        cnt(2*c) = 0
-      enddo
-      nr = 0
-      do e = 1, n
-        if( P%SOLID%DLOAD_ngrp_GRPID(e) /= k ) cycle
-        do i = 1, nr
-          if( fstr_setup_inp_same_dload( P, rep(i), e ) ) exit
-        enddo
-        if( i <= nr ) cycle
-        nr = nr + 1
-        rep(nr) = e
-      enddo
+    ! the faces of each sum on the internal elements (cnt(3*c-2)), those of them given by the loads of the step k
+    ! replacing it (cnt(3*c-1)), and those given by the loads without an amplitude (cnt(3*c)), marked by the kinds of
+    ! the loads of the step k: the pressures, CENTRIF and GRAV of each direction, of which the loads rep(1:nr) are the
+    ! first
+    allocate( internal(P%MESH%n_elem), mark(P%MESH%n_elem), cnt(3*nc), rep(n) )
+    internal(:) = .false.
+    do i = 1, P%MESH%ne_internal
+      internal( P%MESH%elem_internal_list(i) ) = .true.
+    enddo
+    cnt(:) = 0
+    do c = 1, nc
+      cnt(3*c-2) = fstr_setup_inp_dload_faces( P, first(c), 2, mark, internal )
+    enddo
+    nr = 0
+    do e = 1, n
+      if( P%SOLID%DLOAD_ngrp_GRPID(e) /= k ) cycle
       do i = 1, nr
+        if( fstr_setup_inp_same_dload( P, rep(i), e ) ) exit
+      enddo
+      if( i <= nr ) cycle
+      nr = nr + 1
+      rep(nr) = e
+    enddo
+    do i = 1, nr
+      do m = 1, 2
         mark(:) = 0
         do e = 1, n
-          if( P%SOLID%DLOAD_ngrp_GRPID(e) /= k ) cycle
+          if( P%SOLID%DLOAD_ngrp_GRPID(e) /= k .or. ( m == 2 .and. P%SOLID%DLOAD_ngrp_amp(e) > 0 ) ) cycle
           if( fstr_setup_inp_same_dload( P, rep(i), e ) ) j = fstr_setup_inp_dload_faces( P, e, 1, mark, internal )
         enddo
         do c = 1, nc
           if( fstr_setup_inp_same_dload( P, first(c), rep(i) ) ) &
-            cnt(2*c) = fstr_setup_inp_dload_faces( P, first(c), 3, mark, internal )
+            cnt(3*c-2+m) = fstr_setup_inp_dload_faces( P, first(c), 3, mark, internal )
         enddo
       enddo
-      call hecmw_allreduce_I( P%MESH, cnt, 2*nc, hecmw_sum )
+    enddo
+    call hecmw_allreduce_I( P%MESH, cnt, 3*nc, hecmw_sum )
 
-      m = 0
-      do c = 1, nc
-        if( cnt(2*c) == 0 ) cycle
-        if( cnt(2*c) /= cnt(2*c-1) ) then
-          header = '*DLOAD'
-          select case( P%SOLID%DLOAD_ngrp_LID(first(c)) )
-          case( 4 )
-            what = 'GRAV'
-          case( 5 )
-            what = 'CENTRIF'
-          case default
-            what = 'a pressure'
-            header = '*DLOAD or *DSLOAD'
-          end select
-          items = 'elements'
-          if( P%SOLID%DLOAD_ngrp_LID(first(c)) >= 10 ) items = 'faces'
+    allocate( removed(n) )
+    removed(:) = 0
+    do c = 1, nc
+      header = '*DLOAD'
+      select case( P%SOLID%DLOAD_ngrp_LID(first(c)) )
+      case( 4 )
+        what = 'GRAV'
+      case( 5 )
+        what = 'CENTRIF'
+      case default
+        what = 'a pressure'
+        header = '*DLOAD or *DSLOAD'
+      end select
+      items = 'elements'
+      if( P%SOLID%DLOAD_ngrp_LID(first(c)) >= 10 ) items = 'faces'
+      if( P%STATE%dload_new /= k ) then
+        if( cnt(3*c-1) == 0 ) cycle
+        if( cnt(3*c-1) /= cnt(3*c-2) ) then
           write( msg, '(a,i0,a)' ) '### Error: '//trim(header)//' : '//trim(what)//' of step ', k, &
             ' is given to some '//trim(items)//' of '//trim(what)//' of an earlier step given to other '// &
             trim(items)//', which is not supported yet'
           call fstr_setup_util_err_stop( trim(msg) )
         endif
-        m = m + 1
-        first(m) = first(c)
-      enddo
-      nc = m
-      if( nc == 0 ) return
-    endif
-
-    allocate( removed(n) )
-    removed(:) = .false.
-    removed( first(1:nc) ) = .true.
+      endif
+      m = cnt(3*c-1) - cnt(3*c)  ! the faces given only loads with an amplitude
+      if( m > 0 .and. m < cnt(3*c-2) ) then
+        write( msg, '(a,i0,a)' ) '### Error: '//trim(header)//' : step ', k, ' gives '//trim(what)// &
+          ' with AMPLITUDE= to some '//trim(items)//' of '//trim(what)//' of an earlier step, and changes it without'// &
+          ' AMPLITUDE= on other '//trim(items)//', which is not supported yet'
+        call fstr_setup_util_err_stop( trim(msg) )
+      endif
+      removed( first(c) ) = merge( -k, k, m > 0 )
+    enddo
     do e = 1, n
       if( owner(e) == 0 ) cycle
-      if( removed( owner(e) ) ) P%STATE%dload_end(e) = k
+      if( removed( owner(e) ) /= 0 ) P%STATE%dload_end(e) = removed( owner(e) )
     enddo
   end subroutine fstr_setup_inp_replace_dload
 

@@ -1,0 +1,108 @@
+**
+** Conditions with AMPLITUDE in the first of two steps, kept and replaced in the second one.
+**
+** Each bar is a unit cube of one element (E = 1e6, nu = 0), fixed at the bottom, so that its elongation is F / 1e6
+** under the load F on its top. Each step has the period 1 and two equal increments, which need NLGEOM. The amplitudes in
+** the time of the step are A1 = (0, 0), (0.5, 1), (1, 0.5) and A2 = (0, 1), (1, 0.2).
+**
+** Hand calculation of F at the times 0.5, 1, 1.5 and 2:
+**   bar 1 (x = 0)  4 A1 in the step 1                4    2    2    2    its value at the end of the step is kept
+**   bar 2 (x = 2)  4 A1, and 8 in the step 2         4    2    5    8    linear from the value kept
+**   bar 3 (x = 4)  4, and 4 A2 in the step 2         2    4    2.4  0.8  A2 from the start of the step 2
+**   bar 4 (x = 6)  the displacement 4e-6 A1 of the top, instead of a load, as the bar 1
+**   bar 5 (x = 8)  the pressure -4 A1 on the top, as the bar 1
+** The displacements of the tops in the reference results differ from F / 1e6 by less than 1e-10, which is the effect of
+** the finite strains.
+**
+*NODE, NSET=NALL
+11, 0., 0., 0.
+12, 1., 0., 0.
+13, 1., 1., 0.
+14, 0., 1., 0.
+15, 0., 0., 1.
+16, 1., 0., 1.
+17, 1., 1., 1.
+18, 0., 1., 1.
+21, 2., 0., 0.
+22, 3., 0., 0.
+23, 3., 1., 0.
+24, 2., 1., 0.
+25, 2., 0., 1.
+26, 3., 0., 1.
+27, 3., 1., 1.
+28, 2., 1., 1.
+31, 4., 0., 0.
+32, 5., 0., 0.
+33, 5., 1., 0.
+34, 4., 1., 0.
+35, 4., 0., 1.
+36, 5., 0., 1.
+37, 5., 1., 1.
+38, 4., 1., 1.
+41, 6., 0., 0.
+42, 7., 0., 0.
+43, 7., 1., 0.
+44, 6., 1., 0.
+45, 6., 0., 1.
+46, 7., 0., 1.
+47, 7., 1., 1.
+48, 6., 1., 1.
+51, 8., 0., 0.
+52, 9., 0., 0.
+53, 9., 1., 0.
+54, 8., 1., 0.
+55, 8., 0., 1.
+56, 9., 0., 1.
+57, 9., 1., 1.
+58, 8., 1., 1.
+*ELEMENT, TYPE=C3D8, ELSET=EALL
+1, 11, 12, 13, 14, 15, 16, 17, 18
+2, 21, 22, 23, 24, 25, 26, 27, 28
+3, 31, 32, 33, 34, 35, 36, 37, 38
+4, 41, 42, 43, 44, 45, 46, 47, 48
+*ELEMENT, TYPE=C3D8, ELSET=E5
+5, 51, 52, 53, 54, 55, 56, 57, 58
+*NSET, NSET=BOTTOM
+11, 12, 13, 14, 21, 22, 23, 24
+31, 32, 33, 34, 41, 42, 43, 44
+51, 52, 53, 54
+*NSET, NSET=TOP1
+15, 16, 17, 18
+*NSET, NSET=TOP2
+25, 26, 27, 28
+*NSET, NSET=TOP3
+35, 36, 37, 38
+*NSET, NSET=TOP4
+45, 46, 47, 48
+*MATERIAL, NAME=M1
+*ELASTIC
+1.0e6, 0.
+*SOLID SECTION, ELSET=EALL, MATERIAL=M1
+*SOLID SECTION, ELSET=E5, MATERIAL=M1
+*AMPLITUDE, NAME=A1
+0., 0., 0.5, 1., 1., 0.5
+*AMPLITUDE, NAME=A2
+0., 1., 1., 0.2
+*BOUNDARY
+BOTTOM, 1, 3
+*STEP, NLGEOM
+*STATIC, DIRECT
+0.5, 1.
+*CLOAD, AMPLITUDE=A1
+TOP1, 3, 1.
+TOP2, 3, 1.
+*CLOAD
+TOP3, 3, 1.
+*BOUNDARY, AMPLITUDE=A1
+TOP4, 3, 3, 4.0e-6
+*DLOAD, AMPLITUDE=A1
+E5, P2, -4.
+*END STEP
+*STEP
+*STATIC, DIRECT
+0.5, 1.
+*CLOAD
+TOP2, 3, 2.
+*CLOAD, AMPLITUDE=A2
+TOP3, 3, 1.
+*END STEP

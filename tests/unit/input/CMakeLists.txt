@@ -83,7 +83,10 @@ foreach(case data_line solver_twice parameters unknown_card static_frequency fre
     model_change_no_data model_change_strain_free model_change_with_strain model_change_dynamic
     model_change_pair_undefined model_change_pair_line model_change_pair_tied
     model_change_dload model_change_dsload model_change_dload_added model_change_dload_nlgeom model_change_dload_other
-    frequency_conditions)
+    frequency_conditions amplitude_displacement_later amplitude_displacement_start
+    amplitude_displacement_absolute amplitude_cload_part amplitude_dload_part temperature_op_new
+    temperature_op_new_second temperature_steps_plane temperature_steps_frequency
+    temperature_steps_hyperelastic density_same)
   add_test(NAME test_serial_unit/input/${case}
     COMMAND ${CMAKE_COMMAND}
       -DPROGRAM=$<TARGET_FILE:fistr1>

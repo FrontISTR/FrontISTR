@@ -32,9 +32,10 @@ module fstr_setup_util
     logical :: hyperelastic = .false.  !< a section of an inp file refers to a material of *HYPERELASTIC
     !> step of an inp file from which each !BOUNDARY entry is not active, 0 if it is active to the end
     integer(kind=kint), pointer :: boundary_end(:) => null()
-    !> step of an inp file in which each !CLOAD entry is removed, 0 if it is active to the end
+    !> step of an inp file in which each !CLOAD entry is removed, 0 if it is active to the end, and negative if a load
+    !> with an amplitude replaces it at the start of the step
     integer(kind=kint), pointer :: cload_end(:) => null()
-    !> step of an inp file in which each !DLOAD entry is removed, 0 if it is active to the end
+    !> step of an inp file in which each !DLOAD entry is removed, as cload_end
     integer(kind=kint), pointer :: dload_end(:) => null()
     integer(kind=kint) :: cload_new = 0  !< last *STEP of an inp file whose first *CLOAD has OP=NEW
     integer(kind=kint) :: dload_new = 0  !< last *STEP of an inp file whose first *DLOAD or *DSLOAD has OP=NEW

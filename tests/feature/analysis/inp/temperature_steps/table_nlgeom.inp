@@ -1,0 +1,51 @@
+**
+** Young's modulus in a table of temperatures, which changes in the step 2 by *TEMPERATURE under a constant load.
+**
+** A unit cube of one element, free to contract, is pulled by F in z. E is 2e9 at 0 and 1e9 at 100, and nu = 0.3.
+** There is no expansion.
+**
+** Hand calculation: u = F / E at the top with F = 10000, and the stress F.
+**   step 1  T =   0, E = 2e9, u = 0.5e-5
+**   step 2  T = 100, E = 1e9, u = 1.0e-5
+** The reference results differ from them by less than 1e-9, which is the effect of the finite strains.
+**
+*NODE, NSET=NALL
+1, 0., 0., 0.
+2, 1., 0., 0.
+3, 1., 1., 0.
+4, 0., 1., 0.
+5, 0., 0., 1.
+6, 1., 0., 1.
+7, 1., 1., 1.
+8, 0., 1., 1.
+*ELEMENT, TYPE=C3D8, ELSET=E1
+1, 1, 2, 3, 4, 5, 6, 7, 8
+*NSET, NSET=X0
+1, 4, 5, 8
+*NSET, NSET=Y0
+1, 2, 5, 6
+*NSET, NSET=Z0
+1, 2, 3, 4
+*NSET, NSET=TOP
+5, 6, 7, 8
+*MATERIAL, NAME=M1
+*ELASTIC
+2.0e9, 0.3, 0.
+1.0e9, 0.3, 100.
+*SOLID SECTION, ELSET=E1, MATERIAL=M1
+*INITIAL CONDITIONS, TYPE=TEMPERATURE
+NALL, 0.
+*BOUNDARY
+X0, 1
+Y0, 2
+Z0, 3
+*STEP, NLGEOM
+*STATIC
+*CLOAD
+TOP, 3, 2500.
+*END STEP
+*STEP
+*STATIC
+*TEMPERATURE
+NALL, 100.
+*END STEP

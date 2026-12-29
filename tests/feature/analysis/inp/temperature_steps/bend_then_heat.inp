@@ -1,0 +1,71 @@
+**
+** *TEMPERATURE in the step after a bending load, where the elements have rotated. Without NLGEOM it stops
+** (tests/unit/input).
+**
+** A cantilever of the length 5 in x and the section 1 x 1 is bent by P = 1 in z at the end in the step 1, and heated
+** by 100 in the step 2. E = 2e5, nu = 0 and a = 1e-5.
+**
+** Hand calculation: the cantilever is free to expand, so that the heating adds a T (x, y, z) to the displacements and
+** does not change the bending.
+**   step 1  uz = P L^3 / (3 E I) = 2.50e-3 at the end, and 2.53e-3 with the shear in the reference results
+**   step 2  1.0e-3 (x, y, z) is added, which is 5.0e-3 in x at the end and 1.0e-3 in z at the top
+** The step 2 of the reference results differs from it by less than 1e-5, which is the effect of the finite strains, and
+** from an analysis with the load and the heating in one step by less than 1e-8.
+**
+*NODE, NSET=NALL
+1, 0., 0., 0.
+2, 1., 0., 0.
+3, 2., 0., 0.
+4, 3., 0., 0.
+5, 4., 0., 0.
+6, 5., 0., 0.
+11, 0., 1., 0.
+12, 1., 1., 0.
+13, 2., 1., 0.
+14, 3., 1., 0.
+15, 4., 1., 0.
+16, 5., 1., 0.
+21, 0., 0., 1.
+22, 1., 0., 1.
+23, 2., 0., 1.
+24, 3., 0., 1.
+25, 4., 0., 1.
+26, 5., 0., 1.
+31, 0., 1., 1.
+32, 1., 1., 1.
+33, 2., 1., 1.
+34, 3., 1., 1.
+35, 4., 1., 1.
+36, 5., 1., 1.
+*ELEMENT, TYPE=C3D8I, ELSET=E1
+1, 1, 2, 12, 11, 21, 22, 32, 31
+2, 2, 3, 13, 12, 22, 23, 33, 32
+3, 3, 4, 14, 13, 23, 24, 34, 33
+4, 4, 5, 15, 14, 24, 25, 35, 34
+5, 5, 6, 16, 15, 25, 26, 36, 35
+*NSET, NSET=ROOT
+1, 11, 21, 31
+*NSET, NSET=TIP
+6, 16, 26, 36
+*MATERIAL, NAME=M1
+*ELASTIC
+2.0e5, 0.
+*EXPANSION
+1.0e-5
+*SOLID SECTION, ELSET=E1, MATERIAL=M1
+*INITIAL CONDITIONS, TYPE=TEMPERATURE
+NALL, 0.
+*BOUNDARY
+ROOT, 1
+1, 2, 3
+11, 3
+*STEP, NLGEOM
+*STATIC
+*CLOAD
+TIP, 3, 0.25
+*END STEP
+*STEP
+*STATIC
+*TEMPERATURE
+NALL, 100.
+*END STEP
