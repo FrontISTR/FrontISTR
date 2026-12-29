@@ -1,0 +1,19 @@
+## The !EQUATION u11 - u2 - u2 = 0 has a DOF twice. Its coefficients are added up with a
+## warning, and u11 = 2 u2 is solved.
+## With F = 0.1 at node 11: u2 + (u11 - u2) / 9 = 2 F, which gives u2 = 0.18, u11 = 0.36.
+!VERSION
+ 5
+!SOLUTION, TYPE=STATIC
+!BOUNDARY
+ FIX, 1, 3, 0.0
+ NALL, 2, 3, 0.0
+!CLOAD
+ N11, 1, 0.1
+!SOLVER, METHOD=CG, PRECOND=1, ITERLOG=NO, TIMELOG=NO, MPCMETHOD=3
+ 10000, 1
+ 1.0e-12, 1.0, 0.0
+!WRITE, RESULT
+!OUTPUT_RES
+ DISP, ON
+ REACTION, ON
+!END

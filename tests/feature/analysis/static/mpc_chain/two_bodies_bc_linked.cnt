@@ -1,0 +1,26 @@
+## Two rigid bodies, whose reference nodes are 1 and 2, share the nodes 3 to 10, and the 6 DOFs
+## of the node 2 are given. The 6 equations between the nodes 1 and 2, of which the first
+## terms are of the node 1, are added so that the node 2 is not eliminated.
+## The nodes 1 to 10 move as one rigid body, and the reference satisfies
+##   u(i) = u(2) + theta(2) x (x(i) - x(2))  within 1e-16.
+## The rotations of the nodes 3 to 10 agree within 2e-12 with those computed outside FrontISTR
+## from the stiffness matrices of the beams and the equations.
+!VERSION
+ 5
+!SOLUTION, TYPE=STATIC
+!BOUNDARY
+ BASE, 1, 6, 0.0
+ 2, 1, 1, 0.01
+ 2, 2, 2, 0.02
+ 2, 3, 3, -0.01
+ 2, 4, 4, 0.0001
+ 2, 5, 5, -0.0002
+ 2, 6, 6, 0.0003
+!SOLVER, METHOD=CG, PRECOND=1, ITERLOG=NO, TIMELOG=NO, MPCMETHOD=3
+ 10000, 1
+ 1.0e-12, 1.0, 0.0
+!WRITE, RESULT
+!OUTPUT_RES
+ DISP, ON
+ REACTION, ON
+!END

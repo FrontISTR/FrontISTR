@@ -64,6 +64,7 @@ struct hecmw_io_sgrp {
 struct hecmw_io_mpc {
   int neq;
   double cnst;
+  double cnst_max; /* maximum magnitude of the values added up to cnst */
 
   struct hecmw_io_mpcitem {
     char ngrp[HECMW_NAME_LEN + 1]; /* valid if node == -1 */

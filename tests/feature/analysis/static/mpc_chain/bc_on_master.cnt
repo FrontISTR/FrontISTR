@@ -1,0 +1,26 @@
+## The nodes 3 to 10 are linked to the node 2 with arms of about 100, and the node 2 to the
+## node 1, whose 6 DOFs are given. The node 1 must not be eliminated though the coefficients
+## of its translations are much smaller than the arms.
+## The nodes 1 to 10 move as one rigid body, and the reference satisfies
+##   u(i) = u(1) + theta(1) x (x(i) - x(1))  within 1e-16.
+## The rotations of the nodes 3 to 10 agree within 3e-13 with those computed outside FrontISTR
+## from the stiffness matrices of the beams and the equations.
+!VERSION
+ 5
+!SOLUTION, TYPE=STATIC
+!BOUNDARY
+ BASE, 1, 6, 0.0
+ 1, 1, 1, 0.01
+ 1, 2, 2, 0.02
+ 1, 3, 3, -0.01
+ 1, 4, 4, 0.0001
+ 1, 5, 5, -0.0002
+ 1, 6, 6, 0.0003
+!SOLVER, METHOD=CG, PRECOND=1, ITERLOG=NO, TIMELOG=NO, MPCMETHOD=3
+ 10000, 1
+ 1.0e-12, 1.0, 0.0
+!WRITE, RESULT
+!OUTPUT_RES
+ DISP, ON
+ REACTION, ON
+!END

@@ -146,6 +146,22 @@
 			<message>GROUP: ALL is reserved word, ignored</message>
 			<description>ALLは予約済みのグループ名であるため、無視された</description>
 		</define>
+		<define type="warning" name="W1031">
+			<message>EQUATION: Terms of the same DOF in an equation are added up</message>
+			<description>1つの式に同じ節点の同じ自由度の項が複数あるため、係数を足して1つの項にした</description>
+		</define>
+		<define type="warning" name="W1032">
+			<message>EQUATION: All terms of an equation cancel out, ignored</message>
+			<description>係数を足すと項が残らず、定数も0であるため、式を無視した</description>
+		</define>
+		<define type="error" name="E1033">
+			<message>EQUATION: Equation cannot be satisfied</message>
+			<description>項が残らないのに定数が0でない式であるか、他の式と矛盾する式である</description>
+		</define>
+		<define type="warning" name="W1034">
+			<message>EQUATION: Not rewritten, since some may be redundant</message>
+			<description>他の式から導かれるかを見分けられない式があるため、式を書き直さない。係数を6桁以上で書くか、必要な式なら、ほかの式を代入した形で書く</description>
+		</define>
 		<define type="error" name="E5001">
 			<message>Failed to open distributed mesh file</message>
 			<description>分散メッシュファイルのオープンに失敗した</description>

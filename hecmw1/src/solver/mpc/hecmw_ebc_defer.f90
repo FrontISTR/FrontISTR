@@ -197,9 +197,16 @@ contains
   !C
   !> A condition on the slave DOF of a single-master constraint a_s u_s + a_m u_m = c
   !> is imposed as u_m = (c - a_s u_s) / a_m, since the slave DOF is eliminated.
-  !> A constraint with several masters cannot be expressed as a Dirichlet condition.
+  !> A constraint without a master, a_s u_s = c, already gives the displacement.
   !> The change is summed onto the owner rank because the constraint is held only
   !> by the ranks that have all of its nodes.
+  !>
+  !> A constraint with several masters is not supported yet: the condition on its slave
+  !> becomes a constraint among the masters, which has to be eliminated in turn. Imposing
+  !> it on the slave with the penalty method gives wrong reactions, since the force of
+  !> a constraint is found from the residual of its slave (fstr_Update_NDForce_MPC).
+  !> The slave may be in no first term of the input, because the mesh reader rewrites
+  !> chained constraints. The error is to be removed when such a condition is supported.
   subroutine hecmw_ebc_convert_slave(hecMESH, hecMAT, hecEBC)
     implicit none
     type (hecmwST_local_mesh), intent(in) :: hecMESH
@@ -225,10 +232,26 @@ contains
       k = hecMESH%mpc%mpc_index(i-1) + 1
       ks = ndof * (hecMESH%mpc%mpc_item(k) - 1) + hecMESH%mpc%mpc_dof(k)
       if (hecEBC%mark(ks) == 0) cycle
+      if (hecMESH%mpc%mpc_index(i) - hecMESH%mpc%mpc_index(i-1) == 1) then
+        um = hecMESH%mpc%mpc_const(i) / hecMESH%mpc%mpc_val(k)
+        if (abs(hecEBC%val(ks) - um) > 1.d-10 * max(1.d0, abs(um))) then
+          write(*,'(a,i0,a,i0,a)') 'ERROR: the boundary condition on node ', &
+              hecMESH%global_node_ID(hecMESH%mpc%mpc_item(k)), ' dof ', hecMESH%mpc%mpc_dof(k), &
+              ' conflicts with !EQUATION, which determines its displacement'
+          call hecmw_abort(hecmw_comm_get_comm())
+        endif
+        dmark(ks) = -1
+        nchange = nchange + 1
+        cycle
+      endif
       if (hecMESH%mpc%mpc_index(i) - hecMESH%mpc%mpc_index(i-1) /= 2) then
         write(*,'(a,i0,a,i0,a)') 'ERROR: a boundary condition is given to node ', &
             hecMESH%global_node_ID(hecMESH%mpc%mpc_item(k)), ' dof ', hecMESH%mpc%mpc_dof(k), &
-            ', the slave of an !EQUATION with more than one master; it cannot be imposed as a boundary condition'
+            ', the slave of an !EQUATION with more than one master, which is not supported yet'
+        write(*,'(a)') ' Write the !EQUATION with a node without boundary conditions in the first term.'
+        write(*,'(a)') ' If this node is in no first term, it became the slave when chained !EQUATIONs were rewritten.'// &
+            ' When rigid bodies share nodes, add the !EQUATIONs between their reference nodes, with the one without'// &
+            ' boundary conditions in the first term'
         call hecmw_abort(hecmw_comm_get_comm())
       endif
       km = k + 1

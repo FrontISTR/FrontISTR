@@ -1,0 +1,24 @@
+## Two rigid bodies, whose reference nodes are 1 and 2, share the nodes 3 to 10, and are linked
+## to the nodes 20 and 21. The arms are about 0.001, since the size of the bodies is several mm
+## and the unit is m. The equations that remain only with rotations are not to be left out
+## though their coefficients are much smaller than 1. The result is the same as that with all
+## the nodes linked to the node 1.
+## The reference agrees within 6e-11 with the displacements and the rotations computed outside
+## FrontISTR from the stiffness matrices of the beams and the equations.
+!VERSION
+ 5
+!SOLUTION, TYPE=STATIC
+!BOUNDARY
+ BASE, 1, 6, 0.0
+!CLOAD
+ 2, 2, 1.0
+ 2, 3, -0.5
+ 20, 1, 0.3
+!SOLVER, METHOD=CG, PRECOND=1, ITERLOG=NO, TIMELOG=NO, MPCMETHOD=3
+ 10000, 1
+ 1.0e-12, 1.0, 0.0
+!WRITE, RESULT
+!OUTPUT_RES
+ DISP, ON
+ REACTION, ON
+!END

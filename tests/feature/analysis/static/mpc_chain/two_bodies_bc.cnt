@@ -1,0 +1,20 @@
+## Two rigid bodies, whose reference nodes are 1 and 2, share the nodes 3 to 10, and the 6 DOFs
+## of the node 2 are given. The node 2 is in no first term, but becomes the slave when the
+## chained equations are rewritten. A boundary condition on the slave of an equation with more
+## than one master is not supported yet, and stops with exit status 20.
+!VERSION
+ 5
+!SOLUTION, TYPE=STATIC
+!BOUNDARY
+ BASE, 1, 6, 0.0
+ 2, 1, 1, 0.01
+ 2, 2, 2, 0.02
+ 2, 3, 3, -0.01
+ 2, 4, 4, 0.0001
+ 2, 5, 5, -0.0002
+ 2, 6, 6, 0.0003
+!SOLVER, METHOD=CG, PRECOND=1, ITERLOG=NO, TIMELOG=NO, MPCMETHOD=1
+ 10000, 1
+ 1.0e-12, 1.0, 0.0
+!WRITE, RESULT
+!END

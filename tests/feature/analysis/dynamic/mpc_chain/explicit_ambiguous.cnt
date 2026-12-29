@@ -1,0 +1,23 @@
+## The tops of two cubes under the same force. The equations u8 = u7, u7 = u6, u6 = u5,
+## u14 = u13 and u8 = 0.999 u5 + 0.001 u13 are chained. It cannot be told whether the last one
+## follows from the others but for the rounding of its coefficients, and they are not rewritten.
+## The explicit dynamic analysis, which always eliminates the equations, is not supported yet
+## for them, and stops with exit status 20.
+!VERSION
+ 5
+!SOLUTION, TYPE=DYNAMIC
+!DYNAMIC
+ 11, 1
+ 0.0, 0.01, 10, 0.001
+ 0.5, 0.25
+ 1, 1, 0.0, 0.0
+ 10, 1, 10
+ 1, 1, 1, 1, 1, 1
+!BOUNDARY
+ FIX, 1, 3, 0.0
+!CLOAD
+ TOP, 3, 0.25
+!SOLVER, METHOD=CG, PRECOND=1, ITERLOG=NO, TIMELOG=NO, MPCMETHOD=3
+ 10000, 1
+ 1.0e-10, 1.0, 0.0
+!END

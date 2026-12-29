@@ -73,6 +73,7 @@ contains
       hecMESHmpc => hecMESH
       hecMATmpc => hecMAT
     case (3)  ! elimination
+      call hecmw_mpc_check_chain(hecMESH, hecMAT%NDOF)
       allocate(hecMESHmpc)
       call hecmw_mpc_mesh_copy(hecMESH, hecMESHmpc)
       allocate(hecMATmpc)
@@ -102,6 +103,8 @@ contains
     endif
 
     call hecmw_mpc_scale(hecMESH)
+
+    call hecmw_mpc_check_chain(hecMESH, hecMAT%NDOF)
 
     ! Force MPC_METHOD=3
     MPC_METHOD = 3
@@ -431,6 +434,49 @@ contains
     !$omp end parallel
 
   end subroutine hecmw_mpc_scale
+
+
+  !C
+  !C***
+  !C*** hecmw_mpc_check_chain
+  !C***
+  !C
+  !> The elimination replaces the slave DOF of each constraint only once, and is not supported yet if the slave DOF
+  !> is in another constraint. The mesh reader rewrites the constraints so that it is not, but it gives up if it cannot
+  !> tell whether a constraint follows from the others, and the distributed mesh may be made without it.
+  !> This check is to be removed when the elimination supports such constraints.
+  !> The owner rank of a node has all the constraints of the node.
+  subroutine hecmw_mpc_check_chain(hecMESH, ndof)
+    implicit none
+    type (hecmwST_local_mesh), intent(in) :: hecMESH
+    integer(kind=kint), intent(in) :: ndof
+    integer(kind=kint), allocatable :: slave_of(:)
+    integer(kind=kint) :: i, j, js, je, kk, pass
+
+    allocate(slave_of(ndof * hecMESH%n_node))
+    slave_of(:) = 0
+    do pass = 1, 2
+      do i = 1, hecMESH%mpc%n_mpc
+        js = hecMESH%mpc%mpc_index(i-1) + 1
+        je = hecMESH%mpc%mpc_index(i)
+        if (any(hecMESH%mpc%mpc_dof(js:je) > ndof)) cycle
+        if (pass == 1) je = js
+        do j = js, je
+          kk = ndof * (hecMESH%mpc%mpc_item(j) - 1) + hecMESH%mpc%mpc_dof(j)
+          if (pass == 1 .and. slave_of(kk) == 0) slave_of(kk) = i
+          if (slave_of(kk) == 0 .or. (slave_of(kk) == i .and. j == js)) cycle
+          write(*,'(a,i0,a,i0,a)') 'ERROR: node ', hecMESH%global_node_ID(hecMESH%mpc%mpc_item(j)), &
+              ' dof ', hecMESH%mpc%mpc_dof(j), ', the first term of an !EQUATION, is also in another term, of which'// &
+              ' the elimination is not supported yet'
+          write(*,'(a)') ' Give the coefficients in 6 digits or more, or substitute the others into the equation'// &
+              ' if it is needed (see the warning HECMW-IO-W1034)'// &
+              ', or partition the mesh again if it was done by an older version'
+          call hecmw_abort(hecmw_comm_get_comm())
+        enddo
+      enddo
+    enddo
+    deallocate(slave_of)
+  end subroutine hecmw_mpc_check_chain
 
 
   !C

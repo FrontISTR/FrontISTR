@@ -1,0 +1,2 @@
+^ *ERROR: a boundary condition is given to node 2 dof [1-6], the slave of an !EQUATION with more than one master, which is not supported yet
+^ *If this node is in no first term, it became the slave when chained !EQUATIONs were rewritten\. When rigid bodies share nodes, add the !EQUATIONs between their reference nodes
