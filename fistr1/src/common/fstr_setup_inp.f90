@@ -150,6 +150,8 @@ contains
     if( is_hyperelastic ) P%PARAM%nlgeom = .true.
     if( P%PARAM%solution_type == kstSTATICEIGEN ) &
       call fstr_setup_inp_check_eigen_step( P, fstr_card_total( T, total, 'CONTACT PAIR' ) )
+    if( P%PARAM%solution_type == kstEIGEN .and. .not. P%STATE%freq_response ) &
+      call fstr_setup_inp_warn_eigen_conditions( P )
     call fstr_setup_inp_check_transform( P )
     ! The pressures follow the deformation in a geometrically nonlinear analysis, as the default FOLLOW=YES of !DLOAD.
     ! Set here, since the cards after *DLOAD and *DSLOAD may also make the analysis so.
@@ -630,11 +632,13 @@ contains
               if( .not. supported .and. param /= 'NEWTON GRAVITY' ) &
                 call fstr_setup_inp_err_stop( ctrl, trim(param)//' is not supported yet' )
             end select
-            ! FrontISTR cannot shift the time of an amplitude, and does not read the conditions of another file
-            if( ( param == 'TIME DELAY' .or. param == 'INPUT' ) .and. ( header_name == '*BOUNDARY' &
+            ! FrontISTR cannot shift the time of an amplitude, and does not read the conditions of another file. The loads
+            ! of USER are not in the data lines
+            if( ( param == 'TIME DELAY' .or. param == 'INPUT' .or. param == 'USER' ) .and. ( header_name == '*BOUNDARY' &
               .or. header_name == '*CLOAD' .or. header_name == '*DLOAD' .or. header_name == '*DSLOAD' ) ) &
               call fstr_setup_inp_err_stop( ctrl, trim(param)//' is not supported yet' )
             if( ( header_name == '*DLOAD' .and. ( param == 'LOAD CASE' .or. param == 'SECTOR' ) ) .or. &
+              ( header_name == '*CLOAD' .and. ( param == 'SUBMODEL' .or. param == 'SECTOR' ) ) .or. &
               ( header_name == '*DSLOAD' .and. param == 'SUBMODEL' ) .or. &
               ( header_name == '*DYNAMIC' .and. param == 'RELATIVE TO ABSOLUTE' ) ) &
               call fstr_setup_inp_err_stop( ctrl, trim(param)//' is not supported yet' )
@@ -788,6 +792,25 @@ contains
     write(*,'(a,a,a,i0,a,a)') ' Warning: ', trim(header_name), ' (line:', fstr_ctrl_get_c_h_line_no( ctrl ), &
       ') : ', msg
   end subroutine fstr_setup_inp_warn
+
+  !> After the first reading of a file of *FREQUENCY alone, warns of the conditions that do not change the eigen analysis,
+  !> which has no state of the loads. It is known to be alone only after the conditions are read.
+  subroutine fstr_setup_inp_warn_eigen_conditions( P )
+    implicit none
+    type(fstr_param_pack) :: P
+
+    integer(kind=kint) :: n
+    character(len=*), parameter :: reason = ', since the analysis has only the step of *FREQUENCY'
+
+    if( P%MESH%my_rank /= 0 ) return
+    if( P%SOLID%CLOAD_ngrp_tot + P%SOLID%DLOAD_ngrp_tot > 0 ) &
+      write(*,'(a)') ' Warning: *CLOAD, *DLOAD and *DSLOAD : the loads are not used'//reason
+    if( P%SOLID%TEMP_ngrp_tot > 0 ) write(*,'(a)') ' Warning: *TEMPERATURE : the temperatures are not used'//reason
+    n = P%SOLID%BOUNDARY_ngrp_tot
+    if( n == 0 ) return
+    if( any( abs( P%SOLID%BOUNDARY_ngrp_val(1:n) ) > 0.0d0 ) ) &
+      write(*,'(a)') ' Warning: *BOUNDARY : the displacements other than 0 are fixed to 0'//reason
+  end subroutine fstr_setup_inp_warn_eigen_conditions
 
   !> Stops at what, which is not supported yet in an analysis of more than one step. See fstr_setup_inp_STEP.
   subroutine fstr_setup_inp_steps_err_stop( ctrl, what )
@@ -1833,8 +1856,11 @@ contains
     if( ierr /= 0 ) call fstr_setup_inp_err_stop( ctrl, trim(name)//'='//trim(value)//' is not a number' )
   end function fstr_setup_inp_real_param
 
-  !> Read in *ELEMENT of a heat analysis. The axisymmetric elements stop until FrontISTR is corrected, not to give a wrong
-  !> result, since it solves the heat conduction in them as in the plane elements.
+  !> Read in *ELEMENT, to stop at the elements that hecmw1 takes and the analysis cannot solve. The axisymmetric elements
+  !> stop in a heat analysis until FrontISTR is corrected, not to give a wrong result, since it solves the heat conduction
+  !> in them as in the plane elements. The elements of the heat conduction stop in the other analyses, which would solve
+  !> them as the elements of the stresses of the same shape. A truss has no element of FrontISTR to be solved as yet. The
+  !> type of its element, 111, stops in the checks of a heat and a frequency response analysis.
   subroutine fstr_setup_inp_ELEMENT( ctrl, P )
     implicit none
     integer(kind=kint) :: ctrl
@@ -1843,10 +1869,16 @@ contains
     character(len=HECMW_NAME_LEN) :: s
     logical :: given
 
-    if( P%PARAM%solution_type /= kstHEAT ) return
     call fstr_setup_inp_get_param( ctrl, 'TYPE', s, given )
-    if( s(1:3) == 'CAX' .or. s(1:4) == 'DCAX' ) &
-      call fstr_setup_inp_err_stop( ctrl, 'TYPE='//trim(s)//' is not supported yet with *HEAT TRANSFER' )
+    if( P%PARAM%solution_type == kstHEAT ) then
+      if( s(1:3) == 'CAX' .or. s(1:4) == 'DCAX' ) &
+        call fstr_setup_inp_err_stop( ctrl, 'TYPE='//trim(s)//' is not supported yet with *HEAT TRANSFER' )
+      return
+    endif
+    if( s(1:2) == 'DC' .or. s(1:2) == 'DS' .or. s(1:6) == 'DINTER' ) &
+      call fstr_setup_inp_err_stop( ctrl, 'TYPE='//trim(s)//' is not supported yet without *HEAT TRANSFER' )
+    if( s(1:3) == 'T3D' .and. .not. P%STATE%freq_response ) &
+      call fstr_setup_inp_err_stop( ctrl, 'TYPE='//trim(s)//' is not supported yet' )
   end subroutine fstr_setup_inp_ELEMENT
 
   !> After the first reading of the nstep steps of a heat analysis, checks the elements, the materials, and the nodes and
@@ -2125,7 +2157,7 @@ contains
       return
     endif
     old_size = P%SOLID%BOUNDARY_ngrp_tot
-    if( op == 2 .and. step > 0 ) &
+    if( op == 2 ) &
       call fstr_setup_inp_first_op( ctrl, P, '*BOUNDARY', P%SOLID%BOUNDARY_ngrp_GRPID, old_size, step, op )
     if( op == 2 .and. step > 0 .and. P%SOLID%VELOCITY_ngrp_tot + P%SOLID%ACCELERATION_ngrp_tot > 0 ) &
       call fstr_setup_inp_err_stop( ctrl, 'OP=NEW is not supported yet after TYPE=VELOCITY or TYPE=ACCELERATION' )
@@ -2184,7 +2216,7 @@ contains
       return
     endif
     step = max( P%STATE%step, 1 )
-    if( op == 2 .and. P%STATE%step > 0 ) &
+    if( op == 2 ) &
       call fstr_setup_inp_first_op( ctrl, P, '*CLOAD', P%SOLID%CLOAD_ngrp_GRPID, P%SOLID%CLOAD_ngrp_tot, step, op )
     if( op == 2 .and. P%STATE%step > 1 ) P%STATE%cload_new = step
     old_size = P%SOLID%CLOAD_ngrp_tot
@@ -2336,7 +2368,7 @@ contains
     step = max( P%STATE%step, 1 )
     follow = P%SOLID%DLOAD_follow  ! set after the cards are read (fstr_setup_inp)
     old_size = P%SOLID%DLOAD_ngrp_tot
-    if( op == 2 .and. P%STATE%step > 0 ) &
+    if( op == 2 ) &
       call fstr_setup_inp_first_op( ctrl, P, '*DLOAD or *DSLOAD', P%SOLID%DLOAD_ngrp_GRPID, old_size, step, op )
     if( op == 2 .and. P%STATE%step > 1 ) P%STATE%dload_new = step
     call fstr_solid_append_dload( P%MESH, P%SOLID, header_name, step, follow, amp, n, grp_names, lids, params )
@@ -3894,7 +3926,7 @@ contains
     integer(kind=kint) :: ctrl
     type(fstr_param_pack) :: P
 
-    character(len=HECMW_NAME_LEN) :: s
+    character(len=HECMW_NAME_LEN) :: s, small
     logical :: given
 
     if( P%STATE%step > 0 ) call fstr_setup_inp_err_stop( ctrl, 'must be given before the first *STEP' )
@@ -3910,6 +3942,9 @@ contains
     case default
       call fstr_setup_inp_err_stop( ctrl, 'TYPE='//trim(s)//' is not supported yet' )
     end select
+    call fstr_setup_inp_get_param( ctrl, 'SMALL SLIDING', small, given )
+    if( given .and. s /= 'NODE TO SURFACE' ) call fstr_setup_inp_warn( ctrl, P, &
+      'SMALL SLIDING is not used with TYPE='//trim(s)//', which is solved with the finite sliding' )
   end subroutine fstr_setup_inp_CONTACT_PAIR
 
   !> Read in *CONTACT PAIR after fstr_setup_prepare. The data line k of the cards in the file is the contact pair

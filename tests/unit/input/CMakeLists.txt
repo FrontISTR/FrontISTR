@@ -91,10 +91,13 @@ foreach(case data_line solver_twice parameters unknown_card static_frequency fre
     time_points_order time_points_no_name time_points_time time_points_generate time_points_line time_points_undefined
     time_points_auto time_points_second time_points_fixed output_interval_frequency output_interval_shortest
     output_interval_all output_interval_output output_interval_steps
-    frequency_conditions amplitude_displacement_later amplitude_displacement_start
+    element_type_dc3d8 element_type_t3d2 element_type_b32 element_type_s8r element_type_ds8
+    unsupported_cload_user unsupported_dload_user unsupported_dsload_user unsupported_cload_submodel
+    unsupported_cload_sector
+    frequency_conditions op_new_before_step amplitude_displacement_later amplitude_displacement_start
     amplitude_displacement_absolute amplitude_cload_part amplitude_dload_part temperature_op_new
     temperature_op_new_second temperature_steps_plane temperature_steps_frequency
-    temperature_steps_hyperelastic density_same)
+    temperature_steps_hyperelastic density_same small_sliding)
   add_test(NAME test_serial_unit/input/${case}
     COMMAND ${CMAKE_COMMAND}
       -DPROGRAM=$<TARGET_FILE:fistr1>

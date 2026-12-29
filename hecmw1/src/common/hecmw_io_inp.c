@@ -819,7 +819,7 @@ static struct etype_conv {
   int hecmw_etype;
   int secopt;
 } etype_conv[] = {
-    {HECMW_INPLEX_E_B31, 611, 0},     {HECMW_INPLEX_E_B32, 612, 0},
+    {HECMW_INPLEX_E_B31, 611, 0},
     {HECMW_INPLEX_E_C3D4, 341, 0},    {HECMW_INPLEX_E_C3D6, 351, 0},
     {HECMW_INPLEX_E_C3D8, 361, 23},   {HECMW_INPLEX_E_C3D8I, 361, 21},
     {HECMW_INPLEX_E_C3D8R, 361, 22},  {HECMW_INPLEX_E_C3D20R, 362, 22},
@@ -845,10 +845,10 @@ static struct etype_conv {
     {HECMW_INPLEX_E_DCAX3, 231, 2},   {HECMW_INPLEX_E_DCAX4, 241, 2},
     {HECMW_INPLEX_E_DCAX6, 232, 0},   {HECMW_INPLEX_E_DCAX8, 242, 0},
     {HECMW_INPLEX_E_DINTER4, 541, 0}, {HECMW_INPLEX_E_DINTER8, 542, 0},
-    {HECMW_INPLEX_E_DS4, 741, 0},     {HECMW_INPLEX_E_DS8, 742, 0},
+    {HECMW_INPLEX_E_DS4, 741, 0},
     {HECMW_INPLEX_E_INTER4, 541, 0},  {HECMW_INPLEX_E_INTER8, 542, 0},
     {HECMW_INPLEX_E_S3R, 731, 0},     {HECMW_INPLEX_E_S4R, 741, 0},
-    {HECMW_INPLEX_E_S8R, 742, 0},     {HECMW_INPLEX_E_SPRING2, 511, 0},
+    {HECMW_INPLEX_E_SPRING2, 511, 0},
     {HECMW_INPLEX_E_SPRINGA, 511, 0}, {HECMW_INPLEX_E_T3D2, 111, 0},
     {HECMW_INPLEX_E_T3D3, 112, 0},
 };
@@ -1861,6 +1861,15 @@ static int read_element_param_type(int *hecmw_etype, int *inp_etype,
   if (token == HECMW_INPLEX_NAME && is_control_input) {
     if (add_spring_block(HECMW_inplex_get_text(), spring)) return -1;
     if (*spring) *inp_etype = (*spring)->type->inp_etype;
+  }
+  switch (*inp_etype) {
+    /* FrontISTR has no stiffness and conductivity of these elements */
+    case HECMW_INPLEX_E_B32: /* fall through */
+    case HECMW_INPLEX_E_DS8: /* fall through */
+    case HECMW_INPLEX_E_S8R:
+      set_err(HECMW_IO_INP_E0601, "TYPE=%s is not supported yet",
+              HECMW_inplex_get_text());
+      return -1;
   }
   *hecmw_etype  = get_HECMW_etype(*inp_etype);
   if (*inp_etype == HECMW_INPLEX_E_SPRING1) return 0;
