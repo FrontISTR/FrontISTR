@@ -431,7 +431,7 @@ module m_fstr
     integer                   :: n_embeds=0              !< number of embed conditions
     type( tContact ), pointer :: embeds(:)     =>null()  !< contact information
     integer                   :: n_fix_mpc=0             !< number mpc conditions user defined
-    real(kind=kreal), pointer :: mpc_const(:)  =>null()  !< backup of hecmwST_mpc%mpc_const
+    real(kind=kreal), pointer :: mpc_const(:)  =>null()  !< backup of hecmwST_mpc%mpc_const, for the first coefficient of 1
     type(tSection), pointer   :: sections(:)   =>null()  !< definition of section referred by elements(i)%sectionID
 
     ! for cutback

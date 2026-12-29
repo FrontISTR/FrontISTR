@@ -202,7 +202,8 @@ contains
     do ig0=1,fstrSOLID%n_fix_mpc
       if( fstrSOLID%mpc_const(ig0) == 0.d0 ) cycle
       ! we need to confirm if it is active in curr step here
-      RHS = fstrSOLID%mpc_const(ig0)*factor_noamp
+      ! the first coefficient is 1 only after hecmw_mpc_scale
+      RHS = fstrSOLID%mpc_const(ig0)*factor_noamp*hecMESH%mpc%mpc_val(hecMESH%mpc%mpc_index(ig0-1)+1)
       hecMESH%mpc%mpc_const(ig0) = RHS
     enddo
 
