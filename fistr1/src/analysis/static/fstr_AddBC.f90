@@ -138,8 +138,8 @@ contains
             ! write(6,*) 'BC: ', ndof*(in-1)+idof, RHS
             cycle
           endif
-          if( fstr_is_contact_active() .and. fstrPARAM%solution_type == kstSTATIC   &
-              .and. fstrPARAM%contact_algo == kcaSLagrange ) then
+          if( fstr_is_contact_active() .and. fstrPARAM%contact_algo == kcaSLagrange .and. &
+              ( fstrPARAM%solution_type == kstSTATIC .or. fstrPARAM%solution_type == kstSTATICEIGEN ) ) then
             call hecmw_mat_ass_bc_contactlag(hecMAT,in,idof,RHS)
           endif
 
@@ -184,8 +184,8 @@ contains
             ! write(6,*) 'BC(rot): ', ndof*(in-1)+idof, RHS
             cycle
           endif
-          if( fstr_is_contact_active() .and. fstrPARAM%solution_type == kstSTATIC   &
-              .and. fstrPARAM%contact_algo == kcaSLagrange ) then
+          if( fstr_is_contact_active() .and. fstrPARAM%contact_algo == kcaSLagrange .and. &
+              ( fstrPARAM%solution_type == kstSTATIC .or. fstrPARAM%solution_type == kstSTATICEIGEN ) ) then
             call hecmw_mat_ass_bc_contactlag(hecMAT,in,idof,RHS)
           endif
         enddo
