@@ -33,6 +33,7 @@ contains
     type(fstr_freqanalysis) :: no_freq
 
     call fstr_check_beam_reference( hecMESH, fstrPARAM%solution_type )
+    call fstr_check_equation_dof( hecMESH, fstrPARAM%solution_type )
     call fstr_check_material_inputs( hecMESH, fstrSOLID )
     if( present(fstrDYNAMIC) ) then
       call fstr_check_explicit_step_inputs( fstrSOLID, fstrDYNAMIC, fstrPARAM%solution_type )
@@ -923,5 +924,47 @@ contains
       enddo
     enddo
   end subroutine fstr_check_beam_reference
+
+  !> Warn of the equations ignored because of a DOF which the nodes do not have in the analysis.
+  !> An equation is counted by the rank which owns its first node.
+  subroutine fstr_check_equation_dof(hecMESH, solution_type)
+    type(hecmwST_local_mesh), intent(in) :: hecMESH
+    integer(kind=kint), intent(in)       :: solution_type
+    integer(kind=kint) :: ndof, n_ignored, n_total, first_rank, i, j, j1, over
+    character(len=512) :: msg
+    character(len=16) :: num
+
+    ndof = hecMESH%n_dof
+    if( solution_type == kstHEAT ) ndof = 1
+
+    n_ignored = 0
+    do i = 1, hecMESH%mpc%n_mpc
+      j1 = hecMESH%mpc%mpc_index(i-1) + 1
+      if( hecMESH%node_ID(2*hecMESH%mpc%mpc_item(j1)) /= hecMESH%my_rank ) cycle
+      over = 0
+      do j = hecMESH%mpc%mpc_index(i), j1, -1
+        if( hecMESH%mpc%mpc_dof(j) > ndof ) over = j
+      enddo
+      if( over == 0 ) cycle
+      n_ignored = n_ignored + 1
+      if( n_ignored > 1 ) cycle
+      write(msg,'(6(a,i0),a)') 'the equation of node ', hecMESH%global_node_ID(hecMESH%mpc%mpc_item(j1)), ', dof ', &
+        hecMESH%mpc%mpc_dof(j1), ' is ignored, since it has dof ', hecMESH%mpc%mpc_dof(over), ' of node ', &
+        hecMESH%global_node_ID(hecMESH%mpc%mpc_item(over)), ', while a node has ', ndof, ' dof in this analysis'
+    enddo
+
+    n_total = n_ignored
+    call hecmw_allreduce_I1( hecMESH, n_total, hecmw_sum )
+    if( n_total == 0 ) return
+    first_rank = merge( hecMESH%my_rank, hecMESH%PETOT, n_ignored > 0 )
+    call hecmw_allreduce_I1( hecMESH, first_rank, hecmw_min )
+    if( hecMESH%my_rank /= first_rank ) return
+    if( n_total > 1 ) then
+      write(num,'(i0)') n_total
+      msg = trim(msg)//'; '//trim(num)//' equations are ignored in all for the same reason'
+    endif
+    write(*,'(2a)') '### Warning: !EQUATION : ', trim(msg)
+    write(ILOG,'(2a)') '### Warning: !EQUATION : ', trim(msg)
+  end subroutine fstr_check_equation_dof
 
 end module m_fstr_setup_check

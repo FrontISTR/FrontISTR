@@ -1,0 +1,1 @@
+^### Warning: !EQUATION : the equation of node [0-9]+, dof 2 is ignored, since it has dof 2 of node [0-9]+, while a node has 1 dof in this analysis; 4 equations are ignored in all for the same reason$

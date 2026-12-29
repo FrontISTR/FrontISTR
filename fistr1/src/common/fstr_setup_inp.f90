@@ -430,8 +430,8 @@ contains
     select case( header_name )
     case( '*STATIC', '*VISCO', '*FREQUENCY', '*DYNAMIC', '*CLOAD', '*DLOAD', '*DSLOAD', '*TEMPERATURE', '*EQUATION', &
         '*TIE', '*CONTACT PAIR', '*SPRING', '*DASHPOT' )
-      ! *EQUATION stops until FrontISTR is corrected, not to give a wrong result: an equation of a dof other than 1 has
-      ! no effect in its heat analysis, with no message
+      ! *EQUATION stops until hecmw1 reads the temperature, DOF 11, in it. DOF 1 would be taken as the temperature, and
+      ! an equation of the other dofs is ignored with only a warning
       if( P%PARAM%solution_type == kstHEAT ) &
         call fstr_setup_inp_err_stop( ctrl, 'not supported yet in a file with *HEAT TRANSFER' )
     case( '*CFLUX', '*DFLUX', '*DSFLUX', '*FILM', '*SFILM', '*RADIATE', '*SRADIATE' )
