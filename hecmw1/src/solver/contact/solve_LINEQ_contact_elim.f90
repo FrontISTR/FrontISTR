@@ -1110,12 +1110,17 @@ contains
     type(hecmwST_contact_comm), intent(in)    :: conCOMM       !< contact comm table for optimized communication
     integer(kind=kint),         intent(in)    :: slaves(:)     !< list of INTERNAL dofs that are in contact in WHOLE MODEL
     !
-    integer(kind=kint) :: myrank
+    integer(kind=kint) :: myrank, penalized, penalized_b
 
     myrank = hecmw_comm_get_rank()
 
+    ! the penalty of the MPC is added to hecTKT only, so hecMAT keeps its flags of it
+    penalized = hecmw_mat_get_penalized(hecMAT)
+    penalized_b = hecmw_mat_get_penalized_b(hecMAT)
     hecMAT%Iarray=hecTKT%Iarray
     hecMAT%Rarray=hecTKT%Rarray
+    call hecmw_mat_set_penalized(hecMAT, penalized)
+    call hecmw_mat_set_penalized_b(hecMAT, penalized_b)
 
     call comp_x_slave(hecMESHtmp, hecMAT, hecTKT, Tmat, Btot, &
         slaves4lag, BLs_inv, conCOMM, slaves)
