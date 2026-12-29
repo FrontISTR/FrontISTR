@@ -1,0 +1,87 @@
+**
+** *MODEL CHANGE, TYPE=ELEMENT of *PLASTIC: one of two parallel bars is removed in step 2, in which the other one
+** yields, and added with no stress in step 3.
+**
+** Each bar is a unit cube of one element (E = 1e6), free to contract. *EQUATION makes the displacements u of both tops
+** equal, and the load F on them is 16 in the steps 1 and 2 and 20 in the step 3. The yield stress is 10 + H ep with
+** H = 1e5.
+**
+** Hand calculation of u, with the stresses s1 + s2 = F of the bars:
+**   step 1  u = F / (2 E) = 8.0e-6
+**   step 2  s1 = 16, ep = 6.0e-5, u = 16 / E + ep = 7.6e-5
+**   step 3  the bar 2 has no stress when it is added. ds1 (1/E + 1/H) = s2 / E and ds1 + s2 = 4 give s2 = 11/3,
+**           u = 7.6e-5 + s2 / E = 7.966667e-5
+** The reference results are higher by 0.015 % in the steps 2 and 3, since the strains of up to 1e-4 are solved as finite
+** strains.
+**
+*NODE, NSET=NALL
+1, 0., 0., 0.
+2, 1., 0., 0.
+3, 1., 1., 0.
+4, 0., 1., 0.
+5, 0., 0., 1.
+6, 1., 0., 1.
+7, 1., 1., 1.
+8, 0., 1., 1.
+11, 3., 0., 0.
+12, 4., 0., 0.
+13, 4., 1., 0.
+14, 3., 1., 0.
+15, 3., 0., 1.
+16, 4., 0., 1.
+17, 4., 1., 1.
+18, 3., 1., 1.
+*ELEMENT, TYPE=C3D8, ELSET=E1
+1, 1, 2, 3, 4, 5, 6, 7, 8
+*ELEMENT, TYPE=C3D8, ELSET=E2
+2, 11, 12, 13, 14, 15, 16, 17, 18
+*NSET, NSET=X0
+1, 4, 5, 8, 11, 14, 15, 18
+*NSET, NSET=Y0
+1, 2, 5, 6, 11, 12, 15, 16
+*NSET, NSET=Z0
+1, 2, 3, 4, 11, 12, 13, 14
+*EQUATION
+2
+6, 3, 1., 5, 3, -1.
+2
+7, 3, 1., 5, 3, -1.
+2
+8, 3, 1., 5, 3, -1.
+2
+15, 3, 1., 5, 3, -1.
+2
+16, 3, 1., 5, 3, -1.
+2
+17, 3, 1., 5, 3, -1.
+2
+18, 3, 1., 5, 3, -1.
+*MATERIAL, NAME=M1
+*ELASTIC
+1.0e6, 0.3
+*PLASTIC
+10., 0.
+110., 1.0e-3
+*SOLID SECTION, ELSET=E1, MATERIAL=M1
+*SOLID SECTION, ELSET=E2, MATERIAL=M1
+*BOUNDARY
+X0, 1
+Y0, 2
+Z0, 3
+*STEP, NLGEOM
+*STATIC
+*CLOAD
+5, 3, 16.
+*END STEP
+*STEP, NLGEOM
+*STATIC
+*MODEL CHANGE, TYPE=ELEMENT, REMOVE
+E2
+*END STEP
+*STEP, NLGEOM
+*STATIC
+*MODEL CHANGE, TYPE=ELEMENT, ADD
+E2
+*CLOAD
+5, 3, 20.
+*END STEP

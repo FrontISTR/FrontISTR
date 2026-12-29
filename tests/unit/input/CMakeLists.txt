@@ -79,6 +79,10 @@ foreach(case data_line solver_twice parameters unknown_card static_frequency fre
     eigen_step_perturbation eigen_step_nlgeom eigen_step_temperature eigen_step_contact eigen_step_boundary
     eigen_step_later eigen_step_missing eigen_step_static_perturbation eigen_step_friction
     eigen_step_plastic eigen_step_penalty eigen_step_multiplier
+    model_change_outside model_change_type model_change_both model_change_add_value model_change_parameter
+    model_change_no_data model_change_strain_free model_change_with_strain model_change_dynamic
+    model_change_pair_undefined model_change_pair_line model_change_pair_tied
+    model_change_dload model_change_dsload model_change_dload_added model_change_dload_nlgeom model_change_dload_other
     frequency_conditions)
   add_test(NAME test_serial_unit/input/${case}
     COMMAND ${CMAKE_COMMAND}
@@ -92,7 +96,7 @@ foreach(case data_line solver_twice parameters unknown_card static_frequency fre
 endforeach()
 
 foreach(case shell_plastic shell_cnt_no_elastic shell_thickness shell_thickness_comma shell_no_points shell_formulation
-    shell_ortho_cnt shell_eigen_step)
+    shell_ortho_cnt shell_eigen_step shell_model_change)
   add_test(NAME test_serial_unit/input/${case}
     COMMAND ${CMAKE_COMMAND}
       -DPROGRAM=$<TARGET_FILE:fistr1>

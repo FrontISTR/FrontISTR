@@ -1,0 +1,109 @@
+**
+** *MODEL CHANGE, TYPE=CONTACT PAIR of PRESSURE-OVERCLOSURE=TIED, solved by the Lagrange multipliers, which removes one of
+** two contact pairs. The top is pushed in the step 1 and held. The pair of BBOT and ATOP is removed in the step 2, and the
+** other one stays. Without NLGEOM the increments are fixed.
+**
+** The pair of BBOT and ATOP joins two cubes of node.inp (E = 1000, nu = 0). The other one joins two blocks of the same
+** height, apart from the cubes. Each of the blocks has two elements, so that a division into two domains does not separate
+** the two pairs. The lateral displacement is fixed only at the ends, since the tied pairs hold that of their faces.
+**
+** Hand calculation: with its pair, each cube or block is compressed by 0.005, and the stress along z is
+**   -1000 * 0.005 = -5
+** This is the stress of all the elements in the step 1, and of the blocks (elements 3 to 6), whose pair stays, in the
+** step 2. Without the pair (elements 1 and 2 in the step 2), the upper cube moves into the lower one as a rigid body, and
+** both cubes have no stress.
+** When the matrix of the step 2 still has the multipliers of the pair removed, the linear solver fails.
+**
+*NODE, NSET=NALL
+1, 0., 0., 0.
+2, 1., 0., 0.
+3, 1., 1., 0.
+4, 0., 1., 0.
+5, 0., 0., 1.
+6, 1., 0., 1.
+7, 1., 1., 1.
+8, 0., 1., 1.
+11, 0., 0., 1.
+12, 1., 0., 1.
+13, 1., 1., 1.
+14, 0., 1., 1.
+15, 0., 0., 2.
+16, 1., 0., 2.
+17, 1., 1., 2.
+18, 0., 1., 2.
+21, 2., 0., 0.
+22, 3., 0., 0.
+23, 4., 0., 0.
+24, 2., 1., 0.
+25, 3., 1., 0.
+26, 4., 1., 0.
+31, 2., 0., 1.
+32, 3., 0., 1.
+33, 4., 0., 1.
+34, 2., 1., 1.
+35, 3., 1., 1.
+36, 4., 1., 1.
+41, 2., 0., 1.
+42, 3., 0., 1.
+43, 4., 0., 1.
+44, 2., 1., 1.
+45, 3., 1., 1.
+46, 4., 1., 1.
+51, 2., 0., 2.
+52, 3., 0., 2.
+53, 4., 0., 2.
+54, 2., 1., 2.
+55, 3., 1., 2.
+56, 4., 1., 2.
+*ELEMENT, TYPE=C3D8, ELSET=EA
+1, 1, 2, 3, 4, 5, 6, 7, 8
+*ELEMENT, TYPE=C3D8, ELSET=EB
+2, 11, 12, 13, 14, 15, 16, 17, 18
+*ELEMENT, TYPE=C3D8, ELSET=EA2
+3, 21, 22, 25, 24, 31, 32, 35, 34
+4, 22, 23, 26, 25, 32, 33, 36, 35
+*ELEMENT, TYPE=C3D8, ELSET=EB2
+5, 41, 42, 45, 44, 51, 52, 55, 54
+6, 42, 43, 46, 45, 52, 53, 56, 55
+*NSET, NSET=BOTTOM
+1, 2, 3, 4
+21, 22, 23, 24, 25, 26
+*NSET, NSET=TOP
+15, 16, 17, 18
+51, 52, 53, 54, 55, 56
+*SURFACE, NAME=ATOP
+EA, S2
+*SURFACE, NAME=BBOT
+EB, S1
+*SURFACE, NAME=ATOP2
+EA2, S2
+*SURFACE, NAME=BBOT2
+EB2, S1
+*MATERIAL, NAME=M1
+*ELASTIC
+1000., 0.
+*SOLID SECTION, ELSET=EA, MATERIAL=M1
+*SOLID SECTION, ELSET=EB, MATERIAL=M1
+*SOLID SECTION, ELSET=EA2, MATERIAL=M1
+*SOLID SECTION, ELSET=EB2, MATERIAL=M1
+*SURFACE INTERACTION, NAME=SI1
+*SURFACE BEHAVIOR, PRESSURE-OVERCLOSURE=TIED
+1.0e6
+*CONTACT PAIR, INTERACTION=SI1, TYPE=SURFACE TO SURFACE
+BBOT, ATOP
+*CONTACT PAIR, INTERACTION=SI1, TYPE=SURFACE TO SURFACE
+BBOT2, ATOP2
+*BOUNDARY
+BOTTOM, 1, 3
+TOP, 1, 2
+*SOLVER, METHOD=DIRECTmf, CONTACT_ELIM=1
+*STEP
+*STATIC
+*BOUNDARY
+TOP, 3, 3, -0.01
+*END STEP
+*STEP
+*STATIC
+*MODEL CHANGE, TYPE=CONTACT PAIR, REMOVE
+BBOT, ATOP
+*END STEP

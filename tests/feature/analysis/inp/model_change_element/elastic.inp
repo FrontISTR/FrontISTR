@@ -1,0 +1,102 @@
+**
+** *MODEL CHANGE, TYPE=ELEMENT of an elastic material: two of three parallel bars are removed in step 2, and only one of
+** them is added with all its strain in step 3.
+**
+** Each bar is a unit cube of one element (E = 1e6), free to contract. *EQUATION makes the displacements u of all the
+** tops equal, and the load F on them is 24 in the steps 1 and 2 and 20 in the step 3.
+**
+** Hand calculation, with which the reference results agree within 0.001 %. The stiffness of a removed element is 1e-6 of
+** its own.
+**   step 1  three bars                 u = F / (3 E) = 8.0e-6
+**   step 2  the bar 1                  u = F / E = 2.4e-5
+**   step 3  the bars 1 and 2           u = F / (2 E) = 1.0e-5
+**
+*NODE, NSET=NALL
+1, 0., 0., 0.
+2, 1., 0., 0.
+3, 1., 1., 0.
+4, 0., 1., 0.
+5, 0., 0., 1.
+6, 1., 0., 1.
+7, 1., 1., 1.
+8, 0., 1., 1.
+11, 3., 0., 0.
+12, 4., 0., 0.
+13, 4., 1., 0.
+14, 3., 1., 0.
+15, 3., 0., 1.
+16, 4., 0., 1.
+17, 4., 1., 1.
+18, 3., 1., 1.
+21, 6., 0., 0.
+22, 7., 0., 0.
+23, 7., 1., 0.
+24, 6., 1., 0.
+25, 6., 0., 1.
+26, 7., 0., 1.
+27, 7., 1., 1.
+28, 6., 1., 1.
+*ELEMENT, TYPE=C3D8, ELSET=E1
+1, 1, 2, 3, 4, 5, 6, 7, 8
+*ELEMENT, TYPE=C3D8, ELSET=E2
+2, 11, 12, 13, 14, 15, 16, 17, 18
+*ELEMENT, TYPE=C3D8, ELSET=E3
+3, 21, 22, 23, 24, 25, 26, 27, 28
+*ELSET, ELSET=E23
+E2, E3
+*NSET, NSET=X0
+1, 4, 5, 8, 11, 14, 15, 18, 21, 24, 25, 28
+*NSET, NSET=Y0
+1, 2, 5, 6, 11, 12, 15, 16, 21, 22, 25, 26
+*NSET, NSET=Z0
+1, 2, 3, 4, 11, 12, 13, 14, 21, 22, 23, 24
+*EQUATION
+2
+6, 3, 1., 5, 3, -1.
+2
+7, 3, 1., 5, 3, -1.
+2
+8, 3, 1., 5, 3, -1.
+2
+15, 3, 1., 5, 3, -1.
+2
+16, 3, 1., 5, 3, -1.
+2
+17, 3, 1., 5, 3, -1.
+2
+18, 3, 1., 5, 3, -1.
+2
+25, 3, 1., 5, 3, -1.
+2
+26, 3, 1., 5, 3, -1.
+2
+27, 3, 1., 5, 3, -1.
+2
+28, 3, 1., 5, 3, -1.
+*MATERIAL, NAME=M1
+*ELASTIC
+1.0e6, 0.3
+*SOLID SECTION, ELSET=E1, MATERIAL=M1
+*SOLID SECTION, ELSET=E2, MATERIAL=M1
+*SOLID SECTION, ELSET=E3, MATERIAL=M1
+*BOUNDARY
+X0, 1
+Y0, 2
+Z0, 3
+*STEP
+*STATIC
+*CLOAD
+5, 3, 24.
+*END STEP
+*STEP
+*STATIC
+*MODEL CHANGE, TYPE=ELEMENT, REMOVE
+E23
+*END STEP
+*STEP
+*STATIC
+*MODEL CHANGE, TYPE=ELEMENT, ADD=WITH STRAIN
+E2
+*CLOAD
+5, 3, 20.
+*END STEP

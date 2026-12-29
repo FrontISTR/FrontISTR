@@ -1,0 +1,79 @@
+**
+** *MODEL CHANGE, TYPE=CONTACT PAIR of PRESSURE-OVERCLOSURE=HARD, solved by the Lagrange multipliers, with a slave surface
+** of nodes. The pair is removed in the step 1, in which the top is pushed and then held, added in the step 2, and removed
+** in the step 3.
+**
+** The model and the hand calculation are those of node.inp: the stress along z is 0 in the steps 1 and 3, without the
+** pair, and -4.9626 in the step 2, with it. The reference results agree with it in all these digits, since the multipliers
+** let the cubes have no overlap.
+** The increments of the step 3 are fixed (DIRECT). When the matrix of its first increment still has the multipliers of the
+** pair removed, the linear solver fails, and only automatic increments could solve the increment again.
+**
+*NODE, NSET=NALL
+1, 0., 0., 0.
+2, 1., 0., 0.
+3, 1., 1., 0.
+4, 0., 1., 0.
+5, 0., 0., 1.
+6, 1., 0., 1.
+7, 1., 1., 1.
+8, 0., 1., 1.
+11, 0., 0., 1.
+12, 1., 0., 1.
+13, 1., 1., 1.
+14, 0., 1., 1.
+15, 0., 0., 2.
+16, 1., 0., 2.
+17, 1., 1., 2.
+18, 0., 1., 2.
+*ELEMENT, TYPE=C3D8, ELSET=EA
+1, 1, 2, 3, 4, 5, 6, 7, 8
+*ELEMENT, TYPE=C3D8, ELSET=EB
+2, 11, 12, 13, 14, 15, 16, 17, 18
+*NSET, NSET=X0
+1, 4, 5, 8, 11, 14, 15, 18
+*NSET, NSET=Y0
+1, 2, 5, 6, 11, 12, 15, 16
+*NSET, NSET=BOTTOM
+1, 2, 3, 4
+*NSET, NSET=TOP
+15, 16, 17, 18
+*SURFACE, NAME=ATOP
+EA, S2
+*SURFACE, NAME=BBOT, TYPE=NODE
+11
+12
+13
+14
+*MATERIAL, NAME=M1
+*ELASTIC
+1000., 0.
+*SOLID SECTION, ELSET=EA, MATERIAL=M1
+*SOLID SECTION, ELSET=EB, MATERIAL=M1
+*SURFACE INTERACTION, NAME=SI1
+*SURFACE BEHAVIOR, PRESSURE-OVERCLOSURE=HARD
+*CONTACT PAIR, INTERACTION=SI1, TYPE=NODE TO SURFACE
+BBOT, ATOP
+*BOUNDARY
+X0, 1
+Y0, 2
+BOTTOM, 3
+*SOLVER, METHOD=DIRECTmf, CONTACT_ELIM=1
+*STEP, NLGEOM
+*STATIC
+*MODEL CHANGE, TYPE=CONTACT PAIR, REMOVE
+BBOT, ATOP
+*BOUNDARY
+TOP, 3, 3, -0.01
+*END STEP
+*STEP, NLGEOM
+*STATIC
+*MODEL CHANGE, TYPE=CONTACT PAIR, ADD
+BBOT, ATOP
+*END STEP
+*STEP, NLGEOM
+*STATIC, DIRECT
+1., 1.
+*MODEL CHANGE, TYPE=CONTACT PAIR, REMOVE
+BBOT, ATOP
+*END STEP

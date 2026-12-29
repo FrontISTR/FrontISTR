@@ -17,6 +17,8 @@ module m_fstr_setup_inp
     , hecmw_streqr &
     , hecmw_str2index &
     , node_grp_name_to_id_ex &
+    , elem_grp_name_to_id_ex &
+    , append_new_group &
     , get_grp_id
   use mMaterial, only : M_DAMPING_RM, M_DAMPING_RK
   use fstr_setup_util
@@ -32,7 +34,8 @@ module m_fstr_setup_inp
     , fstr_solid_append_cload &
     , fstr_solid_append_dload &
     , fstr_solid_append_temperature &
-    , fstr_solid_append_spring
+    , fstr_solid_append_spring &
+    , fstr_solid_append_element_activation
   use m_fstr_param_setup, only &
     : fstr_setup_SOLVER &
     , fstr_setup_NONLINEAR_SOLVER &
@@ -285,6 +288,7 @@ contains
     call fstr_card_add( T, 'DLOAD',    first=fstr_setup_inp_DLOAD )
     call fstr_card_add( T, 'DSLOAD',   first=fstr_setup_inp_DSLOAD )
     call fstr_card_add( T, 'TEMPERATURE', first=fstr_setup_inp_TEMPERATURE )
+    call fstr_card_add( T, 'MODEL CHANGE', first=fstr_setup_inp_MODEL_CHANGE, second=fstr_setup_inp_MODEL_CHANGE_store )
     call fstr_card_add( T, 'CFLUX',    first=fstr_setup_inp_CFLUX )
     call fstr_card_add( T, 'DFLUX',    first=fstr_setup_inp_DFLUX )
     call fstr_card_add( T, 'DSFLUX',   first=fstr_setup_inp_DFLUX )
@@ -436,7 +440,8 @@ contains
 
     if( P%STATE%freq_response ) then
       select case( header_name )
-      case( '*STATIC', '*VISCO', '*DYNAMIC', '*HEAT TRANSFER', '*TEMPERATURE', '*TIE', '*CONTACT PAIR', '*SPRING', '*DASHPOT' )
+      case( '*STATIC', '*VISCO', '*DYNAMIC', '*HEAT TRANSFER', '*TEMPERATURE', '*TIE', '*CONTACT PAIR', '*SPRING', &
+          '*DASHPOT', '*MODEL CHANGE' )
         call fstr_setup_inp_err_stop( ctrl, 'not supported yet in a file with *STEADY STATE DYNAMICS' )
       case( '*BOUNDARY', '*DLOAD', '*DSLOAD' )
         if( P%STATE%step > 1 ) &
@@ -448,7 +453,7 @@ contains
     endif
     if( P%STATE%step > 0 .and. P%STATE%step == P%STATE%eigen_step ) then
       select case( header_name )
-      case( '*BOUNDARY', '*TEMPERATURE' )
+      case( '*BOUNDARY', '*TEMPERATURE', '*MODEL CHANGE' )
         call fstr_setup_inp_err_stop( ctrl, 'in the step of *FREQUENCY after *STATIC is not supported yet' )
       case( '*CLOAD', '*DLOAD', '*DSLOAD' )
         call fstr_setup_inp_warn( ctrl, P, 'the load is skipped, since the step of *FREQUENCY has no load' )
@@ -456,7 +461,7 @@ contains
     endif
     select case( header_name )
     case( '*STATIC', '*VISCO', '*FREQUENCY', '*DYNAMIC', '*CLOAD', '*DLOAD', '*DSLOAD', '*TEMPERATURE', '*EQUATION', &
-        '*TIE', '*CONTACT PAIR', '*SPRING', '*DASHPOT' )
+        '*TIE', '*CONTACT PAIR', '*SPRING', '*DASHPOT', '*MODEL CHANGE' )
       ! *EQUATION stops until FrontISTR is corrected, not to give a wrong result: an equation of a dof other than 1 has
       ! no effect in its heat analysis, with no message
       if( P%PARAM%solution_type == kstHEAT ) &
@@ -500,7 +505,7 @@ contains
             '*SURFACE INTERACTION', '*SURFACE BEHAVIOR', '*FRICTION', '*HYPERELASTIC', '*PLASTIC', &
             '*CYCLIC HARDENING', '*CREEP', '*VISCO', '*ORIENTATION', '*SPRING', '*DASHPOT', '*HEAT TRANSFER', &
             '*CFLUX', '*DFLUX', '*DSFLUX', '*FILM', '*SFILM', '*RADIATE', '*SRADIATE', '*PHYSICAL CONSTANTS', &
-            '*STEADY STATE DYNAMICS', '*MODAL DAMPING' )
+            '*STEADY STATE DYNAMICS', '*MODAL DAMPING', '*MODEL CHANGE' )
           call fstr_setup_inp_param_names( ctrl, names, n )
           do j = 1, n
             param = names(j)
@@ -570,6 +575,9 @@ contains
               if( .not. supported ) call fstr_setup_inp_err_stop( ctrl, trim(param)//' is not supported yet' )
             case( '*SPRING', '*DASHPOT' )
               supported = param == 'ELSET' .or. param == 'ORIENTATION'
+              if( .not. supported ) call fstr_setup_inp_err_stop( ctrl, trim(param)//' is not supported yet' )
+            case( '*MODEL CHANGE' )
+              supported = param == 'TYPE' .or. param == 'REMOVE' .or. param == 'ADD'
               if( .not. supported ) call fstr_setup_inp_err_stop( ctrl, trim(param)//' is not supported yet' )
             case( '*HEAT TRANSFER' )
               supported = param == 'STEADY STATE' .or. param == 'DIRECT' .or. param == 'DELTMX' .or. param == 'SOLVER'
@@ -2490,6 +2498,235 @@ contains
   end subroutine fstr_setup_inp_TEMPERATURE
 
   !-----------------------------------------------------------------------------!
+  !> Read in *MODEL CHANGE                                                      !
+  !-----------------------------------------------------------------------------!
+  !> TYPE, and either REMOVE or ADD. The data lines are read after fstr_setup_prepare.
+  subroutine fstr_setup_inp_MODEL_CHANGE( ctrl, P )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+
+    character(len=HECMW_NAME_LEN) :: s
+    logical :: given, is_remove, is_add
+
+    if( .not. P%STATE%in_step ) call fstr_setup_inp_err_stop( ctrl, 'must be given between *STEP and *END STEP' )
+    call fstr_setup_inp_get_param( ctrl, 'TYPE', s, given )
+    if( s /= 'ELEMENT' .and. s /= 'CONTACT PAIR' ) &
+      call fstr_setup_inp_err_stop( ctrl, 'TYPE must be ELEMENT or CONTACT PAIR' )
+    call fstr_setup_inp_get_param( ctrl, 'REMOVE', s, is_remove )
+    call fstr_setup_inp_get_param( ctrl, 'ADD', s, is_add )
+    if( is_remove .eqv. is_add ) call fstr_setup_inp_err_stop( ctrl, 'either REMOVE or ADD is required' )
+    if( s /= ' ' .and. s /= 'STRAIN FREE' .and. s /= 'WITH STRAIN' ) &
+      call fstr_setup_inp_err_stop( ctrl, 'ADD='//trim(s)//' is not supported yet' )
+  end subroutine fstr_setup_inp_MODEL_CHANGE
+
+  !> Read in *MODEL CHANGE after fstr_setup_prepare. A data line has up to 16 elements and element sets, or the slave
+  !> and the master surfaces of a contact pair, removed by REMOVE from the step until ADD of a later step.
+  subroutine fstr_setup_inp_MODEL_CHANGE_store( ctrl, P )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+
+    integer(kind=kint) :: n_line, i, n, m
+    character(len=HECMW_NAME_LEN) :: ctype, add, s
+    character(len=HECMW_NAME_LEN), allocatable :: names(:)
+    logical :: given, is_remove
+
+    if( P%PARAM%solution_type /= kstSTATIC .and. P%PARAM%solution_type /= kstSTATICEIGEN ) &
+      call fstr_setup_inp_err_stop( ctrl, 'is supported only in the steps of *STATIC and *VISCO yet' )
+    call fstr_setup_inp_get_param( ctrl, 'TYPE', ctype, given )
+    call fstr_setup_inp_get_param( ctrl, 'REMOVE', s, is_remove )
+    call fstr_setup_inp_get_param( ctrl, 'ADD', add, given )
+
+    n_line = fstr_ctrl_get_data_line_n( ctrl )
+    allocate( names(16*n_line) )
+    n = 0
+    do i = 1, n_line
+      call fstr_setup_inp_line_names( ctrl, i, names(n+1:n+16), m )
+      if( ctype == 'CONTACT PAIR' .and. m /= 2 ) &
+        call fstr_setup_inp_err_stop( ctrl, 'a data line must have the slave and the master surfaces of a contact pair' )
+      n = n + m
+    enddo
+    if( n == 0 ) call fstr_setup_inp_err_stop( ctrl, 'a data line is required' )
+    if( ctype == 'ELEMENT' ) then
+      call fstr_setup_inp_change_elements( ctrl, P, n, names, is_remove, add == 'WITH STRAIN' )
+    else
+      call fstr_setup_inp_change_pairs( ctrl, P, n, names, is_remove )
+    endif
+  end subroutine fstr_setup_inp_MODEL_CHANGE_store
+
+  !> Removes or adds the elements of the sets names(1:n) from the step on. An element added has the stress of all its
+  !> strain from the initial shape (WITH STRAIN), or, of a material whose stress is integrated over the increments, no
+  !> stress where it is added (STRAIN FREE), and the other one of ADD stops. Since an !ELEMENT_ACTIVATION entry not
+  !> active in a step makes its elements active whatever the other entries give, the entries must have no element in
+  !> common: an entry given in part is split. The elements are counted on the ranks they are internal in, so that all
+  !> the ranks make the same entries and element groups.
+  subroutine fstr_setup_inp_change_elements( ctrl, P, n, names, is_remove, with_strain )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+    integer(kind=kint), intent(in) :: n
+    character(len=HECMW_NAME_LEN), intent(in) :: names(:)
+    logical, intent(in) :: is_remove, with_strain
+
+    integer(kind=kint) :: i, j, e, ig, ic, isect, k, nstep, n_entry, flag(3)
+    integer(kind=kint), allocatable :: ids(:), items(:), cnt(:)
+    logical, allocatable :: internal(:), mark(:), rest(:), removed(:)
+    character(len=HECMW_NAME_LEN) :: name
+
+    allocate( ids(n), internal(P%MESH%n_elem), mark(P%MESH%n_elem), rest(P%MESH%n_elem) )
+    call elem_grp_name_to_id_ex( P%MESH, '*MODEL CHANGE', n, names, ids )
+    mark(:) = .false.
+    do i = 1, n
+      do j = P%MESH%elem_group%grp_index(ids(i)-1) + 1, P%MESH%elem_group%grp_index(ids(i))
+        mark( P%MESH%elem_group%grp_item(j) ) = .true.
+      enddo
+    enddo
+    internal(:) = .false.
+    do i = 1, P%MESH%ne_internal
+      internal( P%MESH%elem_internal_list(i) ) = .true.
+    enddo
+
+    ! the elements given, those of them that are not solid, and those that ADD does not give the strain asked for
+    flag(:) = 0
+    do ic = 1, P%MESH%n_elem
+      if( .not. mark(ic) .or. .not. internal(ic) ) cycle
+      isect = P%MESH%section_ID(ic)
+      flag(1) = flag(1) + 1
+      if( P%MESH%section%sect_type(isect) /= HECMW_SECT_TYPE_SOLID ) flag(2) = flag(2) + 1
+      if( ( P%SOLID%materials(P%MESH%section%sect_mat_ID_item(isect))%nlgeom_flag == UPDATELAG ) .eqv. with_strain ) &
+        flag(3) = flag(3) + 1
+    enddo
+    call hecmw_allreduce_I( P%MESH, flag, 3, hecmw_sum )
+    if( flag(1) == 0 ) call fstr_setup_inp_err_stop( ctrl, 'the elements given are not in the mesh' )
+    if( flag(2) > 0 ) call fstr_setup_inp_err_stop( ctrl, 'supports only the solid elements yet' )
+    if( .not. is_remove .and. flag(3) > 0 ) then
+      if( with_strain ) call fstr_setup_inp_err_stop( ctrl, &
+        'ADD=WITH STRAIN is not supported yet for the elements of *PLASTIC and *CREEP, which are added strain free' )
+      call fstr_setup_inp_err_stop( ctrl, 'ADD without WITH STRAIN, strain free, is supported only for the elements of '// &
+        '*PLASTIC and *CREEP yet. The others are added by ADD=WITH STRAIN' )
+    endif
+
+    ! the elements of each entry, those of them given (cnt(2*e-1:2*e)), and those given that are in no entry
+    k = P%STATE%step
+    nstep = size(P%SOLID%step_ctrl)
+    n_entry = P%SOLID%elemact%ELEMACT_egrp_tot
+    allocate( cnt(2*n_entry+1), removed(nstep) )
+    cnt(:) = 0
+    rest(:) = mark(:)
+    do e = 1, n_entry
+      ig = P%SOLID%elemact%ELEMACT_egrp_ID(e)
+      do j = P%MESH%elem_group%grp_index(ig-1) + 1, P%MESH%elem_group%grp_index(ig)
+        ic = P%MESH%elem_group%grp_item(j)
+        rest(ic) = .false.
+        if( .not. internal(ic) ) cycle
+        cnt(2*e-1) = cnt(2*e-1) + 1
+        if( mark(ic) ) cnt(2*e) = cnt(2*e) + 1
+      enddo
+    enddo
+    cnt(2*n_entry+1) = count( rest .and. internal )
+    call hecmw_allreduce_I( P%MESH, cnt, 2*n_entry+1, hecmw_sum )
+
+    do e = 1, n_entry
+      if( cnt(2*e) == 0 ) cycle
+      if( cnt(2*e) == cnt(2*e-1) ) then
+        P%STATE%elemact_removed(k:nstep,e) = is_remove
+        cycle
+      endif
+      ig = P%SOLID%elemact%ELEMACT_egrp_ID(e)
+      allocate( items(P%MESH%elem_group%grp_index(ig) - P%MESH%elem_group%grp_index(ig-1)) )
+      items(:) = P%MESH%elem_group%grp_item(P%MESH%elem_group%grp_index(ig-1)+1:P%MESH%elem_group%grp_index(ig))
+      removed(:) = P%STATE%elemact_removed(:,e)
+      removed(k:nstep) = is_remove
+      call fstr_setup_inp_append_elemact( P, pack( items, mark(items) ), removed )
+      call fstr_setup_inp_append_elements( P, pack( items, .not. mark(items) ), name, ig )
+      P%SOLID%elemact%ELEMACT_egrp_ID(e) = ig
+      deallocate( items )
+    enddo
+    if( is_remove .and. cnt(2*n_entry+1) > 0 ) then
+      removed(:) = .false.
+      removed(k:nstep) = .true.
+      call fstr_setup_inp_append_elemact( P, pack( [(ic, ic = 1, P%MESH%n_elem)], rest ), removed )
+    endif
+  end subroutine fstr_setup_inp_change_elements
+
+  !> Appends an !ELEMENT_ACTIVATION entry of the elements list(:), whose group (GRPID) is its index, removed in the
+  !> steps of removed(:), with the same EPSILON as the default of the card
+  subroutine fstr_setup_inp_append_elemact( P, list, removed )
+    implicit none
+    type(fstr_param_pack) :: P
+    integer(kind=kint), intent(in) :: list(:)
+    logical, intent(in) :: removed(:)
+
+    integer(kind=kint) :: e, ig
+    character(len=HECMW_NAME_LEN) :: name(1), amp
+    logical, pointer :: old(:,:)
+
+    e = P%SOLID%elemact%ELEMACT_egrp_tot + 1
+    amp = ' '
+    call fstr_setup_inp_append_elements( P, list, name(1), ig )
+    call fstr_solid_append_element_activation( P%MESH, P%SOLID, '*MODEL CHANGE', e, amp, 1.0d-6, &
+      kELACTD_NONE, kELACT_INACTIVE, 1, name, [ 0.0d0 ], [ 0.0d0 ] )
+    old => P%STATE%elemact_removed
+    allocate( P%STATE%elemact_removed(size(removed), e) )
+    if( e > 1 ) then
+      P%STATE%elemact_removed(:,1:e-1) = old(:,:)
+      deallocate( old )
+    endif
+    P%STATE%elemact_removed(:,e) = removed(:)
+  end subroutine fstr_setup_inp_append_elemact
+
+  !> Makes the element group ig of the elements list(:), and gives its name
+  subroutine fstr_setup_inp_append_elements( P, list, name, ig )
+    implicit none
+    type(fstr_param_pack) :: P
+    integer(kind=kint), intent(in) :: list(:)
+    character(len=HECMW_NAME_LEN), intent(out) :: name
+    integer(kind=kint), intent(out) :: ig
+
+    write( name, '(a,i0)' ) 'FSTR_INP_ELEMACT_', P%MESH%elem_group%n_grp + 1
+    call append_new_group( P%MESH, 'elem_grp', name, size(list), list, ig )
+  end subroutine fstr_setup_inp_append_elements
+
+  !> Removes or adds from the step on the contact pairs of the slave and the master surfaces names(2*i-1:2*i)
+  subroutine fstr_setup_inp_change_pairs( ctrl, P, n, names, is_remove )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+    integer(kind=kint), intent(in) :: n
+    character(len=HECMW_NAME_LEN), intent(in) :: names(:)
+    logical, intent(in) :: is_remove
+
+    integer(kind=kint) :: i, j, c
+    character(len=HECMW_NAME_LEN) :: slave
+    logical :: found
+
+    if( .not. associated(P%STATE%contact_removed) ) then
+      allocate( P%STATE%contact_removed(size(P%SOLID%step_ctrl), P%SOLID%n_contacts) )
+      P%STATE%contact_removed(:,:) = .false.
+    endif
+    do i = 1, n, 2
+      found = .false.
+      do j = 1, P%MESH%contact_pair%n_pair
+        if( P%MESH%contact_pair%slave_orisgrp_id(j) > 0 ) then
+          slave = P%MESH%surf_group%grp_name( P%MESH%contact_pair%slave_orisgrp_id(j) )
+        else
+          slave = P%MESH%node_group%grp_name( P%MESH%contact_pair%slave_grp_id(j) )
+        endif
+        if( .not. hecmw_streqr( slave, names(i) ) ) cycle
+        if( .not. hecmw_streqr( P%MESH%surf_group%grp_name( P%MESH%contact_pair%master_grp_id(j) ), names(i+1) ) ) cycle
+        do c = 1, P%STATE%n_contact_pair
+          if( P%SOLID%contacts(c)%pair_name /= P%MESH%contact_pair%name(j) ) cycle
+          P%STATE%contact_removed(P%STATE%step:,c) = is_remove
+          found = .true.
+        enddo
+      enddo
+      if( .not. found ) call fstr_setup_inp_err_stop( ctrl, 'the contact pair of '//trim(names(i))//' and '// &
+        trim(names(i+1))//' is not defined by *CONTACT PAIR' )
+    enddo
+  end subroutine fstr_setup_inp_change_pairs
+
+  !-----------------------------------------------------------------------------!
   !> Read in *INITIAL CONDITIONS                                                !
   !-----------------------------------------------------------------------------!
   !> hecmw1 reads the initial temperatures of TYPE=TEMPERATURE into the mesh, and FrontISTR uses them as given to every node.
@@ -3726,6 +3963,35 @@ contains
     s = t
   end subroutine fstr_setup_inp_words
 
+  !> The entries names(1:n) of the data line i of the card at the current header of ctrl, in upper case. Stops if the
+  !> line has more entries than names.
+  subroutine fstr_setup_inp_line_names( ctrl, i, names, n )
+    implicit none
+    integer(kind=kint) :: ctrl
+    integer(kind=kint), intent(in) :: i
+    character(len=HECMW_NAME_LEN), intent(out) :: names(:)
+    integer(kind=kint), intent(out) :: n
+
+    integer(kind=kint) :: rcode, comma
+    character(len=256) :: line, entry
+
+    names(:) = ' '
+    n = 0
+    rcode = fstr_ctrl_get_line( ctrl, fstr_ctrl_get_c_h_pos(ctrl) + i, line, len(line) )
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
+    do while( len_trim(line) > 0 )
+      comma = index( line, ',' )
+      if( comma == 0 ) comma = len_trim(line) + 1
+      entry = line(:comma-1)
+      line = line(comma+1:)
+      call fstr_setup_inp_words( entry )
+      if( entry == ' ' ) cycle
+      if( n == size(names) ) call fstr_setup_inp_err_stop( ctrl, 'a data line has too many entries' )
+      n = n + 1
+      names(n) = entry
+    enddo
+  end subroutine fstr_setup_inp_line_names
+
   !-----------------------------------------------------------------------------!
   !> Read in *WRITE                                                             !
   !-----------------------------------------------------------------------------!
@@ -3941,7 +4207,56 @@ contains
         endif
       endif
     enddo
+
+    if( .not. associated(P%STATE%elemact_removed) ) return
+    do k = 1, nstep
+      n = count( P%STATE%elemact_removed(k,:) )
+      if( n == 0 ) cycle
+      allocate( P%SOLID%step_ctrl(k)%ElemActivation(n) )
+      P%SOLID%step_ctrl(k)%ElemActivation(:) = &
+        pack( [(e, e = 1, size(P%STATE%elemact_removed, 2))], P%STATE%elemact_removed(k,:) )
+    enddo
+    call fstr_setup_inp_check_change_loads( P )
+    deallocate( P%STATE%elemact_removed )
   end subroutine fstr_setup_inp_steps
+
+  !> Stops at a distributed load of a step on an element that *MODEL CHANGE removes or adds in the step, without NLGEOM.
+  !> fstr_ass_load makes the loads before it updates the elements removed, so the first increment has the loads of the
+  !> elements before the change. Only a geometrically nonlinear analysis makes the loads again in the iterations.
+  subroutine fstr_setup_inp_check_change_loads( P )
+    implicit none
+    type(fstr_param_pack) :: P
+
+    integer(kind=kint) :: e, i, ig, k, found
+    logical :: before(size(P%STATE%elemact_removed, 2)), changed(P%MESH%n_elem)
+
+    if( P%SOLID%DLOAD_follow /= 0 ) return
+    found = 0
+    before(:) = .false.
+    do k = 1, size(P%SOLID%step_ctrl)
+      changed(:) = .false.
+      do e = 1, size(before)
+        if( P%STATE%elemact_removed(k,e) .eqv. before(e) ) cycle
+        ig = P%SOLID%elemact%ELEMACT_egrp_ID(e)
+        changed( P%MESH%elem_group%grp_item(P%MESH%elem_group%grp_index(ig-1)+1:P%MESH%elem_group%grp_index(ig)) ) = .true.
+      enddo
+      before(:) = P%STATE%elemact_removed(k,:)
+      do i = 1, P%SOLID%DLOAD_ngrp_tot
+        if( .not. isLoadActive( P%SOLID%DLOAD_ngrp_GRPID(i), P%SOLID%step_ctrl(k) ) ) cycle
+        ig = P%SOLID%DLOAD_ngrp_ID(i)
+        if( P%SOLID%DLOAD_ngrp_LID(i) == 100 ) then
+          if( any( changed( P%MESH%surf_group%grp_item(2*P%MESH%surf_group%grp_index(ig-1)+1: &
+            2*P%MESH%surf_group%grp_index(ig):2) ) ) ) found = 1
+        else
+          if( any( changed( P%MESH%elem_group%grp_item(P%MESH%elem_group%grp_index(ig-1)+1: &
+            P%MESH%elem_group%grp_index(ig)) ) ) ) found = 1
+        endif
+      enddo
+    enddo
+    call hecmw_allreduce_I1( P%MESH, found, hecmw_max )
+    if( found > 0 ) call fstr_setup_util_err_stop( '### Error: *MODEL CHANGE : the elements removed or added in a step '// &
+      'that have a load of *DLOAD or *DSLOAD in it are not supported yet without NLGEOM of *STEP' )
+  end subroutine fstr_setup_inp_check_change_loads
 
   !> Stops at a displacement of the step that is not 0 at the start of an implicit *DYNAMIC. The implicit integration
   !> adds the increments of the displacements from the start (DYNAMIC_MAT_ASS_BC), which lack the value at the start.
@@ -3984,8 +4299,8 @@ contains
   !> multipliers of the augmented Lagrangian: LINEAR alone keeps the slope K in it, but the friction of the increments
   !> before is lost. So HARD, the ties and the friction of LINEAR stop, whether LINEAR or *CONTACT_ALGO chooses it.
   !> The Lagrange multipliers use the stiffnesses of the property only for the friction, and HARD without a friction
-  !> can do without them in the augmented Lagrangian too, so its slave surface can be of nodes. All the pairs are
-  !> active in all the steps.
+  !> can do without them in the augmented Lagrangian too, so its slave surface can be of nodes. The pairs are
+  !> active in all the steps but those *MODEL CHANGE removes them in.
   !> A dynamic analysis has no mortar method. The explicit integration solves the contact by itself: it pushes the
   !> surfaces apart by the normal multipliers alone (fstr_dynamic_nlexplicit), so it lets the ties separate and solves
   !> LINEAR as HARD without the slope K, and both stop.
@@ -3994,7 +4309,7 @@ contains
     type(fstr_param_pack) :: P
     logical, intent(in) :: algo_given
 
-    integer(kind=kint) :: n, i, k
+    integer(kind=kint) :: n, i, k, m
     integer(kind=kint), allocatable :: iprop(:), slave_sgrp(:)
     logical :: hard, mortar, linear, linear_friction, tie, slag, explicit
     character(len=HECMW_NAME_LEN) :: ipname
@@ -4116,11 +4431,28 @@ contains
       call fstr_solid_init_contacts( P%MESH, P%SOLID, P%PARAM, i-1, 1, P%STATE%contact_cparam(i), kcsNONE, ipname )
     enddo
     if( n > 0 ) then
+      ! the pairs of *MODEL CHANGE have a group of their own, active in the steps they are not removed in
+      do i = 1, n
+        if( .not. associated(P%STATE%contact_removed) ) exit
+        if( .not. any( P%STATE%contact_removed(:,i) ) ) cycle
+        P%SOLID%contacts(i)%group = i + 1
+        k = size(P%SOLID%step_ctrl)
+        if( P%SOLID%contacts(i)%algtype == CONTACTTIED .and. &
+            any( P%STATE%contact_removed(1:k-1,i) .and. .not. P%STATE%contact_removed(2:k,i) ) ) &
+          call fstr_setup_util_err_stop( '### Error: *MODEL CHANGE : ADD of a contact pair of '// &
+          'PRESSURE-OVERCLOSURE=TIED after REMOVE is not supported yet' )
+      enddo
       do k = 1, size(P%SOLID%step_ctrl)
-        allocate( P%SOLID%step_ctrl(k)%Contact(1) )
+        m = 1
+        if( associated(P%STATE%contact_removed) ) m = 1 + count( P%SOLID%contacts(1:n)%group > 1 .and. &
+          .not. P%STATE%contact_removed(k,1:n) )
+        allocate( P%SOLID%step_ctrl(k)%Contact(m) )
         P%SOLID%step_ctrl(k)%Contact(1) = 1
+        if( m > 1 ) P%SOLID%step_ctrl(k)%Contact(2:m) = pack( P%SOLID%contacts(1:n)%group, &
+          P%SOLID%contacts(1:n)%group > 1 .and. .not. P%STATE%contact_removed(k,1:n) )
       enddo
     endif
+    if( associated(P%STATE%contact_removed) ) deallocate( P%STATE%contact_removed )
     deallocate( P%STATE%contact_iprop, P%STATE%contact_cparam, P%STATE%overclosure )
   end subroutine fstr_setup_inp_contacts
 

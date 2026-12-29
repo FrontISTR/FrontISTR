@@ -53,6 +53,10 @@ module fstr_setup_util
     logical :: freq_response = .false.  !< the inp file has *STEADY STATE DYNAMICS
     integer(kind=kint) :: eigen_step = 0  !< *STEP of an inp file with *FREQUENCY after the first one, 0 if none
     integer(kind=kint) :: perturbation = 0  !< last *STEP of an inp file with PERTURBATION, 0 if none
+    !> whether *MODEL CHANGE of an inp file has removed, in each step (the first index), the elements of each
+    !> !ELEMENT_ACTIVATION entry, which have no element in common, and each contact pair. Null without the card
+    logical, pointer :: elemact_removed(:,:) => null()
+    logical, pointer :: contact_removed(:,:) => null()
     !> of a heat analysis of an inp file: AMPLITUDE=RAMP of the last *STEP, an amplitude of a condition, a temperature
     !> given before the first *STEP, the kinds of the conditions given (fstr_setup_inp_heat_op), and ABSOLUTE ZERO given
     !> and STEFAN BOLTZMANN of *PHYSICAL CONSTANTS

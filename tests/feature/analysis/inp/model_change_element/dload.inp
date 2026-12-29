@@ -1,0 +1,51 @@
+**
+** *MODEL CHANGE, TYPE=ELEMENT of an element with a distributed load, which goes away and comes back with the element. It
+** is removed in step 2 and added with all its strain in step 3.
+**
+** Two elements E1 and E2 (E = 1e6, nu = 0, density 1) are at the same unit cube and share its nodes. The bottom is
+** fixed, and only E2 has the load, GRAV of 10 downward.
+**
+** Hand calculation: half of the weight 10 of E2 is on the top, which the stiffness E of each of the two elements holds.
+**   steps 1 and 3  u = -5 / (2 E) = -2.5e-6
+**   step 2         0. If the load stayed without E2, u would be -5.0e-6.
+** The reference results agree with them in all these digits.
+**
+*NODE, NSET=NALL
+1, 0., 0., 0.
+2, 1., 0., 0.
+3, 1., 1., 0.
+4, 0., 1., 0.
+5, 0., 0., 1.
+6, 1., 0., 1.
+7, 1., 1., 1.
+8, 0., 1., 1.
+*ELEMENT, TYPE=C3D8, ELSET=E1
+1, 1, 2, 3, 4, 5, 6, 7, 8
+*ELEMENT, TYPE=C3D8, ELSET=E2
+2, 1, 2, 3, 4, 5, 6, 7, 8
+*NSET, NSET=BOTTOM
+1, 2, 3, 4
+*MATERIAL, NAME=M1
+*ELASTIC
+1.0e6, 0.
+*DENSITY
+1.
+*SOLID SECTION, ELSET=E1, MATERIAL=M1
+*SOLID SECTION, ELSET=E2, MATERIAL=M1
+*BOUNDARY
+BOTTOM, 1, 3
+*STEP, NLGEOM
+*STATIC
+*DLOAD
+E2, GRAV, 10., 0., 0., -1.
+*END STEP
+*STEP, NLGEOM
+*STATIC
+*MODEL CHANGE, TYPE=ELEMENT, REMOVE
+E2
+*END STEP
+*STEP, NLGEOM
+*STATIC
+*MODEL CHANGE, TYPE=ELEMENT, ADD=WITH STRAIN
+E2
+*END STEP

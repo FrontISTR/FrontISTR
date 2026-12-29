@@ -1,0 +1,75 @@
+**
+** *MODEL CHANGE, TYPE=CONTACT PAIR of TYPE=NODE TO SURFACE. The top is pushed in the step 1 and held. The pair is removed
+** in the step 2 and added in the step 3.
+**
+** The unit cube B lies on the unit cube A of the same material (E = 1000, nu = 0), each of one element. The bottom of A
+** is fixed, and the top of B is pushed down by 0.01.
+**
+** Hand calculation: with the pair (steps 1 and 3), each cube is compressed by e = 0.005, and the Cauchy stress along z
+** is that of the Green strain.
+**   -E (e - e^2/2) (1 - e) = -4.9626
+** Without it (step 2), B moves into A as a rigid body, and both cubes have no stress.
+** The stiffness of the contact lets A and B overlap a little, so the stress of the reference results is -4.9623.
+**
+*NODE, NSET=NALL
+1, 0., 0., 0.
+2, 1., 0., 0.
+3, 1., 1., 0.
+4, 0., 1., 0.
+5, 0., 0., 1.
+6, 1., 0., 1.
+7, 1., 1., 1.
+8, 0., 1., 1.
+11, 0., 0., 1.
+12, 1., 0., 1.
+13, 1., 1., 1.
+14, 0., 1., 1.
+15, 0., 0., 2.
+16, 1., 0., 2.
+17, 1., 1., 2.
+18, 0., 1., 2.
+*ELEMENT, TYPE=C3D8, ELSET=EA
+1, 1, 2, 3, 4, 5, 6, 7, 8
+*ELEMENT, TYPE=C3D8, ELSET=EB
+2, 11, 12, 13, 14, 15, 16, 17, 18
+*NSET, NSET=X0
+1, 4, 5, 8, 11, 14, 15, 18
+*NSET, NSET=Y0
+1, 2, 5, 6, 11, 12, 15, 16
+*NSET, NSET=BOTTOM
+1, 2, 3, 4
+*NSET, NSET=TOP
+15, 16, 17, 18
+*SURFACE, NAME=ATOP
+EA, S2
+*SURFACE, NAME=BBOT
+EB, S1
+*MATERIAL, NAME=M1
+*ELASTIC
+1000., 0.
+*SOLID SECTION, ELSET=EA, MATERIAL=M1
+*SOLID SECTION, ELSET=EB, MATERIAL=M1
+*SURFACE INTERACTION, NAME=SI1
+*SURFACE BEHAVIOR, PRESSURE-OVERCLOSURE=LINEAR
+1.0e7
+*CONTACT PAIR, INTERACTION=SI1, TYPE=NODE TO SURFACE
+BBOT, ATOP
+*BOUNDARY
+X0, 1
+Y0, 2
+BOTTOM, 3
+*STEP, NLGEOM
+*STATIC
+*BOUNDARY
+TOP, 3, 3, -0.01
+*END STEP
+*STEP, NLGEOM
+*STATIC
+*MODEL CHANGE, TYPE=CONTACT PAIR, REMOVE
+BBOT, ATOP
+*END STEP
+*STEP, NLGEOM
+*STATIC
+*MODEL CHANGE, TYPE=CONTACT PAIR, ADD
+BBOT, ATOP
+*END STEP
