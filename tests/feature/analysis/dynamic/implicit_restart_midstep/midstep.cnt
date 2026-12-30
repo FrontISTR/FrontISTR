@@ -1,0 +1,46 @@
+###############################################
+## Dynamic implicit analysis: restart from a file written in the middle of the first step
+## Bar of four 361 elements along z with the lateral DOFs fixed, one step of 6 increments of 0.05.
+## The initial velocity of the tip with the mass-proportional damping gives the initial
+## acceleration F/m - 0.5 v = 1.5 at the tip, which must not be computed again on restart.
+## midstep_half.cnt stops at the increment 3 by the limit of SUBSTEPS (midstep_half.exit): the
+## file of the increment is left only by a run that stops in the step, as the file of the end of
+## the step replaces it. midstep_restart.cnt runs the increments 4 to 6 from it.
+## midstep.res.0.0 also checks that the restart run does not write the initial state again.
+## The HHT method M a' = (1 + alpha) H' - alpha H, with H = F - C v - K u and alpha = -0.1, also
+## needs the force H of the increment 3, which must be that of the restart file.
+## The reference is valid since it agrees, within 1e-13, with the chain of masses 1, 1, 1 and 0.5
+## (per cross section) and springs EA/L = 100 solved by the HHT method apart from FrontISTR.
+## The tip displacement is 7.6616e-2 at the increment 4 and 5.9417e-2 at the increment 6.
+###############################################
+!VERSION
+ 3
+!SOLUTION, TYPE=DYNAMIC
+!DYNAMIC
+ 2, 1
+ 0.0, 0.3, 6, 0.05
+ 0.5, 0.25, -0.1
+ 1, 1, 0.5, 0.0
+ 100, 17, 1
+ 1, 1, 1, 1, 1, 1
+!VELOCITY, TYPE=INITIAL
+ TIP, 3, 3, 1.0
+!BOUNDARY, GRPID=1
+ FIX, 3, 3, 0.0
+ ALLN, 1, 2, 0.0
+!CLOAD, GRPID=1
+ TIP, 3, 0.25
+!STEP, SUBSTEPS=6
+ BOUNDARY, 1
+ LOAD, 1
+!SOLVER, METHOD=CG, PRECOND=1, ITERLOG=NO, TIMELOG=NO
+ 1000, 1
+ 1.0E-12, 1.0, 0.0
+!WRITE, RESULT, FREQUENCY=2
+!OUTPUT_RES
+ DISP, ON
+ VEL, ON
+ ACC, ON
+ REACTION, ON
+ NSTRESS, ON
+!END
