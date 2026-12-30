@@ -39,6 +39,8 @@ contains
             fstrEIG%mass(j)
         endif
       enddo
+      ! the load is complete only at the internal nodes
+      call hecmw_update_R( hecMESH, fstrDYNAMIC%ACC(:,1), hecMESH%n_node, hecMESH%n_dof )
     elseif( fstrSOLID%ACCELERATION_type == kbcInitial ) then
       do j = 1, hecMESH%n_node*hecMESH%n_dof
         if( fstrEIG%mass(j) == 0.0d0 ) then
@@ -48,6 +50,7 @@ contains
             (fstrDYNAMIC%ray_m*fstrEIG%mass(j))
         endif
       enddo
+      call hecmw_update_R( hecMESH, fstrDYNAMIC%VEL(:,1), hecMESH%n_node, hecMESH%n_dof )
     endif
 
   end subroutine dynamic_init_variables
