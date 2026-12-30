@@ -3,6 +3,7 @@
 ** The temperatures given to the set LOWER first are replaced by those given to the numbers of its nodes, and those
 ** given to the numbers of the nodes of UPPER by those of the set. The plate is long in x, so that some of the nodes at
 ** y=0 and y=2 are external nodes of a domain in a parallel analysis.
+** The reference result agrees with T = 20 + 40 y at all the nodes.
 **
 *NODE
 1, 0, 0, 0

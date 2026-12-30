@@ -75,7 +75,7 @@ foreach(case data_line solver_twice parameters unknown_card static_frequency fre
     steady_state_load_case steady_state_load_dof steady_state_unconverged steady_state_names
     steady_state_mode_range steady_state_mode_range_all steady_state_free steady_state_load_parameter
     steady_state_plastic steady_state_unused steady_state_boundary_velocity steady_state_boundary_acceleration
-    steady_state_boundary_value steady_state_damping_part)
+    steady_state_boundary_value steady_state_damping_part steady_state_points)
   add_test(NAME test_serial_unit/input/${case}
     COMMAND ${CMAKE_COMMAND}
       -DPROGRAM=$<TARGET_FILE:fistr1>
@@ -131,7 +131,7 @@ foreach(case heat_transfer_warnings heat_transfer_no_conductivity heat_transfer_
     heat_transfer_outside heat_transfer_static heat_transfer_later_condition heat_transfer_steady_amplitude
     heat_transfer_later_steady_amplitude heat_transfer_boundary_dof heat_transfer_boundary_new
     heat_transfer_cflux_dof heat_transfer_undefined_set heat_transfer_film_label heat_transfer_no_stefan_boltzmann
-    heat_transfer_op_new
+    heat_transfer_op_new heat_transfer_no_face
     heat_transfer_radiation_amplitude heat_transfer_line heat_transfer_axisymmetric heat_transfer_equation
     heat_transfer_equation_temperature heat_transfer_names heat_transfer_cflux_amplitudes heat_transfer_parameter
     heat_transfer_boundary_parameter heat_transfer_constants_parameter heat_transfer_no_absolute_zero)

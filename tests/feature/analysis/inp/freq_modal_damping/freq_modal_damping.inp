@@ -1,9 +1,15 @@
 **
-** The frequency response of a cantilever of 0.9 x 0.2 x 0.1 by 6 modes, read from this inp file alone, with a damping
-** ratio of each range of modes and 3 equally spaced points (bias 1) in a range without a natural frequency.
-** The load at the tip has the real part in z and the imaginary part in y (LOAD CASE=2). The load of the step of
-** *FREQUENCY is not used. Away from the natural frequencies the results are the same as those of an eigen analysis and
-** a frequency response analysis with cnt files, within the 4 digits of the eigenvalues that the latter reads.
+** The frequency response of a cantilever of 0.9 x 0.2 x 0.1 by 7 modes, read from this inp file alone. One damping ratio
+** is of the modes 4 and 5, and the other of the mode 6 alone, whose last mode is left blank. The 4 points are concentrated
+** at the ends by the bias 2, in a range without a natural frequency (the 5th is 1026 Hz and the 6th 1421 Hz).
+** The load at the tip has the real part in z and x and the imaginary part in y (LOAD CASE=2). The load of the step of
+** *FREQUENCY is not used.
+** The mode 7 and the damping ratio of each mode change the displacements of a point by about 1 % or more.
+**
+** The points agree with 1220 -+ 170 and 1220 -+ 170 (1/3)^(1/2) Hz by hand. The displacements of the reference results
+** agree with the superposition, calculated outside FrontISTR, of the modes of an eigen analysis of this model. They are
+** also the same as those of an eigen analysis and a frequency response analysis with cnt files, within the 4 digits of
+** the eigenvalues that the latter reads.
 **
 *NODE
 1, 0, 0, 0
@@ -75,18 +81,19 @@
 FIX, 1, 3
 *STEP
 *FREQUENCY
-6
+7
 *CLOAD
 TIP, 1, 1000.
 *END STEP
 *STEP
 *STEADY STATE DYNAMICS, HARMONIC=YES, FREQUENCY SCALE=LINEAR
-545., 565., 3, 1.
+1050., 1390., 4, 2.
 *MODAL DAMPING, MODAL=DIRECT
-1, 2, 0.02
-4, , 0.05
+4, 5, 0.02
+6, , 0.05
 *CLOAD
 TIP, 3, 100.
+TIP, 1, 100.
 *CLOAD, LOAD CASE=2
 TIP, 2, 50.
 *END STEP

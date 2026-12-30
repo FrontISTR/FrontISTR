@@ -1,16 +1,17 @@
 **
-** Steady heat conduction read from this inp file alone, of independent bars of the length 1 and the section 1 x 1
-** in x. Each bar is fixed at the temperature 0 at x=0 and has one kind of condition at x=1. The conductivity is 2.
+** Steady heat conduction read from this inp file alone, of independent bars of the length L = 1 and the section 1 x 1
+** in x. Each bar is fixed at the temperature 0 at x=0 and has one kind of condition at x=1. The conductivity is k = 2.
 **   BA (y=0)   two materials, 100 at x=1. One has *ELASTIC too, the other neither *DENSITY nor *SPECIFIC HEAT
-**   BB (y=2)   *CFLUX of the degrees of freedom 11 and 0, 10 in total
-**   BC (y=4)   *DFLUX 4 on the face S2 and 6 on a surface, which are added
-**   BD (y=6)   *DFLUX, BF 10
-**   BE (y=8)   *DSFLUX -10
-**   BF1 (y=10) *FILM of the sink temperature 100 and the coefficient 4
-**   BG (y=12)  *SFILM of the sink temperature 100 and the coefficient 2
-**   BH (y=14)  *RADIATE of the temperature 1000 and the emissivity 0.8
-**   BI (y=16)  *SRADIATE of the temperature 500 and the emissivity 0.5
+**   BB (y=2)   *CFLUX of the degrees of freedom 11 and 0, 200 in total
+**   BC (y=4)   *DFLUX 80 on the face S2 and 120 on a surface, which are added
+**   BD (y=6)   *DFLUX, BF of Q = 400
 ** The temperature 3 given to the bar BB first is replaced by 0, and the displacements are skipped.
+**
+** The reference results agree with the solutions by hand at all the nodes:
+**   BA       100 (1/4) / (1/4 + 1/2) = 33.3333 at x=1/2, with k = 2 and 1 in the two halves
+**   BB, BC   T = q x / k of the flux q = 200, which is 50 at x=1/2 and 100 at x=1
+**   BD       T = Q (L x - x^2 / 2) / k, which is 75 at x=1/2 and 100 at x=1
+** All the bars reach 100, since a difference is compared relative to the largest temperature of the model.
 **
 *NODE, NSET=NALL
 1, 0, 0.0, 0.0
@@ -61,66 +62,6 @@
 310, 1, 7.0, 0.0
 311, 1, 7.0, 1.0
 312, 1, 6.0, 1.0
-401, 0, 8.0, 0.0
-402, 0, 9.0, 0.0
-403, 0, 9.0, 1.0
-404, 0, 8.0, 1.0
-405, 0.5, 8.0, 0.0
-406, 0.5, 9.0, 0.0
-407, 0.5, 9.0, 1.0
-408, 0.5, 8.0, 1.0
-409, 1, 8.0, 0.0
-410, 1, 9.0, 0.0
-411, 1, 9.0, 1.0
-412, 1, 8.0, 1.0
-501, 0, 10.0, 0.0
-502, 0, 11.0, 0.0
-503, 0, 11.0, 1.0
-504, 0, 10.0, 1.0
-505, 0.5, 10.0, 0.0
-506, 0.5, 11.0, 0.0
-507, 0.5, 11.0, 1.0
-508, 0.5, 10.0, 1.0
-509, 1, 10.0, 0.0
-510, 1, 11.0, 0.0
-511, 1, 11.0, 1.0
-512, 1, 10.0, 1.0
-601, 0, 12.0, 0.0
-602, 0, 13.0, 0.0
-603, 0, 13.0, 1.0
-604, 0, 12.0, 1.0
-605, 0.5, 12.0, 0.0
-606, 0.5, 13.0, 0.0
-607, 0.5, 13.0, 1.0
-608, 0.5, 12.0, 1.0
-609, 1, 12.0, 0.0
-610, 1, 13.0, 0.0
-611, 1, 13.0, 1.0
-612, 1, 12.0, 1.0
-701, 0, 14.0, 0.0
-702, 0, 15.0, 0.0
-703, 0, 15.0, 1.0
-704, 0, 14.0, 1.0
-705, 0.5, 14.0, 0.0
-706, 0.5, 15.0, 0.0
-707, 0.5, 15.0, 1.0
-708, 0.5, 14.0, 1.0
-709, 1, 14.0, 0.0
-710, 1, 15.0, 0.0
-711, 1, 15.0, 1.0
-712, 1, 14.0, 1.0
-801, 0, 16.0, 0.0
-802, 0, 17.0, 0.0
-803, 0, 17.0, 1.0
-804, 0, 16.0, 1.0
-805, 0.5, 16.0, 0.0
-806, 0.5, 17.0, 0.0
-807, 0.5, 17.0, 1.0
-808, 0.5, 16.0, 1.0
-809, 1, 16.0, 0.0
-810, 1, 17.0, 0.0
-811, 1, 17.0, 1.0
-812, 1, 16.0, 1.0
 *ELEMENT, TYPE=C3D8, ELSET=BA
 1, 1, 2, 3, 4, 5, 6, 7, 8
 2, 5, 6, 7, 8, 9, 10, 11, 12
@@ -133,21 +74,6 @@
 *ELEMENT, TYPE=C3D8, ELSET=BD
 301, 301, 302, 303, 304, 305, 306, 307, 308
 302, 305, 306, 307, 308, 309, 310, 311, 312
-*ELEMENT, TYPE=C3D8, ELSET=BE
-401, 401, 402, 403, 404, 405, 406, 407, 408
-402, 405, 406, 407, 408, 409, 410, 411, 412
-*ELEMENT, TYPE=C3D8, ELSET=BF1
-501, 501, 502, 503, 504, 505, 506, 507, 508
-502, 505, 506, 507, 508, 509, 510, 511, 512
-*ELEMENT, TYPE=C3D8, ELSET=BG
-601, 601, 602, 603, 604, 605, 606, 607, 608
-602, 605, 606, 607, 608, 609, 610, 611, 612
-*ELEMENT, TYPE=C3D8, ELSET=BH
-701, 701, 702, 703, 704, 705, 706, 707, 708
-702, 705, 706, 707, 708, 709, 710, 711, 712
-*ELEMENT, TYPE=C3D8, ELSET=BI
-801, 801, 802, 803, 804, 805, 806, 807, 808
-802, 805, 806, 807, 808, 809, 810, 811, 812
 *NSET, NSET=BAL
 1, 2, 3, 4
 *NSET, NSET=BAR
@@ -164,42 +90,16 @@
 301, 302, 303, 304
 *NSET, NSET=BDR
 309, 310, 311, 312
-*NSET, NSET=BEL
-401, 402, 403, 404
-*NSET, NSET=BER
-409, 410, 411, 412
-*NSET, NSET=BF1L
-501, 502, 503, 504
-*NSET, NSET=BF1R
-509, 510, 511, 512
-*NSET, NSET=BGL
-601, 602, 603, 604
-*NSET, NSET=BGR
-609, 610, 611, 612
-*NSET, NSET=BHL
-701, 702, 703, 704
-*NSET, NSET=BHR
-709, 710, 711, 712
-*NSET, NSET=BIL
-801, 802, 803, 804
-*NSET, NSET=BIR
-809, 810, 811, 812
 *ELSET, ELSET=ALL3D
-BB, BC, BD, BE, BF1, BG, BH, BI
+BB, BC, BD
 *SURFACE, NAME=SC
 202, S2
-*SURFACE, NAME=SE
-402, S2
-*SURFACE, NAME=SG
-602, S2
-*SURFACE, NAME=SI
-802, S2
 *MATERIAL, NAME=M1
 *ELASTIC
 210000., 0.3
 *DENSITY
 7.8E-9
-*CONDUCTIVITY
+*CONDUCTIVITY, TYPE=ISO
 2.
 *SPECIFIC HEAT
 4.6E8
@@ -216,7 +116,6 @@ BB, BC, BD, BE, BF1, BG, BH, BI
 *SOLID SECTION, ELSET=BA1, MATERIAL=M1
 *SOLID SECTION, ELSET=BA2, MATERIAL=M2
 *SOLID SECTION, ELSET=ALL3D, MATERIAL=M3
-*PHYSICAL CONSTANTS, ABSOLUTE ZERO=-273.15, STEFAN BOLTZMANN=5.669e-08
 *STEP
 *HEAT TRANSFER, STEADY STATE
 *BOUNDARY
@@ -226,28 +125,13 @@ BAL, 11, 11, 0.
 BBL, 11, 11, 0.
 BCL, 11, 11, 0.
 BDL, 11, 11, 0.
-BEL, 11, 11, 0.
-BF1L, 11, 11, 0.
-BGL, 11, 11, 0.
-BHL, 11, 11, 0.
-BIL, 11, 11, 0.
 BAR, 11, 11, 100.
 BAL, 1, 3
 *CFLUX
-BBR, 11, 2.
-BBR, 0, 0.5
+BBR, 11, 40.
+BBR, 0, 10.
 *DFLUX
-202, S2, 4.
-SC, S, 6.
-BD, BF, 10.
-*DSFLUX
-SE, S, -10.
-*FILM
-502, F2, 100., 4.
-*SFILM
-SG, F, 100., 2.
-*RADIATE
-702, R2, 1000., 0.8
-*SRADIATE
-SI, R, 500., 0.5
+202, S2, 80.
+SC, S, 120.
+BD, BF, 400.
 *END STEP

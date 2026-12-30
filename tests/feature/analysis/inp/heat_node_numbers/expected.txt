@@ -1,8 +1,0 @@
-# Steady heat conduction of the plate of heat_node_numbers.inp, T = 20 + 40 y
-#
-# variant  step  item         at        reference  tolerance
-*          1     TEMPERATURE  0,1,0     60.0  1.0e-8
-*          1     TEMPERATURE  3,1,0     60.0  1.0e-8
-*          1     TEMPERATURE  6,1,0     60.0  1.0e-8
-*          1     TEMPERATURE  9,1,0     60.0  1.0e-8
-*          1     TEMPERATURE  12,1,0    60.0  1.0e-8

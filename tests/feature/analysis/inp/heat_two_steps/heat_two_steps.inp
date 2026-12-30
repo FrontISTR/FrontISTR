@@ -1,7 +1,15 @@
 **
-** Two steps of a heat analysis read from this inp file alone: a transient step of two fixed increments (DIRECT), and
-** a steady step, in which the conditions of the first step stay. A strip of S4 elements of the thickness 0.1 and the
-** length 1 in x has the temperature 0 and 100 at its ends, and the flux 10 on its side SPOS.
+** Two steps of a heat analysis read from this inp file alone: a transient step of four fixed increments (DIRECT), and
+** a steady step, in which the conditions of the first step stay. A strip of S4 elements of the thickness t = 0.1 and the
+** length L = 1 in x has the temperature 0 and 100 at its ends, and the flux q = 10 on its side SPOS.
+**
+** The reference results agree with the solutions by hand at all the nodes (k = 2, rho = c = 1):
+**   The increments of dt = 0.005 are those of the backward Euler method, which solves at the 4 inner nodes the equations
+**   of the linear elements (h = 0.2, the lumped capacity)
+**     rho c h / dt (Ti - Ti0) + k / h (2 Ti - Ti-1 - Ti+1) = q h / t
+**   They give 0.497897, 0.987384, 3.426409 and 17.571068 at x = 0.2, 0.4, 0.6 and 0.8 after the first increment,
+**   and 2.654459, 6.721303, 17.786818 and 46.097305 after the fourth.
+**   The steady step has T = 100 x + q x (L - x) / (2 k t), which is 24, 46, 66 and 84 at the same nodes.
 **
 *NODE, NSET=NALL
 1, 0, 0.0, 0.0
@@ -39,7 +47,7 @@
 NALL, 0.
 *STEP
 *HEAT TRANSFER, DIRECT
-0.005, 0.01
+0.005, 0.02
 *BOUNDARY
 LEFT, 11, 11, 0.
 RIGHT, 11, 11, 100.

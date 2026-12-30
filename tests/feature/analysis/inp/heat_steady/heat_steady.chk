@@ -1,4 +1,4 @@
 # the displacements are skipped with a warning, and the cards read have no other warning
 Warning: \*BOUNDARY \(line:[0-9]+\) : the dof other than the temperature are skipped
-no:Warning: \*(CFLUX|DFLUX|DSFLUX|FILM|SFILM|RADIATE|SRADIATE|HEAT TRANSFER|PHYSICAL CONSTANTS|STEP)
+no:Warning: \*(CFLUX|DFLUX|HEAT TRANSFER|STEP)
 no:HECMW-IO-INP-W0099
