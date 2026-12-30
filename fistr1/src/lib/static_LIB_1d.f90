@@ -4,8 +4,9 @@
 !-------------------------------------------------------------------------------
 !>   This module provide common functions of 3D truss elements
 module m_static_LIB_1d
-  use hecmw, only : kint, kreal
+  use hecmw, only : kint, kreal, HECMW_EXIT_MODEL
   use elementInfo
+  use m_fstr, only : fstr_abort
   use mMechGauss
   use m_MatMatrix
   implicit none
@@ -179,65 +180,61 @@ contains
   end subroutine
 
   !----------------------------------------------------------------------*
-  subroutine DL_C1(nn, xx, yy, zz, rho, thick, ltype, params, &
+  !> Nodal force of !DLOAD on the line elements of two nodes: 301 trusses, and 611 and 641 beams. The body force on
+  !> the axis is integrated with the linear shape functions into the translations of the nodes 1 and 2, which are
+  !> dof 1-3 of the first two nodes. The rotations of beams (dof 4-6 of 611, the nodes 3 and 4 of 641) take no load.
+  subroutine DL_C1(nn, ndof, xx, yy, zz, rho, area, ltype, params, &
       vect, nsize)
     !----------------------------------------------------------------------*
     !**  SET DLOAD
+    !   BX   LTYPE=1  :BODY FORCE IN X-DIRECTION
+    !   BY   LTYPE=2  :BODY FORCE IN Y-DIRECTION
+    !   BZ   LTYPE=3  :BODY FORCE IN Z-DIRECTION
     !   GRAV LTYPE=4  :GRAVITY FORCE
+    !   CENT LTYPE=5  :CENTRIFUGAL LOAD
     ! I/F VARIABLES
-    integer(kind = kint), intent(in)  :: nn
+    integer(kind = kint), intent(in)  :: nn, ndof
     real(kind = kreal), intent(in)    :: xx(:), yy(:), zz(:)
     real(kind = kreal), intent(in)    :: params(0:6)
     real(kind = kreal), intent(inout) :: vect(:)
-    real(kind = kreal) :: rho, thick
+    real(kind = kreal) :: rho, area
     integer(kind = kint) :: ltype, nsize
     ! LOCAL VARIABLES
-    integer(kind = kint) :: ndof = 3
-    integer(kind = kint) :: ivol, isuf, i
-    real(kind = kreal) :: vx, vy, vz, val, a, AA
+    integer(kind = kint) :: i
+    real(kind = kreal) :: val, volume, elem(3,2), radial(3), body_force(3,2)
     !--------------------------------------------------------------------
     val = params(0)
-    !--------------------------------------------------------------
+    elem(1,1:2) = xx(1:2)
+    elem(2,1:2) = yy(1:2)
+    elem(3,1:2) = zz(1:2)
+    volume = area*dsqrt( sum( ( elem(1:3,2)-elem(1:3,1) )**2 ) )
 
-    ivol = 0
-    isuf = 0
-    if( ltype .LT. 10 ) then
-      ivol = 1
-    else if( ltype .GE. 10 ) then
-      isuf = 1
-    end if
+    body_force(1:3,1:2) = 0.0D0
+    select case( ltype )
+    case( 1, 2, 3 )
+      body_force(ltype,1:2) = val
+    case( 4 )
+      do i = 1, 2
+        body_force(1:3,i) = rho*val*params(1:3)/dsqrt( sum( params(1:3)**2 ) )
+      end do
+    case( 5 )
+      do i = 1, 2
+        radial(1:3) = elem(1:3,i) - params(1:3)
+        radial(1:3) = radial(1:3) - dot_product( radial(1:3), params(4:6) )/sum( params(4:6)**2 )*params(4:6)
+        body_force(1:3,i) = rho*val*dabs(val)*radial(1:3)
+      end do
+    case default
+      ! These elements have no face, and the section does not give the width that takes the pressure.
+      ! Remove this stop when the load per unit length is supported.
+      write(*,*) '###ERROR### : The pressure of !DLOAD on trusses and beams is not supported yet.'
+      write(*,*) ' Give it to an element group without the elements 301, 611 and 641'
+      call fstr_abort( HECMW_EXIT_MODEL )
+    end select
 
-    !--------------------------------------------------------------------
     nsize = nn*ndof
-    !--------------------------------------------------------------------
     vect(1:nsize) = 0.0D0
-
-    ! Volume force
-    if( ivol .EQ. 1 ) then
-      if( ltype .EQ. 4 ) then
-        AA = dsqrt( ( xx(2)-xx(1) )*( xx(2)-xx(1) )   &
-          +( yy(2)-yy(1) )*( yy(2)-yy(1) )   &
-          +( zz(2)-zz(1) )*( zz(2)-zz(1) ) )
-
-        a = thick
-        vx = params(1)
-        vy = params(2)
-        vz = params(3)
-        vx = vx/dsqrt( params(1)**2+params(2)**2+params(3)**2 )
-        vy = vy/dsqrt( params(1)**2+params(2)**2+params(3)**2 )
-        vz = vz/dsqrt( params(1)**2+params(2)**2+params(3)**2 )
-
-        do i = 1, 2
-          vect(3*i-2) = val*rho*a*0.5D0*AA*vx
-          vect(3*i-1) = val*rho*a*0.5D0*AA*vy
-          vect(3*i  ) = val*rho*a*0.5D0*AA*vz
-        end do
-
-      end if
-    end if
-    !--------------------------------------------------------------------
-
-    return
+    vect(1:3) = volume*( 2.0D0*body_force(1:3,1) + body_force(1:3,2) )/6.0D0
+    vect(ndof+1:ndof+3) = volume*( body_force(1:3,1) + 2.0D0*body_force(1:3,2) )/6.0D0
   end subroutine
 
   !----------------------------------------------------------------------*

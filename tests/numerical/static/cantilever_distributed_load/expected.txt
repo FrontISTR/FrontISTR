@@ -1,0 +1,12 @@
+# Bar fixed at one end with a uniform load per volume q_x = 0.2 along it
+#   L = 10 in x, A = 2, E = 4000, nu = 0, clamped at x = 0
+#   A half of the load is the gravity rho g (2, 2, -1)/3 with rho = 0.01 and g = 15, and the other half is
+#   given by BX. 301 has no bending stiffness, so its nodes move only in x, and only q_x is compared.
+#
+# Bar theory, displacement of the free end
+#   u_x = q_x L^2 / (2 E) = 2.5e-3
+#
+# The nodes of linear elements have the exact u_x, so it is compared within 0.01 %.
+#
+# variant  step  item            at      reference  tolerance
+*          1     DISPLACEMENT.1  10,0,0  2.5e-3     0.01%
