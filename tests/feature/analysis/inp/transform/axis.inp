@@ -1,0 +1,58 @@
+**
+** *TRANSFORM of TYPE=C at the nodes on the axis, which are fixed. The two nodes move in the first step, and the second
+** step brings them back to the axis.
+**
+** The model is a unit cube of one element (E = 1000, nu = 0.25) with an edge on the axis z, held in its normal
+** directions at the face y = 1 and at the bottom, and in x at the edge x = 0, y = 1.
+**
+** Hand calculation, with which the reference results agree in all the digits:
+**   step 1: the traction 2 on the face y = 0 moves the edge on the axis by -2 / E = -2e-3 in y.
+**   step 2: the edge and the face y = 0 are brought back to y = 0, and the traction 4 on the top stretches the cube by
+**     (1 - nu^2) 4 / E = 3.75e-3 in z and by -nu (1 + nu) 4 / E = -1.25e-3 in x.
+**
+*NODE, NSET=NALL
+1, 0., 0., 0.
+2, 1., 0., 0.
+3, 1., 1., 0.
+4, 0., 1., 0.
+5, 0., 0., 1.
+6, 1., 0., 1.
+7, 1., 1., 1.
+8, 0., 1., 1.
+*ELEMENT, TYPE=C3D8, ELSET=E1
+1, 1, 2, 3, 4, 5, 6, 7, 8
+*NSET, NSET=AXIS
+1, 5
+*NSET, NSET=BACK
+4, 8
+*NSET, NSET=BACKX
+3, 7
+*NSET, NSET=FRONTX
+2, 6
+*NSET, NSET=BOTTOM
+1, 2, 3, 4
+*NSET, NSET=LOCAL
+AXIS, BACK
+*TRANSFORM, NSET=LOCAL, TYPE=C
+0., 0., 0., 0., 0., 1.
+*MATERIAL, NAME=M1
+*ELASTIC
+1000., 0.25
+*SOLID SECTION, ELSET=E1, MATERIAL=M1
+*BOUNDARY
+BOTTOM, 3
+BACK, 1, 2
+BACKX, 2
+*STEP
+*STATIC
+*DLOAD
+E1, P3, -2.
+*END STEP
+*STEP
+*STATIC
+*BOUNDARY
+AXIS, 1, 2
+FRONTX, 2
+*DLOAD
+E1, P2, -4.
+*END STEP

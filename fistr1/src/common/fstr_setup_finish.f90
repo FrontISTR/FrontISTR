@@ -584,7 +584,7 @@ contains
     type(fstr_param) :: fstrPARAM
     type(fstr_freqanalysis) :: fstrFREQ
 
-    integer(kind=kint), allocatable :: dofset(:,:)
+    integer(kind=kint), allocatable :: dofset(:,:), lastbc(:,:,:)
     logical, allocatable :: nonzero(:), lbc(:)
     integer(kind=kint) :: ig0, ig, ik, in, iframe, idof, idofS, idofE, istep, grpid, i, j, k, nd, grp(2)
     integer(kind=kint) :: itype, icel
@@ -755,9 +755,14 @@ contains
     ! that a rotation about the axis keeps, {3}, {1,2} and {1,2,3}, with the value 0 on local DOFs
     ! 1 and 2, in every step and over all the groups (step 0, as in explicit dynamic analysis,
     ! which does not look at the steps). The bits 0, 1, 2 of dofset stand for local DOFs 1, 2, 3.
+    ! TOTAL takes back the displacement of the earlier steps by the increment of AMP, which a rotation
+    ! about the axis keeps only with the same TOTAL and AMP on local DOFs 1 and 2. lastbc(idof,:,:) is
+    ! the condition used for local DOF idof in a step, the last one given.
     allocate( dofset(0:fstrSOLID%nstep_tot, size(fstrSOLID%frame_on_axis)) )
+    allocate( lastbc(2, fstrSOLID%nstep_tot, size(fstrSOLID%frame_on_axis)) )
     allocate( nonzero(size(fstrSOLID%frame_on_axis)) )
     dofset(:,:) = 0
+    lastbc(:,:,:) = 0
     nonzero(:) = .false.
     do ig0 = 1, fstrSOLID%BOUNDARY_ngrp_tot
       if( fstrSOLID%BOUNDARY_ngrp_rotID(ig0) > 0 ) cycle
@@ -771,17 +776,12 @@ contains
         if( iframe == 0 ) cycle
         if( .not. fstrSOLID%frame_on_axis(iframe) ) cycle
         do idof = idofS, idofE
-          if( idof <= 2 .and. fstrSOLID%BOUNDARY_ngrp_istot(ig0) /= 0 ) then
-            write(msg,'(3a,i0,a)') '### Error: !TRANSFORM, NGRP=', &
-              trim(hecMESH%node_group%grp_name(fstrSOLID%TRANSFORM_ngrp_ID(fstrSOLID%frame_src(iframe)))), &
-              ', TYPE=C : node ', hecMESH%global_node_ID(in), ' lies on the axis; TOTAL is not allowed for local DOF 1 or 2 there'
-            call fstr_setup_util_err_stop( trim(msg) )
-          endif
           if( idof <= 2 .and. fstrSOLID%BOUNDARY_ngrp_val(ig0) /= 0.d0 ) nonzero(iframe) = .true.
           dofset(0,iframe) = ibset( dofset(0,iframe), idof-1 )
           do istep = 1, fstrSOLID%nstep_tot
-            if( fstr_isBoundaryActive( fstrSOLID, grpid, istep ) ) &
-              & dofset(istep,iframe) = ibset( dofset(istep,iframe), idof-1 )
+            if( .not. fstr_isBoundaryActive( fstrSOLID, grpid, istep ) ) cycle
+            dofset(istep,iframe) = ibset( dofset(istep,iframe), idof-1 )
+            if( idof <= 2 ) lastbc(idof,istep,iframe) = ig0
           enddo
         enddo
       enddo
@@ -790,13 +790,27 @@ contains
       iframe = fstrSOLID%node_frame(in)
       if( iframe == 0 ) cycle
       if( .not. fstrSOLID%frame_on_axis(iframe) ) cycle
-      if( .not. nonzero(iframe) .and. all( dofset(:,iframe) == 0 .or. dofset(:,iframe) == 3 .or. &
-        & dofset(:,iframe) == 4 .or. dofset(:,iframe) == 7 ) ) cycle
-      write(msg,'(3a,i0,2a)') '### Error: !TRANSFORM, NGRP=', &
-        trim(hecMESH%node_group%grp_name(fstrSOLID%TRANSFORM_ngrp_ID(fstrSOLID%frame_src(iframe)))), &
-        ', TYPE=C : node ', hecMESH%global_node_ID(in), ' lies on the axis; there, constrain local DOF 3 only,', &
-        ' or local DOFs 1 and 2 (and 3) with the value 0. Remove the node from the node group of the !TRANSFORM'
-      call fstr_setup_util_err_stop( trim(msg) )
+      if( nonzero(iframe) .or. any( dofset(:,iframe) /= 0 .and. dofset(:,iframe) /= 3 .and. &
+        & dofset(:,iframe) /= 4 .and. dofset(:,iframe) /= 7 ) ) then
+        write(msg,'(3a,i0,2a)') '### Error: !TRANSFORM, NGRP=', &
+          trim(hecMESH%node_group%grp_name(fstrSOLID%TRANSFORM_ngrp_ID(fstrSOLID%frame_src(iframe)))), &
+          ', TYPE=C : node ', hecMESH%global_node_ID(in), ' lies on the axis; there, constrain local DOF 3 only,', &
+          ' or local DOFs 1 and 2 (and 3) with the value 0. Remove the node from the node group of the !TRANSFORM'
+        call fstr_setup_util_err_stop( trim(msg) )
+      endif
+      do istep = 1, fstrSOLID%nstep_tot
+        i = lastbc(1,istep,iframe)
+        j = lastbc(2,istep,iframe)
+        if( i == 0 .or. i == j ) cycle
+        if( fstrSOLID%BOUNDARY_ngrp_istot(i) == 0 .and. fstrSOLID%BOUNDARY_ngrp_istot(j) == 0 ) cycle
+        if( fstrSOLID%BOUNDARY_ngrp_istot(i) == fstrSOLID%BOUNDARY_ngrp_istot(j) .and. &
+          & fstrSOLID%BOUNDARY_ngrp_amp(i) == fstrSOLID%BOUNDARY_ngrp_amp(j) ) cycle
+        write(msg,'(3a,i0,2a)') '### Error: !TRANSFORM, NGRP=', &
+          trim(hecMESH%node_group%grp_name(fstrSOLID%TRANSFORM_ngrp_ID(fstrSOLID%frame_src(iframe)))), &
+          ', TYPE=C : node ', hecMESH%global_node_ID(in), ' lies on the axis; there, TOTAL of the !BOUNDARY needs local', &
+          ' DOFs 1 and 2 both with TOTAL and with the same AMP in a step'
+        call fstr_setup_util_err_stop( trim(msg) )
+      enddo
     enddo
     do ig0 = 1, fstrSOLID%CLOAD_ngrp_tot
       if( fstrSOLID%CLOAD_ngrp_rotID(ig0) > 0 ) cycle
@@ -814,6 +828,7 @@ contains
       enddo
     enddo
     deallocate( dofset )
+    deallocate( lastbc )
     deallocate( nonzero )
   end subroutine fstr_check_TRANSFORM
 

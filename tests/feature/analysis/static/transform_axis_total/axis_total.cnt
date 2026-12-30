@@ -1,0 +1,48 @@
+!!
+!! !BOUNDARY with TOTAL at the nodes on the axis of !TRANSFORM, TYPE=C. The nodes move in the first step, and the second
+!! step brings them back to the axis along the amplitude CURVE, which is the same for local DOFs 1 and 2.
+!!
+!! The model is a unit cube of one element (E = 1000, nu = 0.25), held in its normal directions at the face y = 1 and at
+!! the bottom, and in x at the edge x = 0, y = 1. The stresses and the strains are uniform.
+!!
+!! Hand calculation, with which the reference results agree in all these digits:
+!!   step 1: the traction 2 on the face y = 0 moves the edge on the axis by -2 / E = -2e-3 in y.
+!!   step 2: the face y = 0 goes back by the amplitude, 0.25 and 1, of the displacement at the end of the step 1, while
+!!     the traction 4 on the top increases with the time to s_z = 2 and 4. With e_y = 1.5e-3 and 0, and s_x = 0,
+!!       s_y = E e_y + nu s_z = 2 and 1
+!!       e_z = (s_z - nu s_y) / E = 1.5e-3 and 3.75e-3,  e_x = -nu (s_y + s_z) / E = -1.0e-3 and -1.25e-3
+!!
+!VERSION
+ 3
+!SOLUTION, TYPE=NLSTATIC
+!TRANSFORM, NGRP=AXIS, TYPE=C
+ 0.0, 0.0, 0.0, 0.0, 0.0, 1.0
+!TRANSFORM, NGRP=BACK, TYPE=C
+ 0.0, 0.0, 0.0, 0.0, 0.0, 1.0
+!BOUNDARY, GRPID=1
+ BOTTOM, 3, 3, 0.0
+ BACK, 1, 2, 0.0
+ BACKX, 2, 2, 0.0
+!BOUNDARY, GRPID=2, TOTAL, AMP=CURVE
+ AXIS, 1, 2, 0.0
+ FRONTX, 2, 2, 0.0
+!DLOAD, GRPID=1, FOLLOW=NO
+ E1, P3, -2.0
+!DLOAD, GRPID=2, FOLLOW=NO
+ E1, P2, -4.0
+!STEP, SUBSTEPS=1, CONVERG=1.0E-8
+ BOUNDARY, 1
+ LOAD, 1
+!STEP, SUBSTEPS=2, CONVERG=1.0E-8
+ BOUNDARY, 1
+ BOUNDARY, 2
+ LOAD, 1
+ LOAD, 2
+!MATERIAL, NAME=M1
+!ELASTIC, INFINITESIMAL
+ 1000.0, 0.25
+!SOLVER, METHOD=CG, PRECOND=1, ITERLOG=NO, TIMELOG=NO
+ 10000, 1
+ 1.0e-12, 1.0, 0.0
+!WRITE, RESULT, FREQUENCY=1
+!END

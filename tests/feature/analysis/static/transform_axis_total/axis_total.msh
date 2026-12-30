@@ -1,0 +1,30 @@
+!HEADER
+ a unit cube of one element, with an edge on the axis z
+!NODE, NGRP=NALL
+ 1, 0.0, 0.0, 0.0
+ 2, 1.0, 0.0, 0.0
+ 3, 1.0, 1.0, 0.0
+ 4, 0.0, 1.0, 0.0
+ 5, 0.0, 0.0, 1.0
+ 6, 1.0, 0.0, 1.0
+ 7, 1.0, 1.0, 1.0
+ 8, 0.0, 1.0, 1.0
+!ELEMENT, TYPE=361, EGRP=E1
+ 1, 1, 2, 3, 4, 5, 6, 7, 8
+!SECTION, TYPE=SOLID, EGRP=E1, MATERIAL=M1
+!MATERIAL, NAME=M1, ITEM=1
+!ITEM=1, SUBITEM=2
+ 1000.0, 0.25
+!NGROUP, NGRP=AXIS
+ 1, 5
+!NGROUP, NGRP=BACK
+ 4, 8
+!NGROUP, NGRP=BACKX
+ 3, 7
+!NGROUP, NGRP=FRONTX
+ 2, 6
+!NGROUP, NGRP=BOTTOM
+ 1, 2, 3, 4
+!AMPLITUDE, NAME=CURVE, TIME=STEP TIME, VALUE=RELATIVE
+ 0.0, 0.0, 0.25, 0.5, 1.0, 1.0
+!END
