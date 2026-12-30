@@ -196,7 +196,7 @@ contains
     integer(kind=kint) :: isect, id, iset, ihead, nsize, grpid, i, j, jj_n_amp
     integer(kind=kint) :: iwk(60), nodLocal(20)
     real(kind=kreal)   :: xx(20), yy(20), zz(20), vect(60), params(0:6)
-    real(kind=kreal)   :: factor, aval, rho, thick, pa1
+    real(kind=kreal)   :: factor, aval, rho, thick, area, pa1
     logical            :: fg_surf
     type(tMaterial), pointer :: material
     
@@ -317,11 +317,11 @@ contains
             ic_type == 342 .or. ic_type == 352 .or. ic_type == 362 ) then
           call DL_C3(ic_type,nn,xx(1:nn),yy(1:nn),zz(1:nn),rho,ltype,params,vect(1:nn*ndof),nsize)
 
-        else if ( ic_type == 641 ) then
+        else if ( ic_type == 611 .or. ic_type == 641 ) then
           ihead = hecMESH%section%sect_R_index(isect-1)
-          rho = rho + fstrSOLID%sections(isect)%nsm/hecMESH%section%sect_R_item(ihead+4)
-          call DL_Beam_641(ic_type, nn, xx(1:nn), yy(1:nn), zz(1:nn), rho, ltype, params, &
-            hecMESH%section%sect_R_item(ihead+1:), vect(1:nn*ndof), nsize)
+          area = hecMESH%section%sect_R_item(ihead+4)
+          rho = rho + fstrSOLID%sections(isect)%nsm/area
+          call DL_C1(nn,ndof,xx(1:nn),yy(1:nn),zz(1:nn),rho,area,ltype,params,vect(1:nn*ndof),nsize)
 
         else if( ( ic_type == 741 ) .or. ( ic_type == 743 ) .or. ( ic_type == 731 ) ) then
           rho = rho + fstrSOLID%sections(isect)%nsm/thick

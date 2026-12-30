@@ -1,0 +1,15 @@
+# Uniform load on a cantilever, a half by GRAV and the other half by BX, BY and BZ (see expected.txt)
+!SOLUTION, TYPE=STATIC
+!SECTION, SECNUM=1, NSM=1.0E-02
+!BOUNDARY
+ FIX, 1, 3, 0.0
+!DLOAD
+ BAR, GRAV, 15.0, 2.0, 2.0, -1.0
+ BAR, BX, 0.1
+ BAR, BY, 0.1
+ BAR, BZ, -0.05
+!SOLVER,METHOD=CG,PRECOND=1,ITERLOG=NO,TIMELOG=NO
+ 10000, 1
+ 1.0e-10, 1.0, 0.0
+!WRITE,RESULT
+!END
