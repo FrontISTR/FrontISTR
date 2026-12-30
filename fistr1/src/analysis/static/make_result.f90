@@ -264,8 +264,13 @@ contains
           label = 'ROTATION'
           allocate( rnode(hecMESH%n_node*ndof) )
           rnode = 0.0d0
-          if( is_33shell == 1 ) call fstr_reorder_rot_shell(fstrSOLID, hecMESH, rnode)
-          if( is_33beam == 1 ) call fstr_reorder_rot_beam(fstrSOLID, hecMESH, rnode)
+          if( is_dynamic ) then
+            if( is_33shell == 1 ) call fstr_reorder_rot_shell(fstrDYNAMIC%DISP(:,idx), hecMESH, rnode)
+            if( is_33beam == 1 ) call fstr_reorder_rot_beam(fstrDYNAMIC%DISP(:,idx), hecMESH, rnode)
+          else
+            if( is_33shell == 1 ) call fstr_reorder_rot_shell(fstrSOLID%unode, hecMESH, rnode)
+            if( is_33beam == 1 ) call fstr_reorder_rot_beam(fstrSOLID%unode, hecMESH, rnode)
+          endif
           call result_add( id, nitem, label, label_suffix, rnode )
           deallocate( rnode )
         end if
@@ -1268,8 +1273,13 @@ contains
           fstrRESULT%node_label(ncomp) = 'ROTATION'
           allocate( unode(ndof*hecMESH%n_node) )
           unode = 0.0d0
-          if( is_33shell == 1 ) call fstr_reorder_rot_shell(fstrSOLID, hecMESH, unode)
-          if( is_33beam == 1 ) call fstr_reorder_rot_beam(fstrSOLID, hecMESH, unode)
+          if( is_dynamic ) then
+            if( is_33shell == 1 ) call fstr_reorder_rot_shell(fstrDYNAMIC%DISP(:,idx), hecMESH, unode)
+            if( is_33beam == 1 ) call fstr_reorder_rot_beam(fstrDYNAMIC%DISP(:,idx), hecMESH, unode)
+          else
+            if( is_33shell == 1 ) call fstr_reorder_rot_shell(fstrSOLID%unode, hecMESH, unode)
+            if( is_33beam == 1 ) call fstr_reorder_rot_beam(fstrSOLID%unode, hecMESH, unode)
+          endif
           do i = 1, hecMESH%n_node
             do j = 1, nn
               fstrRESULT%node_val_item(nitem*(i-1)+j+iitem) = unode(nn*(i-1)+j)
@@ -1930,17 +1940,17 @@ contains
 
   end subroutine fstr_reorder_node_shell
 
-  subroutine fstr_reorder_rot_shell(fstrSOLID, hecMESH, unode)
+  subroutine fstr_reorder_rot_shell(disp, hecMESH, rot)
     use m_fstr
     use m_out
     use m_static_lib
 
     implicit none
-    type (fstr_solid)         :: fstrSOLID
+    real(kind=kreal), intent(in) :: disp(:)
     type (hecmwST_local_mesh) :: hecMESH
     integer(kind=kint) :: j, itype, is, iE, ic_type, jS, icel
     integer(kind=kint) :: n1, n2
-    real(kind=kreal), allocatable   :: unode(:)
+    real(kind=kreal)          :: rot(:)
 
     do itype = 1, hecMESH%n_elem_type
       is = hecMESH%elem_type_index(itype-1) + 1
@@ -1952,12 +1962,12 @@ contains
           do j = 1, 4
             n1 = hecMESH%elem_node_item(jS+j)
             n2 = hecMESH%elem_node_item(jS+j+4)
-            unode(3*n1-2) = fstrSOLID%unode(3*n2-2)
-            unode(3*n1-1) = fstrSOLID%unode(3*n2-1)
-            unode(3*n1  ) = fstrSOLID%unode(3*n2  )
-            unode(3*n2-2) = fstrSOLID%unode(3*n2-2)
-            unode(3*n2-1) = fstrSOLID%unode(3*n2-1)
-            unode(3*n2  ) = fstrSOLID%unode(3*n2  )
+            rot(3*n1-2) = disp(3*n2-2)
+            rot(3*n1-1) = disp(3*n2-1)
+            rot(3*n1  ) = disp(3*n2  )
+            rot(3*n2-2) = disp(3*n2-2)
+            rot(3*n2-1) = disp(3*n2-1)
+            rot(3*n2  ) = disp(3*n2  )
           enddo
         enddo
       elseif(ic_type == 761)then
@@ -1967,12 +1977,12 @@ contains
             n1 = hecMESH%elem_node_item(jS+j)
             n2 = hecMESH%elem_node_item(jS+j+3)
 
-            unode(3*n1-2) = fstrSOLID%unode(3*n2-2)
-            unode(3*n1-1) = fstrSOLID%unode(3*n2-1)
-            unode(3*n1  ) = fstrSOLID%unode(3*n2  )
-            unode(3*n2-2) = fstrSOLID%unode(3*n2-2)
-            unode(3*n2-1) = fstrSOLID%unode(3*n2-1)
-            unode(3*n2  ) = fstrSOLID%unode(3*n2  )
+            rot(3*n1-2) = disp(3*n2-2)
+            rot(3*n1-1) = disp(3*n2-1)
+            rot(3*n1  ) = disp(3*n2  )
+            rot(3*n2-2) = disp(3*n2-2)
+            rot(3*n2-1) = disp(3*n2-1)
+            rot(3*n2  ) = disp(3*n2  )
           enddo
         enddo
       endif
@@ -1982,13 +1992,13 @@ contains
 
   !> Rotation of 641 beams: nodes 3 and 4 carry the rotations of nodes 1 and 2 as their
   !> displacements. Each pair gets that rotation, as fstr_reorder_rot_shell does for shells.
-  subroutine fstr_reorder_rot_beam(fstrSOLID, hecMESH, unode)
+  subroutine fstr_reorder_rot_beam(disp, hecMESH, rot)
     use m_fstr
 
     implicit none
-    type (fstr_solid)         :: fstrSOLID
+    real(kind=kreal), intent(in) :: disp(:)
     type (hecmwST_local_mesh) :: hecMESH
-    real(kind=kreal)          :: unode(:)
+    real(kind=kreal)          :: rot(:)
     integer(kind=kint) :: j, itype, is, iE, ic_type, jS, icel
     integer(kind=kint) :: n1, n2
 
@@ -2002,8 +2012,8 @@ contains
         do j = 1, 2
           n1 = hecMESH%elem_node_item(jS+j)
           n2 = hecMESH%elem_node_item(jS+j+2)
-          unode(3*n1-2:3*n1) = fstrSOLID%unode(3*n2-2:3*n2)
-          unode(3*n2-2:3*n2) = fstrSOLID%unode(3*n2-2:3*n2)
+          rot(3*n1-2:3*n1) = disp(3*n2-2:3*n2)
+          rot(3*n2-2:3*n2) = disp(3*n2-2:3*n2)
         enddo
       enddo
     enddo

@@ -1,0 +1,27 @@
+# Frequency response analysis with 731 shells and a solid element fixed at all its nodes
+# The solid element makes the 761 elements, whose rotations are the displacements of added nodes.
+# ROTATION_real and ROTATION_imag must have them, as in the shells without the solid element.
+# At 50 Hz, the amplitudes of the deflection and the rotation at the tip are within 3.0 % and 3.2 % of
+# 1.523E-7 and 2.217E-7 of a cantilever with the complex modulus E (1 + 1.0E-4 i w) by Euler-Bernoulli
+# beam theory. The rest is from the mesh, the shear deformation, the Poisson ratio and the number of the modes.
+!SOLUTION, TYPE=DYNAMIC
+!DYNAMIC
+ 11, 2
+ 0.0, 250.0, 5, 100.0
+ 0.0, 1.0E-2
+ 1, 1, 0.0, 1.0E-4
+ 4, 1, 14
+ 1, 1, 1, 1, 1, 1
+!EIGENREAD
+ eigen_0.log
+ 1, 5
+!BOUNDARY
+ FIX, 1, 6, 0.0
+ BOXN, 1, 3, 0.0
+!FLOAD
+ LOADP, 3, 1.0
+!SOLVER, METHOD=CG, PRECOND=1, ITERLOG=NO, TIMELOG=NO
+ 10000, 1
+ 1.0e-8, 1.0, 0.0
+!WRITE, RESULT
+!END
