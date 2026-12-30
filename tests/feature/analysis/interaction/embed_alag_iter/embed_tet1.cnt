@@ -8,6 +8,7 @@
 ##
 ## Reference: with 20 augmentations, the displacement, the stress
 ## and REACTION_FORCE agree with those of SLAGRANGE within 1E-6.
+## The check of the multipliers is SKIP, so all the 20 are done.
 ##############################################################
 !VERSION
  3
@@ -35,7 +36,9 @@ IP1
 !MATERIAL, NAME=MATERIAL_1
 !ELASTIC
  100, 0.3
-!STEP, SUBSTEPS=1, CONVERG=1.0E-07
+!CONVERG_PARAM, NAME=CNV1
+ LAGRANGE, L2, SKIP
+!STEP, SUBSTEPS=1, CONVERG=1.0E-07, CONVERGPARAM=CNV1
 BOUNDARY,1
 LOAD,1
 CONTACT,1
