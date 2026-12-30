@@ -1,0 +1,29 @@
+###############################################
+## Dynamic implicit analysis: gravity on a group with the link elements of !EQUATION
+## Two solids without supports, whose displacements in x are joined by equations, fall by the gravity,
+## given to all the elements. The link elements that the equations make are in ALL and take no load.
+## The acceleration of every node is -9.8 in the z direction.
+## The displacement at step N is -9.8 dt^2 (N^2/2 - N/2 + 1/4), -0.70952 at step 10, since the time
+## integration takes the acceleration at t=0 as zero.
+###############################################
+!SOLUTION, TYPE=DYNAMIC
+!DYNAMIC
+ 1, 1
+ 0.0, 0.4, 10, 0.04
+ 0.5, 0.25
+ 1, 1, 0.0, 0.0
+ 100, MON, 1
+ 1, 1, 1, 1, 0, 0
+!DLOAD
+ ALL, GRAV, 9.8, 0.0, 0.0, -1.0
+!SOLVER,METHOD=CG,PRECOND=1,ITERLOG=NO,TIMELOG=NO,MPCMETHOD=3
+ 10000, 1
+ 1.00e-10, 1.00, 0.0
+!STEP
+!WRITE,RESULT,FREQUENCY=5
+!OUTPUT_RES
+ DISP,ON
+ ACC,ON
+ NSTRESS,OFF
+ NMISES,OFF
+!END

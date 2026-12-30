@@ -1,0 +1,41 @@
+# Parts without supports under a uniform load in implicit dynamic analysis (dt = 0.04)
+#   The load is the gravity g = 9.8 in -z and the body force BX = 0.03, with the amplitude f(t) = 0.5 + t/0.8.
+#   The mass per volume is rho = 0.01. In 611 and 641, a part of it is the non-structural mass NSM = 0.012
+#   over the area A = 2, and the density is 0.004. 641 is given as 611, which becomes 641 because of the solid.
+#   301 and 641 have a solid element apart from the trusses or beams, with the same load.
+#
+# Newton's law, whatever the shape is, since the load and the mass are uniform
+#   a_x = BX / rho f(t) = 3 f(t), a_y = 0, a_z = -g f(t)
+#   f = 0.75 at step 5 (t = 0.2), and f = 1 at step 10 (t = 0.4)
+#
+# The acceleration is compared at every node of the trusses or beams, and as the maximum of all the nodes,
+# which has the solid. The elements are inclined to the axes, and their lengths and sections are not 1.
+# The displacement is not compared. The time integration takes the acceleration at t = 0 as zero, so the
+# displacement is not the integral of the acceleration above.
+#
+# Tolerance
+#   1.0e-6  the acceleration is uniform, so only the residual of the linear solver is left
+#
+# variant  step  item            at         reference  tolerance
+*          5     ACCELERATION.1  0,0,0      2.25       1.0e-6
+*          5     ACCELERATION.1  1,1,0.5    2.25       1.0e-6
+*          5     ACCELERATION.1  2.5,0,2    2.25       1.0e-6
+*          5     ACCELERATION.1  5,3,1      2.25       1.0e-6
+*          5     ACCELERATION.1  maxabs     2.25       1.0e-6
+*          5     ACCELERATION.2  maxabs     0.0        1.0e-6
+*          5     ACCELERATION.3  0,0,0      -7.35      1.0e-6
+*          5     ACCELERATION.3  1,1,0.5    -7.35      1.0e-6
+*          5     ACCELERATION.3  2.5,0,2    -7.35      1.0e-6
+*          5     ACCELERATION.3  5,3,1      -7.35      1.0e-6
+*          5     ACCELERATION.3  maxabs     7.35       1.0e-6
+*          10    ACCELERATION.1  0,0,0      3.0        1.0e-6
+*          10    ACCELERATION.1  1,1,0.5    3.0        1.0e-6
+*          10    ACCELERATION.1  2.5,0,2    3.0        1.0e-6
+*          10    ACCELERATION.1  5,3,1      3.0        1.0e-6
+*          10    ACCELERATION.1  maxabs     3.0        1.0e-6
+*          10    ACCELERATION.2  maxabs     0.0        1.0e-6
+*          10    ACCELERATION.3  0,0,0      -9.8       1.0e-6
+*          10    ACCELERATION.3  1,1,0.5    -9.8       1.0e-6
+*          10    ACCELERATION.3  2.5,0,2    -9.8       1.0e-6
+*          10    ACCELERATION.3  5,3,1      -9.8       1.0e-6
+*          10    ACCELERATION.3  maxabs     9.8        1.0e-6

@@ -1,0 +1,26 @@
+# Uniform load on parts without supports in dynamic analysis (see expected.txt)
+!SOLUTION, TYPE=DYNAMIC
+!SECTION, SECNUM=2, NSM=1.2E-02
+!DYNAMIC
+ 1, 1
+ 0.0, 0.4, 10, 0.04
+ 0.5, 0.25
+ 1, 1, 0.0, 0.0
+ 100, MON, 1
+ 1, 1, 1, 1, 0, 0
+!DLOAD, AMP=AMP1
+ SOL, GRAV, 9.8, 0.0, 0.0, -1.0
+ SOL, BX, 0.03
+ LINE, GRAV, 9.8, 0.0, 0.0, -1.0
+ LINE, BX, 0.03
+!SOLVER,METHOD=CG,PRECOND=1,ITERLOG=NO,TIMELOG=NO
+ 10000, 1
+ 1.0e-10, 1.0, 0.0
+!STEP
+!WRITE,RESULT,FREQUENCY=5
+!OUTPUT_RES
+ DISP,ON
+ ACC,ON
+ NSTRESS,OFF
+ NMISES,OFF
+!END
