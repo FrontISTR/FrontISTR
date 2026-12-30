@@ -28,15 +28,25 @@ contains
 
     call dynamic_mat_ass_load (1, 0.d0, hecMESH, hecMAT, fstrSOLID, fstrDYNAMIC, fstrPARAM)
 
+    ! A DOF without mass, such as the rotation about the normal of a shell, follows the same
+    ! equation divided by the mass, with 0 in place of the load.
     if( fstrSOLID%VELOCITY_type == kbcInitial ) then
       do j = 1, hecMESH%n_node*hecMESH%n_dof
-        fstrDYNAMIC%ACC(j,1)=(hecMAT%B(j)-fstrDYNAMIC%ray_m*fstrEIG%mass(j)*fstrDYNAMIC%VEL(j,1))/&
-          fstrEIG%mass(j)
+        if( fstrEIG%mass(j) == 0.0d0 ) then
+          fstrDYNAMIC%ACC(j,1)=0.0d0-fstrDYNAMIC%ray_m*fstrDYNAMIC%VEL(j,1)
+        else
+          fstrDYNAMIC%ACC(j,1)=(hecMAT%B(j)-fstrDYNAMIC%ray_m*fstrEIG%mass(j)*fstrDYNAMIC%VEL(j,1))/&
+            fstrEIG%mass(j)
+        endif
       enddo
     elseif( fstrSOLID%ACCELERATION_type == kbcInitial ) then
       do j = 1, hecMESH%n_node*hecMESH%n_dof
-        fstrDYNAMIC%VEL(j,1)=(hecMAT%B(j)-fstrEIG%mass(j)*fstrDYNAMIC%ACC(j,1))/&
-          (fstrDYNAMIC%ray_m*fstrEIG%mass(j))
+        if( fstrEIG%mass(j) == 0.0d0 ) then
+          fstrDYNAMIC%VEL(j,1)=(0.0d0-fstrDYNAMIC%ACC(j,1))/fstrDYNAMIC%ray_m
+        else
+          fstrDYNAMIC%VEL(j,1)=(hecMAT%B(j)-fstrEIG%mass(j)*fstrDYNAMIC%ACC(j,1))/&
+            (fstrDYNAMIC%ray_m*fstrEIG%mass(j))
+        endif
       enddo
     endif
 

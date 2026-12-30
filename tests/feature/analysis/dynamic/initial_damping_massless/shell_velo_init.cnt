@@ -1,0 +1,38 @@
+###############################################
+## Dynamic implicit analysis: initial velocity with the mass-proportional damping (ray_m = 0.5)
+## on a shell, whose rotation about the normal has no mass
+## The free plate rotates about the z axis through node 1 at 0.1, given to the translations by
+## ROT_CENTER and to the DOF 6. The initial acceleration of the DOF 6 must be -0.5 x 0.1 as if it
+## had a mass. It becomes NaN when divided by the mass, and the DOF 6 oscillates at every
+## increment when it is left as 0.
+## The reference is valid since the plate stays rigid: the angular velocity is multiplied by
+## (1 - 0.5 dt / 2) / (1 + 0.5 dt / 2) = 0.975 / 1.025 at every increment, and the angular
+## acceleration is -0.5 times the angular velocity. After 10 increments they are 6.0647e-2 and
+## -3.0323e-2, and the angle is 7.8707e-2.
+###############################################
+!VERSION
+ 3
+!SOLUTION, TYPE=DYNAMIC
+!DYNAMIC
+ 1, 1
+ 0.0, 1.0, 10, 0.1
+ 0.5, 0.25
+ 1, 1, 0.5, 0.0
+ 100, 6, 1
+ 1, 1, 1, 1, 0, 0
+!VELOCITY, TYPE=INITIAL, ROT_CENTER=CENTER
+ ALLN, 3, 3, 0.1
+!VELOCITY, TYPE=INITIAL
+ ALLN, 6, 6, 0.1
+!STEP, SUBSTEPS=10
+ BOUNDARY, 1
+!SOLVER, METHOD=CG, PRECOND=1, ITERLOG=NO, TIMELOG=NO
+ 10000, 1
+ 1.0E-12, 1.0, 0.0
+!WRITE, RESULT, FREQUENCY=10
+!OUTPUT_RES
+ DISP, ON
+ ROT, ON
+ VEL, ON
+ ACC, ON
+!END

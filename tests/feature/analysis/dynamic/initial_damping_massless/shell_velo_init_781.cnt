@@ -1,0 +1,36 @@
+###############################################
+## Dynamic implicit analysis: initial velocity with the mass-proportional damping (ray_m = 0.5)
+## on 781 elements, whose rotations are the DOFs 1 to 3 of dummy nodes without mass
+## The free plate rotates about the x axis through node 1 at 0.1, given to the DOF 3 of the nodes
+## at y = 1 and to the DOF 1 of the dummy nodes 11 to 16. The initial acceleration of the dummy
+## nodes must be -0.5 x 0.1 as if they had a mass. It becomes NaN when divided by the mass.
+## The reference is valid since the plate stays rigid: the angular velocity is multiplied by
+## (1 - 0.5 dt / 2) / (1 + 0.5 dt / 2) = 0.975 / 1.025 at every increment, and the angular
+## acceleration is -0.5 times the angular velocity. After 10 increments they are 6.0647e-2 and
+## -3.0323e-2, and the angle is 7.8707e-2.
+###############################################
+!VERSION
+ 3
+!SOLUTION, TYPE=DYNAMIC
+!DYNAMIC
+ 1, 1
+ 0.0, 1.0, 10, 0.1
+ 0.5, 0.25
+ 1, 1, 0.5, 0.0
+ 100, 6, 1
+ 1, 1, 1, 1, 0, 0
+!VELOCITY, TYPE=INITIAL
+ YEQ1, 3, 3, 0.1
+ DUMMY, 1, 1, 0.1
+!STEP, SUBSTEPS=10
+ BOUNDARY, 1
+!SOLVER, METHOD=CG, PRECOND=1, ITERLOG=NO, TIMELOG=NO
+ 10000, 1
+ 1.0E-12, 1.0, 0.0
+!WRITE, RESULT, FREQUENCY=10
+!OUTPUT_RES
+ DISP, ON
+ ROT, ON
+ VEL, ON
+ ACC, ON
+!END
