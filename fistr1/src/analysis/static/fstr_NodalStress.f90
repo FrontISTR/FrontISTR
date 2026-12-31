@@ -1250,6 +1250,57 @@ contains
     endif
   end subroutine NodalStress_INV2
 
+  !> Extrapolate a vector at the quadrature points of a plane or solid element to its nodes
+  !> in the same way as the nodal stress
+  subroutine fstr_extrapolate_vector( etype, nn, values, ndvalues )
+    use mMechGauss, only: tGaussStatus
+    integer(kind=kint), intent(in) :: etype, nn
+    real(kind=kreal), intent(in)   :: values(:,:)    !< (component, quadrature point)
+    real(kind=kreal), intent(out)  :: ndvalues(:,:)  !< (component, node)
+    type(tGaussStatus) :: gausses(27)
+    real(kind=kreal)   :: inv_func(8,8), ndstrain(nn,6), ndstress(nn,6), tdstrain(nn,6)
+    integer(kind=kint) :: i, nq
+
+    nq = size( values, 2 )
+    do i = 1, nq
+      gausses(i)%strain_out = 0.0d0
+      gausses(i)%stress_out = 0.0d0
+      gausses(i)%stress_out(1:3) = values(1:3,i)
+    enddo
+
+    select case( etype )
+    case( fe_tri6n )
+      call corner_extrapolation( etype, fe_tri3n, nq, (/ 1, 2, 3 /), inv_func(1:3,1:3) )
+      ! the corner nodes of fe_tri6n are ordered (1-xi-eta, xi, eta), unlike those of fe_tri3n
+      inv_func(1:3,1:3) = inv_func((/ 3, 1, 2 /),1:3)
+      call NodalStress_INV2( etype, 3, gausses, inv_func, ndstrain, ndstress, tdstrain )
+    case( fe_quad4n )
+      call corner_extrapolation( etype, fe_quad4n, nq, (/ 1, 2, 3, 4 /), inv_func(1:4,1:4) )
+      call NodalStress_INV2( etype, 4, gausses, inv_func, ndstrain, ndstress, tdstrain )
+    case( fe_quad8n )
+      call corner_extrapolation( etype, fe_quad4n, nq, quad8_fi_points, inv_func(1:4,1:4) )
+      call NodalStress_INV2( etype, 4, gausses, inv_func, ndstrain, ndstress, tdstrain, quad8_fi_points )
+    case( fe_tet10n )
+      call corner_extrapolation( etype, fe_tet4n, nq, (/ 1, 2, 3, 4 /), inv_func(1:4,1:4) )
+      call NodalStress_INV3( etype, 4, gausses, inv_func, ndstrain, ndstress, tdstrain )
+    case( fe_prism15n )
+      call corner_extrapolation( etype, fe_prism6n, nq, (/ 1, 2, 3, 7, 8, 9 /), inv_func(1:6,1:6) )
+      call NodalStress_INV3( etype, 6, gausses, inv_func, ndstrain, ndstress, tdstrain )
+    case( fe_hex8n )
+      call corner_extrapolation( etype, fe_hex8n, nq, (/ 1, 2, 3, 4, 5, 6, 7, 8 /), inv_func )
+      call NodalStress_INV3( etype, 8, gausses, inv_func, ndstrain, ndstress, tdstrain )
+    case( fe_hex20n )
+      call corner_extrapolation( etype, fe_hex8n, nq, hex20_fi_points, inv_func )
+      call NodalStress_INV3( etype, 8, gausses, inv_func, ndstrain, ndstress, tdstrain, hex20_fi_points )
+    case default
+      do i = 1, 3
+        ndstress(:,i) = sum( values(i,:) )/nq
+      enddo
+    end select
+
+    ndvalues(1:3,1:nn) = transpose( ndstress(1:nn,1:3) )
+  end subroutine fstr_extrapolate_vector
+
   !----------------------------------------------------------------------*
   subroutine inverse_func( n, a, inv_a )
     !----------------------------------------------------------------------*
