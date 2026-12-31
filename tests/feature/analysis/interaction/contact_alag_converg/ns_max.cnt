@@ -1,12 +1,13 @@
 ###################################################################################
-##### The problem of ns_default.cnt with the tied contact, and the max norm of the multiplier
-##### correction checked together with the L2 norm. The threshold 1.0E-5 of the max norm is
-##### the one met last, at n = 17.
+##### The problem of ns_default.cnt with the max norm of the multiplier correction checked
+##### together with the L2 norm. The criterion of the max norm is 2^-n / (1 - 2^-n), because
+##### the largest nodal contact force is equal to the largest nodal internal force. Its
+##### threshold 1.0E-5 is met at n = 17 (1.5E-5 at n = 16, 7.6E-6 at n = 17), after that of the
+##### L2 norm. The stress is s = -(1 - 2^-17) = -0.999992.
 ###################################################################################
 !VERSION
  3
 !SOLUTION, TYPE=STATIC
-!CONTACT_ALGO, TYPE=ALAGRANGE, AUGITER=50
 !WRITE,RESULT
 !WRITE,LOG
 !OUTPUT_RES
@@ -24,7 +25,7 @@ CONTACT_NFORCE,ON
 !INTERACTION_PROPERTY, NAME=IP1
 !PENALTY, TYPE=ABSOLUTE
  1.0E+3, 5.0E+2
-!CONTACT, GRPID=1, INTERACTION=TIED, INTERACTION_PROPERTY=IP1
+!CONTACT, GRPID=1, INTERACTION=FSLID, INTERACTION_PROPERTY=IP1
  CP1
 !MATERIAL, NAME=MAT1
 !ELASTIC
@@ -34,4 +35,5 @@ CONTACT_NFORCE,ON
 !STEP, SUBSTEPS=1, MAXITER=20, CONVERG=1.0E-8, CONVERGPARAM=CNV1
  BOUNDARY, 1
  CONTACT, 1
+!CONTACT_ALGO, TYPE=ALAGRANGE, AUGITER=50
 !END
