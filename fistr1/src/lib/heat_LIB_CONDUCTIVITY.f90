@@ -29,7 +29,7 @@ contains
     dy = ecoord(2,2) - ecoord(2,1)
     dz = ecoord(3,2) - ecoord(3,1)
     length = dsqrt(dx*dx + dy*dy + dz*dz)
-    val = surf*length
+    val = surf/length
 
     temp_i(1) = (temperature(1) + temperature(2))*0.5d0
     call fetch_TableData( MC_CONDUCTIVITY, material%dict, CC, ierr, temp_i )

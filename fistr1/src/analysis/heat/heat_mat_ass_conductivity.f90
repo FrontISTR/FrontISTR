@@ -66,7 +66,7 @@ contains
         if(ic_type == 111) then
           in = hecMESH%section%sect_R_index(isect)
           ASECT = hecMESH%section%sect_R_item(in)
-          call heat_conductivity_C1(ic_type, nn, ecoord(1:2,1:nn), TT, ASECT, stiff, &
+          call heat_conductivity_C1(ic_type, nn, ecoord(1:3,1:nn), TT, ASECT, stiff, &
             fstrHEAT%materials(IMAT))
 
         elseif(ic_type == 231 .or. ic_type == 232 .or. ic_type == 241 .or. ic_type == 242)then
