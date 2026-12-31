@@ -25,6 +25,7 @@ contains
       iS = hecMESH%elem_type_index(itype-1) + 1
       iE = hecMESH%elem_type_index(itype  )
       ic_type = hecMESH%elem_type_item(itype)
+      if( ic_type == 641 ) ic_type = 611
       if( ic_type == 761 ) ic_type = 731
       if( ic_type == 781 ) ic_type = 741
 
@@ -77,10 +78,12 @@ contains
           call heat_capacity_shell_741(nn, ecoord(1:3,1:nn), temp, thick, lumped, mass, &
             fstrHEAT%materials(IMAT))
 
-        elseif(ic_type == 111 .or. ic_type == 301 .or. ic_type == 611 .or. ic_type == 641)then
-          in = hecMesh%section%sect_R_index(isect)
+        elseif(ic_type == 111 .or. ic_type == 301 .or. ic_type == 611)then
+          in = hecMESH%section%sect_R_index(isect-1) + 1
+          ! a BEAM section gives the reference vector before the area
+          if(ic_type == 611) in = in + 3
           surf = hecMESH%section%sect_R_item(in)
-          call heat_capacity_C1(ic_type, nn, ecoord(1:3,1:nn), temp, surf, lumped, &
+          call heat_capacity_C1(nn, ecoord(1:3,1:nn), temp, surf, lumped, &
             fstrHEAT%materials(IMAT))
 
         else

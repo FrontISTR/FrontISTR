@@ -33,8 +33,9 @@ contains
       iS = hecMESH%elem_type_index(itype-1) + 1
       iE = hecMESH%elem_type_index(itype  )
       ic_type= hecMESH%elem_type_item(itype)
-      ! 761/781 hold the rotational dummy nodes after the translational ones,
+      ! 641/761/781 hold the rotational dummy nodes after the translational ones,
       ! and heat analysis uses the translational part only
+      if( ic_type == 641 ) ic_type = 611
       if( ic_type == 761 ) ic_type = 731
       if( ic_type == 781 ) ic_type = 741
       if (hecmw_is_etype_link(ic_type)) cycle
@@ -63,10 +64,12 @@ contains
           SS(i) = 0.0
         enddo
 
-        if(ic_type == 111) then
-          in = hecMESH%section%sect_R_index(isect)
+        if(ic_type == 111 .or. ic_type == 301 .or. ic_type == 611)then
+          in = hecMESH%section%sect_R_index(isect-1) + 1
+          ! a BEAM section gives the reference vector before the area
+          if(ic_type == 611) in = in + 3
           ASECT = hecMESH%section%sect_R_item(in)
-          call heat_conductivity_C1(ic_type, nn, ecoord(1:3,1:nn), TT, ASECT, stiff, &
+          call heat_conductivity_C1(nn, ecoord(1:3,1:nn), TT, ASECT, stiff, &
             fstrHEAT%materials(IMAT))
 
         elseif(ic_type == 231 .or. ic_type == 232 .or. ic_type == 241 .or. ic_type == 242)then
@@ -106,8 +109,7 @@ contains
         else
           !$omp critical
           write(*,*) '###ERROR### : Element type not supported for heat conduction analysis'
-          ! 641 is the element 611 converted by FrontISTR
-          write(*,*) ' ic_type = ', merge( 611, ic_type, ic_type == 641 )
+          write(*,*) ' ic_type = ', ic_type
           !$omp end critical
           call fstr_abort( HECMW_EXIT_MODEL )
         endif

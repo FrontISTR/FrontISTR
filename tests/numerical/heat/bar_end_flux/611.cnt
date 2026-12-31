@@ -1,0 +1,12 @@
+# Steady heat conduction of a bar fixed at one end, with a heat flux at the other end
+!SOLUTION, TYPE=HEAT
+!HEAT
+!FIXTEMP
+ FIX, 20.0
+!CFLUX
+ TIP, 1000.0
+!SOLVER, METHOD=CG, PRECOND=1, ITERLOG=NO, TIMELOG=NO
+ 1000, 1
+ 1.0e-12, 1.0, 0.0
+!WRITE, RESULT
+!END

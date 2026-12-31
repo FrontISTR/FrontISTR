@@ -63,8 +63,10 @@ contains
         zz(j) = hecMESH%node( 3*nodLOCAL(j)   )
       enddo
       !C**
-      if    ( ic_type.eq.111 .and. isuf.eq.0 ) then
-        is = hecMesh%section%sect_R_index(isect)
+      if    ( ( ic_type.eq.111 .or. ic_type.eq.301 .or. ic_type.eq.611 ) .and. isuf.eq.0 ) then
+        is = hecMESH%section%sect_R_index(isect-1) + 1
+        ! a BEAM section gives the reference vector before the area
+        if( ic_type.eq.611 ) is = is + 3
         asect = hecMESH%section%sect_R_item(is)
         call heat_DFLUX_111(nn,xx,yy,zz,asect,isuf,val,vect)
 

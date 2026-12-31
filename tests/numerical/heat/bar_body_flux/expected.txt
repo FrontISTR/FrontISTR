@@ -1,0 +1,17 @@
+# Transient heat conduction of a bar heated by a body flux
+#   L = 3, from (0, 0, 0) to (1, 2, 2), A = 2, k = 20, rho = 2, c = 5
+#   T = 0 at the origin and at t = 0, body flux q = 100, no flux at the other end
+#
+# Series solution of the one-dimensional heat equation at the free end
+#   T(L,t) = q L^2 / (2 k) (1 - 32 / pi^3 sum_n (-1)^n exp(-((2n+1) pi / (2 L))^2 a t) / (2n+1)^3)
+#   a = k / (rho c) = 2
+#   step  50, t = 0.5 : 4.919737
+#   step 100, t = 1.0 : 9.086131
+# The area cancels out of the solution, so that a wrong area in only one of the conductivity,
+# the capacity and the flux changes the temperature. The values of a BEAM section all differ.
+#
+# 0.5 % covers the 12 elements and the 100 increments.
+#
+# variant  step  item         at      reference  tolerance
+*          50    TEMPERATURE  maxabs  4.919737   0.5%
+*          100   TEMPERATURE  maxabs  9.086131   0.5%
