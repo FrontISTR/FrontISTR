@@ -1,0 +1,37 @@
+# Two blocks pressed against each other, solved with the mortar contact and the augmented
+# Lagrange method (!CONTACT, MORTAR=YES and !CONTACT_ALGO, TYPE=ALAGRANGE)
+#   total height L = 1, cross section 1 x 1, E = 1000, nu = 0
+#   the top moves by d = 1.0e-3 in -z, the bottom is fixed, all the nodes move in z only
+#   one element below the contact surface and 2 x 2 above it (342: a brick is six
+#   tetrahedra, 352: two prisms), so that the nodes do not match
+#
+# Stress after n augmentations
+#   With the contact closed exactly, the stress is -E d / L = -1.0 everywhere. The penalty
+#   per unit area m = 1000 is equal to the stiffness E / L of the blocks, so that each
+#   augmentation halves the error of the contact pressure:
+#     s_n = -(1 - 2^-n)
+#
+# Number of augmentations
+#   The augmentation ends when |correction of the multipliers| / |nodal internal forces|
+#   (L2 norms) falls below the default threshold 1.0e-3. Under the uniform pressure 1 - 2^-n
+#   the ratio is
+#     sqrt(C) 2^-n / (1 - 2^-n)
+#   where C is the ratio of the sum of squares of the multipliers to that of the nodal forces of
+#   the four faces z = -0.5, 0, 0 and 0.5.
+#   The multipliers are held at the corners of each slave face, A/4 on a quad4 or quad8 face of
+#   area A and A/3 on a tri6 face, and are summed at each node over the faces.
+#   The nodal forces of a quad8 face are -A/12 at a corner and A/3 at a midside node, and those
+#   of a tri6 face are A/3 at the midside nodes only.
+#     361       C = 9/50    n = 9 (8.3e-4)
+#     342, 352  C = 41/168  n = 9 (9.7e-4)
+#     362       C = 81/754  n = 9 (6.4e-4)
+#   The ratio at n = 8 is twice as large and above the threshold, and s_9 = -0.998047. If the
+#   multipliers were not summed, 362 would have C = 18/377 and end at n = 8.
+#
+# Tolerance
+#   4.0e-4. The stress is uniform, so that the mesh gives no error. One augmentation less or
+#   more changes it by 9.7e-4 or more, and AUGITER = 50 without the criterion gives -1.0.
+#
+# variant  step  item               at   reference  tolerance
+3??        1     ElementalSTRESS.3  max  -0.998047  4.0e-4
+3??        1     ElementalSTRESS.3  min  -0.998047  4.0e-4
