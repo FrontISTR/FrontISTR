@@ -1,0 +1,5 @@
+# the tangential multipliers end the augmentation, not the contact pressure (9) or AUGITER
+no:Augmentation iter: +16
+no:Augmentation reached
+# the same value on any number of processes, as the multipliers are summed at the shared nodes too
+^ augm: +15, lag\.corr\.: 9\.37\S*E-04$

@@ -1,3 +1,4 @@
-Augmentation iter: +9
-no:Augmentation iter: +10
+# the tangential multipliers end the augmentation, not the contact pressure (9) or AUGITER
+Augmentation iter: +16
+no:Augmentation iter: +17
 no:Augmentation reached
