@@ -3,7 +3,8 @@
 ## contact items. Here CONTACT_FTRACTION is written without
 ## CONTACT_FRICTION, the force that it is computed from.
 ## The visualization has CONTACT_FRICTION, which is summed over the
-## domains only once (.vis).
+## domains only once (.vis). It has ESTRESS too, an item of the
+## elements, whose values must not enter the norm in .vis.
 ## The boundary of two domains crosses the contact surface.
 ##
 ## Reference: the items are the same as those in
@@ -28,6 +29,7 @@ CONTACT_FTRACTION,ON
 DISP,ON
 NSTRESS,OFF
 NMISES,OFF
+ESTRESS,ON
 CONTACT_FRICTION,ON
 !WRITE,VISUAL,FREQUENCY=10
 !WRITE,LOG

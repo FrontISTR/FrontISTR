@@ -15,7 +15,7 @@
 #   <name>_precheck.res.0.0 reference result of the element check (ELEMCHECK), compared in the same way
 #   <name>.utable           reference of the table of !WRITE,UTABLE, compared by check_utable
 #   <name>.energy           reference of dyna_energy.txt of a dynamic analysis, compared by check_energy
-#   <name>.vis              norms of the items of the visualization, one "<step> <item> <norm>" per line,
+#   <name>.vis              norms of the nodal items of the visualization, one "<step> <item> <norm>" per line,
 #                           compared by check_visual
 #   expected.txt            values from outside FrontISTR, compared by compare_expected.pl
 #   <name>.chk              regular expressions that fistr1.log must contain, one per line
@@ -384,7 +384,8 @@ check_energy () {
 # Compare the visualization with <mesh>.vis, if it exists. The control has to
 # write it by !output_type=COMPLETE_REORDER_AVS, which gives one file of all
 # processes. The order of the nodes in the file depends on the partitioning,
-# so the norm of all values of an item is compared, relative to the reference.
+# so the norm of all values of a nodal item is compared, relative to the
+# reference. The items of the elements, which come after them, are not read.
 #
 check_visual () {
   ref=$ref_dir/${mesh%.*}.vis
@@ -397,7 +398,8 @@ check_visual () {
     esac
     vis=$(printf '%s_psf.%04d.inp' $mesh $step)
     if [ -e $vis ] && awk -v item=$item -v norm=$norm '
-           NR == 1 { head = 2 + $1 + $2; next }
+           NR == 1 && NF != 5 { exit }   # another output_type
+           NR == 1 { nnode = $1; head = 2 + $1 + $2; next }
            NR < head { next }
            NR == head {
              n = $1
@@ -412,7 +414,7 @@ check_visual () {
              last += dim[i]
              next
            }
-           first { for (i = first; i <= end; i++) s += $i * $i }
+           first && NR <= head + n + nnode { for (i = first; i <= end; i++) s += $i * $i }
            END {
              d = sqrt(s) - norm
              printf "    %s: norm %.6e, expected %.6e\n", item, sqrt(s), norm
