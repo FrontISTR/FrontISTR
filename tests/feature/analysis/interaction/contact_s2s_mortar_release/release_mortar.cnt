@@ -1,0 +1,70 @@
+##############################################################
+## MORTAR=YES pairs that later !STEP leave out and activate again
+## (issue #1082).
+## Step 1: the tops of two columns are pressed down. Both contact
+##         pairs are closed.
+## Step 2: without CONTACT,1. The left column is released.
+## Step 3: without any CONTACT. The right column is released too.
+## Step 4: with both of them again.
+## The right column has twice as many elements, so that a division
+## into two domains does not separate the columns.
+##
+## Reference: Poisson's ratio is 0 and the lateral displacement is
+## fixed, so each column is a one-dimensional bar. !BOUNDARY adds
+## U=-0.003 in every step n. While the pair is active,
+## u_z = n*U*(z+1)/2, and with the stretch F = 1+n*U/2 the contact
+## force is 1000*F*(1-F^2)/2 (1.496627, 2.986513 and 5.946108 in
+## steps 1, 2 and 4). After the release, u_z = n*U in the upper cube
+## and 0 in the lower one. CONTACT_STATE of the released pair is -1
+## (FREE). With 5 augmentations the difference from these values is
+## below 1E-10 of the displacement of the top, n*|U|. The check of
+## the multipliers is SKIP, so all the 5 are done.
+##
+## When the release leaves the slave faces closed, step 4 begins with
+## the contact force of the overlap but without its stiffness. The
+## run does not stop but ends at another solution without stress: the
+## elements are turned inside out, u_z of the contact surfaces is
+## 1.988 and -2, and the contact force is 0. This solution exists
+## because the strain is finite.
+##############################################################
+!VERSION
+ 3
+!SOLUTION, TYPE=NLSTATIC
+!CONTACT_ALGO, TYPE=ALAGRANGE, AUGITER=5
+!WRITE,LOG
+!WRITE,RESULT,FREQUENCY=1
+!OUTPUT_RES
+DISP,ON
+REACTION,ON
+CONTACT_NFORCE,ON
+CONTACT_STATE,ON
+!SOLVER,METHOD=CG,PRECOND=1,NSET=0,ITERLOG=NO,TIMELOG=NO
+ 5000, 1
+ 1.0e-10, 1.00, 0.0
+!BOUNDARY, GRPID=1
+ BOTTOM, 1, 3, 0.0
+ TOP, 1, 2, 0.0
+ TOP, 3, 3, -0.003
+!CONTACT, INTERACTION=FSLID, MORTAR=YES, NPENALTY=100.0, GRPID=1
+ CP1, 0.0, 1.0E+2
+!CONTACT, INTERACTION=FSLID, MORTAR=YES, NPENALTY=100.0, GRPID=2
+ CP2, 0.0, 1.0E+2
+!MATERIAL, NAME=MAT1
+!ELASTIC
+ 1000.0, 0.0
+!CONVERG_PARAM, NAME=CNV1
+ LAGRANGE, L2, SKIP
+!STEP, SUBSTEPS=2, CONVERG=1.0E-8, CONVERGPARAM=CNV1
+ BOUNDARY, 1
+ CONTACT, 1
+ CONTACT, 2
+!STEP, SUBSTEPS=1, CONVERG=1.0E-8, CONVERGPARAM=CNV1
+ BOUNDARY, 1
+ CONTACT, 2
+!STEP, SUBSTEPS=1, CONVERG=1.0E-8, CONVERGPARAM=CNV1
+ BOUNDARY, 1
+!STEP, SUBSTEPS=1, CONVERG=1.0E-8, CONVERGPARAM=CNV1
+ BOUNDARY, 1
+ CONTACT, 1
+ CONTACT, 2
+!END

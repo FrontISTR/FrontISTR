@@ -4,7 +4,11 @@
 ## written without CONTACT_NFORCE.
 ##
 ## Reference: the items are the same as those in
-## 2box_hex_fric_dyn_explicit.res.0.5.
+## 2box_hex_fric_dyn_explicit.res.0.5, which has CONTACT_STATE and
+## CONTACT_NFORCE too. There CONTACT_FTRACTION is 0.3 times
+## CONTACT_NTRACTION, the friction coefficient, at the slave nodes in
+## SLIP and smaller at those in STICK, and the sum of CONTACT_FRICTION
+## over all the nodes is 0.
 ##############################################################
 !VERSION
  3

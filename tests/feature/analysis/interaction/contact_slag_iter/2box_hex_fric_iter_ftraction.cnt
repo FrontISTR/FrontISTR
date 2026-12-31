@@ -2,10 +2,16 @@
 ## The model of 2box_hex_fric_iter.cnt, which writes all the
 ## contact items. Here CONTACT_FTRACTION is written without
 ## CONTACT_FRICTION, the force that it is computed from.
+## The visualization has CONTACT_FRICTION, which is summed over the
+## domains only once (.vis).
 ## The boundary of two domains crosses the contact surface.
 ##
 ## Reference: the items are the same as those in
-## 2box_hex_fric_iter.res.0.1.
+## 2box_hex_fric_iter.res.0.1, which has the forces and the
+## tractions. There CONTACT_FTRACTION is CONTACT_FRICTION divided by
+## the contact area of the node, and the area is the same as the
+## ratio of CONTACT_NFORCE to CONTACT_NTRACTION (to 1E-16). The norm
+## in .vis is that of CONTACT_FRICTION in the same file, 1.542281.
 ##############################################################
 !VERSION
  3
@@ -18,6 +24,12 @@ NSTRESS,OFF
 NMISES,OFF
 CONTACT_NFORCE,ON
 CONTACT_FTRACTION,ON
+!OUTPUT_VIS
+DISP,ON
+NSTRESS,OFF
+NMISES,OFF
+CONTACT_FRICTION,ON
+!WRITE,VISUAL,FREQUENCY=10
 !WRITE,LOG
 !SOLVER,METHOD=GMRES,PRECOND=1,NSET=0,ITERLOG=NO,TIMELOG=NO
  5000, 1
@@ -35,4 +47,8 @@ CP1,0.3,5.0E+2
 !STEP, SUBSTEPS=1, CONVERG=1.0e-6
 BOUNDARY,1
 CONTACT,1
+!VISUAL, method=PSR
+!surface_num=1
+!surface 1
+!output_type=COMPLETE_REORDER_AVS
 !END
