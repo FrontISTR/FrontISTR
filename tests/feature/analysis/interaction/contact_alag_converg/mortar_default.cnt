@@ -1,7 +1,7 @@
 ###################################################################################
 ##### The problem of ns_default.cnt with the mortar contact, whose multipliers are halved in
-##### error in the same way. They are held for each slave element, so that the criterion is
-##### sqrt(2/25) in place of sqrt(9/50) times 2^-n / (1 - 2^-n), and is met at n = 9 too.
+##### error in the same way. They are held for each slave element and summed at the slave nodes,
+##### so that the criterion is that of ns_default.cnt, and is met at n = 9 too.
 ###################################################################################
 !VERSION
  3

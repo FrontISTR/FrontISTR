@@ -511,8 +511,8 @@ contains
   end function
 
   !> Augmentation: update the multipliers of all the contact pairs and !EMBED from the current gaps. The norms of the
-  !> multiplier corrections and of the updated multipliers are taken over the normal and tangential multipliers of all
-  !> of them together, and are those of the whole model.
+  !> multiplier corrections and of the updated multipliers are taken over all of them together, and are those of the
+  !> whole model. The normal and tangential multipliers of a slave node of a contact pair make up one vector.
   subroutine fstr_update_contact_multiplier( cstep, hecMESH, fstrSOLID, lag_sq, lag_max, ctchanged )
     integer(kind=kint), intent(in)        :: cstep
     type( hecmwST_local_mesh ), intent(in) :: hecMESH
@@ -530,7 +530,7 @@ contains
 
       if( fstrSOLID%contacts(i)%method == CONTACTS2S ) then
         call update_contact_multiplier_SurfSurf( fstrSOLID%contacts(i), hecMESH%node(:), fstrSOLID%unode(:), &
-          fstrSOLID%dunode(:), fstrSOLID%contacts(i)%fcoeff, lag_sq, lag_max )
+          fstrSOLID%dunode(:), fstrSOLID%contacts(i)%fcoeff, hecMESH, lag_sq, lag_max )
       else
         algtype = fstrSOLID%contacts(i)%algtype
         if( algtype == CONTACTSSLID .or. algtype == CONTACTFSLID ) then

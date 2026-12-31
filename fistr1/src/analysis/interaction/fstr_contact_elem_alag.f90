@@ -1014,6 +1014,7 @@ contains
     real(kind=kreal)    :: dgn, nrlforce !< normal gap; normal force
     real(kind=kreal)    :: metric(2,2)
     real(kind=kreal)    :: lambda_t(2)   !< tangential multiplier before the update
+    real(kind=kreal)    :: dlambda_sq, lambda_sq !< squared lengths of the correction and of the updated multiplier
     integer(kind=kint)  :: edof  !< element vector size (nnode*3+3)
 
     nnode = size(ndLocal) - 1
@@ -1044,7 +1045,8 @@ contains
     ctState%wkdist = -dgn
     ctState%multiplier(1) = ctState%multiplier(1) - mu*ctState%wkdist
     ctState%distance = ctState%wkdist
-    call add_multiplier_norm( (mu*ctState%wkdist)**2, ctState%multiplier(1)**2, lag_sq, lag_max )
+    dlambda_sq = (mu*ctState%wkdist)**2
+    lambda_sq  = ctState%multiplier(1)**2
 
     ! Normal force: use updated multiplier
     nrlforce = ctState%multiplier(1)
@@ -1052,7 +1054,10 @@ contains
     ! Distribute normal force using Bn: ctNForce = -nrlforce * Bn
     ctNForce(1:edof) = -nrlforce * Bn(1:edof)
 
-    if( fcoeff == 0.d0 ) return
+    if( fcoeff == 0.d0 ) then
+      call add_multiplier_norm( dlambda_sq, lambda_sq, lag_sq, lag_max )
+      return
+    endif
 
     ! --- Tangent component ---
 
@@ -1064,8 +1069,8 @@ contains
                                     mut, &
                                     update_multiplier=.true., slave_id=slave, ctchanged=ctchanged, &
                                     jump_ratio=jump_ratio)
-    call add_multiplier_norm( sqnorm_covariant(metric, ctState%multiplier(2:3)-lambda_t(1:2)), &
-                              sqnorm_covariant(metric, ctState%multiplier(2:3)), lag_sq, lag_max )
+    call add_multiplier_norm( dlambda_sq + sqnorm_covariant(metric, ctState%multiplier(2:3)-lambda_t(1:2)), &
+                              lambda_sq + sqnorm_covariant(metric, ctState%multiplier(2:3)), lag_sq, lag_max )
 
   end subroutine updateContactMultiplier_Alag
 
