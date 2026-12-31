@@ -38,8 +38,11 @@ contains
 
       icel    = fstrHEAT%Q_SUF_elem(k)
       ic_type = hecMESH%elem_type(icel)
+      if( ic_type == 641 ) ic_type = 611
       if( ic_type == 761 ) ic_type = 731
       if( ic_type == 781 ) ic_type = 741
+      if (hecmw_is_etype_link(ic_type)) cycle
+      if (hecmw_is_etype_patch(ic_type)) cycle
       isect   = hecMESH%section_ID(icel)
       isuf    = fstrHEAT%Q_SUF_surf(k)
       iamp    = fstrHEAT%Q_SUF_ampl(k)
@@ -60,7 +63,7 @@ contains
         zz(j) = hecMESH%node( 3*nodLOCAL(j)   )
       enddo
       !C**
-      if    ( ic_type.eq.111 ) then
+      if    ( ic_type.eq.111 .and. isuf.eq.0 ) then
         is = hecMesh%section%sect_R_index(isect)
         asect = hecMESH%section%sect_R_item(is)
         call heat_DFLUX_111(nn,xx,yy,zz,asect,isuf,val,vect)
@@ -113,6 +116,13 @@ contains
         thick = hecMESH%section%sect_R_item(is)
         call heat_DFLUX_741(nn,xx,yy,zz,thick,isuf,val,vect)
 
+      else
+        ! the section of a line element has no perimeter, which S0-S6 need
+        !$omp critical
+        write(*,*) '###ERROR### : !DFLUX of this element type and load type is not supported yet'
+        write(*,*) ' ic_type = ', ic_type
+        !$omp end critical
+        call fstr_abort( HECMW_EXIT_MODEL )
       endif
 
       do j = 1, nn

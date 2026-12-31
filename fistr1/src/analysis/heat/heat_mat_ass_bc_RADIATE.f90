@@ -44,8 +44,11 @@ contains
       SINK    = fstrHEAT%R_SUF_val (k,2)
       call heat_get_amplitude ( hecMESH, fstrHEAT, ISTEP, iam2, CTIME, SINK )
       ic_type = hecMESH%elem_type(icel)
+      if( ic_type == 641 ) ic_type = 611
       if( ic_type == 761 ) ic_type = 731
       if( ic_type == 781 ) ic_type = 741
+      if (hecmw_is_etype_link(ic_type)) cycle
+      if (hecmw_is_etype_patch(ic_type)) cycle
       isect   = hecMESH%section_ID(icel)
       !C**
       nn = hecmw_get_max_node(ic_type)
@@ -111,6 +114,11 @@ contains
         do m = 1, mm
           nsuf(m) = m
         enddo
+      else
+        ! the section of a line element has no perimeter, which the radiation needs
+        write(*,*) '###ERROR### : !RADIATE on this element type is not supported yet'
+        write(*,*) ' ic_type = ', ic_type
+        call fstr_abort( HECMW_EXIT_MODEL )
       endif
       !C
       do ip = 1, mm
