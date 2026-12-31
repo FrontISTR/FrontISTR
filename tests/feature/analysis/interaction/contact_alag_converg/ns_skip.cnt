@@ -1,6 +1,7 @@
 ###################################################################################
 ##### The problem of ns_default.cnt with the criterion skipped and AUGITER=12. All the 12
-##### augmentations run with no check, three more than with the default threshold.
+##### augmentations run with no check, three more than with the default threshold, and the
+##### stress is s = -(1 - 2^-12) = -0.999756.
 ###################################################################################
 !VERSION
  3

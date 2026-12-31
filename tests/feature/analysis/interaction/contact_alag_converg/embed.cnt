@@ -1,6 +1,12 @@
 ###################################################################################
 ##### !EMBED of embed_slag_iter/embed_hex1.cnt with the augmented Lagrange method and the
-##### default threshold. The displacement is that of embed_hex1 within 1.0E-4.
+##### default threshold. The log must show that the augmentation ends at the 6th, before
+##### AUGITER=20.
+#####
+##### Reference: embed_hex1 satisfies the constraint exactly by the standard Lagrange
+##### multiplier method (SLAGRANGE). The displacement agrees with it within 1.0E-4, and the
+##### stress within 2.0E-4. This difference is the error of ending the augmentation: with the
+##### threshold 1.0E-8 it falls below 2.0E-7.
 ###################################################################################
 ###################################
 #####   SOLVER INFORMATION    #####

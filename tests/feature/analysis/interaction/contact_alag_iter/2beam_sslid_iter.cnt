@@ -1,3 +1,14 @@
+###################################################################################
+##### Small sliding contact with friction, solved with the augmented Lagrange method and
+##### AUGITER=3. The augmentation must not end on convergence while a node still switches
+##### between stick and slip. If it did, the contact iteration would not converge in the 4th
+##### substep and the increment would be cut back, so that the result of step 5 would not be
+##### written.
+#####
+##### Reference: with the multipliers converged (AUGITER=100, CONVERG_LAG=1.0E-8), the
+##### displacement and the stress agree within 2.0E-5 and the friction force within 7.0E-4,
+##### which is the error left by the default threshold 1.0E-3.
+###################################################################################
 ###################################
 #####   SOLVER INFORMATION    #####
 ###################################
