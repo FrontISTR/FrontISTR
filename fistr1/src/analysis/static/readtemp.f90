@@ -69,13 +69,7 @@ contains
       name_ID = 'fstrTEMP'
       call hecmw_result_read_by_name(hecMESH, name_ID, tstep, result)
 
-      if (result%nn_component /= 1 .or. result%nn_dof(1) /= 1) then
-        write(*,*) ' Read temperature result failed; not heat analysis result'
-      endif
-
-      do i=1, hecMESH%n_node
-        temp0(k0,i) = result%node_val_item(i)
-      enddo
+      call copy_temperature(hecMESH, result, temp0(k0,:))
 
       call hecmw_result_free(result)
     enddo
@@ -195,19 +189,41 @@ contains
     real(kind=kreal), intent(out) :: temp(:)
     type(hecmwST_result_data) :: result
     character(len=HECMW_NAME_LEN) :: name_ID
-    integer(kind=kint) :: i
     call hecmw_nullify_result_data( result )
     name_ID = 'fstrTEMP'
     call hecmw_result_read_by_name(hecMESH, name_ID, tstep, result)
-    if (result%nn_component /= 1 .or. result%nn_dof(1) /= 1) then
-      write(*,*) ' Read temperature result failed; not heat analysis result'
-    endif
     ttime = result%global_val_item(1)
-    do i=1, hecMESH%n_node
-      temp(i) = result%node_val_item(i)
-    enddo
+    call copy_temperature(hecMESH, result, temp)
     call hecmw_result_free(result)
   end subroutine read_result_at
+
+  !> Copy the temperature out of a heat analysis result, which may hold other nodal items as well
+  subroutine copy_temperature(hecMESH, result, temp)
+    use m_fstr
+    use hecmw_result
+    implicit none
+    type(hecmwST_local_mesh), intent(in) :: hecMESH
+    type(hecmwST_result_data), intent(in) :: result
+    real(kind=kreal), intent(out) :: temp(:)
+    integer(kind=kint) :: i, ipos, ncomp
+
+    ipos = 0
+    do i=1, result%nn_component
+      if (result%node_label(i) == 'TEMPERATURE') exit
+      ipos = ipos + result%nn_dof(i)
+    enddo
+    if (i > result%nn_component) then
+      if (result%nn_component /= 1 .or. result%nn_dof(1) /= 1) then
+        write(*,*) ' Read temperature result failed; not heat analysis result'
+      endif
+      ipos = 0
+    endif
+
+    ncomp = sum(result%nn_dof(1:result%nn_component))
+    do i=1, hecMESH%n_node
+      temp(i) = result%node_val_item(ncomp*(i-1)+ipos+1)
+    enddo
+  end subroutine copy_temperature
 
   subroutine read_next_result(hecMESH, nstep, sstep, tstep, ttime, temp, ierr)
     use m_fstr
