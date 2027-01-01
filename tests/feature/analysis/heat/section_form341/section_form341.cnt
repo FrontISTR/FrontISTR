@@ -1,0 +1,14 @@
+#  FORM341=SELECTIVE_ESNS of !SECTION in heat conduction, where it has no effect:
+#  the smoothed elements are for structural analysis.
+#  The temperature is linear between the faces x=0 (0) and x=2 (500): 250 at x=1.
+!SOLUTION, TYPE=HEAT
+!HEAT
+!FIXTEMP
+ XMIN, 0.0
+ XMAX, 500.0
+!SECTION, SECNUM=1, FORM341=SELECTIVE_ESNS
+!SOLVER, METHOD=CG, PRECOND=1, ITERLOG=NO, TIMELOG=NO
+ 1000, 1
+ 1.0E-12, 1.0, 0.0
+!WRITE, RESULT
+!END
