@@ -146,6 +146,8 @@ contains
         do k=iS0, iE0
           icel   = hecMESH%elem_group%grp_item(k)
           ic_type = hecMESH%elem_type(icel)
+          if (hecmw_is_etype_link(ic_type)) cycle
+          if (hecmw_is_etype_patch(ic_type)) cycle
           isect   = hecMESH%section_ID(icel)
           isuf    = 0
 
@@ -160,10 +162,8 @@ contains
 
           if( .not. isWeldActive(nn, xx,yy,zz, fstrHEAT%weldline(ig0), ctime-0.5d0*dtime) ) cycle
 
-          if( hecMESH%elem_ID(icel*2) == hecMESH%my_rank ) vol = vol + VOLUME_C3(ic_type,NN,XX,YY,ZZ)
           val = fstrHEAT%weldline(ig0)%I * fstrHEAT%weldline(ig0)%U *   &
             fstrHEAT%weldline(ig0)%coe
-          write(IDBG,*) "Element", hecMESH%global_elem_id(icel),"with dflux", val, vol
 
           if( ic_type.eq.341 ) then
             call heat_DFLUX_341(nn,xx,yy,zz,isuf,val,vect)
@@ -187,9 +187,12 @@ contains
           else
             write(*,*) '###ERROR### : Element type not supported for heat analysis'
             write(*,*) ' ic_type = ', ic_type
-            call hecmw_abort(hecmw_comm_get_comm())
+            call fstr_abort( HECMW_EXIT_MODEL )
 
           endif
+
+          if( hecMESH%elem_ID(icel*2) == hecMESH%my_rank ) vol = vol + VOLUME_C3(ic_type,NN,XX,YY,ZZ)
+          write(IDBG,*) "Element", hecMESH%global_elem_id(icel),"with dflux", val, vol
 
           do j = 1, nn
             Bbak( nodLOCAL(j) ) = Bbak( nodLOCAL(j) ) - vect(j)
