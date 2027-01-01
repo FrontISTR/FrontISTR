@@ -1,0 +1,19 @@
+!VERSION
+ 3
+!SOLUTION, TYPE=NLSTATIC
+# Strip of orthotropic 741, stretched by 10% along the first material direction. The lateral side is free.
+# The material direction of each element is defined by its own nodes. The stretch is uniform and does not turn it,
+# so that the reference result was computed with the same direction by DEFINITION=COORDINATES.
+!BOUNDARY, GRPID=1
+ ALLN, 3, 6, 0.0
+ ROOT, 1, 1, 0.0
+ TIP, 1, 1, 10.0
+ 31, 2, 2, 0.0
+!STEP, SUBSTEPS=2, CONVERG=1.0E-8, MAXITER=30
+ BOUNDARY, 1
+!ORIENTATION, NAME=O1, DEFINITION=LOCAL_NODES
+ 2, 4, 1
+!SECTION, SECNUM=1, ORIENTATION=O1
+!SOLVER, METHOD=DIRECTmf
+!WRITE, RESULT, FREQUENCY=100
+!END

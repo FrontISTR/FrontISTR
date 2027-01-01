@@ -1,0 +1,24 @@
+##
+## Unit cube of FORM361=IC without stiffness
+##
+## Purpose:
+##   Verify that the analysis stops with an error message and an exit code other than 0 when a matrix of an element
+##   cannot be inverted. The stiffness of the incompatible dof is zero here.
+##
+!VERSION
+ 3
+!SOLUTION, TYPE=STATIC
+!BOUNDARY, GRPID=1
+ 1, 1, 3, 0.0
+ 2, 2, 3, 0.0
+ 4, 3, 3, 0.0
+!CLOAD, GRPID=1
+ 5, 3, 1.0
+!MATERIAL, NAME=M1
+!ELASTIC
+ 0.0, 0.3
+!SECTION, SECNUM=1, FORM361=IC
+!SOLVER, METHOD=CG, PRECOND=1, ITERLOG=NO, TIMELOG=NO
+ 1000, 1
+ 1.0E-8, 1.0, 0.0
+!END

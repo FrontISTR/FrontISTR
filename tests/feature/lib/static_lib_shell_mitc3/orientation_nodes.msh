@@ -1,0 +1,26 @@
+!HEADER
+ Shell strip of two element lengths
+!NODE
+ 1, 20.0, 0.0, 0.0
+ 2, 20.0, 10.0, 0.0
+ 3, 10.0, 0.0, 0.0
+ 4, 10.0, 10.0, 0.0
+ 5, 0.0, 0.0, 0.0
+ 6, 0.0, 10.0, 0.0
+!ELEMENT, TYPE=731, EGRP=E1
+ 1, 5, 3, 4
+ 2, 5, 4, 6
+ 3, 3, 1, 2
+ 4, 3, 2, 4
+!SECTION, TYPE=SHELL, EGRP=E1, MATERIAL=M1
+ 1.0, 2
+!MATERIAL, NAME=M1, ITEM=2
+!ITEM=1, SUBITEM=9
+ 1, 140000.0, 0.3, 10000.0, 5000.0, 5000.0, 5000.0, 0.0, 1.0
+!ITEM=2
+ 1.6E-9
+!NGROUP, NGRP=FIX
+ 3, 4, 5, 6
+!NGROUP, NGRP=TIP
+ 1, 2
+!END

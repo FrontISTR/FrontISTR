@@ -631,11 +631,14 @@ contains
     flush(6)
     !$omp end critical
 
+    ! The exit code can be lost when several threads are in MPI_ABORT at the same time.
+    !$omp critical (hecmw_abort_call)
 #ifndef HECMW_SERIAL
     call MPI_ABORT(comm, errorcode, ierror)
 #else
     stop errorcode
 #endif
+    !$omp end critical (hecmw_abort_call)
   end subroutine hecmw_abort
 
   !C
