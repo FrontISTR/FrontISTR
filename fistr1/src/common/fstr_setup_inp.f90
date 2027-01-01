@@ -332,7 +332,7 @@ contains
     ! Read by hecmw1, and the orientation of *SOLID SECTION here
     call fstr_card_add( T, 'HEADING' )
     call fstr_card_add( T, 'NODE' )
-    call fstr_card_add( T, 'ELEMENT',  first=fstr_setup_inp_ELEMENT )
+    call fstr_card_add( T, 'ELEMENT' )
     call fstr_card_add( T, 'NSET' )
     call fstr_card_add( T, 'ELSET' )
     call fstr_card_add( T, 'SURFACE' )
@@ -1709,22 +1709,6 @@ contains
     read( value, *, iostat=ierr ) fstr_setup_inp_real_param
     if( ierr /= 0 ) call fstr_setup_inp_err_stop( ctrl, trim(name)//'='//trim(value)//' is not a number' )
   end function fstr_setup_inp_real_param
-
-  !> Read in *ELEMENT of a heat analysis. The axisymmetric elements stop until FrontISTR is corrected, not to give a wrong
-  !> result, since it solves the heat conduction in them as in the plane elements.
-  subroutine fstr_setup_inp_ELEMENT( ctrl, P )
-    implicit none
-    integer(kind=kint) :: ctrl
-    type(fstr_param_pack) :: P
-
-    character(len=HECMW_NAME_LEN) :: s
-    logical :: given
-
-    if( P%PARAM%solution_type /= kstHEAT ) return
-    call fstr_setup_inp_get_param( ctrl, 'TYPE', s, given )
-    if( s(1:3) == 'CAX' .or. s(1:4) == 'DCAX' ) &
-      call fstr_setup_inp_err_stop( ctrl, 'TYPE='//trim(s)//' is not supported yet with *HEAT TRANSFER' )
-  end subroutine fstr_setup_inp_ELEMENT
 
   !> After the first reading of the nstep steps of a heat analysis, checks the elements, the materials, and the nodes and
   !> the faces of the conditions, and sets the temperature of the nodes given more than one
