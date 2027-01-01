@@ -32,6 +32,7 @@ contains
     type(fstr_freqanalysis), intent(in), optional :: fstrFREQ !< needed in the frequency response analysis
     type(fstr_freqanalysis) :: no_freq
 
+    call fstr_check_beam_reference( hecMESH, fstrPARAM%solution_type )
     call fstr_check_material_inputs( hecMESH, fstrSOLID )
     if( present(fstrDYNAMIC) ) then
       call fstr_check_explicit_step_inputs( fstrSOLID, fstrDYNAMIC, fstrPARAM%solution_type )

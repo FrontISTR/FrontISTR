@@ -86,7 +86,6 @@ contains
     call fstr_setup_TRANSFORM_post( hecMESH, fstrSOLID )
     call fstr_convert_rotation_dof( P )
     call fstr_convert_beam_section( P%MESH )
-    call fstr_check_beam_reference( hecMESH, fstrPARAM%solution_type )
     fstrSOLID%n_embeds = counts%embed_pairs
     if( counts%embed_pairs>0 )  allocate( fstrSOLID%embeds( counts%embed_pairs ) )
     if( counts%weld_lines>0 ) allocate( fstrHEAT%weldline( counts%weld_lines ) )
