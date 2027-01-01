@@ -731,10 +731,13 @@ elseif(CASE STREQUAL "cure_expansion_ortho_total_lagrange")
   set(found "curing materials without !ELASTIC, INFINITESIMAL are not supported by !EXPANSION_COEFF, TYPE=ORTHOTROPIC")
   set(in_msg FALSE)
 elseif(CASE STREQUAL "cure_expansion_ortho_infinitesimal")
-  # with !ELASTIC, INFINITESIMAL, the orthotropic thermal expansion of a curing material is not refused
+  # with !ELASTIC, INFINITESIMAL, the orthotropic thermal expansion of a curing material is not refused.
+  # The orthotropic thermal expansion takes its directions from the local coordinate system of the section
   set(test lib/physics/CureShrinkage/cure_shrinkage)
   set(from "!EXPANSION_COEFF\n 6.0E-5\n")
-  set(to "!EXPANSION_COEFF, TYPE=ORTHOTROPIC\n 6.0E-5, 6.0E-5, 6.0E-5\n")
+  set(to "!EXPANSION_COEFF, TYPE=ORTHOTROPIC\n 6.0E-5, 6.0E-5, 6.0E-5\n\
+!ORIENTATION, NAME=GLOBAL\n 1., 0., 0., 0., 1., 0., 0., 0., 0.\n\
+!SECTION, SECNUM=1, ORIENTATION=GLOBAL, FORM361=BBAR\n")
   set(status 0)
   set(found "FrontISTR Completed !!")
   set(absent "curing materials")
