@@ -135,7 +135,7 @@ contains
       fstrDYNAMIC%kineticEnergy = fstr_calc_kinetic_energy( &
         hecMESH, fstrSOLID, fstrDYNAMIC, fstrDYNAMIC%VEL(:,1))
       call fstr_dynamic_Output(1, 0, 0.d0, hecMESH, fstrSOLID, fstrDYNAMIC, fstrPARAM, .true.)
-      call dynamic_output_monit(1, 0, 0.d0, hecMESH, fstrDYNAMIC, fstrEIG, fstrSOLID)
+      call dynamic_output_monit(1, 0, 0.d0, hecMESH, fstrDYNAMIC, fstrSOLID)
     endif
 
     fstrDYNAMIC%VEC3(:) =0.d0
@@ -247,7 +247,7 @@ contains
         call fstr_dynamic_Output(tot_step, step_count, fstrDYNAMIC%t_curr, hecMESH, fstrSOLID, fstrDYNAMIC, fstrPARAM, is_OutPoint)
 
         !C-- output result of monitoring node
-        call dynamic_output_monit(tot_step, sub_step, fstrDYNAMIC%t_curr, hecMESH, fstrDYNAMIC, fstrEIG, fstrSOLID)
+        call dynamic_output_monit(tot_step, sub_step, fstrDYNAMIC%t_curr, hecMESH, fstrDYNAMIC, fstrSOLID)
 
         !---  Restart info
         if( fstrDYNAMIC%restart_nout > 0 ) then
@@ -312,7 +312,7 @@ contains
     integer(kind=kint) :: iter
     real(kind=kreal) :: a1, a2, a3, b1, b2, b3, c1, c2
     real(kind=kreal) :: coef(6)
-    real(kind=kreal) :: hht_prev
+    real(kind=kreal) :: hht_prev, work
     integer(kind=kint) :: count_step, stepcnt
     integer(kind=kint) :: contact_changed_global
     logical :: is_mat_symmetric
@@ -475,7 +475,7 @@ contains
           fstrSOLID%dunode(j)  = fstrSOLID%dunode(j)+hecMAT%X(j)
         enddo
         call fstr_UpdateNewton( hecMESH, hecMAT, fstrSOLID, fstrPARAM, t_curr, &
-          &   t_delta,iter, fstrDYNAMIC%strainEnergy )
+          &   t_delta,iter )
 
         ! ----- update reaction force at constrained DOFs using converged QFORCE
         call fstr_Update_REACTION_SPC( cstep, hecMESH, fstrSOLID, fstrDYNAMIC )
@@ -569,6 +569,10 @@ contains
       enddo
       deallocate(mass_acc)
     endif
+
+    ! work of the internal force over the increment by the trapezoidal rule; QFORCE_bak is the force at its start
+    call hecmw_innerProduct_R( hecMESH, ndof, 0.5d0*(fstrSOLID%QFORCE+fstrSOLID%QFORCE_bak), fstrSOLID%dunode, work )
+    fstrDYNAMIC%strainEnergy = fstrDYNAMIC%strainEnergy + work
 
     call fstr_UpdateState( hecMESH, fstrSOLID, t_delta )
     call fstr_update_contact_TangentForce( cstep, fstrSOLID )

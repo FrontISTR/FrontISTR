@@ -1,0 +1,41 @@
+###############################################
+## Dynamic implicit analysis: energies of dyna_energy.txt summed over the domains
+## Bar of twenty 361 elements with the lateral DOFs fixed, under a step load
+## F = 0.25 at each of the four tip nodes, linear.
+## The average acceleration method keeps the balance of energy: the kinetic energy
+## plus the strain energy is the work of the loads, 4*F*(u - u1/2), where u is the tip
+## displacement and u1 = 0.1118 is that of the first increment (the load is taken
+## from 0, as the initial acceleration is 0).
+## solid_implicit.energy is valid since the total energy agrees with this work,
+## computed from dyna_disp_<node>.txt, to five digits: 4.6988, 9.6986, 14.681 and
+## 19.714 at increments 10, 20, 30 and 40.
+## The runs on two domains are compared with the same reference, so the energies
+## must be the sums over the domains.
+###############################################
+!VERSION
+ 3
+!SOLUTION, TYPE=DYNAMIC
+!DYNAMIC
+ 1, 1
+ 0.0, 20.0, 40, 0.5
+ 0.5, 0.25
+ 1, 1, 0.0, 0.0
+ 100, TIP, 10
+ 1, 1, 1, 1, 0, 0
+!BOUNDARY, GRPID=1
+ FIX, 3, 3, 0.0
+ LATERAL, 1, 2, 0.0
+!CLOAD, GRPID=1
+ TIP, 3, 0.25
+!SOLVER,METHOD=CG,PRECOND=1,ITERLOG=NO,TIMELOG=NO
+ 500000, 2
+ 1.00e-12, 1.00, 0.0
+!STEP, SUBSTEPS=40
+ 0.5, 20.0
+ BOUNDARY, 1
+ LOAD, 1
+!WRITE,RESULT,FREQUENCY=20
+!OUTPUT_RES
+ DISP,ON
+ VEL,ON
+!END

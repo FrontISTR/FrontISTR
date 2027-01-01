@@ -367,19 +367,17 @@ contains
   !C================================================================C
   !C-- subroutine dynamic_output_monit
   !C================================================================C
-  subroutine dynamic_output_monit(cstep, istep, t_curr, hecMESH, fstrDYNAMIC, fstrEIG, fstrSOLID)
+  subroutine dynamic_output_monit(cstep, istep, t_curr, hecMESH, fstrDYNAMIC, fstrSOLID)
     use m_fstr
     integer, intent(in)      :: cstep       !< current step number
     integer, intent(in)      :: istep       !< current substep number
     real(kind=kreal), intent(in) :: t_curr      !< current time
     type(hecmwST_local_mesh) :: hecMESH
     type(fstr_dynamic)       :: fstrDYNAMIC
-    type(fstr_eigen)         :: fstrEIG
     type(fstr_solid)         :: fstrSOLID
 
-    integer(kind=kint) :: idx, ii, jj, ierr, ncmp
+    integer(kind=kint) :: idx, ii, jj, ncmp
     integer(kind=kint) :: num_monit, ig, is, iE, ik, iunitS, iunit
-    logical :: yes
 
     if( mod(istep,fstrDYNAMIC%nout_monit)/=0 ) return
     if( fstrDYNAMIC%ngrp_monit <= 0 ) return
@@ -451,29 +449,11 @@ contains
 
     if( hecMESH%my_rank==0 ) then
       if( any(fstrDYNAMIC%iout_list(1:3)==1) ) then
-        inquire( file='dyna_energy.txt', opened=yes )
-        if( .not. yes ) then
-          open( fstrDYNAMIC%dynamic_IW10, file='dyna_energy.txt', status='replace', iostat=ierr )
-          if( ierr/=0 ) then
-            write(*,*) 'stop due to file opening error <dyna_energy.txt>'
-            call hecmw_abort( hecmw_comm_get_comm() )
-          endif
-          write( fstrDYNAMIC%dynamic_IW10, * ) &
-            ' time step', '     time    ', '  kinetic energy', '   strain energy', '   total energy'
-        endif
-        if(istep==0 .and. fstrDYNAMIC%idx_eqa==11) then
-          fstrDYNAMIC%kineticEnergy = 0.0d0
-          do ii = 1, hecMESH%n_node*hecMESH%n_dof
-            fstrDYNAMIC%kineticEnergy = fstrDYNAMIC%kineticEnergy &
-              + 0.5d0 * fstrEIG%mass(ii) * fstrDYNAMIC%VEL(ii,idx) * fstrDYNAMIC%VEL(ii,idx)
-          enddo
-        endif
         fstrDYNAMIC%totalEnergy = fstrDYNAMIC%kineticEnergy + fstrDYNAMIC%strainEnergy
         write( fstrDYNAMIC%dynamic_IW10, '(i10, i10,1pe13.4e3,1p3e16.4e3)' ) &
           cstep, istep, t_curr, &
           fstrDYNAMIC%kineticEnergy, fstrDYNAMIC%strainEnergy, fstrDYNAMIC%totalEnergy
       endif
-      if( istep==fstrDYNAMIC%n_step ) close(fstrDYNAMIC%dynamic_IW10)
     endif
   end subroutine dynamic_output_monit
 

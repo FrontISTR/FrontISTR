@@ -1,0 +1,46 @@
+###############################################
+## Dynamic explicit analysis: kinetic energy of dyna_energy.txt
+## The bar of hexahedra of solid_implicit under the same step load of 1.0 in total,
+## by the central difference method, with the initial velocity 0.5 of all the nodes
+## but the fixed ones. On two processes the kinetic energy must be the sum over the
+## domains, the initial one too, and it must not grow with the number of increments.
+## The initial kinetic energy is 1/2 x 19.5 x 0.5^2 = 2.4375: the mass of the bar is
+## 20, of which 0.5 is on the fixed nodes.
+## The kinetic energy of a later line is taken with the central-difference velocity,
+## which is that of one increment before the displacement and the strain energy of
+## the line. That of the first increment is 2.5156, as the load of time 0 gives the
+## tip nodes, of the mass 1/8 each, the velocity 0.5 + 0.25.
+## solid_explicit.energy is valid since, with every increment monitored, the kinetic
+## energy of the next line plus the strain energy of a line agrees, within 0.01, with
+## the work of the load, 1.0 x the tip displacement of the line, plus 2.5156: 10.259
+## for 10.265 at time 5, and 31.989 for 31.998 at time 19.75.
+###############################################
+!VERSION
+ 3
+!SOLUTION, TYPE=DYNAMIC
+!DYNAMIC
+ 11, 1
+ 0.0, 20.0, 80, 0.25
+ 0.5, 0.25
+ 1, 1, 0.0, 0.0
+ 100, TIP, 20
+ 1, 1, 1, 1, 0, 0
+!BOUNDARY, GRPID=1
+ FIX, 3, 3, 0.0
+ LATERAL, 1, 2, 0.0
+!VELOCITY, TYPE=INITIAL
+ MOVING, 3, 3, 0.5
+!CLOAD, GRPID=1
+ TIP, 3, 0.25
+!SOLVER,METHOD=CG,PRECOND=1,ITERLOG=NO,TIMELOG=NO
+ 500000, 2
+ 1.00e-12, 1.00, 0.0
+!STEP, SUBSTEPS=80
+ 0.25, 20.0
+ BOUNDARY, 1
+ LOAD, 1
+!WRITE,RESULT,FREQUENCY=40
+!OUTPUT_RES
+ DISP,ON
+ VEL,ON
+!END

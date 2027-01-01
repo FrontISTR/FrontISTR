@@ -14,6 +14,7 @@
 #   <name>.res.0.<step>     reference results, compared by compare_res.pl
 #   <name>_precheck.res.0.0 reference result of the element check (ELEMCHECK), compared in the same way
 #   <name>.utable           reference of the table of !WRITE,UTABLE, compared by check_utable
+#   <name>.energy           reference of dyna_energy.txt of a dynamic analysis, compared by check_energy
 #   expected.txt            values from outside FrontISTR, compared by compare_expected.pl
 #   <name>.chk              regular expressions that fistr1.log must contain, one per line
 #                             no:<regex>    must not appear
@@ -340,6 +341,43 @@ check_utable () {
   fi
 }
 
+#
+# Compare dyna_energy.txt of a dynamic analysis with the reference <mesh>.energy,
+# if it exists. The reference is a copy of dyna_energy.txt. The time and the three
+# energies of every line are compared, each relative to the largest value of its
+# column in the reference. A run through a restart must leave the same lines.
+#
+check_energy () {
+  ref=$ref_dir/${mesh%.*}.energy
+  if [ ! -e $ref ]; then
+    return 0
+  fi
+  if awk 'FNR == 1 { next }
+          NR == FNR {
+            n++
+            for (i = 3; i <= 6; i++) {
+              v = $i + 0
+              r[n, i] = v
+              if (v > m[i] || -v > m[i]) m[i] = (v > 0) ? v : -v
+            }
+            next
+          }
+          {
+            k++
+            if (NF != 6) bad = 1
+            for (i = 3; i <= 6; i++) {
+              d = $i - r[k, i]
+              if ($i !~ /^[-+0-9.eE]+$/ || !(d <= 1e-4 * m[i] && -d <= 1e-4 * m[i])) bad = 1
+            }
+          }
+          END { exit (bad || k != n) }' $ref dyna_energy.txt 2> /dev/null; then
+    echo_success "    energy: success"
+  else
+    echo_err     "    energy: failure"
+    : $((errors++))
+  fi
+}
+
 check_expected () {
   if [ ! -e $ref_dir/expected.txt ]; then
     return 0
@@ -357,6 +395,7 @@ check_expected () {
 check_all_results () {
   check_result $res
   check_utable
+  check_energy
   check_expected
 
   #

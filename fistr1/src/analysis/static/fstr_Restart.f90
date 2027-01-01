@@ -867,6 +867,8 @@ contains
     fstrDYNAMIC%idx_eqa = dyna_int(1)
     call hecmw_restart_read_real(dyna_data)
     fstrDYNAMIC%strainEnergy = dyna_data(1)
+    ! the next increment adds its work to the strain energy from this force
+    fstrSOLID%QFORCE_bak(:) = fstrSOLID%QFORCE(:)
     if( fstrDYNAMIC%idx_eqa /= 11 ) then
       call hecmw_restart_read_real(fstrDYNAMIC%DISP(:,1))
       call hecmw_restart_read_real(fstrDYNAMIC%VEL(:,1))
