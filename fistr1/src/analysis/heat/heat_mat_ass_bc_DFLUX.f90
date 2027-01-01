@@ -151,6 +151,8 @@ contains
           isect   = hecMESH%section_ID(icel)
           isuf    = 0
 
+          if( fstrSOLID%elements(icel)%elemact_flag == kELACT_INACTIVE ) cycle
+
           nn = hecmw_get_max_node(ic_type)
           is = hecMESH%elem_node_index(icel-1)
           do j = 1, nn

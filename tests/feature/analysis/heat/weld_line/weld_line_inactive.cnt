@@ -1,0 +1,19 @@
+#  !WELD_LINE over two separate insulated cubes, one of which is inactive. The heat input
+#  10 goes to the active cube only.
+#  The volume, the density and the specific heat are 1: the temperature of the active cube
+#  is 10*0.5 = 5 at t=0.5, and that of the inactive one stays 0.
+!SOLUTION, TYPE=HEAT
+!HEAT
+ 0.1, 0.5
+!INITIAL_CONDITION, TYPE=TEMPERATURE
+ ALL, 0.0
+!ELEMENT_ACTIVATION, MODE=FIXED, STATE=OFF
+ OFF
+!WELD_LINE
+ 1.0, 1.0, 10.0, 1.0
+ BODY, 2, 0.0, 1.0, 10.0, 0.0
+!SOLVER, METHOD=CG, PRECOND=1, ITERLOG=NO, TIMELOG=NO
+ 1000, 1
+ 1.0E-12, 1.0, 0.0
+!WRITE, RESULT, FREQUENCY=5
+!END
