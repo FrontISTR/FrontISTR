@@ -1,3 +1,4 @@
+# Uniaxial tension. The axial stress at the end is 700.208, equal to 2 c cos(phi) / (1 + sin(phi)) of the yield condition.
 !VERSION
     3
 !SOLUTION, TYPE = NLSTATIC

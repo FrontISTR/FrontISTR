@@ -1,5 +1,7 @@
 #  Same as drucker, with HARDEN=MULTILINEAR: the cohesion of the data lines after the angle
 #  is a table of the plastic strain, with two slopes reached by the last substeps.
+#  The axial stress at the end is 711.918, equal to 2 c cos(phi) / (1 + sin(phi)) with c = 508.363 at the plastic strain
+#  of 0.00668, which is solved by hand in one dimension with the stress update of the updated Lagrange formulation.
 !VERSION
     3
 !SOLUTION, TYPE = NLSTATIC

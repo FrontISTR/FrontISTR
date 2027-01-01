@@ -9,7 +9,7 @@
 !  - the plastic strain follows the flow rule, written with the dilatancy angle
 !  - the return to the apex, also with zero cohesion, gives the pressure c cot(phi)
 !  - the stress stays at the apex in an increment without strain, and so does zero stress with zero cohesion
-!  - the API stores the same constants as the control file, and gives back the angles
+!  - the API stores the same constants as the control file, and gives back the input, with BILINEAR and MULTILINEAR
 ! The tolerance of the matrices is 1e-6 of the elastic matrix: the differences are up to 3e-9, which come from the
 ! convergence of the stress update and the central difference.
 program test_plasticity
@@ -69,7 +69,9 @@ program test_plasticity
   call check_tangent( 'drucker_prager_apex', 3.d0*APEX, 2 )
   call check_return( 'drucker_prager_surface', LEFT )
   call check_return( 'drucker_prager_apex', 3.d0*APEX )
-  call check_api( 'drucker_prager' )
+  call check_api( 'drucker_prager', 'BILINEAR', 1, reshape( [ 10.d0, 30.d0, 1.d3, 10.d0 ], [4,1] ) )
+  call check_api( 'drucker_prager_multilinear', 'MULTILINEAR', 2, &
+    reshape( [ 30.d0, 10.d0,  10.d0, 0.d0,  15.d0, 5.d-3,  18.d0, 2.d-2 ], [2,4] ) )
   call set_material( DRUCKER, 1.d5, 100.d0, 10.d0, 30.d0, 0.d0, 30.d0 )
   call check_tangent( 'drucker_prager_associated', LEFT, 1 )
   call check_apex( 'drucker_prager', 2, 10.d0/tan(PI/6.d0) )
@@ -246,21 +248,28 @@ contains
     call finalizeGauss( gauss )
   end subroutine check_no_stress
 
-  subroutine check_api( name )
+  !> Drucker-Prager from the data lines of !PLASTIC. MULTILINEAR has the angles in the first line, and then the table.
+  subroutine check_api( name, harden_name, harden_type, lines )
     use, intrinsic :: iso_c_binding
     use fstr_api_material
-    character(len=*), intent(in) :: name
-    type(tMaterial), target :: other
-    real(c_double) :: given(4), back(4), error
-    given = [ cohesion, phi*180.d0/PI, harden, psi*180.d0/PI ]
-    call initMaterial( other )
-    call fstr_api_material_set_plastic( c_loc(other), c_char_'DRUCKER-PRAGER'//c_null_char, c_char_'BILINEAR'//c_null_char, &
-      given, 1, 4 )
-    error = maxval( abs( other%variables(M_PLCONST1:M_PLCONST5) - matl%variables(M_PLCONST1:M_PLCONST5) ) )
-    call report( name//' constants of the API', error < 1.d-12, error )
-    call fstr_api_material_get_plastic_vars( c_loc(other), back )
-    error = maxval( abs(back-given) )
-    call report( name//' input given back by the API', error < 1.d-10, error )
-    call finalizeMaterial( other )
+    character(len=*), intent(in)   :: name, harden_name
+    integer(kind=kint), intent(in) :: harden_type          ! order of HARDEN
+    real(kind=kreal), intent(in)   :: lines(:,:)
+    type(tMaterial), target :: file, api
+    real(c_double) :: given(size(lines)), back(size(lines))
+    real(kind=kreal) :: error(M_PLCONST5-M_PLCONST1+1)
+    given = reshape( lines, [size(lines)] )
+    call initMaterial( file )
+    call initMaterial( api )
+    if( fstr_ctrl_set_PLASTICITY( file%mtype, file%variables, file%dict, DRUCKER, harden_type, 0, lines ) /= 0 ) stop 2
+    call fstr_api_material_set_plastic( c_loc(api), c_char_'DRUCKER-PRAGER'//c_null_char, harden_name//c_null_char, &
+      given, max( 1, size(lines,2)-1 ), size(lines,1) )
+    error = abs( api%variables(M_PLCONST1:M_PLCONST5) - file%variables(M_PLCONST1:M_PLCONST5) )
+    ! maxval may skip a NaN
+    call report( name//' constants of the API', all( error < 1.d-12 ), maxval( error ) )
+    call fstr_api_material_get_plastic_vars( c_loc(api), back )
+    call report( name//' input given back by the API', all( abs(back-given) < 1.d-10 ), maxval( abs(back-given) ) )
+    call finalizeMaterial( file )
+    call finalizeMaterial( api )
   end subroutine check_api
 end program test_plasticity

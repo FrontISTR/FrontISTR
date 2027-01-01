@@ -5,6 +5,8 @@
 !! propagation the symmetric-mode linear solutions make the Newton iteration diverge.
 !! The reference is the result of BiCGSTAB (tol 1e-10), which is independent of the
 !! factorization mode of the direct solvers.
+!! Its Mises stress at the end is 140.909, equal to (6 c cos(phi) - 6 p sin(phi)) / (3 + sin(phi))
+!! with its mean stress p = -147.073.
 !VERSION
     3
 !SOLUTION, TYPE = NLSTATIC
