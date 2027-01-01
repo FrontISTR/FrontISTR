@@ -38,10 +38,11 @@ contains
     real(kind=kreal)   :: tt(20), tt0(20), coords(3,3)
     real(kind=kreal),pointer:: temp(:)
     integer(kind=kint) :: ndof, ig0, ig, ityp, ltype, iS0, iE0, ik, in, i, j, grpid, iframe
-    integer(kind=kint) :: icel, ic_type, nn, is, isect, id, iset, nsize
+    integer(kind=kint) :: icel, ic_type, nn, is, isect, id, iset, ihead, nsize
     integer(kind=kint) :: itype, iE, cdsys_ID
-    real(kind=kreal)   :: val, rho, thick, pa1
+    real(kind=kreal)   :: val, rho, thick, area, pa1
     logical :: fg_surf
+    logical, save :: warned_no_load = .false.
 
     integer(kind=kint) :: flag_u
     integer(kind=kint), optional :: iter
@@ -182,6 +183,9 @@ contains
         !ELEMENT ACTIVATION
         if( fstrSOLID%elements(icel)%elemact_flag == kELACT_INACTIVE ) cycle
 
+        if( hecmw_is_etype_link(ic_type) ) cycle
+        if( hecmw_is_etype_patch(ic_type) ) cycle
+
         !C** Create local stiffness
         nn = hecmw_get_max_node(ic_type)
         !C** node ID
@@ -211,12 +215,21 @@ contains
         endif
 
         !C** Create local stiffness
-        if( ic_type == 241 .or.ic_type == 242 .or. ic_type == 231 .or. ic_type == 232 ) then
+        if( ic_type == 301 ) then
+          call DL_C1(nn,ndof,xx(1:nn),yy(1:nn),zz(1:nn),rho,thick,ltype,params,vect(1:nn*ndof),nsize)
+
+        elseif( ic_type == 241 .or.ic_type == 242 .or. ic_type == 231 .or. ic_type == 232 ) then
           call DL_C2(ic_type,nn,xx(1:nn),yy(1:nn),rho,pa1,ltype,params,vect(1:nn*ndof),nsize,iset)
 
         elseif( ic_type == 341 .or. ic_type == 351 .or. ic_type == 361 .or.   &
             ic_type == 342 .or. ic_type == 352 .or. ic_type == 362 ) then
           call DL_C3(ic_type,nn,xx(1:nn),yy(1:nn),zz(1:nn),rho,ltype,params,vect(1:nn*ndof),nsize)
+
+        elseif( ic_type == 611 .or. ic_type == 641 ) then
+          ihead = hecMESH%section%sect_R_index(isect-1)
+          area = hecMESH%section%sect_R_item(ihead+4)
+          rho = rho + fstrSOLID%sections(isect)%nsm/area
+          call DL_C1(nn,ndof,xx(1:nn),yy(1:nn),zz(1:nn),rho,area,ltype,params,vect(1:nn*ndof),nsize)
 
         elseif( ( ic_type == 741 ) .or. ( ic_type == 743 ) .or. ( ic_type == 731 ) ) then
           rho = rho + fstrSOLID%sections(isect)%nsm/thick
@@ -229,6 +242,12 @@ contains
           rho = rho + fstrSOLID%sections(isect)%nsm/thick
           call DL_Shell_33(ic_type, nn, ndof, xx, yy, zz, rho, thick, ltype, params, vect, nsize, &
             fstrSOLID%elements(icel)%gausses)
+
+        else
+          nsize = 0
+          ! once in an analysis, since the loads are assembled at every time increment
+          if( .not. warned_no_load ) write(*,*)"### WARNING: DLOAD",ic_type
+          warned_no_load = .true.
 
         endif
         !

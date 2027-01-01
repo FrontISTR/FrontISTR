@@ -1,0 +1,11 @@
+# Centrifugal load CENT on a cantilever, about an inclined axis off its root (see expected.txt)
+!SOLUTION, TYPE=STATIC
+!BOUNDARY
+ FIX, 1, 6, 0.0
+!DLOAD
+ BAR, CENT, 0.5, -3.0, 2.0, 2.0, 2.0, 2.0, 2.0
+!SOLVER,METHOD=CG,PRECOND=1,ITERLOG=NO,TIMELOG=NO
+ 10000, 1
+ 1.0e-10, 1.0, 0.0
+!WRITE,RESULT
+!END
