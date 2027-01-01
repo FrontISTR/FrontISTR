@@ -457,7 +457,7 @@ contains
   !> The explicit dynamic analysis builds the effective mass once from the time increment, and its
   !> central difference assumes the same time increment throughout the analysis. The increments are
   !> neither changed by INC_TYPE=AUTO nor shortened at the end of a step, so ETIME must be a multiple
-  !> of the time increment. TIMEPOINTS is not allowed, since it shortens the increments.
+  !> of the time increment. TIMEPOINTS is not allowed, since it is only for INC_TYPE=AUTO.
   subroutine fstr_check_explicit_step_inputs(fstrSOLID, fstrDYNAMIC, solution_type)
     type(fstr_solid), intent(in) :: fstrSOLID
     type(fstr_dynamic), intent(in) :: fstrDYNAMIC
