@@ -1,0 +1,33 @@
+# Bar of length 3 whose axis is inclined to the coordinate axes. The temperature of one end is 0,
+# and the heat flux 15 enters the other end.
+#   The heat flows along the axis e with the same flux everywhere, q = -15 e.
+#   plane elements: e = (3, 4, 0)/5     solid elements: e = (2, 1, 2)/3
+# The temperature is linear, so every element gives q without discretization error at all nodes and in
+# all elements. The tolerance is for the linear solver, the 10 digits of the coordinates, and the weights of
+# the integration of !SFLUX over the face of a second-order element, which are single precision constants.
+# The plane elements are 0.5 thick, and the heat flux per unit area does not depend on it.
+# The flux enters the quadrilateral faces of 351 and 352, and the triangular faces of 352_tri.
+#
+# variant  step  item                 at   reference  tolerance
+2??        1     NodalHEATFLUX.1      max   -9.0      5.0e-6
+2??        1     NodalHEATFLUX.1      min   -9.0      5.0e-6
+2??        1     NodalHEATFLUX.2      max  -12.0      5.0e-6
+2??        1     NodalHEATFLUX.2      min  -12.0      5.0e-6
+2??        1     NodalHEATFLUX.3      maxabs 0.0      5.0e-6
+2??        1     ElementalHEATFLUX.1  max   -9.0      5.0e-6
+2??        1     ElementalHEATFLUX.1  min   -9.0      5.0e-6
+2??        1     ElementalHEATFLUX.2  max  -12.0      5.0e-6
+2??        1     ElementalHEATFLUX.2  min  -12.0      5.0e-6
+2??        1     ElementalHEATFLUX.3  maxabs 0.0      5.0e-6
+3*         1     NodalHEATFLUX.1      max  -10.0      5.0e-6
+3*         1     NodalHEATFLUX.1      min  -10.0      5.0e-6
+3*         1     NodalHEATFLUX.2      max   -5.0      5.0e-6
+3*         1     NodalHEATFLUX.2      min   -5.0      5.0e-6
+3*         1     NodalHEATFLUX.3      max  -10.0      5.0e-6
+3*         1     NodalHEATFLUX.3      min  -10.0      5.0e-6
+3*         1     ElementalHEATFLUX.1  max  -10.0      5.0e-6
+3*         1     ElementalHEATFLUX.1  min  -10.0      5.0e-6
+3*         1     ElementalHEATFLUX.2  max   -5.0      5.0e-6
+3*         1     ElementalHEATFLUX.2  min   -5.0      5.0e-6
+3*         1     ElementalHEATFLUX.3  max  -10.0      5.0e-6
+3*         1     ElementalHEATFLUX.3  min  -10.0      5.0e-6

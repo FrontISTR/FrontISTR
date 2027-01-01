@@ -1,0 +1,29 @@
+#  Heat flux output of a model that has shells, which have no heat flux output.
+#  T is 0 at z=0 and 100 at z=2, and the conductivity is 2. The flux of the two hexahedra is
+#  (0, 0, -2*100/2) = (0, 0, -100). The nodes at z=2 belong to the hexahedra and to the shells,
+#  and must have -100 too, not the average with the 0 of the shells. The shells, and the nodes 13
+#  and 14 of the shells only, have 0.
+#  solid_shell.chk checks the warning that the model has elements without the heat flux output.
+#  solid_shell.vis checks the nodal heat flux in the visualization. The 12 nodes of the hexahedra
+#  have -100 and the others 0, so its norm is 100*sqrt(12) = 346.4102.
+!SOLUTION, TYPE=HEAT
+!HEAT
+!FIXTEMP
+ COLD, 0.0
+ HOT, 100.0
+!WRITE, RESULT
+!WRITE, VISUAL
+!OUTPUT_RES
+ NHEATFLUX, ON
+ EHEATFLUX, ON
+!OUTPUT_VIS
+ NHEATFLUX, ON
+ EHEATFLUX, ON
+!SOLVER, METHOD=CG, PRECOND=1, ITERLOG=NO, TIMELOG=NO
+ 10000, 1
+ 1.0E-10, 1.0, 0.0
+!VISUAL, method=PSR
+!surface_num=1
+!surface 1
+!output_type=COMPLETE_REORDER_AVS
+!END

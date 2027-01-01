@@ -1,0 +1,34 @@
+!HEADER
+ bar with a tabular conductivity, 241
+!NODE
+ 1, 0, 0, 0
+ 2, 0.5, 0, 0
+ 3, 1, 0, 0
+ 4, 1.5, 0, 0
+ 5, 2, 0, 0
+ 6, 0, 0.5, 0
+ 7, 0.5, 0.5, 0
+ 8, 1, 0.5, 0
+ 9, 1.5, 0.5, 0
+ 10, 2, 0.5, 0
+!ELEMENT, TYPE=241
+ 1, 1, 2, 7, 6
+ 2, 2, 3, 8, 7
+ 3, 3, 4, 9, 8
+ 4, 4, 5, 10, 9
+!SECTION, TYPE=SOLID, EGRP=ALL, MATERIAL=M1
+ 1.0
+!MATERIAL, NAME=M1, ITEM=3
+!ITEM=1, SUBITEM=1
+ 1.0
+!ITEM=2, SUBITEM=1
+ 1.0
+!ITEM=3, SUBITEM=1
+ 1.0,   0.0
+ 1.0,  50.0
+ 4.0, 100.0
+!NGROUP, NGRP=BASE
+ 1, 6
+!SGROUP, SGRP=TIP
+ 4, 2
+!END

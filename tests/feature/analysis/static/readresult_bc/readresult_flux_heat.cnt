@@ -1,0 +1,16 @@
+#  Heat analysis whose result is read by readresult_flux.cnt. The result has the nodal heat flux after
+#  the temperature.
+!SOLUTION, TYPE=HEAT
+!HEAT
+ 0.25, 1.0
+!INITIAL_CONDITION, TYPE=TEMPERATURE
+ ALL, 0.0
+!FIXTEMP
+ XMIN, 100.0
+!WRITE, RESULT, FREQUENCY=1
+!OUTPUT_RES
+ NHEATFLUX, ON
+!SOLVER, METHOD=CG, PRECOND=1, ITERLOG=NO, TIMELOG=NO
+ 10000, 1
+ 1.0E-10, 1.0, 0.0
+!END

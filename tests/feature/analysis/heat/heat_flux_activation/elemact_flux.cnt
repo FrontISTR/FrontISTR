@@ -1,0 +1,25 @@
+#  Heat flux output with !ELEMENT_ACTIVATION in transient heat conduction.
+#  The conductivity is 1 and the elements are 1 long, so the x component of the flux of an active
+#  element is the temperature of its left section minus that of its right one. XMIN is fixed at 100
+#  and the initial temperature is 0. The element 2 is inactive until t=0.5 and active from t=0.75.
+#  While it is inactive its flux must be 0, though the temperatures of its two sections differ, and it
+#  must be left out of the averages of its nodes: those at x=1 have the flux of the element 1 as it is,
+#  and those at x=2 that of the element 3, which is 0. From t=0.75 they have the average of the two.
+!SOLUTION, TYPE=HEAT
+!HEAT
+ 0.25, 1.0
+!INITIAL_CONDITION, TYPE=TEMPERATURE
+ ALL, 0.0
+!FIXTEMP
+ XMIN, 100.0
+!ELEMENT_ACTIVATION, MODE=AMPLITUDE, AMP=AMP0
+ BORN
+!WRITE, RESULT, FREQUENCY=1
+!OUTPUT_RES
+ ELEMACT, ON
+ NHEATFLUX, ON
+ EHEATFLUX, ON
+!SOLVER, METHOD=CG, PRECOND=1, ITERLOG=NO, TIMELOG=NO
+ 10000, 1
+ 1.0E-10, 1.0, 0.0
+!END
