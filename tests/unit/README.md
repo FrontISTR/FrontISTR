@@ -17,7 +17,7 @@ Tests that run fistr1 to check the input diagnostics (the error messages and how
 |:--|:--|
 | `saamg/` | The SA-AMG preconditioner |
 | `directmf/` | The DIRECTmf solver |
-| `las/` | The matrix-vector product and the orderings for the threads |
+| `las/` | The matrix-vector product, the orderings for the threads, and the scaling of the matrix |
 | `api/` | The API called from C |
 | `result/` | Writing result files |
 | `visualizer/` | Writing visualization files |

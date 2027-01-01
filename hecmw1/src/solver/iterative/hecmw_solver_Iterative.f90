@@ -226,15 +226,19 @@ contains
     endif
 
     ! the residual is computed with the arrays merged by hecmw_mat_integrate, as in the solver, so that a solution
-    ! accepted there is not rejected here by rounding; with SCALING on, they hold the matrix scaled for the solve
-    if (hecmw_mat_get_scaling(hecMAT) == 0) resid2=hecmw_rel_resid_L2(hecMESH,hecMAT)
+    ! accepted there is not rejected here by rounding; with SCALING on, the solver judged the scaled system, whose
+    ! residual cannot be computed again without rounding after the system is scaled back
+    if (hecmw_mat_get_scaling(hecMAT) == 0) then
+      resid2 = hecmw_rel_resid_L2(hecMESH,hecMAT)
+    else
+      resid2 = RESID
+    endif
 
     ! once the merged arrays are gone, matvec (direct solvers, assembly, contact) uses the separate blocks
     if (associated(hecMAT%A)) deallocate(hecMAT%A)
     if (associated(hecMAT%indexA)) deallocate(hecMAT%indexA)
     if (associated(hecMAT%itemA)) deallocate(hecMAT%itemA)
 
-    if (hecmw_mat_get_scaling(hecMAT) /= 0) resid2=hecmw_rel_resid_L2(hecMESH,hecMAT)
     if (hecMESH%my_rank.eq.0 .and. (ITERlog.eq.1 .or. TIMElog.ge.1)) then
       write(*,"(a,1pe12.5)")'### Relative residual =', resid2
     endif

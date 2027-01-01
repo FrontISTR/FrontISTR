@@ -330,7 +330,7 @@ contains
       do k= isL, ieL
         inod= IAL(k)
         iq1= 6*inod - 5
-        iq2= 6*inod - 5
+        iq2= 6*inod - 4
         iq3= 6*inod - 3
         iq4= 6*inod - 2
         iq5= 6*inod - 1
