@@ -1,0 +1,18 @@
+#
+# Three strips from x = 1 to 2 with SECOPT=10, 11 and 12 in a steady heat analysis. SECOPT does not select
+# the reduced integration of 2D elements, so they are solved as SECOPT=0, 1 and 2 with a warning.
+# The temperature is 100 at x = 1 and 0 at x = 2. At x = 1.5 it is
+#   plane (SECOPT=10 and 11):    100*(2 - 1.5)           = 50
+#   axisymmetric (SECOPT=12):    100*(1 - ln1.5 / ln2)   = 41.504
+# and the reference result agrees with them within 0.02.
+#
+!SOLUTION, TYPE=HEAT
+!HEAT
+!FIXTEMP
+ INNER, 100.0
+ OUTER, 0.0
+!SOLVER, METHOD=CG, PRECOND=1, ITERLOG=NO, TIMELOG=NO
+ 10000, 1
+ 1.0e-10, 1.0, 0.0
+!WRITE, RESULT
+!END

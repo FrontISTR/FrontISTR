@@ -7,10 +7,10 @@
 module m_heat_LIB_RADIATE
 contains
   !***********************************************************************
-  !  RADIATE_231(NN,XX,YY,LTYPE,TEMP,RR,SINK,TZERO,MM,TERM1,TERM2,NOD)
-  !  RADIATE_232(NN,XX,YY,LTYPE,TEMP,RR,SINK,TZERO,MM,TERM1,TERM2,NOD)
-  !  RADIATE_241(NN,XX,YY,LTYPE,TEMP,RR,SINK,TZERO,MM,TERM1,TERM2,NOD)
-  !  RADIATE_242(NN,XX,YY,LTYPE,TEMP,RR,SINK,TZERO,MM,TERM1,TERM2,NOD)
+  !  RADIATE_231(NN,XX,YY,LTYPE,TEMP,RR,SINK,TZERO,MM,TERM1,TERM2,NOD,ISET)
+  !  RADIATE_232(NN,XX,YY,LTYPE,TEMP,RR,SINK,TZERO,MM,TERM1,TERM2,NOD,ISET)
+  !  RADIATE_241(NN,XX,YY,LTYPE,TEMP,RR,SINK,TZERO,MM,TERM1,TERM2,NOD,ISET)
+  !  RADIATE_242(NN,XX,YY,LTYPE,TEMP,RR,SINK,TZERO,MM,TERM1,TERM2,NOD,ISET)
   !  RADIATE_341(NN,XX,YY,ZZ,LTYPE,TEMP,RR,SINK,TZERO,MM,TERM1,TERM2,NOD)
   !  RADIATE_342(NN,XX,YY,ZZ,LTYPE,TEMP,RR,SINK,TZERO,MM,TERM1,TERM2,NOD)
   !  RADIATE_351(NN,XX,YY,ZZ,LTYPE,TEMP,RR,SINK,TZERO,MM,TERM1,TERM2,NOD)
@@ -21,7 +21,7 @@ contains
   !  RADIATE_741(NN,XX,YY,ZZ,TEMP,RR,SINK,TZERO,TERM1,TERM2)
   !----------------------------------------------------------------------*
   subroutine heat_RADIATE_231( NN,XX,YY,THICK,TEMP,LTYPE                      &
-      ,RR,SINK,TZERO,MM,TERM1,TERM2,NOD )
+      ,RR,SINK,TZERO,MM,TERM1,TERM2,NOD,ISET )
     !----------------------------------------------------------------------*
     !**
     !**  SET 231 RADIATE
@@ -32,7 +32,7 @@ contains
     use hecmw
     implicit none
     ! I/F VARIABLES
-    integer(kind=kint) :: NN, LTYPE, MM
+    integer(kind=kint) :: NN, LTYPE, MM, ISET
     integer(kind=kint) :: NOD(MM)
     real(kind=kreal)   :: THICK, RR, SINK, TZERO
     real(kind=kreal)   :: XX(NN), YY(NN), TEMP(NN), TERM1(MM*MM), TERM2(MM)
@@ -40,6 +40,7 @@ contains
     integer(kind=kint) :: I, IC, IP, JP, LX
     real(kind=kreal)   :: RI, GX, GY, XSUM, TT, T1, T2, RRR, WG
     real(kind=kreal)   :: XG(2), WGT(2), H(2), HR(2)
+    real(kind=kreal)   :: PI, DEPTH
     data WGT/1.0,1.0/
     data XG/-0.5773502691896, 0.5773502691896/
 
@@ -56,6 +57,8 @@ contains
       stop "Error in getting subface"
     endif
 
+    PI = 4.d0*atan(1.d0)
+    DEPTH = THICK
     IC = 0
     do IP = 1, 2
       TERM2(IP) = 0.0
@@ -75,12 +78,13 @@ contains
             GX=GX+HR(I)*XX(NOD(I))
             GY=GY+HR(I)*YY(NOD(I))
           enddo
+          if( ISET==2 ) DEPTH = dot_product( H(1:2), XX(NOD(1:2)) )*2.d0*PI
           XSUM = dsqrt( GX*GX+GY*GY )
           TT=H(1)*TEMP(NOD(1))+H(2)*TEMP(NOD(2))
           T1=TT-TZERO
           T2=SINK-TZERO
           RRR=(T1+T2)*(T1**2+T2**2)*RR
-          WG=XSUM*WGT(LX)*RRR*THICK
+          WG=XSUM*WGT(LX)*RRR*DEPTH
           TERM1(IC)=TERM1(IC)-WG*H(IP)*H(JP)
           if( IP.EQ.JP ) TERM2(IP)=TERM2(IP)-WG*H(JP)*SINK
         enddo
@@ -92,7 +96,7 @@ contains
   end subroutine heat_RADIATE_231
   !----------------------------------------------------------------------*
   subroutine heat_RADIATE_232( NN,XX,YY,THICK,TEMP,LTYPE                      &
-      ,RR,SINK,TZERO,MM,TERM1,TERM2,NOD )
+      ,RR,SINK,TZERO,MM,TERM1,TERM2,NOD,ISET )
     !----------------------------------------------------------------------*
     !**
     !**  SET 232 RADIATE
@@ -103,7 +107,7 @@ contains
     use hecmw
     implicit none
     ! I/F VARIABLES
-    integer(kind=kint) :: NN, LTYPE, MM
+    integer(kind=kint) :: NN, LTYPE, MM, ISET
     integer(kind=kint) :: NOD(MM)
     real(kind=kreal)   :: THICK, RR, SINK, TZERO
     real(kind=kreal)   :: XX(NN), YY(NN), TEMP(NN), TERM1(MM*MM), TERM2(MM)
@@ -111,6 +115,7 @@ contains
     integer(kind=kint) :: I, IC, IP, JP, LX
     real(kind=kreal)   :: RI, GX, GY, XSUM, TT, T1, T2, RRR, WG
     real(kind=kreal)   :: XG(3), WGT(3), H(3), HR(3)
+    real(kind=kreal)   :: PI, DEPTH
     !**************************
     !  GAUSS INTEGRATION POINT
     !**************************
@@ -137,6 +142,8 @@ contains
       stop "Error in getting subface"
     endif
 
+    PI = 4.d0*atan(1.d0)
+    DEPTH = THICK
     IC = 0
     do IP = 1, 3
       TERM2(IP) = 0.0
@@ -158,12 +165,13 @@ contains
             GX=GX+HR(I)*XX(NOD(I))
             GY=GY+HR(I)*YY(NOD(I))
           enddo
+          if( ISET==2 ) DEPTH = dot_product( H(1:3), XX(NOD(1:3)) )*2.d0*PI
           XSUM = dsqrt( GX*GX+GY*GY )
           TT=H(1)*TEMP(NOD(1))+H(2)*TEMP(NOD(2))+H(3)*TEMP(NOD(3))
           T1=TT-TZERO
           T2=SINK-TZERO
           RRR=(T1+T2)*(T1**2+T2**2)*RR
-          WG=XSUM*WGT(LX)*RRR*THICK
+          WG=XSUM*WGT(LX)*RRR*DEPTH
           TERM1(IC)=TERM1(IC)-WG*H(IP)*H(JP)
           if( IP.EQ.JP ) TERM2(IP)=TERM2(IP)-WG*H(JP)*SINK
         enddo
@@ -175,7 +183,7 @@ contains
   end subroutine heat_RADIATE_232
   !----------------------------------------------------------------------*
   subroutine heat_RADIATE_241( NN,XX,YY,THICK,TEMP,LTYPE                      &
-      ,RR,SINK,TZERO,MM,TERM1,TERM2,NOD )
+      ,RR,SINK,TZERO,MM,TERM1,TERM2,NOD,ISET )
     !----------------------------------------------------------------------*
     !**
     !**  SET 241 RADIATE
@@ -187,7 +195,7 @@ contains
     use hecmw
     implicit none
     ! I/F VARIABLES
-    integer(kind=kint) :: NN, LTYPE, MM
+    integer(kind=kint) :: NN, LTYPE, MM, ISET
     integer(kind=kint) :: NOD(MM)
     real(kind=kreal)   :: THICK, RR, SINK, TZERO
     real(kind=kreal)   :: XX(NN), YY(NN), TEMP(NN), TERM1(MM*MM), TERM2(MM)
@@ -195,6 +203,7 @@ contains
     integer(kind=kint) :: I, IC, IP, JP, LX
     real(kind=kreal)   :: RI, GX, GY, XSUM, TT, T1, T2, RRR, WG
     real(kind=kreal)   :: XG(2), WGT(2), H(2), HR(2)
+    real(kind=kreal)   :: PI, DEPTH
     data WGT/1.0,1.0/
     data XG/-0.5773502691896, 0.5773502691896/
     !
@@ -214,6 +223,8 @@ contains
       stop "Error in getting subface"
     endif
     !
+    PI = 4.d0*atan(1.d0)
+    DEPTH = THICK
     IC = 0
     do IP = 1, 2
       TERM2(IP) = 0.0
@@ -233,12 +244,13 @@ contains
             GX=GX+HR(I)*XX(NOD(I))
             GY=GY+HR(I)*YY(NOD(I))
           enddo
+          if( ISET==2 ) DEPTH = dot_product( H(1:2), XX(NOD(1:2)) )*2.d0*PI
           XSUM = dsqrt( GX*GX+GY*GY )
           TT=H(1)*TEMP(NOD(1))+H(2)*TEMP(NOD(2))
           T1=TT-TZERO
           T2=SINK-TZERO
           RRR=(T1+T2)*(T1**2+T2**2)*RR
-          WG=XSUM*WGT(LX)*RRR*THICK
+          WG=XSUM*WGT(LX)*RRR*DEPTH
           TERM1(IC)=TERM1(IC)-WG*H(IP)*H(JP)
           if( IP.EQ.JP ) TERM2(IP)=TERM2(IP)-WG*H(JP)*SINK
         enddo
@@ -250,7 +262,7 @@ contains
   end subroutine heat_RADIATE_241
   !----------------------------------------------------------------------*
   subroutine heat_RADIATE_242( NN,XX,YY,THICK,TEMP,LTYPE                      &
-      ,RR,SINK,TZERO,MM,TERM1,TERM2,NOD )
+      ,RR,SINK,TZERO,MM,TERM1,TERM2,NOD,ISET )
     !----------------------------------------------------------------------*
     !**
     !**  SET 242 RADIATE
@@ -262,7 +274,7 @@ contains
     use hecmw
     implicit none
     ! I/F VARIABLES
-    integer(kind=kint) :: NN, LTYPE, MM
+    integer(kind=kint) :: NN, LTYPE, MM, ISET
     integer(kind=kint) :: NOD(MM)
     real(kind=kreal)   :: THICK, RR, SINK, TZERO
     real(kind=kreal)   :: XX(NN), YY(NN), TEMP(NN), TERM1(MM*MM), TERM2(MM)
@@ -270,6 +282,7 @@ contains
     integer(kind=kint) :: I, IC, IP, JP, LX
     real(kind=kreal)   :: RI, GX, GY, XSUM, TT, T1, T2, RRR, WG
     real(kind=kreal)   :: XG(3), WGT(3), H(3), HR(3)
+    real(kind=kreal)   :: PI, DEPTH
     !**************************
     !  GAUSS INTEGRATION POINT
     !**************************
@@ -300,6 +313,8 @@ contains
       stop "Error in getting subface"
     endif
     !
+    PI = 4.d0*atan(1.d0)
+    DEPTH = THICK
     IC = 0
     do IP = 1, 3
       TERM2(IP) = 0.0
@@ -321,12 +336,13 @@ contains
             GX=GX+HR(I)*XX(NOD(I))
             GY=GY+HR(I)*YY(NOD(I))
           enddo
+          if( ISET==2 ) DEPTH = dot_product( H(1:3), XX(NOD(1:3)) )*2.d0*PI
           XSUM = dsqrt( GX*GX+GY*GY )
           TT=H(1)*TEMP(NOD(1))+H(2)*TEMP(NOD(2))+H(3)*TEMP(NOD(3))
           T1=TT-TZERO
           T2=SINK-TZERO
           RRR=(T1+T2)*(T1**2+T2**2)*RR
-          WG=XSUM*WGT(LX)*RRR*THICK
+          WG=XSUM*WGT(LX)*RRR*DEPTH
           TERM1(IC)=TERM1(IC)-WG*H(IP)*H(JP)
           if( IP.EQ.JP ) TERM2(IP)=TERM2(IP)-WG*H(JP)*SINK
         enddo

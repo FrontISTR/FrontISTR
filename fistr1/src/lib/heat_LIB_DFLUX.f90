@@ -8,10 +8,10 @@ module m_heat_LIB_DFLUX
 contains
   !C************************************************************************
   !C*  DFLUX_111(NN,XX,YY,ZZ,ASECT,LTYPE,VAL,VECT)
-  !C*  DFLUX_231(NN,XX,YY,ZZ,THICK,LTYPE,VAL,VECT)
-  !C*  DFLUX_232(NN,XX,YY,THICK,LTYPE,VAL,VECT)
-  !C*  DFLUX_241(NN,XX,YY,THICK,LTYPE,VAL,VECT)
-  !C*  DFLUX_242(NN,XX,YY,THICK,LTYPE,VAL,VECT)
+  !C*  DFLUX_231(NN,XX,YY,ZZ,THICK,LTYPE,VAL,VECT,ISET)
+  !C*  DFLUX_232(NN,XX,YY,THICK,LTYPE,VAL,VECT,ISET)
+  !C*  DFLUX_241(NN,XX,YY,THICK,LTYPE,VAL,VECT,ISET)
+  !C*  DFLUX_242(NN,XX,YY,THICK,LTYPE,VAL,VECT,ISET)
   !C*  DFLUX_341(NN,XX,YY,ZZ,LTYPE,VAL,VECT)
   !C*  DFLUX_342(NN,XX,YY,ZZ,LTYPE,VAL,VECT)
   !C*  DFLUX_351(NN,XX,YY,ZZ,LTYPE,VAL,VECT)
@@ -60,7 +60,7 @@ contains
 
   end subroutine heat_DFLUX_111
   !C*--------------------------------------------------------------------*
-  subroutine heat_DFLUX_231(NN,XX,YY,ZZ,THICK,LTYPE,val,VECT)
+  subroutine heat_DFLUX_231(NN,XX,YY,ZZ,THICK,LTYPE,val,VECT,ISET)
     !C*--------------------------------------------------------------------*
     !C***
     !C***  SET 231 DFLUX
@@ -69,7 +69,7 @@ contains
     use hecmw
     implicit none
     !C* I/F VARIABLES
-    integer(kind=kint) :: NN, LTYPE
+    integer(kind=kint) :: NN, LTYPE, ISET
     real(kind=kreal)   :: XX(NN), YY(NN), ZZ(NN), THICK, val, VECT(NN)
     !C* LOCAL VARIABLES
     integer(kind=kint) :: IVOL, ISUF, I, LX
@@ -77,12 +77,15 @@ contains
     real(kind=kreal)   :: V1X, V1Y, V1Z, V2X, V2Y, V2Z, V3X, V3Y, V3Z, AA, VV
     real(kind=kreal)   :: XG(2), WGT(2), H(4), HR(4)
     integer(kind=kint) :: NOD(2)
+    real(kind=kreal)   :: PI, DEPTH
     !*************************
     !  GAUSS INTEGRATION POINT
     !*************************
     data XG/-0.5773502691896,0.5773502691896/
     data WGT/1.0,1.0/
     !C*
+    PI=4.d0*atan(1.d0)
+    DEPTH=THICK
     IVOL=0
     ISUF=0
     if( LTYPE.EQ.0 ) then
@@ -120,7 +123,8 @@ contains
           GX=GX+HR(I)*XX(NOD(I))
           GY=GY+HR(I)*YY(NOD(I))
         enddo
-        XSUM=dsqrt(GX*GX+GY*GY)*THICK
+        if( ISET==2 ) DEPTH=dot_product( H(1:2), XX(NOD(1:2)) )*2.d0*PI
+        XSUM=dsqrt(GX*GX+GY*GY)*DEPTH
         do I=1,2
           VECT(NOD(I))=VECT(NOD(I))-XSUM*WGT(LX)*H(I)*val
         enddo
@@ -147,13 +151,19 @@ contains
       VECT(1)= -val*VV/3.0
       VECT(2)= -val*VV/3.0
       VECT(3)= -val*VV/3.0
+      if( ISET==2 ) then
+        ! the exact integral of the shape function I times r, which is linear
+        do I=1,3
+          VECT(I)= -val*AA*(XX(1)+XX(2)+XX(3)+XX(I))/12.d0*2.d0*PI
+        enddo
+      endif
 
     endif
     return
 
   end subroutine heat_DFLUX_231
   !C*--------------------------------------------------------------------*
-  subroutine heat_DFLUX_232(NN,XX,YY,THICK,LTYPE,val,VECT)
+  subroutine heat_DFLUX_232(NN,XX,YY,THICK,LTYPE,val,VECT,ISET)
     !C*--------------------------------------------------------------------*
     !C***
     !C***  SET 232 DFLUX
@@ -162,7 +172,7 @@ contains
     use hecmw
     implicit none
     !C* I/F VARIABLES
-    integer(kind=kint) :: NN, LTYPE
+    integer(kind=kint) :: NN, LTYPE, ISET
     real(kind=kreal)   :: XX(NN), YY(NN), THICK, val, VECT(NN)
     !C* LOCAL VARIABLES
     integer(kind=kint) :: IVOL, ISUF, I, L1, L2, LX
@@ -171,6 +181,7 @@ contains
     real(kind=kreal)   :: XG(3), WGT(3), H(6), HR(3)
     real(kind=kreal)   :: HL1(6), HL2(6), HL3(6)
     integer(kind=kint) :: NOD(3)
+    real(kind=kreal)   :: PI, DEPTH
     !*************************
     !  GAUSS INTEGRATION POINT
     !*************************
@@ -181,6 +192,8 @@ contains
     WGT(2) = 0.8888888888
     WGT(3) = 0.5555555555
     !C*
+    PI=4.d0*atan(1.d0)
+    DEPTH=THICK
     IVOL=0
     ISUF=0
     if( LTYPE.EQ.0 ) then
@@ -223,8 +236,9 @@ contains
           GX=GX+HR(I)*XX(NOD(I))
           GY=GY+HR(I)*YY(NOD(I))
         enddo
+        if( ISET==2 ) DEPTH=dot_product( H(1:3), XX(NOD(1:3)) )*2.d0*PI
         XSUM=dsqrt(GX*GX+GY*GY)
-        WG=WGT(LX)*val*THICK
+        WG=WGT(LX)*val*DEPTH
         VECT(NOD(1))=VECT(NOD(1))-H(1)*XSUM*WG
         VECT(NOD(2))=VECT(NOD(2))-H(2)*XSUM*WG
         VECT(NOD(3))=VECT(NOD(3))-H(3)*XSUM*WG
@@ -282,7 +296,8 @@ contains
             XJ22=XJ22+(HL2(I)-HL3(I))*YY(I)
           enddo
           DET=XJ11*XJ22-XJ21*XJ12
-          WG=WGT(L1)*WGT(L2)*DET*THICK*(1.0-X2)*0.25
+          if( ISET==2 ) DEPTH=dot_product( H(1:NN), XX(1:NN) )*2.d0*PI
+          WG=WGT(L1)*WGT(L2)*DET*DEPTH*(1.0-X2)*0.25
           do I = 1, NN
             VECT(I) = VECT(I) - H(I)*WG*val
           enddo
@@ -293,7 +308,7 @@ contains
 
   end subroutine heat_DFLUX_232
   !C*--------------------------------------------------------------------*
-  subroutine heat_DFLUX_241(NN,XX,YY,THICK,LTYPE,val,VECT)
+  subroutine heat_DFLUX_241(NN,XX,YY,THICK,LTYPE,val,VECT,ISET)
     !C*--------------------------------------------------------------------*
     !C***
     !C***  SET 241 DFLUX
@@ -302,7 +317,7 @@ contains
     use hecmw
     implicit none
     !C* I/F VARIABLES
-    integer(kind=kint) :: NN, LTYPE
+    integer(kind=kint) :: NN, LTYPE, ISET
     real(kind=kreal)   :: XX(NN), YY(NN), THICK, val, VECT(NN)
     !C* LOCAL VARIABLES
     integer(kind=kint) :: IVOL, ISUF, I, LX, LY
@@ -311,12 +326,15 @@ contains
     real(kind=kreal)   :: XJ11, XJ12, XJ21, XJ22, DET, WG
     real(kind=kreal)   :: XG(2), WGT(2), H(4), HR(4), HS(4)
     integer(kind=kint) :: NOD(2)
+    real(kind=kreal)   :: PI, DEPTH
     !*************************
     !  GAUSS INTEGRATION POINT
     !*************************
     data XG/-0.5773502691896,0.5773502691896/
     data WGT/1.0,1.0/
     !C*
+    PI=4.d0*atan(1.d0)
+    DEPTH=THICK
     IVOL=0
     ISUF=0
     if( LTYPE.EQ.0 ) then
@@ -357,7 +375,8 @@ contains
           GX=GX+HR(I)*XX(NOD(I))
           GY=GY+HR(I)*YY(NOD(I))
         enddo
-        XSUM=dsqrt(GX*GX+GY*GY)*THICK
+        if( ISET==2 ) DEPTH=dot_product( H(1:2), XX(NOD(1:2)) )*2.d0*PI
+        XSUM=dsqrt(GX*GX+GY*GY)*DEPTH
         do I=1,2
           VECT(NOD(I))=VECT(NOD(I))-XSUM*WGT(LX)*H(I)*val
         enddo
@@ -396,7 +415,8 @@ contains
             XJ22=XJ22+HS(I)*YY(I)
           enddo
           DET=XJ11*XJ22-XJ21*XJ12
-          WG=WGT(LX)*WGT(LY)*DET*THICK
+          if( ISET==2 ) DEPTH=dot_product( H(1:NN), XX(1:NN) )*2.d0*PI
+          WG=WGT(LX)*WGT(LY)*DET*DEPTH
           do I =1,NN
             VECT(I)=VECT(I)-WG*H(I)*val
           enddo
@@ -407,7 +427,7 @@ contains
 
   end subroutine heat_DFLUX_241
   !C*--------------------------------------------------------------------*
-  subroutine heat_DFLUX_242(NN,XX,YY,THICK,LTYPE,val,VECT)
+  subroutine heat_DFLUX_242(NN,XX,YY,THICK,LTYPE,val,VECT,ISET)
     !C*--------------------------------------------------------------------*
     !C***
     !C***  SET 242 DFLUX
@@ -416,7 +436,7 @@ contains
     use hecmw
     implicit none
     !C* I/F VARIABLES
-    integer(kind=kint) :: NN, LTYPE
+    integer(kind=kint) :: NN, LTYPE, ISET
     real(kind=kreal)   :: XX(NN), YY(NN), THICK, val, VECT(NN)
     !C* LOCAL VARIABLES
     integer(kind=kint) :: IVOL, ISUF, I, LX, LY
@@ -425,6 +445,7 @@ contains
     real(kind=kreal)   :: XJ11, XJ12, XJ21, XJ22, DET, WG
     real(kind=kreal)   :: XG(3), WGT(3), H(8), HR(8), HS(8)
     integer(kind=kint) :: NOD(3)
+    real(kind=kreal)   :: PI, DEPTH
     !*************************
     !  GAUSS INTEGRATION POINT
     !*************************
@@ -435,6 +456,8 @@ contains
     WGT(2) = 0.8888888888
     WGT(3) = 0.5555555555
     !C*
+    PI=4.d0*atan(1.d0)
+    DEPTH=THICK
     IVOL=0
     ISUF=0
     if( LTYPE.EQ.0 ) then
@@ -481,7 +504,8 @@ contains
           GX=GX+HR(I)*XX(NOD(I))
           GY=GY+HR(I)*YY(NOD(I))
         enddo
-        XSUM=dsqrt(GX*GX+GY*GY)*THICK
+        if( ISET==2 ) DEPTH=dot_product( H(1:3), XX(NOD(1:3)) )*2.d0*PI
+        XSUM=dsqrt(GX*GX+GY*GY)*DEPTH
         VECT(NOD(1))=VECT(NOD(1))-H(1)*WGT(LX)*val*XSUM
         VECT(NOD(2))=VECT(NOD(2))-H(2)*WGT(LX)*val*XSUM
         VECT(NOD(3))=VECT(NOD(3))-H(3)*WGT(LX)*val*XSUM
@@ -532,7 +556,8 @@ contains
             XJ22=XJ22+HS(I)*YY(I)
           enddo
           DET=XJ11*XJ22-XJ21*XJ12
-          WG=WGT(LX)*WGT(LY)*DET*THICK
+          if( ISET==2 ) DEPTH=dot_product( H(1:NN), XX(1:NN) )*2.d0*PI
+          WG=WGT(LX)*WGT(LY)*DET*DEPTH
           do I =1,NN
             VECT(I)=VECT(I)-WG*H(I)*val
           enddo

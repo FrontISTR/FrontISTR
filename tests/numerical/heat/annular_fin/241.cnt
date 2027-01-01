@@ -1,0 +1,15 @@
+# Steady heat conduction of an annular fin with a film on the lower face and a heat flux on the upper
+# face, in axisymmetric elements. The radius varies along the edges with the film and the flux.
+!SOLUTION, TYPE=HEAT
+!HEAT
+!FIXTEMP
+ FIX, 100
+!SFILM
+ ZLOW, 10, 20
+!SFLUX
+ ZUP, 100
+!SOLVER, METHOD=CG, PRECOND=1, ITERLOG=NO, TIMELOG=NO
+ 10000, 1
+ 1.0e-12, 1.0, 0.0
+!WRITE, RESULT
+!END

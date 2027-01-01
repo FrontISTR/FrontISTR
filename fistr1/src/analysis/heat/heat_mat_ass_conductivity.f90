@@ -16,7 +16,7 @@ contains
     type(fstr_solid)         :: fstrSOLID
     type(hecmwST_local_mesh) :: hecMESH
     integer(kind=kint) :: itype, is, iE, ic_type, icel, isect, IMAT, NDOF
-    integer(kind=kint) :: in0, nn, i, in, j, nodLOCAL(20), jsect
+    integer(kind=kint) :: in0, nn, i, in, j, nodLOCAL(20), jsect, iset
     real(kind=kreal)   :: beta, TZERO, ALPHA, TT(20), SS(400)
     real(kind=kreal)   :: asect, thick, GTH, GHH, GR1, GR2
     real(kind=kreal) :: stiff(20, 20), ecoord(3,20)
@@ -43,7 +43,7 @@ contains
 
       !$omp parallel default(none), &
         !$omp&  private(icel,isect,IMAT,in0,nn,i,j,nodLOCAL,SS,TT,GTH,GHH,GR1,GR2,ecoord,&
-        !$omp&          stiff,in,ASECT,thick,jsect), &
+        !$omp&          stiff,in,ASECT,thick,jsect,iset), &
         !$omp&  shared(iS,iE,hecMESH,fstrSOLID,ic_type,hecMAT,fstrHEAT,TZERO)
       !$omp do
       do icel = iS, iE
@@ -75,8 +75,9 @@ contains
         elseif(ic_type == 231 .or. ic_type == 232 .or. ic_type == 241 .or. ic_type == 242)then
           in = hecMesh%section%sect_R_index(isect)
           thick = hecMESH%section%sect_R_item(in)
+          iset = getSectType( hecMESH%section%sect_opt(isect) )
           call heat_conductivity_C2(ic_type, nn, ecoord(1:2,1:nn), TT, thick, stiff, &
-            fstrHEAT%materials(IMAT))
+            fstrHEAT%materials(IMAT), iset)
 
         elseif(ic_type == 341 .or. ic_type == 342 .or. ic_type == 351 .or. ic_type == 352 .or. &
              & ic_type == 361 .or. ic_type == 362)then

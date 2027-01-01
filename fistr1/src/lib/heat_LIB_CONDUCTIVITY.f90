@@ -36,7 +36,7 @@ contains
   end subroutine heat_conductivity_C1
 
   subroutine heat_conductivity_C2(etype, nn, ecoord, temperature, thick, stiff, &
-      material)
+      material, iset)
     use mMechGauss
     use m_MatMatrix
     use elementInfo
@@ -47,10 +47,11 @@ contains
     real(kind=kreal), intent(in)  :: ecoord(2,nn)           !< coordinates of elemental nodes
     real(kind=kreal), intent(out) :: stiff(:,:)              !< stiff matrix
     real(kind=kreal), intent(in) :: temperature(nn) !< temperature
+    integer(kind=kint), intent(in) :: iset                   !< section type of plane element, 2 for axisymmetric
     integer(kind=kint) :: i, j, LX
     real(kind=kreal) :: naturalCoord(2)
     real(kind=kreal) :: func(nn), thick, temp_i(1)
-    real(kind=kreal) :: det, wg
+    real(kind=kreal) :: det, wg, depth, PI
     real(kind=kreal) :: D(2,2), DN(2,nn)
     real(kind=kreal) :: gderiv(nn,2)
     real(kind=kreal) :: CC(1)
@@ -58,6 +59,9 @@ contains
     logical :: ierr
 
     stiff = 0.0d0
+
+    PI = 4.0d0*atan(1.0d0)
+    depth = thick
 
     do LX = 1, NumOfQuadPoints(etype)
       call getQuadPoint(etype, LX, naturalCoord)
@@ -67,9 +71,10 @@ contains
       temp_i(1) = dot_product(func, temperature)
       call fetch_TableData( MC_CONDUCTIVITY, material%dict, CC, ierr, temp_i )
 
+      if( iset == 2 ) depth = dot_product(func, ecoord(1,1:nn))*2.0d0*PI
       D = 0.0d0
-      D(1,1) = CC(1)*thick
-      D(2,2) = CC(1)*thick
+      D(1,1) = CC(1)*depth
+      D(2,2) = CC(1)*depth
       wg = getWeight(etype, LX)*det
 
       DN = matmul(D, transpose(gderiv))

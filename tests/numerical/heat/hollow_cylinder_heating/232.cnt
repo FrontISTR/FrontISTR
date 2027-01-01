@@ -1,0 +1,13 @@
+# Transient heat conduction of a hollow cylinder heated by a flux on the inner surface, in axisymmetric elements
+!SOLUTION, TYPE=HEAT
+!HEAT
+ 0.02, 1.0
+!INITIAL_CONDITION, TYPE=TEMPERATURE
+ ALL, 0.0
+!SFLUX
+ RIN, 150
+!SOLVER, METHOD=CG, PRECOND=1, ITERLOG=NO, TIMELOG=NO
+ 10000, 1
+ 1.0e-12, 1.0, 0.0
+!WRITE, RESULT, FREQUENCY=50
+!END

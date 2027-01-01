@@ -1,0 +1,18 @@
+# Transient heat conduction of a hollow cylinder, infinitely long, in axisymmetric elements (SECOPT=2)
+#   ri = 1, ro = 2, k = 20, rho = 2, c = 5, T = 0 at t = 0
+#   heat flux q = 150 on the inner surface, no flux on the outer surface
+#
+# After the transient has decayed, the temperature rises at the same rate b everywhere
+#   T(r,t) = b t + F(r) - Fm,  b = 2 ri q / (rho c (ro^2 - ri^2)) = 10
+#   F(r) = rho c b / (4 k) (r^2 - 2 ro^2 ln r), which meets k (r F')' / r = rho c b, -k F'(ri) = q and F'(ro) = 0
+#   Fm = -1.116962, the mean of F over the volume, since the heat given is q 2 pi ri t per length
+#   t = 1: T(1) = 12.3670, T(2) = 9.1855
+# The transient decays faster than exp(-9 k / (rho c) t) = 1.5e-8.
+# In plane elements, the mean temperature is q t / (rho c (ro - ri)) = 15 instead of 10.
+# The thickness 0.7 in the meshes must not be used.
+#
+# 0.5 % covers the 20 elements in the radius and the time increment.
+#
+# variant  step  item         at         reference  tolerance
+*          50    TEMPERATURE  1,0,0      12.3670    0.5%
+*          50    TEMPERATURE  2,0,0      9.1855     0.5%

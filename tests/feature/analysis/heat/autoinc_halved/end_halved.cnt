@@ -1,7 +1,7 @@
 #  Automatic time increment: the first increment covers the whole period, changes the
 #  temperature by more than the limit of 20 and is halved. The analysis must still go on
 #  to the end time 10. The model is exU2/eh1b, whose first increment is 0.1: the
-#  temperatures at the end time of both, from 27.0 to 274.3, agree within 0.04.
+#  temperatures at the end time of both, from 28.3 to 275.4, agree within 0.04.
 !VERSION
  3
 !SOLVER,METHOD=CG,PRECOND=1,ITERLOG=NO,TIMELOG=NO

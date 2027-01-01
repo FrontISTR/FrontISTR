@@ -1,4 +1,7 @@
 # Control File for FISTR
+# A ring of the radius 100 to 110 with a film on the inner and the outer surfaces, in axisymmetric elements
+# (SECOPT=2). The reference results agree within 1e-4 with an axisymmetric finite element program written
+# independently of FrontISTR, on the same mesh and with the same time increments.
 # Analysis Control
 !VERSION
  3
