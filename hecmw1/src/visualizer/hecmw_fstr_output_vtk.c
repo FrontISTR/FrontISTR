@@ -24,6 +24,22 @@ static int get_node_out_dof (struct hecmwST_result_data *data, int i)
 	return data->nn_dof[i];
 }
 
+/* the nodes of HEC-MW in the order of the VTK cell, or NULL if both orders are the same */
+static const int *get_node_order (int etype)
+{
+	static const int tri2[6] = {0, 1, 2, 5, 3, 4};
+	static const int tetra2[10] = {0, 1, 2, 3, 6, 4, 5, 7, 8, 9};
+	static const int prism2[15] = {0, 1, 2, 3, 4, 5, 8, 6, 7, 11, 9, 10, 12, 13, 14};
+
+	switch (etype) {
+		case 232:
+		case 1032: return tri2;
+		case 342:  return tetra2;
+		case 352:  return prism2;
+		default:   return NULL;
+	}
+}
+
 void vtk_output (struct hecmwST_local_mesh *mesh, struct hecmwST_result_data *data, char *outfile, char *outfile1, HECMW_Comm VIS_COMM)
 {
 	int i, j, k;
@@ -31,7 +47,6 @@ void vtk_output (struct hecmwST_local_mesh *mesh, struct hecmwST_result_data *da
 	int myrank, petot;
 	int n_node, n_elem, shift;
 	int data_tot_n, data_tot_e, out_dof;
-	int table342[10] = {0, 1, 2, 3, 6, 4, 5, 7, 8, 9};
 	char file_pvtu[HECMW_FILENAME_LEN], file_vtu[HECMW_FILENAME_LEN], buf[HECMW_FILENAME_LEN];
 	char *p;
 	FILE *outfp;
@@ -165,9 +180,10 @@ void vtk_output (struct hecmwST_local_mesh *mesh, struct hecmwST_result_data *da
 		if(mesh->elem_type[i]==781) shift=4;
 		{
 			long long jj;
-			if(mesh->elem_type[i]==342){
+			const int *order = get_node_order(mesh->elem_type[i]);
+			if(order){
 				for(jj=jS; jj<jE-shift; jj++){
-					fprintf (outfp, "%d ", mesh->elem_node_item[jS+table342[jj-jS]]-1);
+					fprintf (outfp, "%d ", mesh->elem_node_item[jS+order[jj-jS]]-1);
 				}
 			}else{
 				for(jj=jS; jj<jE-shift; jj++){
@@ -252,7 +268,6 @@ void bin_vtk_output (struct hecmwST_local_mesh *mesh, struct hecmwST_result_data
 	uint64_t uint64;
 	float val;
 	char file_pvtu[HECMW_FILENAME_LEN], file_vtu[HECMW_FILENAME_LEN], buf[HECMW_FILENAME_LEN];
-	int table342[10] = {0, 1, 2, 3, 6, 4, 5, 7, 8, 9};
 	FILE *outfp;
 
 	HECMW_Comm_rank (VIS_COMM, &myrank);
@@ -443,9 +458,10 @@ void bin_vtk_output (struct hecmwST_local_mesh *mesh, struct hecmwST_result_data
 		if(mesh->elem_type[i]==781) shift=4;
 		{
 			long long jj;
-			if(mesh->elem_type[i]==342){
+			const int *order = get_node_order(mesh->elem_type[i]);
+			if(order){
 				for(jj=jS; jj<jE-shift; jj++){
-					in = (int)mesh->elem_node_item[jS+table342[jj-jS]]-1;
+					in = (int)mesh->elem_node_item[jS+order[jj-jS]]-1;
 					bfwrite (&in, sizeof(int), 1, outfp);
 				}
 			}else{

@@ -1738,13 +1738,13 @@ extern int HECMW_get_etype_vtk_shape(int etype) {
     case HECMW_ETYPE_TRI1:
       return HECMW_VTK_SHAPE_TRI;
     case HECMW_ETYPE_TRI2:
-      return HECMW_VTK_SHAPE_TRI;
+      return HECMW_VTK_SHAPE_TRI2;
     case HECMW_ETYPE_TRI22:
       return HECMW_VTK_SHAPE_TRI;
     case HECMW_ETYPE_QUA1:
       return HECMW_VTK_SHAPE_QUAD;
     case HECMW_ETYPE_QUA2:
-      return HECMW_VTK_SHAPE_QUAD;
+      return HECMW_VTK_SHAPE_QUAD2;
     case HECMW_ETYPE_ROD31:
       return HECMW_VTK_SHAPE_LINE;
     case HECMW_ETYPE_TET1:
@@ -1758,13 +1758,13 @@ extern int HECMW_get_etype_vtk_shape(int etype) {
     case HECMW_ETYPE_PRI1:
       return HECMW_VTK_SHAPE_PRISM;
     case HECMW_ETYPE_PRI2:
-      return HECMW_VTK_SHAPE_PRISM;
+      return HECMW_VTK_SHAPE_PRISM2;
     case HECMW_ETYPE_HEX1:
       return HECMW_VTK_SHAPE_HEXA;
     case HECMW_ETYPE_HEX1_4:
       return HECMW_VTK_SHAPE_HEXA;
     case HECMW_ETYPE_HEX2:
-      return HECMW_VTK_SHAPE_HEXA;
+      return HECMW_VTK_SHAPE_HEXA2;
     case HECMW_ETYPE_PYR1:
       return HECMW_VTK_SHAPE_PYRAM;
     case HECMW_ETYPE_PYR2:
@@ -1806,7 +1806,7 @@ extern int HECMW_get_etype_vtk_shape(int etype) {
     case HECMW_ETYPE_SHQ2:
       return HECMW_VTK_SHAPE_QUAD;
     case HECMW_ETYPE_SHQ3:
-      return HECMW_VTK_SHAPE_QUAD;
+      return HECMW_VTK_SHAPE_BIQUAD2;
     case HECMW_ETYPE_SHT6:
       return HECMW_VTK_SHAPE_TRI; /* mixed shell-solid */
     case HECMW_ETYPE_SHQ8:
@@ -1886,11 +1886,11 @@ extern int HECMW_get_etype_vtk_shape(int etype) {
     case HECMW_ETYPE_PTT1:
       return HECMW_VTK_SHAPE_TRI;
     case HECMW_ETYPE_PTT2:
-      return HECMW_VTK_SHAPE_TRI;
+      return HECMW_VTK_SHAPE_TRI2;
     case HECMW_ETYPE_PTQ1:
       return HECMW_VTK_SHAPE_QUAD;
     case HECMW_ETYPE_PTQ2:
-      return HECMW_VTK_SHAPE_QUAD;
+      return HECMW_VTK_SHAPE_QUAD2;
     default:
       return -1;
   }
