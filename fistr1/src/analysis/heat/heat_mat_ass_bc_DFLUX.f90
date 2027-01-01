@@ -160,7 +160,7 @@ contains
 
           if( .not. isWeldActive(nn, xx,yy,zz, fstrHEAT%weldline(ig0), ctime-0.5d0*dtime) ) cycle
 
-          vol = vol + VOLUME_C3(ic_type,NN,XX,YY,ZZ)
+          if( hecMESH%elem_ID(icel*2) == hecMESH%my_rank ) vol = vol + VOLUME_C3(ic_type,NN,XX,YY,ZZ)
           val = fstrHEAT%weldline(ig0)%I * fstrHEAT%weldline(ig0)%U *   &
             fstrHEAT%weldline(ig0)%coe
           write(IDBG,*) "Element", hecMESH%global_elem_id(icel),"with dflux", val, vol
@@ -195,6 +195,7 @@ contains
             Bbak( nodLOCAL(j) ) = Bbak( nodLOCAL(j) ) - vect(j)
           enddo
         enddo
+        call hecmw_allreduce_R1( hecMESH, vol, hecmw_sum )
 
         if( vol>0 ) then
           Bbak = Bbak/vol
