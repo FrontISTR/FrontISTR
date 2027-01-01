@@ -12,7 +12,7 @@ module m_MatMatrix
   use m_ElastoPlastic
   use mViscoElastic
   use mCreep
-  use mCuring, only: updateCureState, cure_stiffness_degree
+  use mCuring, only: updateCureState, cure_stiffness_degree, cure_stretch
   use mUElastic
   use mUmat
 
@@ -65,6 +65,8 @@ contains
 
       if( i==0 .and. matl%is_curing ) then
         call calElasticMatrix( matl, sectTYPE, matrix, temperature, hdflag=hdflag_in, cure=cure_stiffness_degree(gauss) )
+        ! tangent of the 2nd Piola-Kirchhoff stress to the Green-Lagrange strain, see updateCureStressTL
+        if( matl%nlgeom_flag == TOTALLAG ) matrix(:,:) = matrix(:,:)/cure_stretch(gauss)
       elseif( i==0 ) then
         call calElasticMatrix( matl, sectTYPE, matrix, temperature, hdflag=hdflag_in )
       elseif(  i==1 ) then

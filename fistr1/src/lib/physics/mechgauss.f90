@@ -115,7 +115,13 @@ contains
       gauss%plstrain = 0.d0
     endif
     if( gauss%pMaterial%is_curing ) then
-      allocate( gauss%fstatus(2) )        ! (1) converged and (2) trial degree of cure
+      ! (1) converged and (2) trial degree of cure
+      ! TOTALLAG: (3) converged and (4) trial logarithm of the stretch by the thermal expansion and the cure shrinkage
+      if( gauss%pMaterial%nlgeom_flag == TOTALLAG ) then
+        allocate( gauss%fstatus(4) )
+      else
+        allocate( gauss%fstatus(2) )
+      endif
       gauss%fstatus = 0.d0
     endif
   end subroutine initGauss

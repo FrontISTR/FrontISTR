@@ -1,0 +1,37 @@
+###############################################################################
+## Cure shrinkage and cooling of a confined resin block in the total
+## Lagrangian formulation. See expected.txt for the problem and the reference.
+###############################################################################
+!VERSION
+ 3
+!SOLUTION, TYPE=NLSTATIC
+!WRITE,RESULT,FREQUENCY=1
+!OUTPUT_RES
+DISP,OFF
+NSTRESS,ON
+ECURE_DEGREE,ON
+!SOLVER,METHOD=CG,PRECOND=1,ITERLOG=NO,TIMELOG=NO
+ 10000, 1
+ 1.0e-10, 1.0, 0.0
+!INITIAL_CONDITION, TYPE=TEMPERATURE
+ ALL, 150.0
+!BOUNDARY, GRPID=1
+ ALL, 1, 3, 0.0
+!TEMPERATURE, GRPID=2
+ ALL, 110.0
+!MATERIAL, NAME=RESIN
+!ELASTIC
+ 3000.0, 0.35
+!EXPANSION_COEFF
+ 5.0E-4
+!CURE_KINETICS, TYPE=KAMAL
+ 4000.0, 0.0, 0.0, 0.0, 1.0, 1.0
+!CURE_GEL_POINT
+ 0.3
+!CURE_SHRINKAGE
+ 0.2
+!STEP, TYPE=VISCO, CONVERG=1.0E-8
+ 0.25, 1.0
+BOUNDARY, 1
+LOAD, 2
+!END

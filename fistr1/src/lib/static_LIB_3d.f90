@@ -597,7 +597,7 @@ contains
     use m_MatMatrix
     use mMechGauss
     use m_utilities
-    use mCuring, only: updateCureTrial, updateCureStress
+    use mCuring, only: updateCureTrial, updateCureStress, updateCureStretch, updateCureStressTL
 
     type(tGaussStatus), intent(inout)       :: gauss
     integer(kind=kint), intent(in)          :: flag
@@ -628,6 +628,8 @@ contains
     if( present(hdflag) ) hdflag_in = hdflag
 
     if( gauss%pMaterial%is_curing .AND. tincr > 0.0D0 ) call updateCureTrial( gauss, ttc, ttn, tincr )
+    ! gauss%strain is the total strain, and dstrain is that less the thermal strain of the increment
+    if( gauss%pMaterial%is_curing .AND. flag == TOTALLAG ) call updateCureStretch( gauss, gauss%strain(1)-dstrain(1) )
 
     call MatlMatrix( gauss, D3, D, time, tincr, coordsys, ttc, isEp, hdflag=hdflag_in )
 
@@ -654,7 +656,9 @@ contains
 
     else if( flag == TOTALLAG ) then
 
-      if( isHyperelastic(mtype) .OR. mtype == USERELASTIC .OR. mtype == USERMATERIAL ) then
+      if( gauss%pMaterial%is_curing ) then
+        call updateCureStressTL( gauss, D )
+      else if( isHyperelastic(mtype) .OR. mtype == USERELASTIC .OR. mtype == USERMATERIAL ) then
         call StressUpdate( gauss, D3, dstrain, gauss%stress, coordsys, temp=0.d0, tempn=0.d0, hdflag=hdflag_in )
       else if( isViscoelastic(mtype) .AND. tincr /= 0.0D0 ) then
         call StressUpdate( gauss, D3, dstrain, gauss%stress, coordsys, time, tincr, ttc, ttn, hdflag=hdflag_in )
