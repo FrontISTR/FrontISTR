@@ -22,6 +22,7 @@ Tests that run fistr1 to check the input diagnostics (the error messages and how
 | `result/` | Writing result files |
 | `visualizer/` | Writing visualization files |
 | `curing/` | Integration of the cure kinetics of curing materials |
+| `plasticity/` | The stress update and the tangent matrix of Mohr-Coulomb and Drucker-Prager |
 | `table/` | Interpolation of the material tables |
 | `input/` | Input diagnostics of inp files |
 | `cnt/` | Input diagnostics of control files and meshes |

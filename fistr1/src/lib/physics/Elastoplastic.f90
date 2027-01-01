@@ -361,7 +361,7 @@ contains
     type( tMaterial ), intent(in) :: matl      !< material properties
     integer, intent(in)           :: sectType  !< not used currently
     real(kind=kreal), intent(in)  :: stress(6) !< stress
-    real(kind=kreal), intent(in)  :: extval(:) !< plastic strain, back stress
+    real(kind=kreal), intent(in)  :: extval(:) !< plastic strain, stress before the return mapping
     integer, intent(in)           :: istat     !< plastic state
     real(kind=kreal), intent(out) :: D(:,:)    !< constitutive relation
     real(kind=kreal), intent(in)  :: temperature   !> temperature
@@ -369,8 +369,8 @@ contains
 
     real(kind=kreal) :: G, K, harden, r2G, r2Gd3, r4Gd3, r2K, youngs, poisson
     real(kind=kreal) :: phi, psi, cosphi, sinphi, cotphi, sinpsi, sphsps, r2cosphi, r4cos2phi
-    real(kind=kreal) :: prnstre(3), prnprj(3,3), prnstra(3)
-    integer(kind=kint) :: m1, m2, m3
+    real(kind=kreal) :: prntrial(3), prnstre(3), prnprj(3,3), prnstra(3), mat(3,3)
+    integer(kind=kint) :: m1, m2, m3, i
     real(kind=kreal) :: C1,C2, CA1, CA2, CA3, CAm, CAp, CD1, CD2, CD3, Cdiag, Coffd
     real(kind=kreal) :: CK1, CK2, CK3
     real(kind=kreal) :: dum, da, db, dc, dd, detinv
@@ -401,14 +401,23 @@ contains
     r2cosphi = 2.d0*cosphi
     r4cos2phi = r2cosphi*r2cosphi
 
-    call eigen3( stress, prnstre, prnprj )
-    m1 = maxloc( prnstre, 1 )
-    m3 = minloc( prnstre, 1 )
+    ! The return mapping keeps the principal axes of the stress before it. The stress after it does not tell them on an
+    ! edge or at the apex, where principal stresses are equal.
+    call eigen3( extval(2:7), prntrial, prnprj )
+    m1 = maxloc( prntrial, 1 )
+    m3 = minloc( prntrial, 1 )
     if( m1 == m3 ) then
       m1 = 1; m2 = 2; m3 = 3
     else
       m2 = 6 - (m1 + m3)
     endif
+    mat(1,1) = stress(1);  mat(2,2) = stress(2);  mat(3,3) = stress(3)
+    mat(1,2) = stress(4);  mat(2,1) = stress(4)
+    mat(2,3) = stress(5);  mat(3,2) = stress(5)
+    mat(3,1) = stress(6);  mat(1,3) = stress(6)
+    do i=1,3
+      prnstre(i) = dot_product( prnprj(1:3,i), matmul( mat, prnprj(1:3,i) ) )
+    enddo
 
     C1 = 4.d0*(G*(1.d0+sphsps/3.d0)+K*sphsps)
     if( istat==MC_PLASTIC_SURF ) then
@@ -480,10 +489,10 @@ contains
         dpsdpe(m3,m3) = Cdiag+CA3*(-db+dd+da-dc)*(-r2G+(r2K+r2Gd3)*sinphi)*detinv
       endif
     endif
-    ! compute principal elastic strain from principal stress
-    prnstra(1) = (prnstre(1)-poisson*(prnstre(2)+prnstre(3)))/youngs
-    prnstra(2) = (prnstre(2)-poisson*(prnstre(1)+prnstre(3)))/youngs
-    prnstra(3) = (prnstre(3)-poisson*(prnstre(1)+prnstre(2)))/youngs
+    ! principal elastic strain before the return mapping
+    prnstra(1) = (prntrial(1)-poisson*(prntrial(2)+prntrial(3)))/youngs
+    prnstra(2) = (prntrial(2)-poisson*(prntrial(1)+prntrial(3)))/youngs
+    prnstra(3) = (prntrial(3)-poisson*(prntrial(1)+prntrial(2)))/youngs
     call deriv_general_iso_tensor_func_3d(dpsdpe, D, prnprj, prnstra, prnstre)
   end subroutine calElastoPlasticMatrix_MC
 
@@ -528,9 +537,9 @@ contains
 
       devia_norm = sqrt(2.d0*J2)
       a(1:6) = devia(1:6)/devia_norm
-      dlambda = extval(1)-plstrain
+      dlambda = (extval(1)-plstrain)/xi
       CA = 1.d0 / (G + K*eta*etabar + xi*xi*harden)
-      dum = sqrt(2.d0)*devia_norm
+      dum = sqrt(2.d0)*devia_norm + 2.d0*G*dlambda  ! sqrt(2) * norm of the deviatoric stress before the return mapping
       C1 = 4.d0*G*G*dlambda/dum
       C2 = 2.d0*G*(2.d0*G*dlambda/dum - G*CA)
       C3 = sqrt(2.d0)*G*CA*K
@@ -822,13 +831,15 @@ contains
     real(kind=kreal) :: C1, C2, CS1, CS2, CS3
     real(kind=kreal) :: sinphi, cosphi, sinpsi, sphsps, r2cosphi, r4cos2phi, cotphi
     real(kind=kreal) :: da, db, dc, depv, detinv, dlambdb, dum, eps, eqvsb, fb
-    real(kind=kreal) :: pt, p, resid
+    real(kind=kreal) :: pt, p, resid, scale
 
     phi = matl%variables(M_PLCONST3)
     psi = matl%variables(M_PLCONST4)
     sinphi = sin(phi)
     cosphi = cos(phi)
     r2cosphi = 2.d0*cosphi
+
+    fstat(2:7) = stress(1:6)
 
     call eigen3( stress, prnstre, prnprj )
     trialprn = prnstre
@@ -843,11 +854,12 @@ contains
     eqvs = prnstre(m1)-prnstre(m3) + (prnstre(m1)+prnstre(m3))*sinphi
     cohe = calCurrYield( matl, plstrain, temp )
     f = eqvs - r2cosphi*cohe
+    scale = prnstre(m1)-prnstre(m3) + abs(prnstre(m1)+prnstre(m3))*sinphi + abs(r2cosphi*cohe)  ! cohe may be zero
 
-    if( abs(f/cohe)<tol ) then  ! yielded
+    if( abs(f)<tol*scale ) then  ! yielded
       istat = MC_PLASTIC_SURF
       return
-    elseif( f<0.d0 ) then   ! not yielded or unloading
+    elseif( f<=0.d0 ) then   ! not yielded or unloading
       istat = MC_ELASTIC
       return
     endif
@@ -887,7 +899,7 @@ contains
       pstrain = plstrain + r2cosphi*dlambda
       cohe = calCurrYield( matl, pstrain, temp )
       f = eqvs - C1*dlambda - r2cosphi*cohe
-      if( abs(f/cohe)<tol ) exit
+      if( abs(f)<tol*scale ) exit
       ! if( i==MAXITER ) then
       !   stop 'ERROR: BackwardEuler_MC: convergence failure'
       ! endif
@@ -966,7 +978,7 @@ contains
           cohe = calCurrYield( matl, pstrain,temp )
           p = pt-K*depv
           resid = cotphi*cohe-p
-          if( abs(resid/cohe)<tol ) exit
+          if( abs(resid)<tol*scale ) exit
           ! if( i==MAXITER ) then
           !   stop 'ERROR: BackwardEuler_MC: convergence failure(3)'
           ! endif
@@ -1007,7 +1019,7 @@ contains
     real(kind=kreal) :: youngs, poisson, pstrain, xi, ina(1), ee(2)
     real(kind=kreal) :: J1,J2,H, dd, eqvst, eqvs, cohe, G, K, devia(6), eta, etabar, pt, p
     logical          :: ierr
-    real(kind=kreal) :: alpha, beta, depv, factor, resid
+    real(kind=kreal) :: alpha, beta, depv, factor, resid, scale
 
     eta = matl%variables(M_PLCONST3)
     xi = matl%variables(M_PLCONST4)
@@ -1023,11 +1035,13 @@ contains
     eqvst = sqrt(J2)
     cohe = calCurrYield( matl, plstrain, temp )
     f = eqvst + eta*pt - xi*cohe
+    scale = eqvst + eta*abs(pt) + abs(xi*cohe)  ! cohe may be zero
 
-    if( abs(f/cohe)<tol ) then  ! yielded
+    if( abs(f)<tol*scale ) then  ! yielded
       istat = DP_PLASTIC_SURF
+      if( eqvst<tol*scale ) istat = DP_PLASTIC_APEX
       return
-    elseif( f<0.d0 ) then   ! not yielded or unloading
+    elseif( f<=0.d0 ) then   ! not yielded or unloading
       istat = DP_ELASTIC
       return
     endif
@@ -1067,7 +1081,7 @@ contains
       eqvs = eqvst-G*dlambda
       p = pt-K*etabar*dlambda
       f = eqvs + eta*p- xi*cohe
-      if( abs(f/cohe)<tol ) exit
+      if( abs(f)<tol*scale ) exit
       ! if( i==MAXITER ) then
       !   stop 'ERROR: BackwardEuler_DP: convergence failure'
       ! endif
@@ -1093,7 +1107,7 @@ contains
         cohe = calCurrYield( matl, pstrain, temp )
         p = pt-K*depv
         resid = beta*cohe - p
-        if( abs(resid/cohe)<tol ) then
+        if( abs(resid)<tol*scale ) then
           dlambda=depv/etabar
           exit
         endif
@@ -1114,6 +1128,7 @@ contains
     use mMechGauss
     type(tGaussStatus), intent(inout) :: gauss  ! status of curr gauss point
     gauss%plstrain= gauss%fstatus(1)
+    if( getYieldFunction( gauss%pMaterial%mtype )==1 ) gauss%fstatus(2:7) = gauss%stress(1:6)
     if(isKinematicHarden(gauss%pMaterial%mtype)) then
       gauss%fstatus(8:13) =gauss%fstatus(2:7)
     endif

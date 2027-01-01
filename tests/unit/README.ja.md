@@ -22,6 +22,7 @@ fistr1 を実行して入力の診断（エラーの文と終了の仕方）を�
 | `result/` | 結果ファイルの書き出し |
 | `visualizer/` | 可視化ファイルの書き出し |
 | `curing/` | 硬化材料の反応速度式の積分 |
+| `plasticity/` | Mohr-Coulomb と Drucker-Prager の応力の更新と剛性行列 |
 | `table/` | 材料の表の補間 |
 | `input/` | inp ファイルの入力の診断 |
 | `cnt/` | 制御ファイルとメッシュの入力の診断 |

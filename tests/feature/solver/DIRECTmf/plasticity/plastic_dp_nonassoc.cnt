@@ -2,6 +2,8 @@
 !! Drucker-Prager (psi = 10 deg, phi = 30 deg) on a 4x4x4 cube under triaxial compression. The
 !! tangent matrix is unsymmetric once the elements yield; the asymmetry is propagated to the
 !! solver and the LU mode is selected automatically. The reference is the result of BiCGSTAB.
+!! Its Mises stress at the end is 140.909, equal to (6 c cos(phi) - 6 p sin(phi)) / (3 + sin(phi))
+!! with its mean stress p = -147.073.
 !VERSION
     3
 !SOLUTION, TYPE = NLSTATIC

@@ -1,3 +1,5 @@
+# The Mises stress at the end is 108.741, equal to (6 c cos(phi) - 6 p sin(phi)) / (3 + sin(phi))
+# with its mean stress p = -109.544.
 !VERSION
     3
 !SOLUTION, TYPE = NLSTATIC

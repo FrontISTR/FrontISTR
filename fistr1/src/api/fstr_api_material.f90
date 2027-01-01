@@ -463,18 +463,18 @@ contains
       end do
     else if(mat%mtype==120200) then
       ! DRUCKER-PRAGER BILINEAR
-      eta = mat%variables(M_PLCONST3) ! 2.d0*sin(phi)/ ( sqrt(3.d0)*(3.d0+sin(phi)) )
-      etabar = mat%variables(M_PLCONST5) ! 2.d0*sin(psi)/ ( sqrt(3.d0)*(3.d0+sin(psi)) )
+      eta = mat%variables(M_PLCONST3) ! 6.d0*sin(phi)/ ( sqrt(3.d0)*(3.d0+sin(phi)) )
+      etabar = mat%variables(M_PLCONST5) ! 6.d0*sin(psi)/ ( sqrt(3.d0)*(3.d0+sin(psi)) )
       variables(1) = mat%variables(M_PLCONST1)
-      variables(2) = asin(3.0*sqrt(3.d0)*eta/(2.0-sqrt(3.d0)*eta))*180.0/PI
+      variables(2) = asin(3.d0*sqrt(3.d0)*eta/(6.d0-sqrt(3.d0)*eta))*180.0/PI
       variables(3) = mat%variables(M_PLCONST2)
-      variables(4) = asin(3.0*sqrt(3.d0)*etabar/(2.0-sqrt(3.d0)*etabar))*180.0/PI
+      variables(4) = asin(3.d0*sqrt(3.d0)*etabar/(6.d0-sqrt(3.d0)*etabar))*180.0/PI
     else if(mat%mtype==120210) then
       ! DRUCKER-PRAGER MULTILINEAR
-      eta = mat%variables(M_PLCONST3) ! 2.d0*sin(phi)/ ( sqrt(3.d0)*(3.d0+sin(phi)) ) ! eta
-      etabar = mat%variables(M_PLCONST5) ! 2.d0*sin(psi)/ ( sqrt(3.d0)*(3.d0+sin(psi)) ) ! etabar
-      variables(1) = asin(3.0*sqrt(3.d0)*eta/(2.0-sqrt(3.d0)*eta))*180.0/PI
-      variables(2) = asin(3.0*sqrt(3.d0)*etabar/(2.0-sqrt(3.d0)*etabar))*180.0/PI
+      eta = mat%variables(M_PLCONST3) ! 6.d0*sin(phi)/ ( sqrt(3.d0)*(3.d0+sin(phi)) ) ! eta
+      etabar = mat%variables(M_PLCONST5) ! 6.d0*sin(psi)/ ( sqrt(3.d0)*(3.d0+sin(psi)) ) ! etabar
+      variables(1) = asin(3.d0*sqrt(3.d0)*eta/(6.d0-sqrt(3.d0)*eta))*180.0/PI
+      variables(2) = asin(3.d0*sqrt(3.d0)*etabar/(6.d0-sqrt(3.d0)*etabar))*180.0/PI
       dicval => dict_get_key( mat%dict, MC_YIELD )
       do j=1, dicval%tbrow
         do i=1, dicval%tbcol
@@ -593,9 +593,9 @@ contains
         else
           psi = phi
         endif
-        mat%variables(M_PLCONST3) = 2.d0*sin(phi)/ ( sqrt(3.d0)*(3.d0+sin(phi)) ) ! eta
+        mat%variables(M_PLCONST3) = 6.d0*sin(phi)/ ( sqrt(3.d0)*(3.d0+sin(phi)) ) ! eta
         mat%variables(M_PLCONST4) = 6.d0*cos(phi)/ ( sqrt(3.d0)*(3.d0+sin(phi)) ) ! xi
-        mat%variables(M_PLCONST5) = 2.d0*sin(psi)/ ( sqrt(3.d0)*(3.d0+sin(psi)) ) ! etabar
+        mat%variables(M_PLCONST5) = 6.d0*sin(psi)/ ( sqrt(3.d0)*(3.d0+sin(psi)) ) ! etabar
       else if(harden_f=="MULTILINEAR") then
         mat%mtype = EPLASTIC + 210
         phi = variables(1)*PI/180.d0
@@ -604,9 +604,9 @@ contains
         else
           psi = phi
         endif
-        mat%variables(M_PLCONST3) = 2.d0*sin(phi)/ ( sqrt(3.d0)*(3.d0+sin(phi)) ) ! eta
+        mat%variables(M_PLCONST3) = 6.d0*sin(phi)/ ( sqrt(3.d0)*(3.d0+sin(phi)) ) ! eta
         mat%variables(M_PLCONST4) = 6.d0*cos(phi)/ ( sqrt(3.d0)*(3.d0+sin(phi)) ) ! xi
-        mat%variables(M_PLCONST5) = 2.d0*sin(psi)/ ( sqrt(3.d0)*(3.d0+sin(psi)) ) ! etabar
+        mat%variables(M_PLCONST5) = 6.d0*sin(psi)/ ( sqrt(3.d0)*(3.d0+sin(psi)) ) ! etabar
         fval = reshape(variables(3:cols*rows+2), [cols,rows], order=[1,2])
         call init_table( mattable, 1, cols, rows, fval )
         call dict_add_key( mat%dict, MC_YIELD, mattable )
