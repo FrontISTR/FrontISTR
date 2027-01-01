@@ -249,6 +249,8 @@ contains
           do idof=idof1,min(idof2,ndof)
             held(ndof*(in-1)+idof) = .true.
             fstrSOLID%REACTION(ndof*(in-1)+idof) = fstrSOLID%QFORCE(ndof*(in-1)+idof)
+            if( associated(fstrSOLID%EMBED_NFORCE) ) fstrSOLID%REACTION(ndof*(in-1)+idof) = &
+                  &  fstrSOLID%QFORCE(ndof*(in-1)+idof) - fstrSOLID%EMBED_NFORCE(ndof*(in-1)+idof)
           enddo
         enddo
       enddo
@@ -270,6 +272,8 @@ contains
           do idof=idof1,min(idof2,ndof)
             held(ndof*(in-1)+idof) = .true.
             fstrSOLID%REACTION(ndof*(in-1)+idof) = fstrSOLID%QFORCE(ndof*(in-1)+idof)
+            if( associated(fstrSOLID%EMBED_NFORCE) ) fstrSOLID%REACTION(ndof*(in-1)+idof) = &
+                  &  fstrSOLID%QFORCE(ndof*(in-1)+idof) - fstrSOLID%EMBED_NFORCE(ndof*(in-1)+idof)
           enddo
         enddo
       enddo

@@ -1,0 +1,63 @@
+##############################################################
+## Friction of a contact pair that is released in a !STEP and is
+## active again in the next one (issue #1082).
+## Step 1: the tops of two columns are pressed down and sheared
+##         by 2.0E-4 in x. Both contact pairs stick.
+## Step 2: without CONTACT,1. The left column is released while
+##         the right pair stays closed. The tops do not move in x.
+## Step 3: with CONTACT,1 again. The tops do not move in x.
+##
+## Reference: Poisson's ratio is 0. !BOUNDARY adds U=-0.001 in z in
+## every step. In the left column of step 3, the upper block has
+## moved by 2.0E-4 in x as a rigid body and nothing slides after the
+## contact is closed again, so the friction force is 0 and the
+## column is a one-dimensional bar: u_z = 3*U*(z+1)/2, and the
+## contact force is 1000*3*|U|/2 = 1.5, a quarter on each node.
+## The right pair keeps sticking, and its friction force stays
+## within 1 % of that of step 1.
+##############################################################
+!VERSION
+ 3
+!SOLUTION, TYPE=NLSTATIC
+!CONTACT_ALGO, TYPE=SLAGRANGE
+!WRITE,LOG
+!WRITE,RESULT,FREQUENCY=1
+!OUTPUT_RES
+DISP,ON
+REACTION,ON
+CONTACT_NFORCE,ON
+CONTACT_FRICTION,ON
+CONTACT_STATE,ON
+!SOLVER,METHOD=CG,PRECOND=1,NSET=0,ITERLOG=NO,TIMELOG=NO
+ 5000, 1
+ 1.0e-10, 1.00, 0.0
+!BOUNDARY, GRPID=1
+ BOTTOM, 1, 3, 0.0
+ TOP, 2, 2, 0.0
+ TOP, 3, 3, -0.001
+!BOUNDARY, GRPID=2
+ TOP, 1, 1, 2.0E-4
+!BOUNDARY, GRPID=3
+ TOP, 1, 1, 0.0
+!CONTACT, INTERACTION=FSLID, GRPID=1
+ CP1, 0.5, 1.0E+2
+!CONTACT, INTERACTION=FSLID, GRPID=2
+ CP2, 0.5, 1.0E+2
+!MATERIAL, NAME=MAT1
+!ELASTIC, INFINITESIMAL
+ 1000.0, 0.0
+!STEP, SUBSTEPS=2, CONVERG=1.0E-8
+ BOUNDARY, 1
+ BOUNDARY, 2
+ CONTACT, 1
+ CONTACT, 2
+!STEP, SUBSTEPS=1, CONVERG=1.0E-8
+ BOUNDARY, 1
+ BOUNDARY, 3
+ CONTACT, 2
+!STEP, SUBSTEPS=1, CONVERG=1.0E-8
+ BOUNDARY, 1
+ BOUNDARY, 3
+ CONTACT, 1
+ CONTACT, 2
+!END

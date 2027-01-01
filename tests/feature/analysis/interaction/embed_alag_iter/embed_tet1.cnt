@@ -1,0 +1,45 @@
+##############################################################
+## !EMBED with ALAGRANGE: the model of embed_slag_iter/
+## embed_tet1.cnt, with the end SET_1 fixed and a pressure of 0.1
+## on the top.
+## Four processes (np.txt): the elements next to the fixed nodes
+## and their embedded nodes are in different domains, so the force
+## of !EMBED in REACTION_FORCE has to be summed over the domains.
+##
+## Reference: with 20 augmentations, the displacement, the stress
+## and REACTION_FORCE agree with those of SLAGRANGE within 1E-6.
+## The check of the multipliers is SKIP, so all the 20 are done.
+##############################################################
+!VERSION
+ 3
+!SOLUTION, TYPE=STATIC, NONLINEAR
+!CONTACT_ALGO, TYPE=ALAGRANGE, AUGITER=20
+!WRITE,LOG
+!WRITE,RESULT,FREQUENCY=5
+!OUTPUT_RES
+REACTION,ON
+!SOLVER,METHOD=CG,PRECOND=1,NSET=0,ITERLOG=NO,TIMELOG=NO
+ 5000, 1
+ 1.0e-10, 1.00, 0.0
+!BOUNDARY, GRPID=1
+ SET_1,1,3
+!DLOAD, GRPID=1
+SURF_1,S,0.1
+!CONTACT_PARAM, NAME=CPARAM1
+1.0e-4,  5.0e-3,  1.0e-2,  1.0e-4
+1.0e-6,  1.0e-6,  1.0,    -1.0e-8,  1.05
+!EMBED, CONTACTPARAM=CPARAM1, GRPID=1
+IP1
+!MATERIAL, NAME=MATERIAL_2
+!ELASTIC
+ 1000, 0.3
+!MATERIAL, NAME=MATERIAL_1
+!ELASTIC
+ 100, 0.3
+!CONVERG_PARAM, NAME=CNV1
+ LAGRANGE, L2, SKIP
+!STEP, SUBSTEPS=1, CONVERG=1.0E-07, CONVERGPARAM=CNV1
+BOUNDARY,1
+LOAD,1
+CONTACT,1
+!END

@@ -20,7 +20,8 @@
 !>
 !>   m_fstr_contact_search:
 !>     - Detects contact state for all pairs in one tContact object
-!>     - Functions: scan_contact_state, track_contact_position, rebuild_contact_state
+!>     - Functions: scan_contact_state, needs_contact_assembly, release_contact_state, track_contact_position,
+!>                  rebuild_contact_state
 !>
 !> Level 3: System Level (all contact objects)
 !>   mContact (this module):
@@ -39,7 +40,6 @@ module mContact
   use m_fstr_contact_element
   use m_fstr_contact_geom
   use m_fstr_contact_search
-  use m_fstr_contact_damping, only: is_damping_enabled
   use m_fstr_contact_mpc
   use m_fstr_contact_output
   implicit none
@@ -56,6 +56,7 @@ module mContact
   public :: update_contact_state_vectors
   public :: update_midside_contact_state
   public :: fstr_update_contact_state_vectors
+  public :: fstr_gather_contact_state
   public :: fstr_calc_contact_output_force_exp
 
 contains
@@ -350,6 +351,7 @@ contains
     if( .not. active ) then
       if( associated( fstrSOLID%CONT_NFORCE ) ) fstrSOLID%CONT_NFORCE(:) = 0.d0
       if( associated( fstrSOLID%CONT_FRIC ) ) fstrSOLID%CONT_FRIC(:) = 0.d0
+      if( associated( fstrSOLID%EMBED_NFORCE ) ) fstrSOLID%EMBED_NFORCE(:) = 0.d0
     end if
 
   end subroutine
@@ -439,6 +441,43 @@ contains
     active = a
   end subroutine
 
+  !> Release the contact and embed objects that are not active in the step but keep the state of the previous step.
+  !! Called before the first iteration of an increment: the scan comes after the iterations, whose matrix would hold rows
+  !! without terms for the multipliers of these objects. When is_released is true, the matrix structure has to be made
+  !! again, as after a scan that changed it.
+  subroutine fstr_release_inactive_contact( cstep, hecMESH, fstrSOLID, infoCTChange, is_released )
+    integer(kind=kint), intent(in)               :: cstep         !< current step number
+    type( hecmwST_local_mesh ), intent(in)       :: hecMESH       !< type mesh
+    type(fstr_solid), intent(inout)              :: fstrSOLID     !< type fstr_solid
+    type(fstr_info_contactChange), intent(inout) :: infoCTChange  !<
+    logical, intent(out)                         :: is_released   !< whether any rank released an object
+    integer(kind=kint) :: i
+
+    infoCTChange%n_statechange = 0
+    is_released = .false.
+    do i = 1, fstrSOLID%n_contacts
+      if( fstr_isContactActive( fstrSOLID, fstrSOLID%contacts(i)%group, cstep ) ) cycle
+      call release_contact_state( fstrSOLID%contacts(i), infoCTChange, is_released )
+    enddo
+    do i = 1, fstrSOLID%n_embeds
+      if( fstr_isEmbedActive( fstrSOLID, fstrSOLID%embeds(i)%group, cstep ) ) cycle
+      call release_contact_state( fstrSOLID%embeds(i), infoCTChange, is_released )
+    enddo
+    infoCTChange%contactNode_current = infoCTChange%contactNode_previous - sum(infoCTChange%n_statechange(kcatCONT,:))
+    infoCTChange%contactNode_previous = infoCTChange%contactNode_current
+    call hecmw_allreduce_L1( hecMESH, is_released, HECMW_LOR )
+    if( .not. is_released ) return
+
+    active = .false.
+    do i = 1, fstrSOLID%n_contacts
+      if( needs_contact_assembly( fstrSOLID%contacts(i) ) ) active = .true.
+    enddo
+    do i = 1, fstrSOLID%n_embeds
+      if( needs_contact_assembly( fstrSOLID%embeds(i) ) ) active = .true.
+    enddo
+    infoCTChange%active = active
+  end subroutine
+
   !> Assembly flag on restart. The restart file holds the number of nodes in contact and the slave
   !! states of NODE-SURF pairs, from which a NEAR node with damping is detected as well.
   subroutine fstr_set_contact_active_restart( cstep, fstrSOLID, infoCTChange )
@@ -450,11 +489,9 @@ contains
     active = infoCTChange%contactNode_previous > 0
     do i = 1, fstrSOLID%n_contacts
       if( active ) exit
-      if( fstrSOLID%contacts(i)%method /= CONTACTN2S ) cycle
-      if( .not. is_damping_enabled(fstrSOLID%contacts(i)) ) cycle
       grpid = fstrSOLID%contacts(i)%group
       if( .not. fstr_isContactActive( fstrSOLID, grpid, cstep ) ) cycle
-      active = any( fstrSOLID%contacts(i)%states(:)%state == CONTACTNEAR )
+      active = needs_contact_assembly( fstrSOLID%contacts(i) )
     enddo
     infoCTChange%active = active
   end subroutine
@@ -632,11 +669,29 @@ contains
     integer(kind=kint) :: i
 
     if( associated( fstrSOLID%CONT_RELVEL ) ) fstrSOLID%CONT_RELVEL(:) = 0.d0
-    if( associated( fstrSOLID%CONT_STATE ) ) fstrSOLID%CONT_STATE(:) = 0.d0
+    if( associated( fstrSOLID%CONT_STATE ) ) fstrSOLID%CONT_STATE(:) = CONT_STATE_NONE
 
     do i=1, fstrSOLID%n_contacts
       call update_contact_state_vectors( fstrSOLID%contacts(i), dt, fstrSOLID%CONT_RELVEL, fstrSOLID%CONT_STATE )
     enddo
+  end subroutine
+
+  !> Complete CONT_STATE, which fstr_update_contact_state_vectors sets from the contacts of each domain, for output.
+  !! CONT_NFORCE must be summed over the ranks beforehand when there is a SURF-SURF pair.
+  subroutine fstr_gather_contact_state( hecMESH, fstrSOLID )
+    type( hecmwST_local_mesh ), intent(in) :: hecMESH    !< type mesh
+    type(fstr_solid), intent(inout)        :: fstrSOLID  !< type fstr_solid
+
+    integer(kind=kint) :: i
+
+    if( associated( fstrSOLID%CONT_NFORCE ) ) then
+      do i=1, fstrSOLID%n_contacts
+        call update_mortar_contact_state( fstrSOLID%contacts(i), fstrSOLID%CONT_NFORCE, fstrSOLID%CONT_STATE )
+      enddo
+    endif
+    if( paraContactFlag ) call fstr_setup_parancon_contactvalue( hecMESH, 1, fstrSOLID%CONT_STATE, 2 )
+    where( fstrSOLID%CONT_STATE(:) == CONT_STATE_NONE ) fstrSOLID%CONT_STATE(:) = 0.d0
+    call update_midside_contact_state( hecMESH, fstrSOLID )
   end subroutine
 
 end module mContact

@@ -728,7 +728,7 @@ contains
               if( purpose == kctForResidual ) then
                 call assemble_contact_force_residual(nnode,ndLocal,id_lagrange,ctNForce,ctTForce,hecMAT)
               else
-                call assemble_contact_force_output(nnode,ndLocal,ctNForce,ctTForce,CONT_NFORCE)
+                call assemble_contact_force_output(nnode,ndLocal,ctNForce,ctTForce,CONT_NFORCE,CONT_FRIC)
               endif
             end do
 
@@ -739,7 +739,7 @@ contains
             if( purpose == kctForResidual ) then
               call assemble_contact_force_residual(nnode,ndLocal,id_lagrange,ctNForce,ctTForce,hecMAT)
             else
-              call assemble_contact_force_output(nnode,ndLocal,ctNForce,ctTForce,CONT_NFORCE)
+              call assemble_contact_force_output(nnode,ndLocal,ctNForce,ctTForce,CONT_NFORCE,CONT_FRIC)
             endif
 
           end if

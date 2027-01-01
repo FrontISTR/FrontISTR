@@ -10,8 +10,8 @@
 ##         the step is cut back from the end of step 1, where no
 ##         slave node holds a Lagrange multiplier.
 ## Step 3: the boxes come into contact.
-## CONTACT_STATE is not written: a parallel run writes a NEAR node
-## as FREE, so the result of step 2 would differ from the serial one.
+## CONTACT_STATE of the slave nodes is 0 (NEAR) at the end of
+## step 2, also in a parallel run (issue #921).
 ##############################################################
 !VERSION
  3
@@ -23,6 +23,7 @@ DISP,ON
 REACTION,ON
 NSTRESS,ON
 CONTACT_NFORCE,ON
+CONTACT_STATE,ON
 !WRITE,LOG
 !SOLVER,METHOD=CG,PRECOND=1,NSET=0,ITERLOG=NO,TIMELOG=NO
  5000, 1

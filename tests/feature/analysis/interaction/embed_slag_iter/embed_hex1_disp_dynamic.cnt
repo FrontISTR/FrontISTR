@@ -1,0 +1,53 @@
+##############################################################
+## Implicit dynamic analysis with !EMBED: the model of
+## embed_hex1_disp.cnt, with the displacement of the end SET_2
+## given by an amplitude from 0 to -0.1.
+##
+## Reference: the density is small enough to neglect the inertia,
+## so the displacement, the stress and REACTION_FORCE at the end
+## agree with those of the static analysis embed_hex1_disp.cnt.
+## The sum of REACTION_FORCE is 0 in every direction.
+##############################################################
+!VERSION
+ 3
+!SOLUTION, TYPE=DYNAMIC, NONLINEAR
+!DYNAMIC, TYPE=NONLINEAR
+ 1, 1
+ 0.0, 1.0, 4, 0.25
+ 0.5, 0.25
+ 1, 1, 0.0, 0.0
+ 1, 1, 1
+ 1, 1, 1, 1, 1, 1
+!CONTACT_ALGO, TYPE=SLAGRANGE
+!WRITE,LOG
+!WRITE,RESULT,FREQUENCY=4
+!OUTPUT_RES
+VEL,OFF
+ACC,OFF
+REACTION,ON
+!SOLVER,METHOD=CG,PRECOND=1,NSET=0,ITERLOG=NO,TIMELOG=NO
+ 5000, 1
+ 1.0e-10, 1.00, 0.0
+!AMPLITUDE, NAME=RAMP
+ 0.0, 0.0, 1.0, 1.0
+!BOUNDARY, GRPID=1
+ SET_1,1,3
+!BOUNDARY, GRPID=1, AMP=RAMP
+ SET_2,2,2,-0.1
+!EMBED, GRPID=1
+IP1
+!MATERIAL, NAME=MATERIAL_2
+!ELASTIC
+ 1000, 0.3
+!DENSITY
+ 1.0E-09
+!MATERIAL, NAME=MATERIAL_1
+!ELASTIC
+ 100, 0.3
+!DENSITY
+ 1.0E-09
+!STEP, SUBSTEPS=4, CONVERG=1.0E-07, MAXITER=10
+ 0.25, 1.0
+BOUNDARY,1
+CONTACT,1
+!END
