@@ -22,7 +22,7 @@ foreach(case data_line solver_twice parameters unknown_card static_frequency fre
     nset_instance contact_equation initial_condition_cnt card_names card_name_short card_name_space
     elastic_ortho_cnt elastic_ortho_cnt_material beam_ortho_cnt beam_ortho_cnt_material
     frequency_matrixstorage frequency_no_data frequency_zero step_warnings nonlinear_solver step_amplitude time_delay
-    nlgeom_later static_missing op_new_later frequency_nlgeom frequency_steps
+    nlgeom_later static_missing op_new_later op_new_first_step frequency_nlgeom frequency_steps
     frequency_later temperature_steps temperature_later node_fifth_value nset_undefined_set
     auto_group_before auto_group_after auto_group_undefined auto_group_surface
     elset_undefined_set equation_continued equation_short_keyword equation_short_equation
@@ -33,6 +33,7 @@ foreach(case data_line solver_twice parameters unknown_card static_frequency fre
     expansion_zero dynamic_warnings dynamic_alpha dynamic_relative dynamic_time static_dynamic
     dynamic_steps dynamic_later damping_twice damping_before_material damping_material_twice damping_structural
     damping_explicit static_dynamic_cards velocity_static boundary_type velocity_op_new op_new_after_velocity
+    boundary_user boundary_submodel
     velocity_input velocity_dof temperature_dynamic dynamic_no_step dynamic_after_end_step
     displacement_dynamic displacement_dynamic_model displacement_dynamic_amplitude displacement_dynamic_read
     displacement_dynamic_replaced displacement_explicit absolute_zero
@@ -66,7 +67,15 @@ foreach(case data_line solver_twice parameters unknown_card static_frequency fre
     spring_ground_negative spring_orientation spring_ground_orientation spring_no_elset spring_undefined_set
     spring_solid_set spring_dashpot_set spring_two_types spring_two_cards spring_no_card spring_ground_same_node
     spring_ground_node spring_shell spring_in_step spring_gravity spring_ground_explicit spring_set_name
-    spring_cnt_skipped spring_cnt_element dashpot_static dashpot_explicit dashpot_ground)
+    spring_cnt_skipped spring_cnt_element dashpot_static dashpot_explicit dashpot_ground
+    steady_state_warnings steady_state_no_load steady_state_element steady_state_undamped
+    steady_state_harmonic steady_state_interval steady_state_scale steady_state_ranges steady_state_bounds
+    steady_state_fifth_value steady_state_no_frequency steady_state_boundary steady_state_third_step
+    steady_state_static steady_state_damping_twice steady_state_damping_modes steady_state_damping_type
+    steady_state_load_case steady_state_load_dof steady_state_unconverged steady_state_names
+    steady_state_mode_range steady_state_mode_range_all steady_state_free steady_state_load_parameter
+    steady_state_plastic steady_state_unused steady_state_boundary_velocity steady_state_boundary_acceleration
+    steady_state_boundary_value steady_state_damping_part steady_state_points)
   add_test(NAME test_serial_unit/input/${case}
     COMMAND ${CMAKE_COMMAND}
       -DPROGRAM=$<TARGET_FILE:fistr1>
@@ -103,12 +112,33 @@ foreach(case ortho_plane plane_formulation axisym_formulation)
     LABELS unit/input,serial)
 endforeach()
 
-foreach(case heat_conductivity_only)
+foreach(case heat_conductivity_only heat_transfer_cnt heat_transfer_cnt_material)
   add_test(NAME test_serial_unit/input/${case}
     COMMAND ${CMAKE_COMMAND}
       -DPROGRAM=$<TARGET_FILE:fistr1>
       -DINPUT=${FrontISTR_SOURCE_DIR}/tests/feature/analysis/inp/heat_material/heat_material.inp
       -DCNT=${FrontISTR_SOURCE_DIR}/tests/feature/analysis/inp/heat_material/heat_material.cnt
+      -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/${case}
+      -DCASE=${case}
+      -P ${CMAKE_CURRENT_SOURCE_DIR}/check_inp_input.cmake)
+  set_tests_properties(test_serial_unit/input/${case} PROPERTIES
+    LABELS unit/input,serial)
+endforeach()
+
+foreach(case heat_transfer_warnings heat_transfer_no_conductivity heat_transfer_no_density
+    heat_transfer_conductivity_ortho heat_transfer_shell_solid heat_transfer_wedge_flux heat_transfer_face_films
+    heat_transfer_face_amplitudes heat_transfer_frequency heat_transfer_step_ramp heat_transfer_max_increment
+    heat_transfer_outside heat_transfer_static heat_transfer_later_condition heat_transfer_steady_amplitude
+    heat_transfer_later_steady_amplitude heat_transfer_boundary_dof heat_transfer_boundary_new
+    heat_transfer_cflux_dof heat_transfer_undefined_set heat_transfer_film_label heat_transfer_no_stefan_boltzmann
+    heat_transfer_op_new heat_transfer_no_face
+    heat_transfer_radiation_amplitude heat_transfer_line heat_transfer_axisymmetric heat_transfer_equation
+    heat_transfer_equation_temperature heat_transfer_names heat_transfer_cflux_amplitudes heat_transfer_parameter
+    heat_transfer_boundary_parameter heat_transfer_constants_parameter heat_transfer_no_absolute_zero)
+  add_test(NAME test_serial_unit/input/${case}
+    COMMAND ${CMAKE_COMMAND}
+      -DPROGRAM=$<TARGET_FILE:fistr1>
+      -DINPUT=${FrontISTR_SOURCE_DIR}/tests/feature/analysis/inp/heat_material/heat_material.inp
       -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/${case}
       -DCASE=${case}
       -P ${CMAKE_CURRENT_SOURCE_DIR}/check_inp_input.cmake)

@@ -50,6 +50,7 @@ contains
     real(kind=kreal), allocatable :: dispRe(:), dispIm(:), velRe(:), velIm(:), accRe(:), accIm(:)
     real(kind=kreal), allocatable :: usRe(:), usIm(:)           !quasi-static displacement of !FACCELERATION
     real(kind=kreal), allocatable :: totloadRe(:), totloadIm(:) !!FLOAD plus the load of !FACCELERATION
+    real(kind=kreal), allocatable :: points(:)                  !frequency of each sampling point
     real(kind=kreal)              :: freq, omega, val, dx, dy, dz, f_start, f_end
     real(kind=kreal)              :: t_start, t_end, time, dxi, dyi, dzi
     complex(kind=kreal)           :: eiwt  !exp(i*omega*time)
@@ -61,6 +62,11 @@ contains
     ndof      = hecMESH%n_dof
     startmode = fstrFREQ%start_mode
     endmode   = fstrFREQ%end_mode
+    if( fstrFREQ%solves_modes ) then
+      call checkSolvedModes(fstrEIG, fstrFREQ)
+      startmode = 1
+      endmode   = fstrEIG%nget
+    end if
     nummode   = endmode - startmode +1
 
     freqData%numMode    = nummode
@@ -119,23 +125,33 @@ contains
 
     if( myrank == 0 ) then
       write(*,*) "--frequency analysis--"
-      write(*,   *) "read from=", trim(fstrFREQ%eigenlog_filename)
-      write(ilog,*) "read from=", trim(fstrFREQ%eigenlog_filename)
+      if( .not. fstrFREQ%solves_modes ) then
+        write(*,   *) "read from=", trim(fstrFREQ%eigenlog_filename)
+        write(ilog,*) "read from=", trim(fstrFREQ%eigenlog_filename)
+      end if
       write(*,   *) "start mode=", startmode
       write(ilog,*) "start mode=", startmode
       write(*,   *) "end mode=", endmode
       write(ilog,*) "end mode=", endmode
     end if
-    open(unit=ilogin, file=trim(fstrFREQ%eigenlog_filename), status="OLD", action="READ", iostat=ierr)
-    if( ierr /= 0 ) then
-      if( myrank == 0 ) write(*,*) "Error: cannot open eigenlog file: ", trim(fstrFREQ%eigenlog_filename)
-      call hecmw_abort( hecmw_comm_get_comm() )
-    endif
-    call read_eigen_values(ilogin, startmode, endmode, eigenvalue, freqData%eigOmega)
-    !call read_eigen_vector(ilogin, startmode, endmode, ndof, numnode, freqData%eigVector)
-    close(ilogin)
+    if( fstrFREQ%solves_modes ) then
+      freqData%eigOmega(:)    = sqrt(max(fstrEIG%eigval(startmode:endmode), 0.0D0))
+      freqData%eigVector(:,:) = fstrEIG%eigvec(1:numnode*ndof, startmode:endmode)
+      do im=1, nummode
+        call hecmw_update_R(hecMESH, freqData%eigVector(:,im), numnode, ndof)  !the external nodes are not set
+      end do
+    else
+      open(unit=ilogin, file=trim(fstrFREQ%eigenlog_filename), status="OLD", action="READ", iostat=ierr)
+      if( ierr /= 0 ) then
+        if( myrank == 0 ) write(*,*) "Error: cannot open eigenlog file: ", trim(fstrFREQ%eigenlog_filename)
+        call hecmw_abort( hecmw_comm_get_comm() )
+      endif
+      call read_eigen_values(ilogin, startmode, endmode, eigenvalue, freqData%eigOmega)
+      !call read_eigen_vector(ilogin, startmode, endmode, ndof, numnode, freqData%eigVector)
+      close(ilogin)
 
-    call read_eigen_vector_res(hecMESH, startmode, endmode, ndof, numnode, freqData%eigVector)
+      call read_eigen_vector_res(hecMESH, startmode, endmode, ndof, numnode, freqData%eigVector)
+    end if
 
     call setupModalDamping(fstrFREQ, startmode, endmode, freqData)
 
@@ -162,6 +178,15 @@ contains
     if( myrank == 0 ) write(*,*) "scale eigenvector"
     call scaleEigenVector(hecMESH, fstrEIG, ndof*numnode, nummode, freqData%eigVector)
 
+    if( fstrFREQ%bias > 0.0D0 ) then
+      call setupBiasedPoints(fstrEIG%is_free, freqData, f_start, f_end, fstrFREQ%bias, numfreq, points)
+    else
+      allocate(points(numfreq))
+      do im=1, numfreq
+        points(im) = (f_end-f_start)/dble(numfreq)*dble(im) + f_start
+      end do
+    end if
+
     if( myrank == 0 ) then
       write(*,   *) "start frequency:", f_start
       write(ilog,*) "start frequency:", f_start
@@ -174,7 +199,7 @@ contains
     end if
 
     do im=1, numfreq
-      freq = (f_end-f_start)/dble(numfreq)*dble(im) + f_start
+      freq  = points(im)
       omega = 2.0D0 * 3.14159265358979D0 * freq
 
       !load of the relative response: !FLOAD plus the load of !FACCELERATION, which depends on omega
@@ -303,7 +328,117 @@ contains
     deallocate(usIm)
     deallocate(totloadRe)
     deallocate(totloadIm)
+    deallocate(points)
 
+  end subroutine
+
+  !
+  ! All the modes of the eigen analysis of the same run are superposed, so all of them must have converged
+  ! and be in the range f_min to f_max.
+  !
+  subroutine checkSolvedModes(fstrEIG, fstrFREQ)
+    !---- args
+    type(fstr_eigen), intent(in)        :: fstrEIG
+    type(fstr_freqanalysis), intent(in) :: fstrFREQ
+    !---- vals
+    real(kind=kreal), parameter  :: pi  = 3.14159265358979D0
+    real(kind=kreal), parameter  :: tol = 1.0D-6 !relative difference of a mode taken as at the bound
+    real(kind=kreal)             :: freq
+    integer(kind=kint)           :: imode, exit_code
+    character(len=HECMW_MSG_LEN) :: msg
+    !---- body
+
+    msg = ""
+    if( fstrEIG%nconv < fstrEIG%nget ) then
+      write(msg,'(a,i0,a,i0,a)') "only the lowest ", fstrEIG%nconv, " of the ", fstrEIG%nget, &
+        " modes converged in the eigen analysis"
+      exit_code = HECMW_EXIT_NOCONV
+    else
+      do imode=1, fstrEIG%nget
+        freq = sqrt(max(fstrEIG%eigval(imode), 0.0D0))/(2.0D0*pi)
+        if( freq >= fstrFREQ%f_min*(1.0D0-tol) .and. freq*(1.0D0-tol) <= fstrFREQ%f_max ) cycle
+        write(msg,'(a,i0,a,1pe12.5,a)') "the mode ", imode, " of", freq, &
+          " Hz is outside the range of *FREQUENCY, and leaving out a mode is not supported yet"
+        exit_code = HECMW_EXIT_INPUT
+        exit
+      end do
+    end if
+    if( msg == "" ) return
+    if( myrank == 0 ) then
+      write(*,   *) "Error: the frequency response is not computed, since "//trim(msg)
+      write(ilog,*) "Error: the frequency response is not computed, since "//trim(msg)
+    end if
+    call fstr_abort( exit_code )
+  end subroutine
+
+  !
+  ! Sampling points that include f_start, f_end and the natural frequencies between them.
+  ! Each interval of them has numfreq points with both ends, concentrated about the ends by bias
+  ! (1: equally spaced). numfreq is replaced by the number of all the points.
+  !
+  subroutine setupBiasedPoints(is_free, freqData, f_start, f_end, bias, numfreq, points)
+    !---- args
+    logical, intent(in)                        :: is_free !.true. if the model has rigid body modes
+    type(fstr_freqanalysis_data), intent(in)   :: freqData
+    real(kind=kreal), intent(in)               :: f_start
+    real(kind=kreal), intent(in)               :: f_end
+    real(kind=kreal), intent(in)               :: bias
+    integer(kind=kint), intent(inout)          :: numfreq
+    real(kind=kreal), allocatable, intent(out) :: points(:)
+    !---- vals
+    real(kind=kreal), parameter  :: pi  = 3.14159265358979D0
+    real(kind=kreal), parameter  :: tol = 1.0D-6 !relative difference of the frequencies taken as the same
+    real(kind=kreal)             :: ends(freqData%numMode+2), omega, c, x
+    integer(kind=kint)           :: n, nend, imode, i, j
+    character(len=HECMW_MSG_LEN) :: msg
+    !---- body
+
+    !ends of the intervals. repeated natural frequencies are taken once
+    nend    = 1
+    ends(1) = f_start
+    do imode=1, freqData%numMode
+      x = freqData%eigOmega(imode)/(2.0D0*pi)
+      if( x <= ends(nend)*(1.0D0+tol) .or. x >= f_end*(1.0D0-tol) ) cycle
+      nend = nend + 1
+      ends(nend) = x
+    end do
+    if( f_end > ends(nend)*(1.0D0+tol) ) then
+      nend = nend + 1
+      ends(nend) = f_end
+    end if
+
+    n = numfreq
+    numfreq = (nend-1)*(n-1) + 1
+    allocate(points(numfreq))
+    points(1) = ends(1)
+    do i=1, nend-1
+      do j=1, n-1
+        x = 2.0D0*dble(j)/dble(n-1) - 1.0D0
+        points((i-1)*(n-1)+j+1) = 0.5D0*(ends(i)+ends(i+1)) &
+          + 0.5D0*(ends(i+1)-ends(i))*sign(abs(x)**(1.0D0/bias), x)
+      end do
+      points(i*(n-1)+1) = ends(i+1)
+    end do
+
+    !the response is infinite at the natural frequency of a mode without damping, and at 0 Hz of the rigid body modes
+    msg = ""
+    if( is_free .and. f_start <= 0.0D0 ) &
+      msg = "Error: the response at 0 Hz is infinite, since the model is not fixed. Start the frequency range above 0"
+    do imode=1, freqData%numMode
+      if( msg /= "" ) exit
+      omega = freqData%eigOmega(imode)
+      c = freqData%rayAlpha + freqData%rayBeta*omega**2 + 2.0D0*freqData%dampRatio(imode)*omega
+      if( c > 0.0D0 .or. .not. any(abs(2.0D0*pi*points(:) - omega) <= tol*omega) ) cycle
+      write(msg,'(a,1pe12.5,a)') "Error: the response at the natural frequency", omega/(2.0D0*pi), &
+        " Hz is infinite, since the mode has no damping"
+    end do
+    if( msg /= "" ) then
+      if( myrank == 0 ) then
+        write(*,   *) trim(msg)
+        write(ilog,*) trim(msg)
+      end if
+      call fstr_abort( HECMW_EXIT_MODEL )
+    end if
   end subroutine
 
   subroutine read_eigen_values(logfile, startmode, endmode, eigenvalue, anglfreq)

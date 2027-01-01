@@ -1,0 +1,137 @@
+**
+** Steady heat conduction read from this inp file alone, of independent bars of the length L = 1 and the section 1 x 1
+** in x. Each bar is fixed at the temperature 0 at x=0 and has one kind of condition at x=1. The conductivity is k = 2.
+**   BA (y=0)   two materials, 100 at x=1. One has *ELASTIC too, the other neither *DENSITY nor *SPECIFIC HEAT
+**   BB (y=2)   *CFLUX of the degrees of freedom 11 and 0, 200 in total
+**   BC (y=4)   *DFLUX 80 on the face S2 and 120 on a surface, which are added
+**   BD (y=6)   *DFLUX, BF of Q = 400
+** The temperature 3 given to the bar BB first is replaced by 0, and the displacements are skipped.
+**
+** The reference results agree with the solutions by hand at all the nodes:
+**   BA       100 (1/4) / (1/4 + 1/2) = 33.3333 at x=1/2, with k = 2 and 1 in the two halves
+**   BB, BC   T = q x / k of the flux q = 200, which is 50 at x=1/2 and 100 at x=1
+**   BD       T = Q (L x - x^2 / 2) / k, which is 75 at x=1/2 and 100 at x=1
+** All the bars reach 100, since a difference is compared relative to the largest temperature of the model.
+**
+*NODE, NSET=NALL
+1, 0, 0.0, 0.0
+2, 0, 1.0, 0.0
+3, 0, 1.0, 1.0
+4, 0, 0.0, 1.0
+5, 0.5, 0.0, 0.0
+6, 0.5, 1.0, 0.0
+7, 0.5, 1.0, 1.0
+8, 0.5, 0.0, 1.0
+9, 1, 0.0, 0.0
+10, 1, 1.0, 0.0
+11, 1, 1.0, 1.0
+12, 1, 0.0, 1.0
+101, 0, 2.0, 0.0
+102, 0, 3.0, 0.0
+103, 0, 3.0, 1.0
+104, 0, 2.0, 1.0
+105, 0.5, 2.0, 0.0
+106, 0.5, 3.0, 0.0
+107, 0.5, 3.0, 1.0
+108, 0.5, 2.0, 1.0
+109, 1, 2.0, 0.0
+110, 1, 3.0, 0.0
+111, 1, 3.0, 1.0
+112, 1, 2.0, 1.0
+201, 0, 4.0, 0.0
+202, 0, 5.0, 0.0
+203, 0, 5.0, 1.0
+204, 0, 4.0, 1.0
+205, 0.5, 4.0, 0.0
+206, 0.5, 5.0, 0.0
+207, 0.5, 5.0, 1.0
+208, 0.5, 4.0, 1.0
+209, 1, 4.0, 0.0
+210, 1, 5.0, 0.0
+211, 1, 5.0, 1.0
+212, 1, 4.0, 1.0
+301, 0, 6.0, 0.0
+302, 0, 7.0, 0.0
+303, 0, 7.0, 1.0
+304, 0, 6.0, 1.0
+305, 0.5, 6.0, 0.0
+306, 0.5, 7.0, 0.0
+307, 0.5, 7.0, 1.0
+308, 0.5, 6.0, 1.0
+309, 1, 6.0, 0.0
+310, 1, 7.0, 0.0
+311, 1, 7.0, 1.0
+312, 1, 6.0, 1.0
+*ELEMENT, TYPE=C3D8, ELSET=BA
+1, 1, 2, 3, 4, 5, 6, 7, 8
+2, 5, 6, 7, 8, 9, 10, 11, 12
+*ELEMENT, TYPE=C3D8, ELSET=BB
+101, 101, 102, 103, 104, 105, 106, 107, 108
+102, 105, 106, 107, 108, 109, 110, 111, 112
+*ELEMENT, TYPE=C3D8, ELSET=BC
+201, 201, 202, 203, 204, 205, 206, 207, 208
+202, 205, 206, 207, 208, 209, 210, 211, 212
+*ELEMENT, TYPE=C3D8, ELSET=BD
+301, 301, 302, 303, 304, 305, 306, 307, 308
+302, 305, 306, 307, 308, 309, 310, 311, 312
+*NSET, NSET=BAL
+1, 2, 3, 4
+*NSET, NSET=BAR
+9, 10, 11, 12
+*NSET, NSET=BBL
+101, 102, 103, 104
+*NSET, NSET=BBR
+109, 110, 111, 112
+*NSET, NSET=BCL
+201, 202, 203, 204
+*NSET, NSET=BCR
+209, 210, 211, 212
+*NSET, NSET=BDL
+301, 302, 303, 304
+*NSET, NSET=BDR
+309, 310, 311, 312
+*ELSET, ELSET=ALL3D
+BB, BC, BD
+*SURFACE, NAME=SC
+202, S2
+*MATERIAL, NAME=M1
+*ELASTIC
+210000., 0.3
+*DENSITY
+7.8E-9
+*CONDUCTIVITY, TYPE=ISO
+2.
+*SPECIFIC HEAT
+4.6E8
+*MATERIAL, NAME=M2
+*CONDUCTIVITY
+1.
+*MATERIAL, NAME=M3
+*CONDUCTIVITY
+2.
+*ELSET, ELSET=BA1
+1
+*ELSET, ELSET=BA2
+2
+*SOLID SECTION, ELSET=BA1, MATERIAL=M1
+*SOLID SECTION, ELSET=BA2, MATERIAL=M2
+*SOLID SECTION, ELSET=ALL3D, MATERIAL=M3
+*STEP
+*HEAT TRANSFER, STEADY STATE
+*BOUNDARY
+BBL, 11, 11, 3.
+*BOUNDARY
+BAL, 11, 11, 0.
+BBL, 11, 11, 0.
+BCL, 11, 11, 0.
+BDL, 11, 11, 0.
+BAR, 11, 11, 100.
+BAL, 1, 3
+*CFLUX
+BBR, 11, 40.
+BBR, 0, 10.
+*DFLUX
+202, S2, 80.
+SC, S, 120.
+BD, BF, 400.
+*END STEP

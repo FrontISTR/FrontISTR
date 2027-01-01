@@ -339,10 +339,32 @@ contains
       endif
     endif
 
+    if( fstrFREQ%solves_modes ) call fstr_frequency_modes
     call fstr_solve_dynamic( hecMESH, hecMAT, fstrSOLID, fstrEIG, &
       fstrDYNAMIC, fstrPARAM, fstrCPL, fstrFREQ )
 
   end subroutine fstr_dynamic_analysis
+
+  !> Eigen analysis whose modes the frequency response analysis of the same run superposes. The mode shapes are not
+  !> written, since the numbers of their files are those of the sampling points of the response.
+  subroutine fstr_frequency_modes
+    implicit none
+    integer(kind=kint) :: fg_result, fg_visual
+
+    if(myrank == 0) then
+      write(IMSG,*) ' ***   Eigenvalue analysis before the frequency response analysis  **'
+      write(*,*) ' ***   Eigenvalue analysis before the frequency response analysis  **'
+      write(*,*) 'The mode shapes are not written to the result files.'
+    endif
+    fg_result = fstrPARAM%fg_result
+    fg_visual = fstrPARAM%fg_visual
+    fstrPARAM%fg_result = kOFF
+    fstrPARAM%fg_visual = kOFF
+    call fstr_solve_EIGEN( hecMESH, hecMAT, fstrEIG, fstrSOLID, fstrRESULT, fstrPARAM )
+    fstrPARAM%fg_result = fg_result
+    fstrPARAM%fg_visual = fg_visual
+
+  end subroutine fstr_frequency_modes
 
   !=============================================================================!
   !> Master subroutine of static -> eigen analysis                              !

@@ -15,6 +15,7 @@ module m_fstr_setup_inp
     : hecmw_expand_integer_array &
     , hecmw_expand_real_array &
     , hecmw_streqr &
+    , hecmw_str2index &
     , node_grp_name_to_id_ex &
     , get_grp_id
   use mMaterial, only : M_DAMPING_RM, M_DAMPING_RK
@@ -40,6 +41,17 @@ module m_fstr_setup_inp
     , fstr_setup_CONTACTALGO &
     , fstr_setup_CONTACT_PARAM &
     , fstr_get_ORIENTATION
+  use m_fstr_freq_setup, only &
+    : fstr_freq_append_fload
+  use m_fstr_heat_setup, only &
+    : fstr_heat_append_fixtemp &
+    , fstr_heat_append_cflux &
+    , fstr_heat_append_dflux &
+    , fstr_heat_append_sflux &
+    , fstr_heat_append_film &
+    , fstr_heat_append_sfilm &
+    , fstr_heat_append_radiate &
+    , fstr_heat_append_sradiate
   use m_fstr_setup_finish
   use fstr_ctrl_util_f
   use fstr_ctrl_material, only : fstr_ctrl_get_MATERIAL, fstr_ctrl_set_ELASTICITY, fstr_ctrl_set_EXPANSION_COEFF, &
@@ -51,6 +63,8 @@ module m_fstr_setup_inp
 
   !> pressure-overclosure of the *SURFACE BEHAVIOR of a *SURFACE INTERACTION, kpoNONE without the card
   integer(kind=kint), parameter :: kpoNONE = 0, kpoHARD = 1, kpoLINEAR = 2, kpoTIED = 3
+  !> the labels NEG and POS of a side of a shell in the conditions of a heat analysis, above the numbers of the faces
+  integer(kind=kint), parameter :: kfaceNEG = 7, kfacePOS = 8
 
 contains
 
@@ -108,6 +122,7 @@ contains
 
     P%STATE%step = 0
     P%STATE%in_step = .false.
+    call fstr_setup_inp_find_analysis( ctrl, T, P )
     call fstr_setup_inp_read_cards( ctrl, T, 1, total, P )
     ! *HYPERELASTIC is solved only in a geometrically nonlinear analysis, with or without NLGEOM
     is_hyperelastic = P%PARAM%solution_type == kstSTATIC .and. P%STATE%hyperelastic
@@ -132,11 +147,13 @@ contains
     ! ----- the other counts stay 0: the materials are those of the mesh,
     ! and the other cards are not stored in the arrays that fstr_setup_prepare allocates.
     ! The steps are those of a static or a dynamic analysis. An eigen analysis takes the default step, as without *STEP.
-    if( P%PARAM%solution_type == kstSTATIC .or. P%PARAM%solution_type == kstDYNAMIC ) &
+    ! So does a frequency response analysis.
+    if( P%PARAM%solution_type == kstSTATIC .or. ( P%PARAM%solution_type == kstDYNAMIC .and. P%DYN%idx_resp == 1 ) ) &
       counts%steps = fstr_card_total( T, total, 'STEP' )
     counts%autoinc_params = fstr_card_total( T, total, 'AUTOINC_PARAM' )
     counts%converg_params = fstr_card_total( T, total, 'CONVERG_PARAM' )
-    if( P%PARAM%solution_type == kstDYNAMIC ) counts%initial_conditions = P%STATE%initial_velocities
+    if( P%PARAM%solution_type == kstDYNAMIC .and. P%DYN%idx_resp == 1 ) &
+      counts%initial_conditions = P%STATE%initial_velocities
     counts%contact_params = fstr_card_total( T, total, 'CONTACT_PARAM' )
     counts%interaction_properties = fstr_card_total( T, total, 'SURFACE INTERACTION' )
     P%STATE%n_contact_pair = fstr_card_total( T, total, 'CONTACT PAIR' )
@@ -149,6 +166,8 @@ contains
     ! A dynamic analysis stops at any temperatures given, with or without a thermal expansion (dynamic_mat_ass_load)
     if( P%PARAM%solution_type == kstDYNAMIC .and. P%SOLID%TEMP_ngrp_tot > 0 ) &
       call fstr_setup_util_err_stop( '### Error: *TEMPERATURE : the temperatures are not supported yet with *DYNAMIC' )
+    if( P%PARAM%solution_type == kstHEAT ) call fstr_setup_inp_heat( P, fstr_card_total( T, total, 'STEP' ) )
+    if( P%DYN%idx_resp == 2 ) call fstr_setup_inp_freq_response( P )
     call fstr_setup_inp_groups( P, counts%steps )
     call fstr_setup_prepare( P, counts )
     call fstr_setup_inp_formulation( P )
@@ -250,11 +269,22 @@ contains
     call fstr_card_add( T, 'FREQUENCY', first=fstr_setup_inp_FREQUENCY, seq='analysis' )
     call fstr_card_add( T, 'DYNAMIC',  first=fstr_setup_inp_DYNAMIC, second=fstr_setup_inp_DYNAMIC_store, seq='analysis' )
     call fstr_card_add( T, 'VISCO',    first=fstr_setup_inp_VISCO, second=fstr_setup_inp_VISCO_store, seq='analysis' )
+    call fstr_card_add( T, 'STEADY STATE DYNAMICS', first=fstr_setup_inp_STEADY_STATE, seq='analysis' )
+    call fstr_card_add( T, 'MODAL DAMPING', first=fstr_setup_inp_MODAL_DAMPING )
+    call fstr_card_add( T, 'HEAT TRANSFER', first=fstr_setup_inp_HEAT_TRANSFER, seq='analysis' )
     call fstr_card_add( T, 'BOUNDARY', first=fstr_setup_inp_BOUNDARY )
     call fstr_card_add( T, 'CLOAD',    first=fstr_setup_inp_CLOAD )
     call fstr_card_add( T, 'DLOAD',    first=fstr_setup_inp_DLOAD )
     call fstr_card_add( T, 'DSLOAD',   first=fstr_setup_inp_DSLOAD )
     call fstr_card_add( T, 'TEMPERATURE', first=fstr_setup_inp_TEMPERATURE )
+    call fstr_card_add( T, 'CFLUX',    first=fstr_setup_inp_CFLUX )
+    call fstr_card_add( T, 'DFLUX',    first=fstr_setup_inp_DFLUX )
+    call fstr_card_add( T, 'DSFLUX',   first=fstr_setup_inp_DFLUX )
+    call fstr_card_add( T, 'FILM',     first=fstr_setup_inp_FILM )
+    call fstr_card_add( T, 'SFILM',    first=fstr_setup_inp_FILM )
+    call fstr_card_add( T, 'RADIATE',  first=fstr_setup_inp_RADIATE )
+    call fstr_card_add( T, 'SRADIATE', first=fstr_setup_inp_RADIATE )
+    call fstr_card_add( T, 'PHYSICAL CONSTANTS', first=fstr_setup_inp_PHYSICAL_CONSTANTS )
     call fstr_card_add( T, 'INITIAL CONDITIONS', first=fstr_setup_inp_INITIAL_CONDITIONS, &
       second=fstr_setup_inp_INITIAL_VELOCITY )
     ! The orientations are read first, since *SOLID SECTION may refer to one given after it
@@ -302,7 +332,7 @@ contains
     ! Read by hecmw1, and the orientation of *SOLID SECTION here
     call fstr_card_add( T, 'HEADING' )
     call fstr_card_add( T, 'NODE' )
-    call fstr_card_add( T, 'ELEMENT' )
+    call fstr_card_add( T, 'ELEMENT',  first=fstr_setup_inp_ELEMENT )
     call fstr_card_add( T, 'NSET' )
     call fstr_card_add( T, 'ELSET' )
     call fstr_card_add( T, 'SURFACE' )
@@ -353,11 +383,67 @@ contains
     call fstr_card_add( T, 'RESTART',            first=fstr_setup_inp_RESTART )
   end subroutine fstr_setup_inp_cards
 
+  !> Finds a heat analysis and a frequency response analysis before the cards are read, since a condition and the cards
+  !> not supported with them can be given before *HEAT TRANSFER and *STEADY STATE DYNAMICS
+  subroutine fstr_setup_inp_find_analysis( ctrl, T, P )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_card_table), intent(in) :: T
+    type(fstr_param_pack) :: P
+
+    integer(kind=kint) :: rcode, k
+    character(len=HECMW_NAME_LEN) :: header_name
+
+    do
+      rcode = fstr_ctrl_get_c_h_name_inp( ctrl, header_name, HECMW_NAME_LEN )
+      k = fstr_setup_inp_card_find( T, header_name(2:), P%STATE%version )
+      if( k > 0 ) then
+        if( T%card(k)%name == 'HEAT TRANSFER' ) P%PARAM%solution_type = kstHEAT
+        if( T%card(k)%name == 'STEADY STATE DYNAMICS' ) P%STATE%freq_response = .true.
+      endif
+      if( fstr_ctrl_seek_next_header( ctrl ) == 0 ) exit
+    enddo
+    rcode = fstr_ctrl_rewind( ctrl )
+  end subroutine fstr_setup_inp_find_analysis
+
+  !> Stops at a card that is not for the analysis type of the file: those of the structures in a heat analysis, the
+  !> conditions of a heat analysis in the others, and those not supported in a frequency response analysis, where the
+  !> loads before the step of *STEADY STATE DYNAMICS are skipped with a warning
+  subroutine fstr_setup_inp_check_analysis( ctrl, P, header_name )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+    character(len=*), intent(in) :: header_name
+
+    if( P%STATE%freq_response ) then
+      select case( header_name )
+      case( '*STATIC', '*VISCO', '*DYNAMIC', '*HEAT TRANSFER', '*TEMPERATURE', '*TIE', '*CONTACT PAIR', '*SPRING', '*DASHPOT' )
+        call fstr_setup_inp_err_stop( ctrl, 'not supported yet in a file with *STEADY STATE DYNAMICS' )
+      case( '*BOUNDARY', '*DLOAD', '*DSLOAD' )
+        if( P%STATE%step > 1 ) &
+          call fstr_setup_inp_err_stop( ctrl, 'not supported yet in the step of *STEADY STATE DYNAMICS. Only *CLOAD is' )
+      end select
+      if( P%STATE%step < 2 .and. ( header_name == '*CLOAD' .or. header_name == '*DLOAD' .or. header_name == '*DSLOAD' ) ) &
+        call fstr_setup_inp_warn( ctrl, P, &
+        'the load is skipped. Only *CLOAD in the step of *STEADY STATE DYNAMICS is used in the response' )
+    endif
+    select case( header_name )
+    case( '*STATIC', '*VISCO', '*FREQUENCY', '*DYNAMIC', '*CLOAD', '*DLOAD', '*DSLOAD', '*TEMPERATURE', '*EQUATION', &
+        '*TIE', '*CONTACT PAIR', '*SPRING', '*DASHPOT' )
+      ! *EQUATION stops until FrontISTR is corrected, not to give a wrong result: an equation of a dof other than 1 has
+      ! no effect in its heat analysis, with no message
+      if( P%PARAM%solution_type == kstHEAT ) &
+        call fstr_setup_inp_err_stop( ctrl, 'not supported yet in a file with *HEAT TRANSFER' )
+    case( '*CFLUX', '*DFLUX', '*DSFLUX', '*FILM', '*SFILM', '*RADIATE', '*SRADIATE' )
+      if( P%PARAM%solution_type /= kstHEAT ) call fstr_setup_inp_err_stop( ctrl, 'needs *HEAT TRANSFER' )
+    end select
+  end subroutine fstr_setup_inp_check_analysis
+
   !> Reads the cards of the inp file in order, and calls the reader of each card in the table T for the reading ipass
   !> (1 or 2), as fstr_setup_read_cards does for a cnt file. The first reading stops at a card not in T, since the cards
   !> of the inp format that are not read yet would change the analysis. A parameter of a card of the analysis data that
   !> its reader does not read is skipped with a warning, and stops on the cards whose parameters give the potential,
-  !> the axes, or the kind of the springs and the dashpots.
+  !> the axes, or the kind of the springs and the dashpots, and on those of the heat and the frequency response analysis.
   subroutine fstr_setup_inp_read_cards( ctrl, T, ipass, total, P )
     implicit none
     integer(kind=kint) :: ctrl
@@ -380,19 +466,26 @@ contains
       if( ipass == 1 ) then
         if( header_name == '*STEP' ) P%STATE%in_step = .true.
         if( header_name == '*END STEP' ) P%STATE%in_step = .false.
+        call fstr_setup_inp_check_analysis( ctrl, P, header_name )
         select case( trim(header_name) )
         case( '*STEP', '*END STEP', '*STATIC', '*FREQUENCY', '*DYNAMIC', '*BOUNDARY', '*CLOAD', '*DLOAD', '*DSLOAD', &
             '*TEMPERATURE', '*INITIAL CONDITIONS', '*ELASTIC', '*EXPANSION', '*DAMPING', '*CONTACT PAIR', '*TIE', &
             '*SURFACE INTERACTION', '*SURFACE BEHAVIOR', '*FRICTION', '*HYPERELASTIC', '*PLASTIC', &
-            '*CYCLIC HARDENING', '*CREEP', '*VISCO', '*ORIENTATION', '*SPRING', '*DASHPOT' )
+            '*CYCLIC HARDENING', '*CREEP', '*VISCO', '*ORIENTATION', '*SPRING', '*DASHPOT', '*HEAT TRANSFER', &
+            '*CFLUX', '*DFLUX', '*DSFLUX', '*FILM', '*SFILM', '*RADIATE', '*SRADIATE', '*PHYSICAL CONSTANTS', &
+            '*STEADY STATE DYNAMICS', '*MODAL DAMPING' )
           call fstr_setup_inp_param_names( ctrl, names, n )
           do j = 1, n
             param = names(j)
             supported = .false.
             select case( trim(header_name) )
             case( '*STEP' )
-              supported = param == 'NLGEOM' .or. param == 'INC' .or. param == 'AUTOINCPARAM' &
-                .or. param == 'CONVERGPARAM'
+              supported = param == 'NLGEOM' .or. param == 'INC'
+              if( P%PARAM%solution_type == kstHEAT ) then
+                supported = supported .or. param == 'AMPLITUDE'
+              else if( .not. P%STATE%freq_response ) then
+                supported = supported .or. param == 'AUTOINCPARAM' .or. param == 'CONVERGPARAM'
+              endif
             case( '*STATIC' )
               supported = param == 'DIRECT'
             case( '*FREQUENCY' )
@@ -401,8 +494,16 @@ contains
               supported = param == 'DIRECT' .or. param == 'EXPLICIT' .or. param == 'ALPHA' .or. param == 'SOLVER'
             case( '*BOUNDARY' )
               supported = param == 'AMPLITUDE' .or. param == 'OP' .or. param == 'FIXED' .or. param == 'TYPE'
+              ! the values of USER and SUBMODEL are not in the data lines
+              if( param == 'USER' .or. param == 'SUBMODEL' .or. &
+                ( .not. supported .and. P%PARAM%solution_type == kstHEAT ) ) &
+                call fstr_setup_inp_err_stop( ctrl, trim(param)//' is not supported yet' )
             case( '*CLOAD', '*DLOAD' )
               supported = param == 'AMPLITUDE' .or. param == 'OP'
+              if( header_name == '*CLOAD' .and. P%STATE%freq_response .and. P%STATE%step > 1 ) then
+                supported = supported .or. param == 'LOAD CASE'
+                if( .not. supported ) call fstr_setup_inp_err_stop( ctrl, trim(param)//' is not supported yet' )
+              endif
             case( '*DSLOAD' )
               supported = param == 'AMPLITUDE' .or. param == 'OP'
             case( '*TEMPERATURE' )
@@ -443,6 +544,25 @@ contains
             case( '*SPRING', '*DASHPOT' )
               supported = param == 'ELSET' .or. param == 'ORIENTATION'
               if( .not. supported ) call fstr_setup_inp_err_stop( ctrl, trim(param)//' is not supported yet' )
+            case( '*HEAT TRANSFER' )
+              supported = param == 'STEADY STATE' .or. param == 'DIRECT' .or. param == 'DELTMX' .or. param == 'SOLVER'
+              if( .not. supported .and. param /= 'TIME RESET' .and. param /= 'STORAGE' ) &
+                call fstr_setup_inp_err_stop( ctrl, trim(param)//' is not supported yet' )
+            case( '*CFLUX', '*DFLUX', '*DSFLUX', '*FILM', '*SFILM', '*RADIATE', '*SRADIATE' )
+              supported = param == 'AMPLITUDE' .or. param == 'OP' .or. &
+                ( param == 'FILM AMPLITUDE' .and. index( header_name, 'FILM' ) > 0 ) .or. &
+                ( param == 'RADIATION AMPLITUDE' .and. index( header_name, 'RADIATE' ) > 0 )
+              if( .not. supported ) call fstr_setup_inp_err_stop( ctrl, trim(param)//' is not supported yet' )
+            case( '*STEADY STATE DYNAMICS' )
+              supported = param == 'HARMONIC' .or. param == 'INTERVAL' .or. param == 'FREQUENCY SCALE' .or. param == 'SOLVER'
+              if( .not. supported ) call fstr_setup_inp_err_stop( ctrl, trim(param)//' is not supported yet' )
+            case( '*MODAL DAMPING' )
+              supported = param == 'MODAL' .or. param == 'RAYLEIGH'
+              if( .not. supported ) call fstr_setup_inp_err_stop( ctrl, trim(param)//' is not supported yet' )
+            case( '*PHYSICAL CONSTANTS' )
+              supported = param == 'ABSOLUTE ZERO' .or. param == 'STEFAN BOLTZMANN'
+              if( .not. supported .and. param /= 'NEWTON GRAVITY' ) &
+                call fstr_setup_inp_err_stop( ctrl, trim(param)//' is not supported yet' )
             end select
             ! FrontISTR cannot shift the time of an amplitude, and does not read the conditions of another file
             if( ( param == 'TIME DELAY' .or. param == 'INPUT' ) .and. ( header_name == '*BOUNDARY' &
@@ -548,12 +668,28 @@ contains
           c = iachar( param(i:i) )
           if( c >= iachar('a') .and. c <= iachar('z') ) param(i:i) = achar( c - iachar('a') + iachar('A') )
         enddo
+        call fstr_setup_inp_param_spaces( param )
         n = n + 1
         names(n) = param
       endif
       comma = next_comma
     enddo
   end subroutine fstr_setup_inp_param_names
+
+  !> Adds the spaces that the name of a parameter may lack, as the name of a card may (fstr_setup_inp_is_card)
+  subroutine fstr_setup_inp_param_spaces( name )
+    implicit none
+    character(len=*), intent(inout) :: name
+
+    character(len=19), parameter :: spaced(12) = [ character(len=19) :: 'STEADY STATE', 'MODAL DYNAMIC', 'TIME RESET', &
+      'TOTAL TIME AT START', 'FILM AMPLITUDE', 'RADIATION AMPLITUDE', 'ABSOLUTE ZERO', 'STEFAN BOLTZMANN', &
+      'NEWTON GRAVITY', 'MASS FLOW', 'FREQUENCY SCALE', 'LOAD CASE' ]
+    integer(kind=kint) :: i
+
+    do i = 1, size(spaced)
+      if( fstr_setup_inp_is_card( name, spaced(i) ) ) name = spaced(i)
+    enddo
+  end subroutine fstr_setup_inp_param_spaces
 
   !> Stops with msg about the card at the current header of ctrl and its line in the inp file
   subroutine fstr_setup_inp_err_stop( ctrl, msg )
@@ -624,7 +760,8 @@ contains
   !> are read, unless *HYPERELASTIC of a section makes all the steps so (fstr_setup_inp).
   !> AMPLITUDE= of a condition stops with more than one step, since FrontISTR takes the amplitude again in each step
   !> a condition is active, while the inp format keeps the value at the end of the step in the later steps.
-  !> *FREQUENCY stops with more than one step, since an eigen analysis takes the default step. So does *TEMPERATURE,
+  !> *FREQUENCY stops with more than one step, since an eigen analysis takes the default step, except before
+  !> *STEADY STATE DYNAMICS, whose frequency response analysis takes it too. So does *TEMPERATURE,
   !> since the temperatures are not read in the later steps yet, and *DYNAMIC, since *BOUNDARY is not carried over
   !> the steps of a dynamic analysis yet.
   subroutine fstr_setup_inp_STEP( ctrl, P )
@@ -636,6 +773,10 @@ contains
 
     call fstr_setup_inp_replace( P )  ! at the end of the previous step
     P%STATE%step = P%STATE%slot%first
+    if( P%PARAM%solution_type == kstHEAT ) then
+      call fstr_setup_inp_STEP_heat( ctrl, P )
+      return
+    endif
     if( P%STATE%step > 1 ) then
       if( P%SOLID%BOUNDARY_ngrp_tot > 0 ) then
         if( any( P%SOLID%BOUNDARY_ngrp_amp(1:P%SOLID%BOUNDARY_ngrp_tot) > 0 ) ) &
@@ -649,7 +790,10 @@ contains
         if( any( P%SOLID%DLOAD_ngrp_amp(1:P%SOLID%DLOAD_ngrp_tot) > 0 ) ) &
           call fstr_setup_inp_steps_err_stop( ctrl, 'AMPLITUDE= of a condition' )
       endif
-      if( P%PARAM%solution_type == kstEIGEN ) call fstr_setup_inp_steps_err_stop( ctrl, '*FREQUENCY' )
+      if( P%STATE%freq_response .and. P%STATE%step > 2 ) call fstr_setup_inp_err_stop( ctrl, &
+        'a third step is not supported yet in a file with *STEADY STATE DYNAMICS' )
+      if( P%PARAM%solution_type == kstEIGEN .and. .not. P%STATE%freq_response ) &
+        call fstr_setup_inp_steps_err_stop( ctrl, '*FREQUENCY' )
       if( P%PARAM%solution_type == kstDYNAMIC ) call fstr_setup_inp_steps_err_stop( ctrl, '*DYNAMIC' )
       if( P%SOLID%TEMP_ngrp_tot > 0 ) call fstr_setup_inp_steps_err_stop( ctrl, '*TEMPERATURE' )
     endif
@@ -839,7 +983,7 @@ contains
     storage = 2
     rcode = fstr_ctrl_get_param_ex( ctrl, 'STORAGE ', 'YES,NO ', 0, 'P', storage )
     if( rcode /= 0 ) call fstr_ctrl_err_stop
-    if( storage == 1 ) call fstr_setup_inp_warn( ctrl, P, &
+    if( storage == 1 .and. .not. P%STATE%freq_response ) call fstr_setup_inp_warn( ctrl, P, &
       'STORAGE=YES is skipped. The eigenmodes are written to the result file of FrontISTR' )
 
     fmin = 0.0d0
@@ -847,11 +991,172 @@ contains
     rcode = fstr_ctrl_get_data_ex( ctrl, 1, 'Irr ', P%EIGEN%nget, fmin, fmax )
     if( rcode /= 0 ) call fstr_ctrl_err_stop
     if( P%EIGEN%nget < 1 ) call fstr_setup_inp_err_stop( ctrl, 'the number of eigenfrequencies must be positive' )
-    if( fmin > 0.0d0 .or. fmax >= 0.0d0 ) call fstr_setup_inp_warn( ctrl, P, &
-      'the frequency range is skipped. All the eigenmodes computed are written to the result file' )
+    if( P%STATE%freq_response ) then
+      P%FREQ%f_min = fmin
+      if( fmax >= 0.0d0 ) P%FREQ%f_max = fmax
+    else if( fmin > 0.0d0 .or. fmax >= 0.0d0 ) then
+      call fstr_setup_inp_warn( ctrl, P, 'the frequency range is skipped. All the eigenmodes computed are used' )
+    endif
 
     P%PARAM%solution_type = kstEIGEN
   end subroutine fstr_setup_inp_FREQUENCY
+
+  !-----------------------------------------------------------------------------!
+  !> Read in *STEADY STATE DYNAMICS                                             !
+  !-----------------------------------------------------------------------------!
+  !> The frequency response analysis by the superposition of all the modes of *FREQUENCY of the first step, which is
+  !> solved in the same run. It stops if a mode is outside the range of *FREQUENCY. The data line is the lower and the
+  !> upper bound of the frequency range, and the number of the points and the bias in each interval of the bounds and the
+  !> natural frequencies between them (20 and 3 by default).
+  subroutine fstr_setup_inp_STEADY_STATE( ctrl, P )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+
+    integer(kind=kint) :: rcode, harmonic, dummy
+    real(kind=kreal) :: fscale
+    character(len=HECMW_NAME_LEN) :: solver, s
+    logical :: given
+
+    if( P%STATE%slot%first > max( P%STATE%step, 1 ) ) &
+      call fstr_setup_inp_err_stop( ctrl, 'only one analysis card is allowed in a step' )
+    if( P%PARAM%solution_type /= kstEIGEN .or. P%STATE%step /= 2 ) &
+      call fstr_setup_inp_err_stop( ctrl, 'is not supported yet except in the second step after *FREQUENCY of the first' )
+    harmonic = 1
+    rcode = fstr_ctrl_get_param_ex( ctrl, 'HARMONIC ', 'YES,NO ', 0, 'P', harmonic )
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
+    if( harmonic == 2 ) call fstr_setup_inp_err_stop( ctrl, 'HARMONIC=NO is not supported yet' )
+    ! the only values of them for which the points are as below
+    rcode = fstr_ctrl_get_param_ex( ctrl, 'INTERVAL ', 'EIGENFREQUENCY ', 0, 'P', dummy )
+    if( rcode /= 0 ) call fstr_setup_inp_err_stop( ctrl, 'INTERVAL other than EIGENFREQUENCY is not supported yet' )
+    call fstr_setup_inp_get_param( ctrl, 'FREQUENCY SCALE', s, given )
+    if( given .and. s /= 'LINEAR' ) &
+      call fstr_setup_inp_err_stop( ctrl, 'FREQUENCY SCALE other than LINEAR is not supported yet' )
+    if( .not. given ) call fstr_setup_inp_warn( ctrl, P, 'FREQUENCY SCALE is not given, so the frequency points are '// &
+      'placed on the linear scale. LOGARITHMIC is not supported yet' )
+    solver = ' '
+    rcode = fstr_ctrl_get_param_ex( ctrl, 'SOLVER ', '# ', 0, 'S', solver )
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
+    if( solver /= ' ' ) call fstr_setup_inp_warn( ctrl, P, 'SOLVER='//trim(solver)// &
+      ' is skipped. The linear solver is given by *SOLVER, DIRECTmf by default' )
+
+    if( fstr_ctrl_get_data_line_n( ctrl ) /= 1 ) &
+      call fstr_setup_inp_err_stop( ctrl, 'one data line is needed. More than one frequency range is not supported yet' )
+    P%DYN%n_step = 20
+    P%FREQ%bias = 3.0d0
+    fscale = 1.0d0
+    rcode = fstr_ctrl_get_data_ex( ctrl, 1, 'RRirr ', P%DYN%t_start, P%DYN%t_end, P%DYN%n_step, P%FREQ%bias, fscale )
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
+    if( P%DYN%t_start < 0.0d0 .or. P%DYN%t_end < P%DYN%t_start .or. P%DYN%t_end <= 0.0d0 ) &
+      call fstr_setup_inp_err_stop( ctrl, 'the frequency range must be positive, and its upper bound not less than the lower' )
+    if( abs( fscale - 1.0d0 ) > 1.0d-12 ) &
+      call fstr_setup_inp_err_stop( ctrl, 'the fifth value of the data line is not supported yet' )
+    if( P%DYN%n_step < 2 ) P%DYN%n_step = 20
+    if( P%FREQ%bias < 1.0d0 ) P%FREQ%bias = 3.0d0
+
+    P%DYN%idx_eqa = 11
+    P%DYN%idx_resp = 2
+    P%DYN%nout = 0  ! no time history
+    P%DYN%ngrp_monit = 1
+    P%DYN%iout_list(1:3) = 1
+    P%FREQ%solves_modes = .true.
+    P%PARAM%solution_type = kstDYNAMIC
+  end subroutine fstr_setup_inp_STEADY_STATE
+
+  !> Read in *MODAL DAMPING. A data line is the first and the last mode (the first one by default) and their damping
+  !> ratio, the last one given to a mode being used. That of RAYLEIGH is the first and the last mode, and the factors of
+  !> the mass and of the stiffness, used for all the modes. It stops at a range without some of the modes.
+  subroutine fstr_setup_inp_MODAL_DAMPING( ctrl, P )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+
+    integer(kind=kint) :: rcode, n, i, is_rayleigh, dummy
+    real(kind=kreal) :: modes(2)
+
+    if( P%DYN%idx_resp /= 2 ) call fstr_setup_inp_err_stop( ctrl, 'must be given after *STEADY STATE DYNAMICS' )
+    if( P%FREQ%MDAMP_tot > 0 .or. P%DYN%ray_m > 0.0d0 .or. P%DYN%ray_k > 0.0d0 ) &
+      call fstr_setup_inp_err_stop( ctrl, 'a second one in a step is not supported yet' )
+    rcode = fstr_ctrl_get_param_ex( ctrl, 'MODAL ', 'DIRECT ', 0, 'P', dummy )
+    if( rcode /= 0 ) call fstr_setup_inp_err_stop( ctrl, 'MODAL other than DIRECT is not supported yet' )
+    is_rayleigh = 0
+    rcode = fstr_ctrl_get_param_ex( ctrl, 'RAYLEIGH ', '# ', 0, 'E', is_rayleigh )
+    n = fstr_ctrl_get_data_line_n( ctrl )
+    if( n == 0 .or. ( n > 1 .and. is_rayleigh /= 0 ) ) call fstr_setup_inp_err_stop( ctrl, 'wrong number of data lines' )
+    if( is_rayleigh /= 0 ) then
+      modes(:) = 0.0d0
+      rcode = fstr_ctrl_get_data_ex( ctrl, 1, 'rrrr ', modes(1), modes(2), P%DYN%ray_m, P%DYN%ray_k )
+      if( rcode /= 0 ) call fstr_ctrl_err_stop
+      if( maxval( modes ) > 0.0d0 .and. ( modes(1) > 1.0d0 .or. maxval( modes ) < P%EIGEN%nget ) ) &
+        call fstr_setup_inp_err_stop( ctrl, 'RAYLEIGH of a part of the modes is not supported yet. '// &
+        'The first two values must be blank or the range of all the modes' )
+      if( min( P%DYN%ray_m, P%DYN%ray_k ) < 0.0d0 ) call fstr_setup_inp_err_stop( ctrl, 'the factors must not be negative' )
+      return
+    endif
+    P%FREQ%MDAMP_tot = n
+    allocate( P%FREQ%MDAMP_start(n), P%FREQ%MDAMP_end(n), P%FREQ%MDAMP_ratio(n) )
+    do i = 1, n
+      P%FREQ%MDAMP_end(i) = 0
+      rcode = fstr_ctrl_get_data_ex( ctrl, i, 'IiR ', P%FREQ%MDAMP_start(i), P%FREQ%MDAMP_end(i), P%FREQ%MDAMP_ratio(i) )
+      if( rcode /= 0 ) call fstr_ctrl_err_stop
+      if( P%FREQ%MDAMP_end(i) == 0 ) P%FREQ%MDAMP_end(i) = P%FREQ%MDAMP_start(i)
+      if( P%FREQ%MDAMP_start(i) < 1 .or. P%FREQ%MDAMP_end(i) < P%FREQ%MDAMP_start(i) .or. P%FREQ%MDAMP_ratio(i) < 0.0d0 ) &
+        call fstr_setup_inp_err_stop( ctrl, 'needs 1 <= first mode <= last mode and a damping ratio of 0 or more' )
+    enddo
+    if( any( P%FREQ%MDAMP_end(1:n) > P%EIGEN%nget ) ) call fstr_setup_inp_warn( ctrl, P, &
+      'the mode numbers above the number of the modes of *FREQUENCY are skipped' )
+  end subroutine fstr_setup_inp_MODAL_DAMPING
+
+  !> Read in *CLOAD of the step of *STEADY STATE DYNAMICS: the amplitude of the harmonic load, whose real part is given
+  !> without LOAD CASE and the imaginary part with LOAD CASE=2, as !FLOAD. The loads of the first step are not used.
+  subroutine fstr_setup_inp_CLOAD_freq( ctrl, P, n, grp_names, dofs, vals )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+    integer(kind=kint), intent(in) :: n
+    character(len=HECMW_NAME_LEN), intent(in) :: grp_names(:)
+    integer(kind=kint), intent(in) :: dofs(:)
+    real(kind=kreal), intent(in) :: vals(:)
+
+    integer(kind=kint) :: load_case
+    character(len=HECMW_NAME_LEN) :: s
+    logical :: given
+
+    load_case = kFLOADCASE_RE
+    call fstr_setup_inp_get_param( ctrl, 'LOAD CASE', s, given )
+    if( given .and. s /= '1' .and. s /= '2' ) call fstr_setup_inp_err_stop( ctrl, 'LOAD CASE must be 1 or 2' )
+    if( s == '2' ) load_case = kFLOADCASE_IM
+    if( any( dofs(:) < 1 .or. dofs(:) > 3 ) ) call fstr_setup_inp_err_stop( ctrl, 'the degree of freedom must be from 1 to 3' )
+    call fstr_setup_inp_check_names( ctrl, P, 'node_grp', grp_names )
+    call fstr_freq_append_fload( P%MESH, P%FREQ, '*CLOAD', 1, load_case, n, grp_names, dofs, vals )
+  end subroutine fstr_setup_inp_CLOAD_freq
+
+  !> Checks a frequency response analysis after all its cards are read, and sets the node whose response is displayed
+  !> to a node of the first load
+  subroutine fstr_setup_inp_freq_response( P )
+    implicit none
+    type(fstr_param_pack) :: P
+
+    integer(kind=kint) :: i
+    character(len=HECMW_MSG_LEN) :: msg
+
+    do i = 1, P%MESH%n_elem_type
+      if( hecmw_is_etype_link( P%MESH%elem_type_item(i) ) ) cycle  ! made of *EQUATION
+      select case( P%MESH%elem_type_item(i) )
+      case( 341, 342, 351, 352, 361, 362 )
+      case default
+        write( msg, '(a,i0,a)' ) '### Error: *STEADY STATE DYNAMICS : the element type ', P%MESH%elem_type_item(i), &
+          ' is not supported yet'
+        call fstr_setup_util_err_stop( trim(msg) )
+      end select
+    enddo
+    if( P%FREQ%FLOAD_ngrp_tot == 0 ) &
+      call fstr_setup_util_err_stop( '### Error: *STEADY STATE DYNAMICS : *CLOAD must be given in the step' )
+    i = P%FREQ%FLOAD_ngrp_ID(1)
+    P%DYN%nout_monit = minval( P%MESH%global_node_id( &
+      P%MESH%node_group%grp_item(P%MESH%node_group%grp_index(i-1)+1:P%MESH%node_group%grp_index(i)) ) )
+    call hecmw_allreduce_I1( P%MESH, P%DYN%nout_monit, hecmw_min )
+  end subroutine fstr_setup_inp_freq_response
 
   !-----------------------------------------------------------------------------!
   !> Read in *DYNAMIC                                                           !
@@ -981,6 +1286,626 @@ contains
   end function fstr_setup_inp_explicit_period
 
   !-----------------------------------------------------------------------------!
+  !> Read in *HEAT TRANSFER                                                     !
+  !-----------------------------------------------------------------------------!
+  !> A step of a heat analysis, stored as a data line of !HEAT. STEADY STATE is the steady one. The data line of a
+  !> transient step is the initial increment, the time period of the step, and the minimum and the maximum increments:
+  !> DIRECT fixes the increment to the initial one, and the increments are automatic without it, with DELTMX, the largest
+  !> change of the temperature in an increment. A maximum increment shorter than the period stops, since FrontISTR has
+  !> none. The time integration is the backward Euler method of the inp format, not the default of !HEAT.
+  !> FrontISTR applies the conditions from the start of the step. In a transient step this is the default of the inp format,
+  !> and a steady step has the same result.
+  subroutine fstr_setup_inp_HEAT_TRANSFER( ctrl, P )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+
+    integer(kind=kint) :: rcode, k
+    real(kind=kreal) :: dt, period, dtmin, dtmax, deltmx
+    character(len=HECMW_NAME_LEN) :: s
+    logical :: is_steady, is_direct, has_deltmx, given
+
+    if( P%STATE%step == 0 ) call fstr_setup_inp_err_stop( ctrl, 'outside *STEP is not supported' )
+    if( P%STATE%slot%first > P%STATE%step ) &
+      call fstr_setup_inp_err_stop( ctrl, 'only one analysis card is allowed in a step' )
+    if( P%STATE%slot%first < P%STATE%step ) call fstr_setup_inp_err_stop( ctrl, 'each step needs one *HEAT TRANSFER' )
+    call fstr_setup_inp_get_param( ctrl, 'SOLVER', s, given )
+    if( s == 'MATRIXSTORAGE' ) call fstr_setup_inp_err_stop( ctrl, 'SOLVER=MATRIXSTORAGE is not supported yet' )
+    if( given ) call fstr_setup_inp_warn( ctrl, P, 'SOLVER='//trim(s)// &
+      ' is skipped. The linear solver is given by *SOLVER, DIRECTmf by default' )
+    call fstr_setup_inp_get_param( ctrl, 'STEADY STATE', s, is_steady )
+    call fstr_setup_inp_get_param( ctrl, 'DIRECT', s, is_direct )
+    call fstr_setup_inp_get_param( ctrl, 'DELTMX', s, has_deltmx )
+
+    dt = 1.0d0
+    period = 1.0d0
+    dtmin = 0.0d0
+    dtmax = 1.0d+30
+    if( fstr_ctrl_get_data_line_n( ctrl ) > 0 ) then
+      rcode = fstr_ctrl_get_data_ex( ctrl, 1, 'rrrr ', dt, period, dtmin, dtmax )
+      if( rcode /= 0 ) call fstr_ctrl_err_stop
+    endif
+    if( dt <= 0.0d0 .or. period <= 0.0d0 ) &
+      call fstr_setup_inp_err_stop( ctrl, 'the time increment and the time period must be positive' )
+    deltmx = 0.0d0
+    if( is_steady ) then
+      if( P%STATE%heat_amplitude ) &
+        call fstr_setup_inp_err_stop( ctrl, 'AMPLITUDE= of a condition with STEADY STATE is not supported yet' )
+      dt = 0.0d0     ! makes the step steady. The period is of the start time of the next step
+      dtmin = 0.0d0
+    else
+      if( P%STATE%step_ramp ) call fstr_setup_inp_err_stop( ctrl, &
+        'AMPLITUDE=RAMP of *STEP is not supported yet. Give the change of a condition by *AMPLITUDE' )
+      if( is_direct ) then
+        dtmin = 0.0d0  ! fixes the increment
+      else
+        if( dtmax > 0.0d0 .and. dtmax < period ) call fstr_setup_inp_err_stop( ctrl, &
+          'a maximum time increment shorter than the time period is not supported yet. Use DELTMX or DIRECT' )
+        if( dtmin <= 0.0d0 ) dtmin = 1.0d-5*period
+        dtmin = min( dtmin, dt )
+        deltmx = 1.0d+30
+        if( has_deltmx ) then
+          rcode = fstr_ctrl_get_param_ex( ctrl, 'DELTMX ', '# ', 0, 'R', deltmx )
+          if( rcode /= 0 ) call fstr_ctrl_err_stop
+          if( deltmx <= 0.0d0 ) call fstr_setup_inp_err_stop( ctrl, 'DELTMX must be positive' )
+        else
+          call fstr_setup_inp_warn( ctrl, P, 'the change of the temperature does not limit the increment without DELTMX' )
+        endif
+      endif
+    endif
+
+    k = P%HEAT%STEPtot
+    P%HEAT%STEPtot = k + 1
+    call hecmw_expand_real_array( P%HEAT%STEP_DLTIME, k, k+1 )
+    call hecmw_expand_real_array( P%HEAT%STEP_EETIME, k, k+1 )
+    call hecmw_expand_real_array( P%HEAT%STEP_DELMIN, k, k+1 )
+    call hecmw_expand_real_array( P%HEAT%STEP_DELMAX, k, k+1 )
+    call hecmw_expand_integer_array( P%HEAT%itmax, k, k+1 )
+    call hecmw_expand_real_array( P%HEAT%eps, k, k+1 )
+    P%HEAT%STEP_DLTIME(k+1) = dt
+    P%HEAT%STEP_EETIME(k+1) = period
+    P%HEAT%STEP_DELMIN(k+1) = dtmin
+    P%HEAT%STEP_DELMAX(k+1) = deltmx
+    P%HEAT%itmax(k+1) = 100     ! above the default 20 of !HEAT, which a radiation may exceed, since no card changes it
+    P%HEAT%eps(k+1) = 1.0d-6
+    P%HEAT%beta = 1.0d0
+  end subroutine fstr_setup_inp_HEAT_TRANSFER
+
+  !> The part of *STEP of a heat analysis. The conditions are active in all the steps, as in a cnt file, so AMPLITUDE= of
+  !> a condition stops with more than one step, as in the other analyses (fstr_setup_inp_STEP).
+  subroutine fstr_setup_inp_STEP_heat( ctrl, P )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+
+    character(len=HECMW_NAME_LEN) :: s
+    logical :: given
+
+    if( P%STATE%step > 1 .and. P%STATE%heat_amplitude ) &
+      call fstr_setup_inp_steps_err_stop( ctrl, 'AMPLITUDE= of a condition' )
+    call fstr_setup_inp_get_param( ctrl, 'AMPLITUDE', s, given )
+    P%STATE%step_ramp = s == 'RAMP'
+    call fstr_setup_inp_get_param( ctrl, 'INC', s, given )
+    if( given ) call fstr_setup_inp_warn( ctrl, P, 'INC is skipped. The number of the increments is not limited' )
+  end subroutine fstr_setup_inp_STEP_heat
+
+  !> Gets the amplitude amp of the parameter name of a condition of the heat analysis, blank if not given. A condition of
+  !> the second or a later step stops, since FrontISTR makes the conditions active in all the steps, and so does an
+  !> amplitude with STEADY STATE, since FrontISTR takes its value at the time 0, not at the end of the step.
+  subroutine fstr_setup_inp_heat_amplitude( ctrl, P, name, amp )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+    character(len=*), intent(in) :: name
+    character(len=HECMW_NAME_LEN), intent(out) :: amp
+
+    logical :: given
+
+    if( P%STATE%step > 1 ) call fstr_setup_inp_err_stop( ctrl, 'in the second or a later step of *HEAT TRANSFER is '// &
+      'not supported yet. Give all the conditions in the first step, where they are active in all the steps' )
+    call fstr_setup_inp_get_param( ctrl, name, amp, given )
+    if( .not. given ) return
+    P%STATE%heat_amplitude = .true.
+    if( P%HEAT%STEPtot == 0 ) return
+    if( P%HEAT%STEP_DLTIME(1) <= 0.0d0 ) &
+      call fstr_setup_inp_err_stop( ctrl, trim(name)//'= with STEADY STATE is not supported yet' )
+  end subroutine fstr_setup_inp_heat_amplitude
+
+  !> OP=NEW of a condition of the heat analysis in the step is used only on the first card of header_name, the cards of
+  !> the same kind, as fstr_setup_inp_first_op. has_data is whether the card gives the condition.
+  subroutine fstr_setup_inp_heat_op( ctrl, P, kind, header_name, has_data )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+    integer(kind=kint), intent(in) :: kind
+    character(len=*), intent(in) :: header_name
+    logical, intent(in) :: has_data
+
+    integer(kind=kint) :: rcode, op
+
+    op = 1
+    rcode = fstr_ctrl_get_param_ex( ctrl, 'OP ', 'MOD,NEW ', 0, 'P', op )
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
+    if( op == 2 .and. P%STATE%step > 0 .and. P%STATE%heat_given(kind) ) call fstr_setup_inp_warn( ctrl, P, &
+      'OP=NEW is not used, since OP of the first '//header_name//' of a step is used' )
+    if( has_data ) P%STATE%heat_given(kind) = .true.
+  end subroutine fstr_setup_inp_heat_op
+
+  !> Stops at one of the names of the condition at the current header of ctrl that is not a group of grp_type of the mesh,
+  !> nor the number of a node or an element, since the routines appending the conditions skip it
+  subroutine fstr_setup_inp_check_names( ctrl, P, grp_type, names )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+    character(len=*), intent(in) :: grp_type
+    character(len=HECMW_NAME_LEN), intent(in) :: names(:)
+
+    integer(kind=kint) :: i, no, found
+    logical :: is_number
+
+    do i = 1, size(names)
+      is_number = .false.
+      if( grp_type /= 'surf_grp' ) is_number = hecmw_str2index( names(i), no )
+      if( .not. is_number ) then
+        found = get_grp_id( P%MESH, grp_type, names(i) )
+      else if( grp_type == 'node_grp' ) then
+        found = count( P%MESH%global_node_ID(1:P%MESH%n_node) == no )
+      else
+        found = count( P%MESH%global_elem_ID(1:P%MESH%n_elem) == no )
+      endif
+      if( is_number ) call hecmw_allreduce_I1( P%MESH, found, hecmw_max )
+      if( found == 0 ) call fstr_setup_inp_err_stop( ctrl, trim(names(i))//' is not in the mesh' )
+    enddo
+  end subroutine fstr_setup_inp_check_names
+
+  !> Read in *BOUNDARY of a heat analysis. The dof 11 and 0 are the temperature, stored as !FIXTEMP, and those of the
+  !> displacements and the rotations are skipped with a warning.
+  subroutine fstr_setup_inp_BOUNDARY_heat( ctrl, P )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+
+    integer(kind=kint) :: rcode, n, op
+    character(len=HECMW_NAME_LEN) :: amp, data_fmt, s
+    character(len=HECMW_NAME_LEN), allocatable :: grp_names(:)
+    integer(kind=kint), allocatable :: dof_ids(:), dof_ide(:)
+    real(kind=kreal), allocatable :: vals(:)
+    logical, allocatable :: is_temp(:)
+    logical :: given
+
+    call fstr_setup_inp_heat_amplitude( ctrl, P, 'AMPLITUDE', amp )
+    op = 1
+    rcode = fstr_ctrl_get_param_ex( ctrl, 'OP ', 'MOD,NEW ', 0, 'P', op )
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
+    if( op == 2 .and. P%STATE%step > 0 .and. P%STATE%model_temperature ) call fstr_setup_inp_err_stop( ctrl, &
+      'OP=NEW with the temperatures given before *STEP is not supported yet' )
+    call fstr_setup_inp_get_param( ctrl, 'FIXED', s, given )
+    if( given ) call fstr_setup_inp_err_stop( ctrl, 'FIXED is not supported yet with *HEAT TRANSFER' )
+    call fstr_setup_inp_get_param( ctrl, 'TYPE', s, given )
+    if( given .and. s /= 'DISPLACEMENT' ) call fstr_setup_inp_err_stop( ctrl, 'TYPE='//trim(s)//' is not supported yet' )
+
+    n = fstr_ctrl_get_data_line_n( ctrl )
+    allocate( grp_names(n), dof_ids(n), dof_ide(n), vals(n) )
+    dof_ide = 0
+    vals = 0.0d0
+    if( n > 0 ) then
+      write( data_fmt, '(a,i0,a)' ) 'S', HECMW_NAME_LEN, 'Iir '
+      rcode = fstr_ctrl_get_data_array_ex( ctrl, data_fmt, grp_names, dof_ids, dof_ide, vals )
+      if( rcode /= 0 ) call fstr_ctrl_err_stop
+    endif
+    where( dof_ide == 0 ) dof_ide = dof_ids
+    is_temp = dof_ids == dof_ide .and. ( dof_ids == 0 .or. dof_ids == 11 )
+    if( any( .not. is_temp .and. ( dof_ids < 1 .or. dof_ide > 11 ) ) ) &
+      call fstr_setup_inp_err_stop( ctrl, 'the dof must be from 1 to 11' )
+    if( any( .not. is_temp .and. dof_ide == 11 ) ) &
+      call fstr_setup_inp_err_stop( ctrl, 'a range of the dof 11 and the other dof is not supported yet' )
+    if( .not. all( is_temp ) ) call fstr_setup_inp_warn( ctrl, P, &
+      'the dof other than the temperature are skipped with *HEAT TRANSFER' )
+
+    call fstr_setup_inp_heat_op( ctrl, P, 1, '*BOUNDARY', any( is_temp ) )
+    if( P%STATE%step == 0 .and. any( is_temp ) ) P%STATE%model_temperature = .true.
+    call fstr_setup_inp_check_names( ctrl, P, 'node_grp', pack( grp_names, is_temp ) )
+    call fstr_heat_append_fixtemp( P%MESH, P%PARAM, P%HEAT, '*BOUNDARY', amp, count(is_temp), &
+      pack( grp_names, is_temp ), pack( vals, is_temp ) )
+  end subroutine fstr_setup_inp_BOUNDARY_heat
+
+  !-----------------------------------------------------------------------------!
+  !> Read in *CFLUX                                                             !
+  !-----------------------------------------------------------------------------!
+  !> A data line is a node or a node set, the dof 11 or 0 and the heat flux into the body, stored as !CFLUX. The fluxes
+  !> at the same node are summed.
+  subroutine fstr_setup_inp_CFLUX( ctrl, P )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+
+    integer(kind=kint) :: rcode, n
+    character(len=HECMW_NAME_LEN) :: amp, data_fmt
+    character(len=HECMW_NAME_LEN), allocatable :: grp_names(:)
+    integer(kind=kint), allocatable :: dofs(:)
+    real(kind=kreal), allocatable :: vals(:)
+
+    call fstr_setup_inp_heat_amplitude( ctrl, P, 'AMPLITUDE', amp )
+    n = fstr_ctrl_get_data_line_n( ctrl )
+    call fstr_setup_inp_heat_op( ctrl, P, 2, '*CFLUX', n > 0 )
+    if( n == 0 ) return
+    allocate( grp_names(n), dofs(n), vals(n) )
+    write( data_fmt, '(a,i0,a)' ) 'S', HECMW_NAME_LEN, 'IR '
+    rcode = fstr_ctrl_get_data_array_ex( ctrl, data_fmt, grp_names, dofs, vals )
+    if( rcode /= 0 ) call fstr_ctrl_err_stop
+    if( any( dofs /= 0 .and. dofs /= 11 ) ) call fstr_setup_inp_err_stop( ctrl, 'the dof must be 11' )
+    call fstr_setup_inp_check_names( ctrl, P, 'node_grp', grp_names )
+    call fstr_heat_append_cflux( P%MESH, P%HEAT, '*CFLUX', amp, n, grp_names, vals )
+  end subroutine fstr_setup_inp_CFLUX
+
+  !> Reads the data lines of a condition of the heat analysis on the faces: an element, an element set or a surface, the
+  !> label and size(vals,1) values. The label is letter and the number of the face, NEG or POS of a shell, or nothing for
+  !> a surface, and BF is the heat generated in the element. faces is the number of the face, 0 for BF, kfaceNEG or
+  !> kfacePOS.
+  subroutine fstr_setup_inp_heat_faces( ctrl, P, letter, grp_names, faces, is_surface, vals )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+    character(len=1), intent(in) :: letter
+    character(len=HECMW_NAME_LEN), allocatable, intent(out) :: grp_names(:)
+    integer(kind=kint), allocatable, intent(out) :: faces(:)
+    logical, allocatable, intent(out) :: is_surface(:)
+    real(kind=kreal), intent(inout), allocatable :: vals(:,:)
+
+    integer(kind=kint) :: rcode, n, i
+    character(len=HECMW_NAME_LEN) :: data_fmt, label
+
+    n = fstr_ctrl_get_data_line_n( ctrl )
+    allocate( grp_names(n), faces(n), is_surface(n) )
+    write( data_fmt, '(a,i0,a,i0,a)' ) 'S', HECMW_NAME_LEN, 'S', HECMW_NAME_LEN, ' '
+    do i = 1, n
+      rcode = fstr_ctrl_get_data_ex( ctrl, i, data_fmt, grp_names(i), label )
+      if( rcode /= 0 ) call fstr_ctrl_err_stop
+      is_surface(i) = label == letter
+      faces(i) = -1
+      if( label == 'BF' .and. letter == 'S' ) faces(i) = 0
+      if( label == letter//'NEG' ) faces(i) = kfaceNEG
+      if( label == letter//'POS' ) faces(i) = kfacePOS
+      if( label(1:1) == letter .and. label(3:) == ' ' ) then
+        if( index( '123456', label(2:2) ) > 0 ) faces(i) = iachar( label(2:2) ) - iachar( '0' )
+      endif
+      if( .not. is_surface(i) .and. faces(i) < 0 ) &
+        call fstr_setup_inp_err_stop( ctrl, 'the label '//trim(label)//' is not supported yet' )
+      if( size(vals,1) == 1 ) then
+        rcode = fstr_ctrl_get_data_ex( ctrl, i, trim(data_fmt)//'R ', grp_names(i), label, vals(1,i) )
+      else
+        rcode = fstr_ctrl_get_data_ex( ctrl, i, trim(data_fmt)//'RR ', grp_names(i), label, vals(1,i), vals(2,i) )
+      endif
+      if( rcode /= 0 ) call fstr_ctrl_err_stop
+    enddo
+    call fstr_setup_inp_check_names( ctrl, P, 'elem_grp', pack( grp_names, .not. is_surface ) )
+    call fstr_setup_inp_check_names( ctrl, P, 'surf_grp', pack( grp_names, is_surface ) )
+  end subroutine fstr_setup_inp_heat_faces
+
+  !-----------------------------------------------------------------------------!
+  !> Read in *DFLUX and *DSFLUX                                                 !
+  !-----------------------------------------------------------------------------!
+  !> The value is the heat flux into the body or, for BF, the heat generated in a unit volume, stored as !DFLUX and
+  !> !SFLUX. The fluxes on the same face are summed.
+  subroutine fstr_setup_inp_DFLUX( ctrl, P )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+
+    character(len=HECMW_NAME_LEN) :: amp
+    character(len=HECMW_NAME_LEN), allocatable :: names(:)
+    integer(kind=kint), allocatable :: faces(:)
+    logical, allocatable :: s(:)
+    real(kind=kreal), allocatable :: vals(:,:)
+
+    call fstr_setup_inp_heat_amplitude( ctrl, P, 'AMPLITUDE', amp )
+    allocate( vals(1,fstr_ctrl_get_data_line_n( ctrl )) )
+    call fstr_setup_inp_heat_op( ctrl, P, 3, '*DFLUX or *DSFLUX', size(vals) > 0 )
+    call fstr_setup_inp_heat_faces( ctrl, P, 'S', names, faces, s, vals )
+    call fstr_heat_append_dflux( P%MESH, P%HEAT, '*DFLUX', amp, count(.not. s), pack( names, .not. s ), &
+      pack( faces, .not. s ), pack( vals(1,:), .not. s ) )
+    call fstr_heat_append_sflux( P%MESH, P%HEAT, '*DFLUX', amp, count(s), pack( names, s ), pack( vals(1,:), s ) )
+  end subroutine fstr_setup_inp_DFLUX
+
+  !-----------------------------------------------------------------------------!
+  !> Read in *FILM and *SFILM                                                   !
+  !-----------------------------------------------------------------------------!
+  !> The values are the sink temperature and the film coefficient, stored as !FILM and !SFILM, which take them in the
+  !> reverse order. AMPLITUDE is of the sink temperature and FILM AMPLITUDE of the film coefficient.
+  subroutine fstr_setup_inp_FILM( ctrl, P )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+
+    character(len=HECMW_NAME_LEN) :: amp_sink, amp_coef
+    character(len=HECMW_NAME_LEN), allocatable :: names(:)
+    integer(kind=kint), allocatable :: faces(:)
+    logical, allocatable :: s(:)
+    real(kind=kreal), allocatable :: vals(:,:)
+
+    call fstr_setup_inp_heat_amplitude( ctrl, P, 'AMPLITUDE', amp_sink )
+    call fstr_setup_inp_heat_amplitude( ctrl, P, 'FILM AMPLITUDE', amp_coef )
+    allocate( vals(2,fstr_ctrl_get_data_line_n( ctrl )) )
+    call fstr_setup_inp_heat_op( ctrl, P, 4, '*FILM or *SFILM', size(vals) > 0 )
+    call fstr_setup_inp_heat_faces( ctrl, P, 'F', names, faces, s, vals )
+    call fstr_heat_append_film( P%MESH, P%HEAT, '*FILM', amp_coef, amp_sink, count(.not. s), &
+      pack( names, .not. s ), pack( faces, .not. s ), pack( vals(2,:), .not. s ), pack( vals(1,:), .not. s ) )
+    call fstr_heat_append_sfilm( P%MESH, P%HEAT, '*FILM', amp_coef, amp_sink, count(s), &
+      pack( names, s ), pack( vals(2,:), s ), pack( vals(1,:), s ) )
+  end subroutine fstr_setup_inp_FILM
+
+  !-----------------------------------------------------------------------------!
+  !> Read in *RADIATE and *SRADIATE                                             !
+  !-----------------------------------------------------------------------------!
+  !> The values are the sink temperature and the emissivity, stored as !RADIATE and !SRADIATE, whose coefficient is the
+  !> emissivity multiplied by STEFAN BOLTZMANN of *PHYSICAL CONSTANTS. AMPLITUDE is of the sink temperature and
+  !> RADIATION AMPLITUDE of the emissivity.
+  subroutine fstr_setup_inp_RADIATE( ctrl, P )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+
+    integer(kind=kint) :: i
+    character(len=HECMW_NAME_LEN) :: amp_sink, amp_coef
+    character(len=HECMW_NAME_LEN), allocatable :: names(:)
+    integer(kind=kint), allocatable :: faces(:)
+    logical, allocatable :: s(:)
+    real(kind=kreal), allocatable :: vals(:,:)
+
+    if( .not. P%STATE%absolute_zero ) call fstr_setup_inp_err_stop( ctrl, 'needs ABSOLUTE ZERO of *PHYSICAL CONSTANTS '// &
+      'before it. It is 0 for the absolute temperature, and -273.15 for the temperature in Celsius' )
+    if( P%STATE%stefan_boltzmann <= 0.0d0 ) &
+      call fstr_setup_inp_err_stop( ctrl, 'needs STEFAN BOLTZMANN of *PHYSICAL CONSTANTS before it' )
+    call fstr_setup_inp_heat_amplitude( ctrl, P, 'AMPLITUDE', amp_sink )
+    call fstr_setup_inp_heat_amplitude( ctrl, P, 'RADIATION AMPLITUDE', amp_coef )
+    do i = 1, P%MESH%amp%n_amp
+      if( hecmw_streqr( P%MESH%amp%amp_name(i), amp_coef ) .and. &
+          P%MESH%amp%amp_type_value(i) == HECMW_AMP_TYPEVAL_ABSOLUTE ) &
+        call fstr_setup_inp_err_stop( ctrl, 'RADIATION AMPLITUDE of VALUE=ABSOLUTE is not supported yet' )
+    enddo
+    allocate( vals(2,fstr_ctrl_get_data_line_n( ctrl )) )
+    call fstr_setup_inp_heat_op( ctrl, P, 5, '*RADIATE or *SRADIATE', size(vals) > 0 )
+    call fstr_setup_inp_heat_faces( ctrl, P, 'R', names, faces, s, vals )
+    vals(2,:) = vals(2,:)*P%STATE%stefan_boltzmann
+    call fstr_heat_append_radiate( P%MESH, P%HEAT, '*RADIATE', amp_coef, amp_sink, count(.not. s), &
+      pack( names, .not. s ), pack( faces, .not. s ), pack( vals(2,:), .not. s ), pack( vals(1,:), .not. s ) )
+    call fstr_heat_append_sradiate( P%MESH, P%HEAT, '*RADIATE', amp_coef, amp_sink, count(s), &
+      pack( names, s ), pack( vals(2,:), s ), pack( vals(1,:), s ) )
+  end subroutine fstr_setup_inp_RADIATE
+
+  !-----------------------------------------------------------------------------!
+  !> Read in *PHYSICAL CONSTANTS                                                !
+  !-----------------------------------------------------------------------------!
+  !> ABSOLUTE ZERO and STEFAN BOLTZMANN are of the radiation, *RADIATE and *SRADIATE, which need both
+  subroutine fstr_setup_inp_PHYSICAL_CONSTANTS( ctrl, P )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+
+    character(len=HECMW_NAME_LEN) :: s
+    logical :: given
+
+    call fstr_setup_inp_get_param( ctrl, 'ABSOLUTE ZERO', s, given )
+    if( given ) P%STATE%absolute_zero = .true.
+    P%MESH%zero_temp = fstr_setup_inp_real_param( ctrl, 'ABSOLUTE ZERO', P%MESH%zero_temp )
+    P%STATE%stefan_boltzmann = fstr_setup_inp_real_param( ctrl, 'STEFAN BOLTZMANN', P%STATE%stefan_boltzmann )
+  end subroutine fstr_setup_inp_PHYSICAL_CONSTANTS
+
+  !> The real value of the parameter name of the card at the current header of ctrl, or default without it. The name can
+  !> have more than one word, unlike that of fstr_ctrl_get_param_ex.
+  real(kind=kreal) function fstr_setup_inp_real_param( ctrl, name, default )
+    implicit none
+    integer(kind=kint) :: ctrl
+    character(len=*), intent(in) :: name
+    real(kind=kreal), intent(in) :: default
+
+    integer(kind=kint) :: ierr
+    character(len=HECMW_NAME_LEN) :: value
+    logical :: given
+
+    fstr_setup_inp_real_param = default
+    call fstr_setup_inp_get_param( ctrl, name, value, given )
+    if( .not. given ) return
+    read( value, *, iostat=ierr ) fstr_setup_inp_real_param
+    if( ierr /= 0 ) call fstr_setup_inp_err_stop( ctrl, trim(name)//'='//trim(value)//' is not a number' )
+  end function fstr_setup_inp_real_param
+
+  !> Read in *ELEMENT of a heat analysis. The axisymmetric elements stop until FrontISTR is corrected, not to give a wrong
+  !> result, since it solves the heat conduction in them as in the plane elements.
+  subroutine fstr_setup_inp_ELEMENT( ctrl, P )
+    implicit none
+    integer(kind=kint) :: ctrl
+    type(fstr_param_pack) :: P
+
+    character(len=HECMW_NAME_LEN) :: s
+    logical :: given
+
+    if( P%PARAM%solution_type /= kstHEAT ) return
+    call fstr_setup_inp_get_param( ctrl, 'TYPE', s, given )
+    if( s(1:3) == 'CAX' .or. s(1:4) == 'DCAX' ) &
+      call fstr_setup_inp_err_stop( ctrl, 'TYPE='//trim(s)//' is not supported yet with *HEAT TRANSFER' )
+  end subroutine fstr_setup_inp_ELEMENT
+
+  !> After the first reading of the nstep steps of a heat analysis, checks the elements, the materials, and the nodes and
+  !> the faces of the conditions, and sets the temperature of the nodes given more than one
+  subroutine fstr_setup_inp_heat( P, nstep )
+    implicit none
+    type(fstr_param_pack) :: P
+    integer(kind=kint), intent(in) :: nstep
+
+    integer(kind=kint) :: i
+    character(len=HECMW_MSG_LEN) :: msg
+
+    if( P%HEAT%STEPtot /= nstep ) call fstr_setup_util_err_stop( '### Error: *STEP : each step needs one *HEAT TRANSFER' )
+    ! The line element 111 is one of the types that stop. It stops until FrontISTR is corrected, not to give a wrong
+    ! result, since its conductivity matrix is wrong.
+    do i = 1, P%MESH%n_elem_type
+      if( fstr_setup_inp_face_count( P%MESH%elem_type_item(i) ) >= 0 ) cycle
+      write( msg, '(a,i0,a)' ) '### Error: *HEAT TRANSFER : the element type ', P%MESH%elem_type_item(i), &
+        ' is not supported yet'
+      call fstr_setup_util_err_stop( trim(msg) )
+    enddo
+    call fstr_setup_inp_heat_materials( P )
+
+    call fstr_setup_inp_last_temperatures( P )
+    call fstr_setup_inp_check_cflux( P )
+    if( P%HEAT%Q_SUF_tot > 0 ) call fstr_setup_inp_check_heat_faces( P, '*DFLUX', .true., P%HEAT%Q_SUF_tot, &
+      P%HEAT%Q_SUF_elem, P%HEAT%Q_SUF_surf, P%HEAT%Q_SUF_ampl )
+    if( P%HEAT%H_SUF_tot > 0 ) call fstr_setup_inp_check_heat_faces( P, '*FILM', .false., P%HEAT%H_SUF_tot, &
+      P%HEAT%H_SUF_elem, P%HEAT%H_SUF_surf, P%HEAT%H_SUF_ampl(:,1) )
+    if( P%HEAT%R_SUF_tot > 0 ) call fstr_setup_inp_check_heat_faces( P, '*RADIATE', .false., P%HEAT%R_SUF_tot, &
+      P%HEAT%R_SUF_elem, P%HEAT%R_SUF_surf, P%HEAT%R_SUF_ampl(:,1) )
+  end subroutine fstr_setup_inp_heat
+
+  !> Replaces the temperatures given to a node by the last one, as in the inp format. An external node takes that of its
+  !> domain, since a temperature given by the number of a node is not stored in the other domains.
+  subroutine fstr_setup_inp_last_temperatures( P )
+    implicit none
+    type(fstr_param_pack) :: P
+
+    integer(kind=kint) :: i, k
+    integer(kind=kint), allocatable :: amps(:)
+    real(kind=kreal), allocatable :: vals(:)
+
+    allocate( amps(P%MESH%n_node), source=0 )
+    allocate( vals(P%MESH%n_node), source=0.0d0 )
+    do i = 1, P%HEAT%T_FIX_tot
+      k = P%HEAT%T_FIX_node(i)
+      amps(k) = P%HEAT%T_FIX_ampl(i)
+      vals(k) = P%HEAT%T_FIX_val(i)
+    enddo
+    call hecmw_update_I( P%MESH, amps, P%MESH%n_node, 1 )
+    call hecmw_update_R( P%MESH, vals, P%MESH%n_node, 1 )
+    do i = 1, P%HEAT%T_FIX_tot
+      k = P%HEAT%T_FIX_node(i)
+      P%HEAT%T_FIX_ampl(i) = amps(k)
+      P%HEAT%T_FIX_val(i) = vals(k)
+    enddo
+  end subroutine fstr_setup_inp_last_temperatures
+
+  !> Stops at a node with two *CFLUX of different amplitudes. FrontISTR sums the fluxes, each with its own amplitude, and
+  !> the inp format with the amplitude of the last one.
+  subroutine fstr_setup_inp_check_cflux( P )
+    implicit none
+    type(fstr_param_pack) :: P
+
+    integer(kind=kint) :: i, k
+    integer(kind=kint), allocatable :: amps(:)
+    character(len=HECMW_MSG_LEN) :: msg
+
+    allocate( amps(P%MESH%n_node), source=-1 )
+    do i = 1, P%HEAT%Q_NOD_tot
+      k = P%HEAT%Q_NOD_node(i)
+      if( amps(k) >= 0 .and. amps(k) /= P%HEAT%Q_NOD_ampl(i) ) then
+        write( msg, '(a,i0,a)' ) '### Error: *CFLUX : node ', P%MESH%global_node_ID(k), &
+          ' : two conditions of different amplitudes on a node are not supported yet'
+        call fstr_setup_util_err_stop( trim(msg) )
+      endif
+      amps(k) = P%HEAT%Q_NOD_ampl(i)
+    enddo
+  end subroutine fstr_setup_inp_check_cflux
+
+  !> Stops at a material of a section without the isotropic conductivity, which hecmw1 leaves empty, or without the density
+  !> or the specific heat in a transient analysis, which hecmw1 sets to 0
+  subroutine fstr_setup_inp_heat_materials( P )
+    implicit none
+    type(fstr_param_pack) :: P
+
+    integer(kind=kint) :: i, cid, ihead, n, js, je
+    character(len=HECMW_MSG_LEN) :: reason
+
+    do i = 1, P%MESH%section%n_sect
+      cid = P%MESH%section%sect_mat_ID_item(i)
+      ihead = P%MESH%material%mat_ITEM_index(cid-1)
+      reason = ' '
+      n = P%MESH%material%mat_subITEM_index(ihead+3) - P%MESH%material%mat_subITEM_index(ihead+2)
+      if( n == 0 ) reason = '*HEAT TRANSFER needs *CONDUCTIVITY'
+      if( n > 1 ) reason = '*CONDUCTIVITY other than TYPE=ISO is not supported yet'
+      if( reason == ' ' .and. any( P%HEAT%STEP_DLTIME(1:P%HEAT%STEPtot) > 0.0d0 ) ) then
+        js = P%MESH%material%mat_TABLE_index( P%MESH%material%mat_subITEM_index(ihead) ) + 1
+        je = P%MESH%material%mat_TABLE_index( P%MESH%material%mat_subITEM_index(ihead+2) )
+        if( any( P%MESH%material%mat_VAL(js:je) <= 0.0d0 ) ) &
+          reason = 'a transient step of *HEAT TRANSFER needs *DENSITY and *SPECIFIC HEAT, which must be positive'
+      endif
+      if( reason /= ' ' ) call fstr_setup_util_err_stop( '### Error: material '// &
+        trim(P%MESH%material%mat_name(cid))//' : '//trim(reason) )
+    enddo
+  end subroutine fstr_setup_inp_heat_materials
+
+  !> Checks the conditions of the card header_name on the faces faces(1:n) of the elements elems(1:n), of the amplitudes
+  !> amps(1:n), and stops at a face that the element does not have and at two conditions on a face, which FrontISTR sums.
+  !> The inp format also sums them if is_summed, but with the amplitude of the last one, and replaces the condition by the
+  !> last one otherwise. The two sides of a shell, its only faces, then become the face 1, the whole surface of the shell.
+  !> BF and the flux on a triangular face of the element 352 stop until FrontISTR is corrected, not to give a wrong result,
+  !> since heat_DFLUX_352 distributes them to the nodes by the shape functions of another element.
+  subroutine fstr_setup_inp_check_heat_faces( P, header_name, is_summed, n, elems, faces, amps )
+    implicit none
+    type(fstr_param_pack) :: P
+    character(len=*), intent(in) :: header_name
+    logical, intent(in) :: is_summed
+    integer(kind=kint), intent(in) :: n, elems(:), amps(:)
+    integer(kind=kint), intent(inout) :: faces(:)
+
+    integer(kind=kint) :: i, icel, nface
+    integer(kind=kint), allocatable :: given(:,:)
+    character(len=HECMW_MSG_LEN) :: msg, reason
+
+    allocate( given(0:6,P%MESH%n_elem), source=-1 )
+    do i = 1, n
+      icel = elems(i)
+      nface = fstr_setup_inp_face_count( P%MESH%elem_type(icel) )
+      if( nface == 0 ) then
+        nface = 2
+        if( faces(i) == kfaceNEG ) faces(i) = 1
+        if( faces(i) == kfacePOS ) faces(i) = 2
+      endif
+      reason = ' '
+      if( faces(i) > nface ) then
+        reason = 'the element has no face of the label, or the face is not supported yet'
+      else if( given(faces(i),icel) >= 0 .and. .not. is_summed ) then
+        reason = 'two conditions on a face are not supported yet'
+      else if( given(faces(i),icel) >= 0 .and. given(faces(i),icel) /= amps(i) ) then
+        reason = 'two conditions of different amplitudes on a face are not supported yet'
+      else if( is_summed .and. P%MESH%elem_type(icel) == 352 .and. faces(i) <= 2 ) then
+        reason = 'BF and the flux on a triangular face of this element are not supported yet'
+      endif
+      if( reason /= ' ' ) then
+        write( msg, '(3a,i0,a,i0,2a)' ) '### Error: ', header_name, ' : element ', P%MESH%global_elem_ID(icel), &
+          ' (type ', P%MESH%elem_type(icel), ') : ', trim(reason)
+        call fstr_setup_util_err_stop( trim(msg) )
+      endif
+      given(faces(i),icel) = amps(i)
+    enddo
+    do i = 1, n
+      if( fstr_setup_inp_face_count( P%MESH%elem_type(elems(i)) ) == 0 ) faces(i) = min( faces(i), 1 )
+    enddo
+  end subroutine fstr_setup_inp_check_heat_faces
+
+  !> The number of the faces of an element of the type etype that take a load or a heat flux, 0 for a shell, whose two sides
+  !> are not told apart, and -1 for the types not supported
+  integer(kind=kint) function fstr_setup_inp_face_count( etype )
+    implicit none
+    integer(kind=kint), intent(in) :: etype
+
+    select case( etype )
+    case( 341, 342 )
+      fstr_setup_inp_face_count = 4
+    case( 351, 352 )
+      fstr_setup_inp_face_count = 5
+    case( 361, 362 )
+      fstr_setup_inp_face_count = 6
+    case( 231, 232 )
+      fstr_setup_inp_face_count = 3
+    case( 241, 242 )
+      fstr_setup_inp_face_count = 4
+    case( 731, 741 )
+      fstr_setup_inp_face_count = 0
+    case default
+      fstr_setup_inp_face_count = -1
+    end select
+  end function fstr_setup_inp_face_count
+
+  !-----------------------------------------------------------------------------!
   !> Read in *BOUNDARY                                                          !
   !-----------------------------------------------------------------------------!
   !> A data line is a node or a node set, the first dof, the last dof (the first dof if omitted)
@@ -994,6 +1919,7 @@ contains
   !> P%STATE%boundary_end keeps the step each entry stops in.
   !> TYPE=VELOCITY and TYPE=ACCELERATION give the values of !VELOCITY and !ACCELERATION of TYPE=TRANSIT, whose entries
   !> are grouped as those of the displacements. They need *DYNAMIC, which has one step (fstr_setup_inp_STEP).
+  !> A frequency response analysis stops at them and at a value other than 0, since the nodes are fixed in it.
   subroutine fstr_setup_inp_BOUNDARY( ctrl, P )
     implicit none
     integer(kind=kint) :: ctrl
@@ -1005,6 +1931,10 @@ contains
     integer(kind=kint), allocatable :: dof_ids(:), dof_ide(:), dofs(:)
     real(kind=kreal), allocatable :: vals(:), dof_vals(:)
 
+    if( P%PARAM%solution_type == kstHEAT ) then
+      call fstr_setup_inp_BOUNDARY_heat( ctrl, P )
+      return
+    endif
     amp = ' '
     rcode = fstr_ctrl_get_param_ex( ctrl, 'AMPLITUDE ', '# ', 0, 'S', amp )
     if( rcode /= 0 ) call fstr_ctrl_err_stop
@@ -1021,6 +1951,8 @@ contains
     select case( type_name )
     case( 'DISPLACEMENT' )
     case( 'VELOCITY', 'ACCELERATION' )
+      if( P%STATE%freq_response ) call fstr_setup_inp_err_stop( ctrl, 'TYPE='//trim(type_name)// &
+        ' is not supported yet in a file with *STEADY STATE DYNAMICS' )
       if( op == 2 .or. is_fixed == 1 ) &
         call fstr_setup_inp_err_stop( ctrl, 'OP=NEW and FIXED are not supported yet with TYPE='//trim(type_name) )
     case default
@@ -1042,6 +1974,8 @@ contains
       istot = 0
       vals = 0.0d0
     endif
+    if( P%STATE%freq_response .and. any( vals /= 0.0d0 ) ) &
+      call fstr_setup_inp_err_stop( ctrl, 'a value other than 0 is not supported yet in a file with *STEADY STATE DYNAMICS' )
 
     m = sum( max( dof_ide - dof_ids + 1, 0 ) )
     allocate( names(m), dofs(m), dof_vals(m) )
@@ -1119,8 +2053,14 @@ contains
       if( rcode /= 0 ) call fstr_ctrl_err_stop
     endif
 
+    if( P%DYN%idx_resp == 2 ) then
+      if( op == 2 .and. P%FREQ%FLOAD_ngrp_tot > 0 ) &
+        call fstr_setup_inp_warn( ctrl, P, 'OP=NEW is not used, since OP of the first *CLOAD of a step is used' )
+      call fstr_setup_inp_CLOAD_freq( ctrl, P, n, grp_names, dofs, vals )
+      return
+    endif
     step = max( P%STATE%step, 1 )
-    if( op == 2 .and. P%STATE%step > 1 ) &
+    if( op == 2 .and. P%STATE%step > 0 ) &
       call fstr_setup_inp_first_op( ctrl, P, '*CLOAD', P%SOLID%CLOAD_ngrp_GRPID, P%SOLID%CLOAD_ngrp_tot, step, op )
     if( op == 2 .and. P%STATE%step > 1 ) P%STATE%cload_new = step
     old_size = P%SOLID%CLOAD_ngrp_tot
@@ -1259,7 +2199,7 @@ contains
     step = max( P%STATE%step, 1 )
     follow = P%SOLID%DLOAD_follow  ! set after the cards are read (fstr_setup_inp)
     old_size = P%SOLID%DLOAD_ngrp_tot
-    if( op == 2 .and. P%STATE%step > 1 ) &
+    if( op == 2 .and. P%STATE%step > 0 ) &
       call fstr_setup_inp_first_op( ctrl, P, '*DLOAD or *DSLOAD', P%SOLID%DLOAD_ngrp_GRPID, old_size, step, op )
     if( op == 2 .and. P%STATE%step > 1 ) P%STATE%dload_new = step
     call fstr_solid_append_dload( P%MESH, P%SOLID, header_name, step, follow, amp, n, grp_names, lids, params )
@@ -1309,22 +2249,7 @@ contains
           icel = P%MESH%elem_group%grp_item(j)
           face = lid / 10
         endif
-        select case( P%MESH%elem_type(icel) )
-        case( 341, 342 )
-          nface = 4
-        case( 351, 352 )
-          nface = 5
-        case( 361, 362 )
-          nface = 6
-        case( 231, 232 )
-          nface = 3
-        case( 241, 242 )
-          nface = 4
-        case( 731, 741 )
-          nface = 0
-        case default
-          nface = -1
-        end select
+        nface = fstr_setup_inp_face_count( P%MESH%elem_type(icel) )
         reason = ' '
         if( P%MESH%elem_type(icel) == 511 ) then
           reason = 'a spring or a dashpot takes no load yet; give an element set without it'
@@ -1516,7 +2441,7 @@ contains
     rcode = fstr_ctrl_get_param_ex( ctrl, 'TYPE ', '# ', 0, 'S', type_name )
     if( rcode /= 0 ) call fstr_ctrl_err_stop
     if( type_name /= 'VELOCITY' ) return
-    if( P%PARAM%solution_type /= kstDYNAMIC ) then
+    if( P%PARAM%solution_type /= kstDYNAMIC .or. P%DYN%idx_resp == 2 ) then
       call fstr_setup_inp_warn( ctrl, P, 'TYPE=VELOCITY is skipped without *DYNAMIC' )
       return
     endif
@@ -1668,7 +2593,7 @@ contains
   end subroutine fstr_setup_inp_SECTION
 
   !> P%STATE%cid is set to the material of the mesh with the name of this card, or to -1 for a material
-  !> that hecmw1 skipped with a warning, whose material cards are not read
+  !> that hecmw1 skipped with a warning, or of a heat analysis, whose material cards are not read here
   subroutine fstr_setup_inp_MATERIAL( ctrl, P )
     implicit none
     integer(kind=kint) :: ctrl
@@ -1680,6 +2605,7 @@ contains
     call fstr_setup_inp_combined_end( P )
     if( fstr_ctrl_get_MATERIAL( ctrl, mName ) /= 0 ) call fstr_ctrl_err_stop
     P%STATE%cid = -1
+    if( P%PARAM%solution_type == kstHEAT ) return
     do i = 1, P%MESH%material%n_mat
       if( hecmw_streqr( P%MESH%material%mat_name(i), mName ) ) then
         P%STATE%cid = i
@@ -1873,11 +2799,14 @@ contains
     type(fstr_param_pack) :: P
     integer(kind=kint), intent(out) :: cid
 
+    cid = P%STATE%cid
+    if( P%PARAM%solution_type == kstHEAT ) return
+    if( P%STATE%freq_response ) &
+      call fstr_setup_inp_err_stop( ctrl, 'not supported yet in a file with *STEADY STATE DYNAMICS' )
     if( P%PARAM%solution_type == kstDYNAMIC ) &
       call fstr_setup_inp_err_stop( ctrl, 'not supported with *DYNAMIC yet' )
     if( P%PARAM%solution_type /= kstSTATIC ) &
       call fstr_setup_inp_err_stop( ctrl, 'not supported in an eigen analysis yet' )
-    cid = P%STATE%cid
     if( cid <= 0 ) return
     if( P%SOLID%materials(cid)%mtype == MN_ORTHOELASTIC ) &
       call fstr_setup_inp_err_stop( ctrl, 'with an orthotropic *ELASTIC in the material is not supported yet' )
@@ -2193,13 +3122,14 @@ contains
     integer(kind=kint) :: rcode, is_structural, cid
     real(kind=kreal) :: alpha, beta
 
-    if( P%PARAM%solution_type /= kstDYNAMIC ) then
+    is_structural = 0
+    rcode = fstr_ctrl_get_param_ex( ctrl, 'STRUCTURAL ', '# ', 0, 'E', is_structural )
+    if( is_structural /= 0 .and. P%PARAM%solution_type == kstDYNAMIC ) &
+      call fstr_setup_inp_err_stop( ctrl, 'STRUCTURAL is not supported yet' )
+    if( P%PARAM%solution_type /= kstDYNAMIC .or. P%DYN%idx_resp == 2 ) then
       call fstr_setup_inp_warn( ctrl, P, 'the damping is skipped without *DYNAMIC' )
       return
     endif
-    is_structural = 0
-    rcode = fstr_ctrl_get_param_ex( ctrl, 'STRUCTURAL ', '# ', 0, 'E', is_structural )
-    if( is_structural /= 0 ) call fstr_setup_inp_err_stop( ctrl, 'STRUCTURAL is not supported yet' )
     alpha = 0.0d0
     rcode = fstr_ctrl_get_param_ex( ctrl, 'ALPHA ', '# ', 0, 'R', alpha )
     if( rcode /= 0 ) call fstr_ctrl_err_stop
@@ -2636,7 +3566,7 @@ contains
     logical, intent(out) :: given
 
     integer(kind=kint) :: rcode, comma, i
-    character(len=256) :: header, param
+    character(len=256) :: header, param, param_name
 
     value = ' '
     given = .false.
@@ -2651,7 +3581,9 @@ contains
       call fstr_setup_inp_words( param )
       i = index( param, '=' )
       if( i == 0 ) i = len_trim(param) + 1
-      if( param(:i-1) /= name ) cycle
+      param_name = param(:i-1)
+      call fstr_setup_inp_param_spaces( param_name )
+      if( param_name /= name ) cycle
       given = .true.
       if( i < len_trim(param) ) value = param(i+1:)
       return
@@ -2699,8 +3631,14 @@ contains
     integer(kind=kint) :: ctrl
     type(fstr_param_pack) :: P
 
+    character(len=HECMW_NAME_LEN) :: s
+    logical :: given
+
     call fstr_setup_WRITE_flags( ctrl, P )
     if( P%PARAM%fg_visual == kON ) call fstr_setup_inp_err_stop( ctrl, 'VISUAL is not supported in an inp file yet' )
+    call fstr_setup_inp_get_param( ctrl, 'FREQUENCY', s, given )
+    if( given .and. s /= '1' .and. P%STATE%freq_response ) call fstr_setup_inp_warn( ctrl, P, &
+      'FREQUENCY is skipped. The results of all the points of the frequency response are written' )
   end subroutine fstr_setup_inp_WRITE
 
   !> An output request of the inp format, skipped with a warning

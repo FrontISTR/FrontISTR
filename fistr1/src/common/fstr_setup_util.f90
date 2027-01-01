@@ -50,6 +50,16 @@ module fstr_setup_util
     !> line of *PLASTIC of an inp file with HARDENING=COMBINED until its *CYCLIC HARDENING is read, 0 otherwise
     integer(kind=kint) :: combined = 0
     integer(kind=kint) :: visco = 0  !< last *STEP of an inp file whose analysis card is *VISCO
+    logical :: freq_response = .false.  !< the inp file has *STEADY STATE DYNAMICS
+    !> of a heat analysis of an inp file: AMPLITUDE=RAMP of the last *STEP, an amplitude of a condition, a temperature
+    !> given before the first *STEP, the kinds of the conditions given (fstr_setup_inp_heat_op), and ABSOLUTE ZERO given
+    !> and STEFAN BOLTZMANN of *PHYSICAL CONSTANTS
+    logical :: step_ramp = .false.
+    logical :: heat_amplitude = .false.
+    logical :: model_temperature = .false.
+    logical :: heat_given(5) = .false.
+    logical :: absolute_zero = .false.
+    real(kind=kreal) :: stefan_boltzmann = 0.0d0
   end type fstr_card_state
 
   !> Package of all data needs to initialize
