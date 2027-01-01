@@ -105,6 +105,7 @@ OBJSF = \
 	fstr_eigen_setup.@f90objfilepostfix@ \
 	fstr_dynamic_setup.@f90objfilepostfix@ \
 	fstr_param_setup.@f90objfilepostfix@ \
+	fstr_setup_check.@f90objfilepostfix@ \
 	fstr_setup_finish.@f90objfilepostfix@ \
 	fstr_setup.@f90objfilepostfix@ \
 	fstr_setup_inp.@f90objfilepostfix@ \
