@@ -385,6 +385,7 @@ contains
 
     !C-- mechanical boundary condition
     call dynamic_mat_ass_load (cstep, fstrDYN%t_curr, hecMESH, hecMAT, fstrSOLID, fstrDYN, fstrPARAM)
+    call hecmw_update_R(hecMESH, hecMAT%B, hecMESH%n_node, hecMESH%n_dof)
     do j=1, hecMESH%n_node*  hecMESH%n_dof
       hecMAT%B(j)=hecMAT%B(j)-fstrSOLID%QFORCE(j)
     end do

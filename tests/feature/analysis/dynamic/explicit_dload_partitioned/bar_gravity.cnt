@@ -1,0 +1,31 @@
+###############################################
+## Dynamic explicit analysis: gravity in domains
+## A free bar falls in -z from rest under the gravity 9.8. A domain has the load only in part at
+## its external nodes. With two processes, a wrong displacement there deforms the bar, which must
+## stay rigid.
+## The reference is valid since the acceleration is -9.8 at all the nodes, and the central
+## difference method starting with the acceleration 0 gives the displacement
+## -9.8 dt^2 n (n + 1) / 2 after n increments, -2.058E-3 for dt = 0.001 and n = 20.
+###############################################
+!VERSION
+ 3
+!SOLUTION, TYPE=DYNAMIC
+!DYNAMIC
+ 11, 1
+ 0.0, 0.02, 20, 0.001
+ 0.5, 0.25
+ 1, 1, 0.0, 0.0
+ 100, MON, 1
+ 1, 1, 1, 1, 0, 0
+!DLOAD, GRPID=1
+ SOL, GRAV, 9.8, 0.0, 0.0, -1.0
+!STEP, SUBSTEPS=20
+ LOAD, 1
+!SOLVER, METHOD=CG, PRECOND=1, ITERLOG=NO, TIMELOG=NO
+ 1000, 1
+ 1.0E-10, 1.0, 0.0
+!WRITE, RESULT, FREQUENCY=20
+!OUTPUT_RES
+ DISP, ON
+ ACC, ON
+!END
