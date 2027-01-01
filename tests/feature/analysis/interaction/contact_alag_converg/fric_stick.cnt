@@ -7,10 +7,9 @@
 ##### alone.
 #####
 ##### Reference: all the nodes stick, so that the exact solution is that of the tied contact.
-##### The standard Lagrange multiplier method (SLAGRANGE), which satisfies the constraint
-##### exactly, gives the same displacement and stress within 2 %. This difference is the error
-##### of ending the augmentation: with the threshold 1.0E-8 and AUGITER=100 it falls below
-##### 1.0E-6.
+##### The tied contact solved by SLAGRANGE, which satisfies the constraint exactly, gives the
+##### same displacement and stress within 2 %. This difference is the error of ending the
+##### augmentation: with the threshold 1.0E-8 and AUGITER=100 it falls below 1.0E-6.
 ###################################################################################
 !VERSION
  3

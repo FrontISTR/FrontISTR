@@ -6,9 +6,9 @@
 ##### n = 14.
 #####
 ##### Reference: as in fric_stick.cnt, all the nodes stick and the exact solution is that of
-##### the tied contact. The standard Lagrange multiplier method (SLAGRANGE) gives the same
-##### displacement and stress within 2 %. This difference is the error of ending the
-##### augmentation: with the threshold 1.0E-8 and AUGITER=100 it falls below 1.0E-6.
+##### the tied contact. The tied contact solved by SLAGRANGE gives the same displacement and
+##### stress within 2 %. This difference is the error of ending the augmentation: with the
+##### threshold 1.0E-8 and AUGITER=100 it falls below 1.0E-6.
 ###################################################################################
 !VERSION
  3
