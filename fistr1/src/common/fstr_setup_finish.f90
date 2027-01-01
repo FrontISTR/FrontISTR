@@ -15,7 +15,7 @@ module m_fstr_setup_finish
   use hecmw_setup_util, only &
     : reallocate_integer &
     , reallocate_real
-  use m_fstr_solid_setup, only &
+  use m_fstr_solid_init, only &
     : fstr_solid_alloc &
     , fstr_element_init &
     , fstr_solid_init_section &

@@ -12,6 +12,7 @@ module m_fstr_setup
     , surf_grp_name_to_id_ex &
     , hecmw_streqr
   use fstr_setup_util
+  use m_fstr_solid_init
   use m_fstr_solid_setup
   use m_fstr_heat_setup
   use m_fstr_freq_setup
