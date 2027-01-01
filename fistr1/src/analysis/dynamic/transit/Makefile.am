@@ -84,6 +84,7 @@ OBJS =
 OBJSF = \
 	table_dyn.@f90objfilepostfix@ \
 	dynamic_mat_ass_load.@f90objfilepostfix@ \
+	dynamic_bc_util.@f90objfilepostfix@ \
 	dynamic_mat_ass_bc.@f90objfilepostfix@ \
 	dynamic_mat_ass_bc_vl.@f90objfilepostfix@ \
 	dynamic_mat_ass_bc_ac.@f90objfilepostfix@ \

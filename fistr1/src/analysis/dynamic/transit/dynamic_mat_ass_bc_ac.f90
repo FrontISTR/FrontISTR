@@ -15,7 +15,7 @@ contains
       t_curr, iter)
     use m_fstr
     use m_table_dyn
-    use mContact
+    use m_dynamic_bc_util
     use hecmw_ebc_defer
 
     implicit none
@@ -27,12 +27,13 @@ contains
     type(fstr_param)                     :: fstrPARAM !< analysis control parameters
     type(hecmwST_ebc)                    :: hecEBC !< prescribed displacements to be imposed after the MPC processing
     real(kind=kreal)                     :: t_curr
-    integer, optional :: iter
+    integer :: iter
 
-    integer(kind=kint) :: ig0, ig, ityp, NDOF, iS0, iE0, ik, in, idofS, idofE, idof
-    integer(kind=kint) :: flag_u, grpid
+    type(tBCGroup)     :: bc
+    integer(kind=kint) :: ig0, NDOF, ik, in, idof, k
+    integer(kind=kint) :: flag_u
     real(kind=kreal)   :: b2, b3, b4
-    real(kind=kreal)   :: RHS, RHS0
+    real(kind=kreal)   :: RHS
 
     if( fstrSOLID%ACCELERATION_type == kbcInitial )return
 
@@ -45,52 +46,24 @@ contains
     NDOF = hecMAT%NDOF
 
     do ig0 = 1, fstrSOLID%ACCELERATION_ngrp_tot
-      ig   = fstrSOLID%ACCELERATION_ngrp_ID(ig0)
-      grpid = fstrSOLID%ACCELERATION_ngrp_GRPID(ig0)
-      if( .not. fstr_isBoundaryActive( fstrSOLID, grpid, cstep ) ) cycle
-      RHS  = fstrSOLID%ACCELERATION_ngrp_val(ig0)
+      call get_bc_group(cstep, hecMESH, fstrSOLID, flag_u, ig0, bc)
+      if( .not. bc%active ) cycle
+      call fstr_get_amplitude_dyn(hecMESH, fstrSOLID, fstrDYNAMIC, ig0, t_curr, bc%val, flag_u)
 
-      call fstr_get_amplitude_dyn(hecMESH, fstrSOLID, fstrDYNAMIC, ig0, t_curr, RHS, flag_u)
-      RHS0 = RHS
-
-      ityp = fstrSOLID%ACCELERATION_ngrp_type(ig0)
-
-      idofS = ityp/10
-      idofE = ityp - idofS*10
-
-      iS0 = hecMESH%node_group%grp_index(ig-1) + 1
-      iE0 = hecMESH%node_group%grp_index(ig  )
-
-      do ik = iS0, iE0
+      do ik = bc%iS0, bc%iE0
         in = hecMESH%node_group%grp_item(ik)
-        do idof = idofS, min(idofE, NDOF)
-
-          if( present(iter) ) then   ! increment
-            if( iter>1 ) then
-              RHS = 0.d0
-            else
-              RHS =              &
-                + b2*fstrDYNAMIC%VEL (NDOF*in-(NDOF-idof),1)    &
-                + b3*fstrDYNAMIC%ACC (NDOF*in-(NDOF-idof),1)    &
-                + b4*RHS0
-            endif
+        do idof = bc%idofS, bc%idofE
+          k = NDOF*(in-1) + idof
+          if( iter>1 ) then   ! increment
+            RHS = 0.d0
           else
-            RHS =    fstrDYNAMIC%DISP(NDOF*in-(NDOF-idof),1)    &
-              + b2*fstrDYNAMIC%VEL (NDOF*in-(NDOF-idof),1)    &
-              + b3*fstrDYNAMIC%ACC (NDOF*in-(NDOF-idof),1)    &
-              + b4*RHS0
+            RHS = b2*fstrDYNAMIC%VEL(k,1) + b3*fstrDYNAMIC%ACC(k,1) + b4*bc%val
           endif
-          call hecmw_ebc_set(hecEBC, in, idof, RHS)
-          if( fstr_is_contact_active() .and. fstrPARAM%contact_algo == kcaSLagrange  &
-              .and. fstrPARAM%nlgeom .and. fstrDYNAMIC%idx_resp == 1 ) then
-            call hecmw_mat_ass_bc_contactlag(hecMAT,in,idof,RHS)
-          endif
+          call set_dynamic_ebc(hecMAT, fstrPARAM, fstrDYNAMIC, hecEBC, in, idof, RHS)
         enddo
       enddo
-
     enddo
-    !
-    return
+
   end subroutine DYNAMIC_MAT_ASS_BC_AC
 
 
@@ -100,6 +73,7 @@ contains
   subroutine DYNAMIC_BC_INIT_AC(hecMESH, hecMAT, fstrSOLID ,fstrDYNAMIC, t_curr)
     use m_fstr
     use m_table_dyn
+    use m_dynamic_bc_util
 
     implicit none
     type(hecmwST_matrix)     :: hecMAT
@@ -108,51 +82,39 @@ contains
     type(fstr_dynamic)       :: fstrDYNAMIC
     real(kind=kreal)         :: t_curr
 
-    integer(kind=kint) :: NDOF, ig0, ig, ityp, iS0, iE0, ik, in, idofS, idofE, idof
-    !!!
-    integer(kind=kint) :: flag_u, grpid
-    real(kind=kreal)   :: RHS
+    type(tBCGroup)     :: bc
+    integer(kind=kint) :: NDOF, ig0, ik, in, idof
+    integer(kind=kint) :: flag_u
 
     if( fstrSOLID%ACCELERATION_type == kbcTransit )return
 
-    !!!
     flag_u = 3
-    !!!
-
     NDOF = hecMAT%NDOF
+
     do ig0 = 1, fstrSOLID%ACCELERATION_ngrp_tot
-      ig   = fstrSOLID%ACCELERATION_ngrp_ID(ig0)
-      grpid = fstrSOLID%ACCELERATION_ngrp_GRPID(ig0)
-      if( .not. fstr_isBoundaryActive( fstrSOLID, grpid, 1 ) ) cycle
-      RHS  = fstrSOLID%ACCELERATION_ngrp_val(ig0)
+      call get_bc_group(1, hecMESH, fstrSOLID, flag_u, ig0, bc)
+      if( .not. bc%active ) cycle
+      call fstr_get_amplitude_dyn(hecMESH, fstrSOLID, fstrDYNAMIC, ig0, t_curr, bc%val, flag_u)
 
-      !!!!!!  time history
-      call fstr_get_amplitude_dyn(hecMESH, fstrSOLID, fstrDYNAMIC, ig0, t_curr, RHS, flag_u)
-      !!!!!!
-      ityp = fstrSOLID%ACCELERATION_ngrp_type(ig0)
-
-      iS0 = hecMESH%node_group%grp_index(ig-1) + 1
-      iE0 = hecMESH%node_group%grp_index(ig  )
-      idofS = ityp/10
-      idofE = ityp - idofS*10
-
-      do ik = iS0, iE0
+      do ik = bc%iS0, bc%iE0
         in = hecMESH%node_group%grp_item(ik)
-        !C
-        do idof = idofS, min(idofE, NDOF)
-          fstrDYNAMIC%ACC (NDOF*in-(NDOF-idof),1) = RHS
+        do idof = bc%idofS, bc%idofE
+          fstrDYNAMIC%ACC(NDOF*(in-1)+idof,1) = bc%val
         end do
       enddo
-      !*End ig0 (main) loop
     enddo
 
-    return
   end subroutine DYNAMIC_BC_INIT_AC
 
+  !C***
+  !> This subroutine set acceleration boundary condition in explicit dynamic analysis
+  !C***
   subroutine DYNAMIC_EXPLICIT_ASS_AC(cstep, hecMESH, hecMAT, fstrSOLID ,fstrDYNAMIC, t_curr)
     use m_fstr
     use m_table_dyn
-    use mContact
+    use m_dynamic_bc_util
+
+    implicit none
     integer(kind=kint)                   :: cstep
     type(hecmwST_matrix)                 :: hecMAT
     type(hecmwST_local_mesh)             :: hecMESH
@@ -160,50 +122,35 @@ contains
     type(fstr_dynamic)                   :: fstrDYNAMIC
     real(kind=kreal)                     :: t_curr
 
-    integer(kind=kint) :: ig0, ig, ityp, NDOF, iS0, iE0, ik, in, idofS, idofE, idof
-    integer(kind=kint) :: flag_u, grpid
-    real(kind=kreal)   :: b2, b3, b4, c1
-    real(kind=kreal)   :: RHS, RHS0
+    type(tBCGroup)     :: bc
+    integer(kind=kint) :: ig0, NDOF, ik, in, idof, k
+    integer(kind=kint) :: flag_u
+    real(kind=kreal)   :: c1
+    real(kind=kreal)   :: RHS
 
     if( fstrSOLID%ACCELERATION_type == kbcInitial )return
 
     flag_u = 3
 
-    b2 = fstrDYNAMIC%t_delta
-    b3 = fstrDYNAMIC%t_delta**2*(0.5d0-fstrDYNAMIC%beta)
-    b4 = fstrDYNAMIC%t_delta**2*fstrDYNAMIC%beta
     c1 = fstrDYNAMIC%t_delta**2
 
     NDOF = hecMAT%NDOF
 
-      do ig0 = 1, fstrSOLID%ACCELERATION_ngrp_tot
-        ig   = fstrSOLID%ACCELERATION_ngrp_ID(ig0)
-        grpid = fstrSOLID%ACCELERATION_ngrp_GRPID(ig0)
-        if( .not. fstr_isBoundaryActive( fstrSOLID, grpid, cstep ) ) cycle
-        RHS  = fstrSOLID%ACCELERATION_ngrp_val(ig0)
+    do ig0 = 1, fstrSOLID%ACCELERATION_ngrp_tot
+      call get_bc_group(cstep, hecMESH, fstrSOLID, flag_u, ig0, bc)
+      if( .not. bc%active ) cycle
+      call fstr_get_amplitude_dyn(hecMESH, fstrSOLID, fstrDYNAMIC, ig0, t_curr, bc%val, flag_u)
 
-        call fstr_get_amplitude_dyn(hecMESH, fstrSOLID, fstrDYNAMIC, ig0, t_curr, RHS, flag_u)
-        RHS0 = RHS
-
-        ityp = fstrSOLID%ACCELERATION_ngrp_type(ig0)
-
-        iS0 = hecMESH%node_group%grp_index(ig-1) + 1
-        iE0 = hecMESH%node_group%grp_index(ig  )
-        idofS = ityp/10
-        idofE = ityp - idofS*10
-
-        do ik = iS0, iE0
-          in = hecMESH%node_group%grp_item(ik)
-
-          do idof = idofS, min(idofE, NDOF)
-            RHS = 2.0*fstrDYNAMIC%DISP(NDOF*in-(NDOF-idof),1)    &
-              -     fstrDYNAMIC%DISP(NDOF*in-(NDOF-idof),3)    &
-              +  c1*RHS0
-            hecMAT%B(NDOF*in-(NDOF-idof)) = RHS* fstrDYNAMIC%VEC1(NDOF*in-(NDOF-idof))
-         !   fstrDYNAMIC%VEC1(NDOF*in-(NDOF-idof)) = 1.0d0
-          end do
-        enddo
+      do ik = bc%iS0, bc%iE0
+        in = hecMESH%node_group%grp_item(ik)
+        do idof = bc%idofS, bc%idofE
+          k = NDOF*(in-1) + idof
+          RHS = 2.0*fstrDYNAMIC%DISP(k,1) - fstrDYNAMIC%DISP(k,3) + c1*bc%val
+          hecMAT%B(k) = RHS*fstrDYNAMIC%VEC1(k)
+        end do
       enddo
+    enddo
+
   end subroutine DYNAMIC_EXPLICIT_ASS_AC
 
 end module m_dynamic_mat_ass_bc_ac
