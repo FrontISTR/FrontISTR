@@ -112,7 +112,8 @@ contains
     hecMAT%Iarray(97) = 1   !Need numerical factorization
 
     !C-- initialize variables
-    if( restart_step_num == 1 .and. fstrDYNAMIC%VarInitialize .and. abs(fstrDYNAMIC%ray_m) > 1.0d-15 ) then
+    if( restart_step_num == 1 .and. restart_substep_num == 1 .and. &
+      & fstrDYNAMIC%VarInitialize .and. abs(fstrDYNAMIC%ray_m) > 1.0d-15 ) then
       ! dynamic_init_variables solves for the initial values with the lumped mass only
       if( fstrDYNAMIC%idx_mas == kMassConsistent ) then
         if( hecMESH%my_rank == 0 ) then
@@ -132,7 +133,7 @@ contains
     endif
 
     !C-- output of initial state
-    if( restart_step_num == 1 ) then
+    if( restart_step_num == 1 .and. restart_substep_num == 1 ) then
       fstrDYNAMIC%kineticEnergy = fstr_calc_kinetic_energy( &
         hecMESH, fstrSOLID, fstrDYNAMIC, fstrDYNAMIC%VEL(:,1))
       call fstr_dynamic_Output(1, 0, 0.d0, hecMESH, fstrSOLID, fstrDYNAMIC, fstrPARAM, .true.)

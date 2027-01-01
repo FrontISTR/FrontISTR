@@ -28,6 +28,8 @@
 #                           <name>.cnt as fstrTEMP for !TEMPERATURE,READRESULT (not compared)
 #   <name>_half.cnt         run again through a restart: _half writes a restart file,
 #   <name>_restart.cnt      _restart reads it, and the results are compared as above
+#   <name>_half.exit        exit status with which <name>_half.cnt must stop, for a restart file
+#                           that only a run stopped in the middle of a step leaves
 #   np.txt                  MPI processes used in place of -p when it is more than 1
 #   refine.txt              REFINE level, applied after the partitioning
 #   depth.txt               DEPTH of the partitioning (default 1)
@@ -37,7 +39,8 @@
 #                           items in the results merged by rmerge
 #
 # <name> is the mesh file name without the extension. MPI results are merged by rmerge before comparing.
-# A case passes when every run ends normally, or as <name>.exit says, and every comparison passes.
+# A case passes when every run ends normally, or as <name>.exit or <name>_half.exit says, and every
+# comparison passes.
 # For another way of running, add a file to this list. Do not write a script for one case.
 #
 
@@ -131,8 +134,12 @@ run_fistr1 () {
     status=${PIPESTATUS[0]}
   fi
 
-  exit_file=$ref_dir/${mesh%.*}.exit
-  if [ -z "$str_restart" ] && [ -e $exit_file ]; then
+  case "$str_restart" in
+    "")              exit_file=$ref_dir/${mesh%.*}.exit;;
+    "(restart 1/2)") exit_file=$ref_dir/${mesh%.*}_half.exit;;
+    *)               exit_file=;;
+  esac
+  if [ -n "$exit_file" ] && [ -e $exit_file ]; then
     if [ $status -ne $(cat $exit_file) ]; then
       echo "    $(dirname $mesh_path): exit status $status, expected $(cat $exit_file)" >&2
       rm -f *.res.*

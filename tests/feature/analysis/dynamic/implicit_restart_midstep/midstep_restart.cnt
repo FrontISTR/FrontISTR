@@ -1,0 +1,36 @@
+###############################################
+## Dynamic implicit analysis: restart from a file written in the middle of the first step
+## Restart run: the rest of the step, from the file of the increment 3
+###############################################
+!VERSION
+ 3
+!SOLUTION, TYPE=DYNAMIC
+!RESTART, FREQUENCY=-3
+!DYNAMIC
+ 2, 1
+ 0.0, 0.3, 6, 0.05
+ 0.5, 0.25, -0.1
+ 1, 1, 0.5, 0.0
+ 100, 17, 1
+ 1, 1, 1, 1, 1, 1
+!VELOCITY, TYPE=INITIAL
+ TIP, 3, 3, 1.0
+!BOUNDARY, GRPID=1
+ FIX, 3, 3, 0.0
+ ALLN, 1, 2, 0.0
+!CLOAD, GRPID=1
+ TIP, 3, 0.25
+!STEP, SUBSTEPS=6
+ BOUNDARY, 1
+ LOAD, 1
+!SOLVER, METHOD=CG, PRECOND=1, ITERLOG=NO, TIMELOG=NO
+ 1000, 1
+ 1.0E-12, 1.0, 0.0
+!WRITE, RESULT, FREQUENCY=2
+!OUTPUT_RES
+ DISP, ON
+ VEL, ON
+ ACC, ON
+ REACTION, ON
+ NSTRESS, ON
+!END

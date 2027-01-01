@@ -1,0 +1,39 @@
+###############################################
+## Dynamic implicit analysis: initial velocity with gravity and the Rayleigh damping
+## (ray_m = 0.5, ray_k = 0.05) in domains
+## The free bar of bar_accel_init falls in z from the initial velocity 17.6 under the gravity 9.8.
+## The initial acceleration 9.8 - 0.5 x 17.6 = 1.0 is computed from the load, which a domain has
+## only in part at its external nodes. With two processes, a wrong acceleration there gives a
+## damping force by ray_k to the bar, which must not deform. The Newmark method has beta = 1/2,
+## since the damping force does not depend on the acceleration before the increment with 1/4.
+## The reference is valid since the bar stays rigid, and with a = 9.8 - 0.5 v the Newmark method
+## gives v' = (v (1 - 0.5 dt / 2) + 9.8 dt) / (1 + 0.5 dt / 2) and u' = u + v dt + a' dt^2 / 2.
+## After 6 increments the velocity is 17.878597, the acceleration is 0.860701 and the displacement
+## is 5.322718.
+###############################################
+!VERSION
+ 3
+!SOLUTION, TYPE=DYNAMIC
+!DYNAMIC
+ 1, 1
+ 0.0, 0.3, 6, 0.05
+ 0.5, 0.5
+ 1, 1, 0.5, 0.05
+ 100, 17, 1
+ 1, 1, 1, 1, 0, 0
+!VELOCITY, TYPE=INITIAL
+ ALLN, 3, 3, 17.6
+!DLOAD, GRPID=1
+ ALL, GRAV, 9.8, 0.0, 0.0, 1.0
+!STEP, SUBSTEPS=6
+ BOUNDARY, 1
+ LOAD, 1
+!SOLVER, METHOD=CG, PRECOND=1, ITERLOG=NO, TIMELOG=NO
+ 1000, 1
+ 1.0E-12, 1.0, 0.0
+!WRITE, RESULT, FREQUENCY=6
+!OUTPUT_RES
+ DISP, ON
+ VEL, ON
+ ACC, ON
+!END

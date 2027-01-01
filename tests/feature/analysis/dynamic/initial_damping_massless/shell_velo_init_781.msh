@@ -1,0 +1,30 @@
+!HEADER
+ FLAT PLATE OF TWO 781 ELEMENTS IN THE XY PLANE, WITH THE ROTATIONS AT THE NODES 11 TO 16
+!NODE
+      1,   0.0,   0.0,   0.0
+      2,   1.0,   0.0,   0.0
+      3,   2.0,   0.0,   0.0
+      4,   0.0,   1.0,   0.0
+      5,   1.0,   1.0,   0.0
+      6,   2.0,   1.0,   0.0
+     11,   0.0,   0.0,   0.0
+     12,   1.0,   0.0,   0.0
+     13,   2.0,   0.0,   0.0
+     14,   0.0,   1.0,   0.0
+     15,   1.0,   1.0,   0.0
+     16,   2.0,   1.0,   0.0
+!ELEMENT, TYPE=781
+      1,  1,  2,  5,  4, 11, 12, 15, 14
+      2,  2,  3,  6,  5, 12, 13, 16, 15
+!NGROUP, NGRP=YEQ1
+ 4, 5, 6
+!NGROUP, NGRP=DUMMY, GENERATE
+ 11, 16, 1
+!MATERIAL, NAME=MAT1, ITEM=2
+!ITEM=1, SUBITEM=2
+ 1.00000000E+02, 3.00000000E-01
+!ITEM=2, SUBITEM=1
+ 1.00000000E-03
+!SECTION, TYPE=SHELL, EGRP=ALL, MATERIAL=MAT1
+ 0.1, 5
+!END
