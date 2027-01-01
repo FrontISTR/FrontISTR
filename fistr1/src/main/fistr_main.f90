@@ -116,12 +116,6 @@ contains
     ! set pointer to null
     call hecmw_nullify_matrix     ( hecMAT      )
     call hecmw_nullify_result_data( fstrRESULT  )
-    call fstr_nullify_fstr_param  ( fstrPARAM   )
-    call fstr_nullify_fstr_solid  ( fstrSOLID   )
-    call fstr_nullify_fstr_heat   ( fstrHEAT    )
-    call fstr_nullify_fstr_eigen  ( fstrEIG     )
-    call fstr_nullify_fstr_dynamic( fstrDYNAMIC )
-    call fstr_nullify_fstr_couple ( fstrCPL     )
     call fstr_init_file
 
     ! ------- initial value setting -------------
