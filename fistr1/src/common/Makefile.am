@@ -100,6 +100,7 @@ OBJSF = \
 	fstr_ctrl_dynamic.@f90objfilepostfix@ \
 	fstr_get_prop.@f90objfilepostfix@ \
 	fstr_solid_init.@f90objfilepostfix@ \
+	fstr_solid_append.@f90objfilepostfix@ \
 	fstr_solid_setup.@f90objfilepostfix@ \
 	fstr_heat_setup.@f90objfilepostfix@ \
 	fstr_freq_setup.@f90objfilepostfix@ \

@@ -20,11 +20,8 @@ module m_fstr_setup_inp
     , get_grp_id
   use mMaterial, only : M_DAMPING_RM, M_DAMPING_RK
   use fstr_setup_util
-  use m_fstr_solid_setup, only &
-    : fstr_setup_SECTION &
-    , fstr_solid_init_contacts &
-    , fstr_setup_WRITE_flags &
-    , fstr_setup_WRITE_store &
+  use m_fstr_solid_append, only &
+    : fstr_solid_init_contacts &
     , fstr_setup_step_links &
     , fstr_solid_append_boundary &
     , fstr_solid_append_velocity &
@@ -33,6 +30,10 @@ module m_fstr_setup_inp
     , fstr_solid_append_dload &
     , fstr_solid_append_temperature &
     , fstr_solid_append_spring
+  use m_fstr_solid_setup, only &
+    : fstr_setup_SECTION &
+    , fstr_setup_WRITE_flags &
+    , fstr_setup_WRITE_store
   use m_fstr_param_setup, only &
     : fstr_setup_SOLVER &
     , fstr_setup_NONLINEAR_SOLVER &
