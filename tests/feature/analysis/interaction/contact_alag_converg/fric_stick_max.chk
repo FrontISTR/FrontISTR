@@ -1,0 +1,6 @@
+# both norms are printed
+^ augm: +1, lag\.corr\.: \S+, lag\.corr\.\(max\): \S+$
+# the max norm of the normal and tangential parts together ends the augmentation, not that of the larger part (13)
+Augmentation iter: +14
+no:Augmentation iter: +15
+no:Augmentation reached

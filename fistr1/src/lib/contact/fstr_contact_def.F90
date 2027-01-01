@@ -23,11 +23,6 @@ module mContactDef
   real(kind=kreal), save :: cgn=1.d-5 !< convergent condition of penetration
   real(kind=kreal), save :: cgt=1.d-3 !< convergent condition of relative tangent disp
 
-  real(kind=kreal), save :: gnt(2)    !< 1:current average penetration;
-  !< 2:current relative tangent displacement
-  real(kind=kreal), save :: bakgnt(2) !< 1:current average penetration;
-  !< 2:current relative tangent displacement!
-
   integer, parameter :: CONTACTUNKNOWN = -1
   !> contact state definition
   integer, parameter :: CONTACTFREE = -1

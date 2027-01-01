@@ -1,0 +1,39 @@
+###################################################################################
+##### The problem of ns_default.cnt with the max norm of the multiplier correction checked
+##### together with the L2 norm. The criterion of the max norm is 2^-n / (1 - 2^-n), because
+##### the largest nodal contact force is equal to the largest nodal internal force. Its
+##### threshold 1.0E-5 is met at n = 17 (1.5E-5 at n = 16, 7.6E-6 at n = 17), after that of the
+##### L2 norm. The stress is s = -(1 - 2^-17) = -0.999992.
+###################################################################################
+!VERSION
+ 3
+!SOLUTION, TYPE=STATIC
+!WRITE,RESULT
+!WRITE,LOG
+!OUTPUT_RES
+DISP,ON
+REACTION,ON
+ESTRESS,ON
+CONTACT_NFORCE,ON
+!SOLVER,METHOD=CG,PRECOND=1,NSET=0,ITERLOG=NO,TIMELOG=NO
+ 5000, 1
+ 1.0e-10, 1.00, 0.0
+!BOUNDARY, GRPID=1
+ ALLN,   1, 2, 0.0
+ BOTTOM, 3, 3, 0.0
+ TOPN,   3, 3, -1.0E-3
+!INTERACTION_PROPERTY, NAME=IP1
+!PENALTY, TYPE=ABSOLUTE
+ 1.0E+3, 5.0E+2
+!CONTACT, GRPID=1, INTERACTION=FSLID, INTERACTION_PROPERTY=IP1
+ CP1
+!MATERIAL, NAME=MAT1
+!ELASTIC
+ 1.0E+03, 0.0
+!CONVERG_PARAM, NAME=CNV1
+ LAGRANGE, MAX, CHECK, 1.0E-5
+!STEP, SUBSTEPS=1, MAXITER=20, CONVERG=1.0E-8, CONVERGPARAM=CNV1
+ BOUNDARY, 1
+ CONTACT, 1
+!CONTACT_ALGO, TYPE=ALAGRANGE, AUGITER=50
+!END

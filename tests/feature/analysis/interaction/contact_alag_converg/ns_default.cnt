@@ -1,0 +1,40 @@
+###################################################################################
+##### Convergence of the augmentation of the augmented Lagrange method. Two blocks of the
+##### total height L = 1, E = 1000, nu = 0, are pressed against each other by d = 1.0E-3 and
+##### move in z only. The exact stress is s = -E d / L = -1.0 everywhere. With the penalty
+##### per unit area m = 1000 equal to the stiffness E / L of the blocks, each augmentation
+##### halves the error of the contact pressure: s = -(1 - 2^-n) after n augmentations. The
+##### criterion is 2^-n / (1 - 2^-n) times sqrt(9/50), the ratio of the norm of the nodal
+##### contact forces of the slave to that of the internal force. The default threshold 1.0E-3
+##### is met at n = 9, before AUGITER. !CONTACT_ALGO after !STEP gives the same default.
+###################################################################################
+!VERSION
+ 3
+!SOLUTION, TYPE=STATIC
+!WRITE,RESULT
+!WRITE,LOG
+!OUTPUT_RES
+DISP,ON
+REACTION,ON
+ESTRESS,ON
+CONTACT_NFORCE,ON
+!SOLVER,METHOD=CG,PRECOND=1,NSET=0,ITERLOG=NO,TIMELOG=NO
+ 5000, 1
+ 1.0e-10, 1.00, 0.0
+!BOUNDARY, GRPID=1
+ ALLN,   1, 2, 0.0
+ BOTTOM, 3, 3, 0.0
+ TOPN,   3, 3, -1.0E-3
+!INTERACTION_PROPERTY, NAME=IP1
+!PENALTY, TYPE=ABSOLUTE
+ 1.0E+3, 5.0E+2
+!CONTACT, GRPID=1, INTERACTION=FSLID, INTERACTION_PROPERTY=IP1
+ CP1
+!MATERIAL, NAME=MAT1
+!ELASTIC
+ 1.0E+03, 0.0
+!STEP, SUBSTEPS=1, MAXITER=20, CONVERG=1.0E-8
+ BOUNDARY, 1
+ CONTACT, 1
+!CONTACT_ALGO, TYPE=ALAGRANGE, AUGITER=50
+!END

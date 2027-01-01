@@ -1,11 +1,18 @@
-!! Multifrontal direct solver (METHOD=DIRECTmf) with elimination of the contact DOFs: the model, the
-!! other settings and the reference are those of
-!! tests/feature/analysis/interaction/hertz_autinc/cgs3_multistep (CG).
-!! The first increment of STEP2 separates the bodies, and the Newton iteration diverges until
-!! the factorization finds no acceptable pivot. The analysis must cut back the increment and
-!! reach the same result. The iteration in which the pivot is lost depends on the rounding, so
-!! the message is not checked here.
-!! MAXITER of STEP2 is larger than in that test, so that the iteration goes on to the failure.
+!! Multifrontal direct solver (METHOD=DIRECTmf) with elimination of the contact DOFs: the
+!! factorization finds no acceptable pivot in a contact analysis, and the analysis must cut back
+!! the increment and go on.
+!! The model and the contact are those of
+!! tests/feature/analysis/interaction/hertz_autoinc/cgs3_multistep: the bodies are pressed against
+!! each other by 1.0 in STEP1 and separated by 1.5 in STEP2. The elastic constants are those of its
+!! hyperelastic material at small strains, and the Young's modulus is 0 at the temperatures from 89
+!! to 91. The temperature rises from 0 to 100 in STEP2. In the first increment 0.9, the first Newton
+!! iteration has only the stiffness due to the contact and the stress of STEP1, and the stress
+!! becomes 0 there. The matrix is then singular in the second iteration. It is not at the increment
+!! cut back to 0.225 and at the following times. The failure does not depend on the course of a
+!! diverging iteration.
+!! STEP2 ends with the bodies separated. The reference is the exact solution within 1.0E-13: the
+!! displacement 0.5 in y of the upper body, no displacement of the lower one, and no stress.
+!! The analysis that starts STEP2 with the increment 0.225 has no failure and gives the same result.
 #  Control File for FISTR
 ## Analysis Control
 !VERSION
@@ -24,6 +31,10 @@
  BOTTOM, 2, 2, 0.0
  CENTER, 1, 1, 0.0
  UPPER,  2, 2, 1.5
+!INITIAL_CONDITION, TYPE=TEMPERATURE
+ ALL, 0.0
+!TEMPERATURE, GRPID=2
+ ALL, 100.0
 !CONTACT_ALGO, TYPE=ALAGRANGE, FRICTION_CONE=FROZEN
 !CONTACT, GRPID=1,NPENALTY=100,TPENALTY=100
  CP1, 0.3, 1000
@@ -36,14 +47,20 @@
  1.0, 1.0, 1E-5, 1.0
  BOUNDARY, 1
  CONTACT,  1
-!STEP, SUBSTEPS=9999, CONVERG=1.0e-5, MAXITER=20, INC_TYPE=AUTO,AUTOINCPARAM=AP1,MAXRES=100,MAXCONTITER=3
- 1.0, 1.0, 1E-5, 1.0
+!STEP, SUBSTEPS=9999, CONVERG=1.0e-5, MAXITER=10, INC_TYPE=AUTO,AUTOINCPARAM=AP1,MAXRES=100,MAXCONTITER=3
+ 0.9, 1.0, 1E-5, 1.0
  BOUNDARY, 2
+ LOAD, 2
  CONTACT,  1
 ### Material
 !MATERIAL, NAME=MAT1
-!HYPERELASTIC, TYPE=MOONEY-RIVLIN
- 0.1486, 0.4849, 0.0789
+!ELASTIC, DEPENDENCIES=1
+ 3.74, 0.475, 0.0
+ 3.74, 0.475, 88.0
+ 0.0, 0.475, 89.0
+ 0.0, 0.475, 91.0
+ 3.74, 0.475, 92.0
+ 3.74, 0.475, 200.0
 ### Solver Setting
 !SOLVER,METHOD=DIRECTmf,CONTACT_ELIM=1,ITERLOG=NO,TIMELOG=NO
  1000, 1

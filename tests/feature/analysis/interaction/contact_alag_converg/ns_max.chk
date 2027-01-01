@@ -1,0 +1,5 @@
+# both norms are printed
+^ augm: +1, lag\.corr\.: \S+, lag\.corr\.\(max\): \S+$
+Augmentation iter: +17
+no:Augmentation iter: +18
+no:Augmentation reached

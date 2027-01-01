@@ -9,7 +9,7 @@ module m_fstr_contact_assembly
   use m_fstr
   use mContactDef
   use m_fstr_contact_element
-  use m_fstr_contact_elem_common, only: computeTm_Tt
+  use m_fstr_contact_elem_common, only: computeTm_Tt, add_multiplier_norm
   use m_fstr_contact_interference
   use m_fstr_contact_elem_alag
   use m_fstr_contact_damping
@@ -186,25 +186,23 @@ contains
   !> This subroutine update lagrangian multiplier and the
   !> distance between contacting nodes
   subroutine update_contact_multiplier( contact, disp, ddisp, &
-    hecMESH, gnt, ctchanged )
+    hecMESH, lag_sq, lag_max, ctchanged )
     type( tContact ), intent(inout)      :: contact        !< contact info
     real(kind=kreal), intent(in)         :: disp(:)        !< disp till current step
     real(kind=kreal), intent(in)         :: ddisp(:)       !< disp till current substep
     type(hecmwST_local_mesh), intent(in) :: hecMESH        !< mesh coordinate and communication
-    real(kind=kreal), intent(inout)      :: gnt(2)         !< convergency information
+    real(kind=kreal), intent(inout)      :: lag_sq(2)      !< sum of squares of the multiplier corrections and multipliers
+    real(kind=kreal), intent(inout)      :: lag_max(2)     !< largest multiplier correction and multiplier
     logical, intent(inout)               :: ctchanged      !< if contact state changes
 
     integer(kind=kint)  :: slave, etype, master
-    integer(kind=kint)  :: nn, i, cnt
-    real(kind=kreal)    :: lgnt(2)
+    integer(kind=kint)  :: nn, i
     integer(kind=kint)  :: ndLocal(l_max_elem_node+1)
     real(kind=kreal)    :: ctNForce(l_max_elem_node*3+3)
     real(kind=kreal)    :: ctTForce(l_max_elem_node*3+3)
     real(kind=kreal)    :: max_jump_ratio, jump_ratio_local
     real(kind=kreal)    :: mut_old, mut_new, threshold
 
-    cnt = 0
-    lgnt(:) = 0.d0
     max_jump_ratio = 0.0d0
     ! ===== NODE-SURF multiplier update (per slave node) =====
     do i = 1, size(contact%slave)
@@ -221,17 +219,13 @@ contains
       ! Update multiplier and calculate forces
       call updateContactMultiplier_Alag(contact%states(i), ndLocal(1:nn+1), hecMESH%node, disp, ddisp, &
         contact%nPenalty * contact_penalty_scale(contact, i), contact%tPenalty * contact_penalty_scale(contact, i), &
-        contact%fcoeff, contact%master(master), lgnt, ctchanged, ctNForce, ctTForce, jump_ratio_local, contact%smoothing)
+        contact%fcoeff, contact%master(master), lag_sq, lag_max, ctchanged, ctNForce, ctTForce, jump_ratio_local, &
+        contact%smoothing)
 
       ! Track maximum jump ratio
       max_jump_ratio = max(max_jump_ratio, jump_ratio_local)
-
-      cnt = cnt + 1
     enddo
 
-    if(cnt > 0) lgnt(:) = lgnt(:) / cnt
-    gnt = gnt + lgnt
-    
     call hecmw_allREDUCE_R1(hecMESH, max_jump_ratio, hecmw_max)
     
     ! Adjust tPenalty
@@ -254,14 +248,23 @@ contains
   !> assembly applies, and the tangent multiplier of every node is return-mapped onto the cone
   !> of its own normal multiplier. Both are written into the working buffer of the segment,
   !> which fstr_commit_lambda_txn promotes to the warm start of the next substep.
-  subroutine update_contact_multiplier_SurfSurf( contact, coord, disp, ddisp, fcoeff )
+  !>
+  !> A multiplier is held for each pair of a slave face and a master face, so that it is only a part of the contact
+  !> force of the slave node. For the norms, the multipliers of the contact pair are summed at each slave node as
+  !> vectors, in the directions of the forces the assembly distributes. The sum corresponds to the multiplier of a
+  !> slave node of the node-surface contact, whereas the norm of the parts would depend on the number of the faces that
+  !> share a node. Each contact pair is summed on its own, as each has its own multipliers in the node-surface contact.
+  subroutine update_contact_multiplier_SurfSurf( contact, coord, disp, ddisp, fcoeff, hecMESH, lag_sq, lag_max )
     type( tContact ), intent(inout)      :: contact        !< contact info
     real(kind=kreal), intent(in)         :: coord(:)       !< mesh coordinate
     real(kind=kreal), intent(in)         :: disp(:)        !< disp till current step
     real(kind=kreal), intent(in)         :: ddisp(:)       !< disp till current substep
     real(kind=kreal), intent(in)         :: fcoeff         !< frictional coeff
+    type(hecmwST_local_mesh), intent(in) :: hecMESH        !< communication
+    real(kind=kreal), intent(inout)      :: lag_sq(2)      !< sum of squares of the multiplier corrections and multipliers
+    real(kind=kreal), intent(inout)      :: lag_max(2)     !< largest multiplier correction and multiplier
 
-    integer(kind=kint)  :: i, g, r, a, nnode_s, nnode_m, n_lam, ndof, unique_count
+    integer(kind=kint)  :: i, g, r, a, k, nd, nnode_s, nnode_m, n_lam, ndof, unique_count
     integer(kind=kint)  :: maplist(MAX_N_INTP), master_idxs(MAX_N_INTP)
     integer(kind=kint), allocatable :: sorted_idx(:)
     ! per-node-within-group quantities; the per-node lambda_n drives the normal path
@@ -272,8 +275,15 @@ contains
     real(kind=kreal),   allocatable :: lam_t_cur(:,:,:)
     integer(kind=kint), allocatable :: fric_state_cur(:,:)
     real(kind=kreal)    :: nhat(3), t1(3), t2(3), nrm, Dxi(2)
-    real(kind=kreal)    :: rho_t, alpha, that(2), lam_t_new(2)
+    real(kind=kreal)    :: rho_t, alpha, that(2), lam_t_new(2), dlam_t(2)
     integer(kind=kint)  :: fstate
+    ! --- norms: corrections and multipliers summed at the slave nodes ---
+    real(kind=kreal),   allocatable :: dlambda(:), lambda(:)
+    real(kind=kreal)    :: Nsum(3), Wsum
+
+    allocate(dlambda(3*hecMESH%n_node), lambda(3*hecMESH%n_node))
+    dlambda = 0.d0
+    lambda = 0.d0
 
     ! ===== mortar multiplier update (per slave segment) =====
     mu = contact%nPenalty * contact_penalty_scale(contact)
@@ -311,6 +321,11 @@ contains
         do a = 1, n_lam
           lambda_new = lambda_node(a,g) + (mu * gapwnode(g,a))
           if( lambda_new < 0.d0 ) lambda_new = 0.d0
+          ! The assembly gives -lambda*Nsnode to the nodes, which is -lambda*Nsum over the slave face.
+          nd = contact%slave_surf(i)%nodes(a)
+          Nsum(1:3) = (/ ( sum(Nsnode(g,a,k:3*nnode_s:3)), k=1,3 ) /)
+          dlambda(3*nd-2:3*nd) = dlambda(3*nd-2:3*nd) + (lambda_new-lambda_node(a,g))*Nsum(1:3)
+          lambda(3*nd-2:3*nd)  = lambda(3*nd-2:3*nd)  + lambda_new*Nsum(1:3)
           lambda_node(a,g) = lambda_new
         enddo
       enddo
@@ -338,6 +353,8 @@ contains
             if( nrm < 1.d-30 ) then
               Dxi(1:2) = 0.d0
               nhat(1:3) = 0.d0
+              t1(1:3) = 0.d0
+              t2(1:3) = 0.d0
             else
               nhat(1:3) = nacc_node(g,a,1:3) / nrm
               call build_group_tangent_basis(nhat, t1, t2)
@@ -348,6 +365,13 @@ contains
             call group_return_mapping(lam_t_cur(1:2,a,g), rho_t, Dxi, fcoeff, lambda_node(a,g), &
                                       contact%eps_fric_band, lam_t_new, fstate, alpha, that, &
                                       update_state=.true.)
+            ! The assembly distributes the tangential force by the normal component of Nsnode.
+            nd = contact%slave_surf(i)%nodes(a)
+            Nsum(1:3) = (/ ( sum(Nsnode(g,a,k:3*nnode_s:3)), k=1,3 ) /)
+            Wsum = dot_product(Nsum, nhat)
+            dlam_t(1:2) = lam_t_new(1:2) - lam_t_cur(1:2,a,g)
+            dlambda(3*nd-2:3*nd) = dlambda(3*nd-2:3*nd) + Wsum*( dlam_t(1)*t1(1:3) + dlam_t(2)*t2(1:3) )
+            lambda(3*nd-2:3*nd)  = lambda(3*nd-2:3*nd)  + Wsum*( lam_t_new(1)*t1(1:3) + lam_t_new(2)*t2(1:3) )
             lam_t_cur(1:2,a,g)  = lam_t_new(1:2)
             fric_state_cur(a,g) = fstate
           enddo
@@ -364,14 +388,24 @@ contains
       deallocate(Snode, Nsnode, gapwnode, lambda_node)
     enddo
 
+    ! ===== norms over the slave nodes, which may be shared by the faces of several ranks =====
+    call hecmw_assemble_R( hecMESH, dlambda, hecMESH%n_node, 3 )
+    call hecmw_assemble_R( hecMESH, lambda, hecMESH%n_node, 3 )
+    do nd = 1, hecMESH%nn_internal
+      call add_multiplier_norm( sum(dlambda(3*nd-2:3*nd)**2), sum(lambda(3*nd-2:3*nd)**2), lag_sq, lag_max )
+    enddo
+    deallocate(dlambda, lambda)
+
   end subroutine update_contact_multiplier_SurfSurf
 
   !> This subroutine update lagrangian multiplier and the
   !> distance between contacting nodes
-  subroutine update_tied_multiplier( contact, disp, ddisp, ctchanged )
+  subroutine update_tied_multiplier( contact, disp, ddisp, lag_sq, lag_max, ctchanged )
     type( tContact ), intent(inout)   :: contact        !< contact info
     real(kind=kreal), intent(in)      :: disp(:)        !< disp till current step
     real(kind=kreal), intent(in)      :: ddisp(:)       !< disp till current substep
+    real(kind=kreal), intent(inout)   :: lag_sq(2)      !< sum of squares of the multiplier corrections and multipliers
+    real(kind=kreal), intent(inout)   :: lag_max(2)     !< largest multiplier correction and multiplier
     logical, intent(inout)            :: ctchanged      !< if contact state changes
 
     integer(kind=kint)  :: slave, etype, master
@@ -403,6 +437,7 @@ contains
       enddo
 
       contact%states(i)%multiplier(1:3) = contact%states(i)%multiplier(1:3) + mu*dg(1:3)
+      call add_multiplier_norm( sum((mu*dg(1:3))**2), sum(contact%states(i)%multiplier(1:3)**2), lag_sq, lag_max )
 
       ! check if tied constraint converged
       dgmax = 0.d0

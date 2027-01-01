@@ -1,0 +1,48 @@
+###################################################################################
+##### The blocks of ns_default.cnt with friction, their top moved by 1.0E-3 along x as well.
+##### The tangential multipliers decide when the augmentation ends. The tangential penalty 100
+##### is soft for the shear stiffness G / L = 500 of the blocks, so that the correction falls
+##### only by about 20 % in each augmentation, while that of the contact pressure is halved.
+##### The default threshold is met at n = 16, and would be met at n = 9 by the contact pressure
+##### alone.
+#####
+##### Reference: all the nodes stick, so that the exact solution is that of the tied contact.
+##### The tied contact solved by SLAGRANGE, which satisfies the constraint exactly, gives the
+##### same displacement and stress within 2 %. This difference is the error of ending the
+##### augmentation: with the threshold 1.0E-8 and AUGITER=100 it falls below 1.0E-6.
+###################################################################################
+!VERSION
+ 3
+!SOLUTION, TYPE=STATIC
+!CONTACT_ALGO, TYPE=ALAGRANGE, AUGITER=50
+!WRITE,RESULT
+!WRITE,LOG
+!OUTPUT_RES
+DISP,ON
+REACTION,ON
+ESTRESS,ON
+CONTACT_NFORCE,ON
+CONTACT_FRICTION,ON
+CONTACT_STATE,ON
+!SOLVER,METHOD=GMRES,PRECOND=1,NSET=0,ITERLOG=NO,TIMELOG=NO
+ 5000, 1
+ 1.0e-10, 1.00, 0.0
+!BOUNDARY, GRPID=1
+ ALLN,   2, 2, 0.0
+ BOTTOM, 1, 3, 0.0
+ TOPN,   1, 1, 1.0E-3
+ TOPN,   3, 3, -1.0E-3
+!INTERACTION_PROPERTY, NAME=IP1
+!FRICTION
+ 0.5
+!PENALTY, TYPE=ABSOLUTE
+ 1.0E+3, 1.0E+2
+!CONTACT, GRPID=1, INTERACTION=FSLID, INTERACTION_PROPERTY=IP1
+ CP1
+!MATERIAL, NAME=MAT1
+!ELASTIC
+ 1.0E+03, 0.0
+!STEP, SUBSTEPS=1, MAXITER=20, CONVERG=1.0E-8
+ BOUNDARY, 1
+ CONTACT, 1
+!END
