@@ -1,5 +1,7 @@
 variables:
   REGISTRY: registry.gitlab.com/frontistr-commons/frontistr
+  # Only .benchmark-build reads the history and the tags, and it sets its own depth.
+  GIT_DEPTH: "20"
 
 image: ${REGISTRY}/build:ubuntu2204
 
