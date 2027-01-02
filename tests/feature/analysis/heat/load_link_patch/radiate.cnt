@@ -1,0 +1,18 @@
+!!
+!! !RADIATE given to the group ALL of a model with !EQUATION and a contact pair, which add link
+!! and patch elements to ALL. The load must act on the other elements only.
+!!
+!! Two cubes tied by !EQUATION. The radiation is the only boundary condition, so that the
+!! temperature of all the nodes is the ambient temperature 100.
+!!
+!SOLUTION, TYPE=HEAT
+!HEAT
+!INITIAL_CONDITION, TYPE=TEMPERATURE
+ ALL, 50.0
+!RADIATE
+ ALL, R1, 1.0e-8, 100.0
+!SOLVER, METHOD=CG, PRECOND=1, ITERLOG=NO, TIMELOG=NO
+ 1000, 1
+ 1.0e-12, 1.0, 0.0
+!WRITE, RESULT
+!END

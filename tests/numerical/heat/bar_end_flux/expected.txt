@@ -1,0 +1,13 @@
+# Steady heat conduction of a bar with a heat flux at its end
+#   L = 3, from (0, 0, 0) to (1, 2, 2), A = 2, k = 50
+#   T0 = 20 at the origin, heat flux Q = 1000 into the other end
+#
+# Fourier's law
+#   T(L) = T0 + Q L / (k A) = 50
+# The bar is oblique to the axes, so that every coordinate takes part in the length.
+#
+# The temperature is linear along the bar and the elements represent it exactly.
+# 0.001 % is the margin for the linear solver.
+#
+# variant  step  item         at      reference  tolerance
+*          1     TEMPERATURE  maxabs  50.0       0.001%

@@ -6,12 +6,11 @@ module m_heat_lib_conductivity
 
 contains
 
-  subroutine heat_conductivity_C1(etype, nn, ecoord, temperature, surf, stiff, &
+  subroutine heat_conductivity_C1(nn, ecoord, temperature, surf, stiff, &
       material)
     use hecmw
     use mMaterial
     implicit none
-    integer(kind=kint), intent(in) :: etype !< element type
     integer(kind=kint), intent(in) :: nn !< number of elemental nodes
     real(kind=kreal), intent(in) :: temperature(nn) !< temperature
     real(kind=kreal), intent(out) :: stiff(:,:) !< stiff matrix
@@ -21,15 +20,11 @@ contains
     type(tMaterial), intent(in) :: material !< material properties
     logical :: ierr
 
-    if(etype == 611)then
-      ecoord(1,2) = ecoord(1,3); ecoord(2,2) = ecoord(2,3); ecoord(3,2) = ecoord(3,3)
-    endif
-
     dx = ecoord(1,2) - ecoord(1,1)
     dy = ecoord(2,2) - ecoord(2,1)
     dz = ecoord(3,2) - ecoord(3,1)
     length = dsqrt(dx*dx + dy*dy + dz*dz)
-    val = surf*length
+    val = surf/length
 
     temp_i(1) = (temperature(1) + temperature(2))*0.5d0
     call fetch_TableData( MC_CONDUCTIVITY, material%dict, CC, ierr, temp_i )

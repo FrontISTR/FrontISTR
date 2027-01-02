@@ -1,0 +1,21 @@
+!!
+!! steady heat conduction of a solid-beam model: 611 is converted to 641 with rotational
+!! dummy nodes, assembled on its translational nodes, and the dummy nodes are fixed to zero
+!! temperature
+!!
+!! The flux Q = 1000 at the tip passes through the beam (L = 3, A = 2, k = 50) to the solid,
+!! so the temperatures of the nodes 20 and 13 differ by Q L / (k A) = 30, linearly between them.
+!! It leaves the solid through the area 1 of the base, so the mean temperature of its nodes
+!! rises by Q / k = 20 in the element on the base, from 0 to 20.
+!!
+!SOLUTION, TYPE=HEAT
+!HEAT
+!FIXTEMP
+ FIX, 0.0
+!CFLUX
+ TIP, 1000.0
+!SOLVER, METHOD=CG, PRECOND=1, ITERLOG=NO, TIMELOG=NO
+ 1000, 1
+ 1.0e-12, 1.0, 0.0
+!WRITE, RESULT
+!END

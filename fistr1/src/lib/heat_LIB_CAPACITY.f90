@@ -7,11 +7,10 @@ module m_heat_LIB_CAPACITY
 
 contains
 
-  subroutine heat_capacity_C1(etype, nn, ecoord, temperature, surf, lumped, &
+  subroutine heat_capacity_C1(nn, ecoord, temperature, surf, lumped, &
       material)
     use hecmw
     implicit none
-    integer(kind=kint), intent(in) :: etype !< element type
     integer(kind=kint), intent(in) :: nn !< number of elemental nodes
     real(kind=kreal), intent(in) :: temperature(nn) !< temperature
     real(kind=kreal), intent(inout) :: lumped(:) !< mass matrix
@@ -20,10 +19,6 @@ contains
     real(kind=kreal) :: SPE(1), DEN(1)
     type(tMaterial), intent(in) :: material !< material properties
     logical :: ierr
-
-    if(etype == 611)then
-      ecoord(1,2) = ecoord(1,3); ecoord(2,2) = ecoord(2,3); ecoord(3,2) = ecoord(3,3)
-    endif
 
     dx = ecoord(1,2) - ecoord(1,1)
     dy = ecoord(2,2) - ecoord(2,1)
