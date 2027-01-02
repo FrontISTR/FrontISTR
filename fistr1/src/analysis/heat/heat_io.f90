@@ -90,6 +90,7 @@ contains
   subroutine fstr_heat_make_result_step(hecMESH, fstrHEAT, fstrSOLID, fstrRESULT, ctime)
     use m_fstr
     use m_fstr_elemact
+    use m_heat_nodal_flux
     implicit none
     type(hecmwST_local_mesh)  :: hecMESH
     type(fstr_heat)           :: fstrHEAT
@@ -97,44 +98,85 @@ contains
     type(hecmwST_result_data) :: fstrRESULT
     real(kind=kreal)   :: ctime
 
+    integer(kind=kint) :: i, ncomp, nitem
+    logical :: out_elemact, out_ndflux, out_elflux
     real(kind=kreal), pointer  :: work(:)
+    real(kind=kreal), allocatable :: ndflux(:), elflux(:)
+
+    out_elemact = fstrHEAT%elemact%ELEMACT_egrp_tot > 0
+    out_ndflux = fstrSOLID%output_ctrl(4)%outinfo%on(47)
+    out_elflux = fstrSOLID%output_ctrl(4)%outinfo%on(48)
+    if( out_ndflux .or. out_elflux ) then
+      allocate(ndflux(3*hecMESH%n_node), elflux(3*hecMESH%n_elem))
+      call heat_nodal_flux(hecMESH, fstrSOLID, fstrHEAT, ndflux, elflux)
+    endif
 
     fstrRESULT%ng_component = 1
     fstrRESULT%nn_component = 1
-    fstrRESULT%ne_component = 0
+    if( out_ndflux ) fstrRESULT%nn_component = 2
+    fstrRESULT%ne_component = count((/ out_elemact, out_elflux /))
     allocate(fstrRESULT%ng_dof(1))
     allocate(fstrRESULT%global_label(1))
     allocate(fstrRESULT%global_val_item(1))
     fstrRESULT%ng_dof(1) = 1
     fstrRESULT%global_label(1) = 'TOTALTIME'
     fstrRESULT%global_val_item(1) = ctime
-    allocate(fstrRESULT%nn_dof(1))
-    allocate(fstrRESULT%node_label(1))
-    allocate(fstrRESULT%node_val_item(hecMESH%n_node))
+    ncomp = 1
+    if( out_ndflux ) ncomp = 4
+    allocate(fstrRESULT%nn_dof(fstrRESULT%nn_component))
+    allocate(fstrRESULT%node_label(fstrRESULT%nn_component))
+    allocate(fstrRESULT%node_val_item(ncomp*hecMESH%n_node))
     fstrRESULT%nn_dof(1) = 1
     fstrRESULT%node_label(1) = 'TEMPERATURE'
-    fstrRESULT%node_val_item = fstrHEAT%TEMP
+    do i = 1, hecMESH%n_node
+      fstrRESULT%node_val_item(ncomp*(i-1)+1) = fstrHEAT%TEMP(i)
+    enddo
+    if( out_ndflux ) then
+      fstrRESULT%nn_dof(2) = 3
+      fstrRESULT%node_label(2) = 'NodalHEATFLUX'
+      do i = 1, hecMESH%n_node
+        fstrRESULT%node_val_item(ncomp*(i-1)+2:ncomp*i) = ndflux(3*i-2:3*i)
+      enddo
+    endif
+
+    if( fstrRESULT%ne_component == 0 ) return
+    ncomp = 0
+    if( out_elemact ) ncomp = ncomp + 1
+    if( out_elflux ) ncomp = ncomp + 3
+    nitem = 0
+    allocate(fstrRESULT%ne_dof(fstrRESULT%ne_component))
+    allocate(fstrRESULT%elem_label(fstrRESULT%ne_component))
+    allocate(fstrRESULT%elem_val_item(ncomp*hecMESH%n_elem))
 
     !elemact state
-    if( fstrHEAT%elemact%ELEMACT_egrp_tot > 0 ) then
-      fstrRESULT%ne_component = 1
-      allocate(fstrRESULT%ne_dof(1))
-      allocate(fstrRESULT%elem_label(1))
-      allocate(fstrRESULT%elem_val_item(hecMESH%n_elem))
+    if( out_elemact ) then
       allocate(work(hecMESH%n_elem))
       call output_elemact_flag( hecMESH, fstrSOLID%elements, work )
 
-      fstrRESULT%ne_dof(1) = 1
-      fstrRESULT%elem_label(1) = 'ELEMACT'
-      fstrRESULT%elem_val_item = work
+      nitem = nitem + 1
+      fstrRESULT%ne_dof(nitem) = 1
+      fstrRESULT%elem_label(nitem) = 'ELEMACT'
+      do i = 1, hecMESH%n_elem
+        fstrRESULT%elem_val_item(ncomp*(i-1)+1) = work(i)
+      enddo
       deallocate(work)
     end if
+
+    if( out_elflux ) then
+      nitem = nitem + 1
+      fstrRESULT%ne_dof(nitem) = 3
+      fstrRESULT%elem_label(nitem) = 'ElementalHEATFLUX'
+      do i = 1, hecMESH%n_elem
+        fstrRESULT%elem_val_item(ncomp*i-2:ncomp*i) = elflux(3*i-2:3*i)
+      enddo
+    endif
 
   end subroutine
 
   subroutine heat_output_result(hecMESH, fstrHEAT, fstrSOLID, tstep, ctime)
     use m_fstr
     use m_fstr_elemact
+    use m_heat_nodal_flux
     implicit none
     type(hecmwST_local_mesh)  :: hecMESH
     type(fstr_heat)           :: fstrHEAT
@@ -146,6 +188,7 @@ contains
     character(len=HECMW_NAME_LEN)   :: label
     character(len=HECMW_NAME_LEN)   :: nameID
     real(kind=kreal), pointer  :: work(:)
+    real(kind=kreal), allocatable :: ndflux(:), elflux(:)
 
     header = '*fstrresult'
     comment = 'nonsteady_heat_result'
@@ -164,6 +207,19 @@ contains
       call hecmw_result_add(HECMW_RESULT_DTYPE_ELEM, 1, label, work)
       deallocate(work)
     end if
+
+    if( any(fstrSOLID%output_ctrl(3)%outinfo%on(47:48)) ) then
+      allocate(ndflux(3*hecMESH%n_node), elflux(3*hecMESH%n_elem))
+      call heat_nodal_flux(hecMESH, fstrSOLID, fstrHEAT, ndflux, elflux)
+      if( fstrSOLID%output_ctrl(3)%outinfo%on(47) ) then
+        label = 'NodalHEATFLUX'
+        call hecmw_result_add(HECMW_RESULT_DTYPE_NODE, 3, label, ndflux)
+      endif
+      if( fstrSOLID%output_ctrl(3)%outinfo%on(48) ) then
+        label = 'ElementalHEATFLUX'
+        call hecmw_result_add(HECMW_RESULT_DTYPE_ELEM, 3, label, elflux)
+      endif
+    endif
 
     nameID = 'fstrRES'
     call hecmw_result_write_by_name(nameID)

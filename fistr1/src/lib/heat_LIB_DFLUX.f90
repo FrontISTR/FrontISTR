@@ -1195,18 +1195,20 @@ contains
     !   S4   LTYPE=4  :FLUX IN NORMAL-DIRECTION FOR FACE-4
     !   S5   LTYPE=5  :FLUX IN NORMAL-DIRECTION FOR FACE-5
     use hecmw
+    use elementInfo, only: fe_prism15n, NumOfQuadPoints, getQuadPoint, getWeight, getShapeFunc, getDeterminant
     implicit none
     ! I/F VARIABLES
     integer(kind=kint) :: NN, LTYPE
     real(kind=kreal)   :: XX(NN), YY(NN), ZZ(NN), val, VECT(NN)
     ! LOCAL VARIABLES
-    integer(kind=kint) :: IVOL, ISUF, I, IG1, IG2, LX, LY, LZ
-    real(kind=kreal)   :: RI, SI, TI, RP, SP, TP, RM, SM, TM, XSUM
+    integer(kind=kint) :: IVOL, ISUF, I, IG1, IG2, L1, L2, LX
+    real(kind=kreal)   :: RI, SI, RP, SP, RM, SM, XSUM
+    real(kind=kreal)   :: X1, X2, X3, XL1, XL2
     real(kind=kreal)   :: G1X, G1Y, G1Z, G2X, G2Y, G2Z, G3X, G3Y, G3Z
-    real(kind=kreal)   :: XJ11, XJ21, XJ31, XJ12, XJ22, XJ32, XJ13, XJ23, XJ33
-    real(kind=kreal)   :: DET, WG
-    real(kind=kreal)   :: H(15), HR(15), HS(15), HT(15)
+    real(kind=kreal)   :: WG
+    real(kind=kreal)   :: H(15), HR(8), HS(8), HL1(6), HL2(6), HL3(6)
     real(kind=kreal)   :: XG(3), WGT(3)
+    real(kind=kreal)   :: naturalCoord(3), ecoord(3,NN)
     integer(kind=kint) :: NOD(8)
     !*************************
     !  GAUSS INTEGRATION POINT
@@ -1339,55 +1341,63 @@ contains
         enddo
       enddo
     elseif( ISUF.EQ.2 ) then
-      do IG2=1,3
-        SI=XG(IG2)
-        do IG1=1,3
-          RI=XG(IG1)
-          RP=1.0+RI
-          SP=1.0+SI
-          RM=1.0-RI
-          SM=1.0-SI
-          H(1)=0.25*RM*SM*(-1.0-RI-SI)
-          H(2)=0.25*RP*SM*(-1.0+RI-SI)
-          H(3)=0.5*SP*SI
-          H(4)=0.5*(1.0-RI*RI)*(1.0-SI)
-          H(5)=0.5*(1.0-SI*SI)*(1.0+RI)
-          H(6)=0.5*(1.0-SI*SI)*(1.0-RI)
-          HR(1)=-.25*SM*(-1.0-RI-SI)-0.25*RM*SM
-          HR(2)= .25*SM*(-1.0+RI-SI)+0.25*RP*SM
-          HR(3)= 0.0
-          HR(4)=-RI*(1.0-SI)
-          HR(5)= 0.5*(1.0-SI*SI)
-          HR(6)=-0.5*(1.0-SI*SI)
-          HS(1)=-.25*RM*(-1.0-RI-SI)-0.25*RM*SM
-          HS(2)=-.25*RP*(-1.0+RI-SI)-0.25*RP*SM
-          HS(3)=0.5*(1.0+2.0*SI)
-          HS(4)=-0.5*(1.0-RI*RI)
-          HS(5)=-SI *(1.0+RI)
-          HS(6)=-SI*(1.0-RI)
+      do L2=1,3
+        XL2=XG(L2)
+        X2 =(XL2+1.0)*0.5
+        do L1=1,3
+          XL1=XG(L1)
+          X1=0.5*(1.0-X2)*(XL1+1.0)
+          !  INTERPOLATION FUNCTION
+          X3=1.0-X1-X2
+          H(1)= X1*(2.0*X1-1.)
+          H(2)= X2*(2.0*X2-1.)
+          H(3)= X3*(2.0*X3-1.)
+          H(4)= 4.0*X1*X2
+          H(5)= 4.0*X2*X3
+          H(6)= 4.0*X1*X3
+          !  DERIVATIVE OF INTERPOLATION FUNCTION
+          !  FOR L1-COORDINATE
+          HL1(1)=4.0*X1-1.0
+          HL1(2)= 0.0
+          HL1(3)= 0.0
+          HL1(4)= 4.0*X2
+          HL1(5)= 0.0
+          HL1(6)= 4.0*X3
+          !  FOR L2-COORDINATE
+          HL2(1)= 0.0
+          HL2(2)= 4.0*X2-1.0
+          HL2(3)= 0.0
+          HL2(4)= 4.0*X1
+          HL2(5)= 4.0*X3
+          HL2(6)= 0.0
+          !  FOR L3-COORDINATE
+          HL3(1)= 0.0
+          HL3(2)= 0.0
+          HL3(3)= 4.0*X3-1.0
+          HL3(4)= 0.0
+          HL3(5)= 4.0*X2
+          HL3(6)= 4.0*X1
           G1X=0.0
           G1Y=0.0
           G1Z=0.0
           G2X=0.0
           G2Y=0.0
           G2Z=0.0
-          G3X=0.0
-          G3Y=0.0
-          G3Z=0.0
-          do I=1, 6
-            G1X=G1X+HR(I)*XX(NOD(I))
-            G1Y=G1Y+HR(I)*YY(NOD(I))
-            G1Z=G1Z+HR(I)*ZZ(NOD(I))
-            G2X=G2X+HS(I)*XX(NOD(I))
-            G2Y=G2Y+HS(I)*YY(NOD(I))
-            G2Z=G2Z+HS(I)*ZZ(NOD(I))
+          do I=1,6
+            G1X=G1X+(HL1(I)-HL3(I))*XX(NOD(I))
+            G1Y=G1Y+(HL1(I)-HL3(I))*YY(NOD(I))
+            G1Z=G1Z+(HL1(I)-HL3(I))*ZZ(NOD(I))
+            G2X=G2X+(HL2(I)-HL3(I))*XX(NOD(I))
+            G2Y=G2Y+(HL2(I)-HL3(I))*YY(NOD(I))
+            G2Z=G2Z+(HL2(I)-HL3(I))*ZZ(NOD(I))
           enddo
           G3X=G1Y*G2Z-G1Z*G2Y
           G3Y=G1Z*G2X-G1X*G2Z
           G3Z=G1X*G2Y-G1Y*G2X
           XSUM=dsqrt(G3X**2+G3Y**2+G3Z**2)
+          WG=WGT(L1)*WGT(L2)*XSUM*(1.0-X2)*0.25
           do I=1,6
-            VECT(NOD(I))=VECT(NOD(I))-XSUM*val*WGT(IG1)*WGT(IG2)*H(I)
+            VECT(NOD(I))=VECT(NOD(I))-val*WG*H(I)
           enddo
         enddo
       enddo
@@ -1396,116 +1406,15 @@ contains
     !** VOLUME LOAD
     !
     if( IVOL.EQ.1 ) then
-      do LX=1,3
-        RI=XG(LX)
-        do LY=1,3
-          SI=XG(LY)
-          do LZ=1,3
-            TI=XG(LZ)
-            RP=1.0+RI
-            SP=1.0+SI
-            TP=1.0+TI
-            RM=1.0-RI
-            SM=1.0-SI
-            TM=1.0-TI
-            !  INTERPOLATION FUNCTION
-            H(1)=-0.125*RM*SM*TM*(2.0+RI+SI+TI)
-            H(2)=-0.125*RP*SM*TM*(2.0-RI+SI+TI)
-            H(3)=-0.25*SP*TM*(1.0-SI+TI)
-            H(4)=-0.125*RM*SM*TP*(2.0+RI+SI-TI)
-            H(5)=-0.125*RP*SM*TP*(2.0-RI+SI-TI)
-            H(6)=0.25*SP*TP*(SI+TI-1.0)
-            H(7)=0.25*(1.0-RI**2)*SM*TM
-            H(8)=0.25*RP*(1.0-SI**2)*TM
-            H(9)=0.25*RM*(1.0-SI**2)*TM
-            H(10)=0.25*(1.0-RI**2)*SM*TP
-            H(11)=0.25*RP*(1.0-SI**2)*TP
-            H(12)=0.25*RM*(1.0-SI**2)*TP
-            H(13)=0.25*RM*SM*(1.0-TI**2)
-            H(14)=0.25*RP*SM*(1.0-TI**2)
-            H(15)=0.5*SP*(1.0-TI**2)
-            !  DERIVATIVE OF INTERPOLATION FUNCTION
-            !  FOR R-COORDINATE
-            HR(1)=-0.125*RM*SM*TM+0.125*SM*TM*(2.0+RI+SI+TI)
-            HR(2)=+0.125*RP*SM*TM-0.125*SM*TM*(2.0-RI+SI+TI)
-            HR(3)=0.0
-            HR(4)=-0.125*RM*SM*TP+0.125*SM*TP*(2.0+RI+SI-TI)
-            HR(5)=+0.125*RP*SM*TP-0.125*SM*TP*(2.0-RI+SI-TI)
-            HR(6)=0.0
-            HR(7)=-0.50*RI*SM*TM
-            HR(8)=+0.25*(1.0-SI**2)*TM
-            HR(9)=-0.25*(1.0-SI**2)*TM
-            HR(10)=-0.50*RI*SM*TP
-            HR(11)=+0.25*(1.0-SI**2)*TP
-            HR(12)=-0.25*(1.0-SI**2)*TP
-            HR(13)=-0.25*SM*(1.0-TI**2)
-            HR(14)=+0.25*SM*(1.0-TI**2)
-            HR(15)=0.0
-            !  FOR S-COORDINATE
-            HS(1)=-0.125*RM*SM*TM+0.125*RM*TM*(2.0+RI+SI+TI)
-            HS(2)=-0.125*RP*SM*TM+0.125*RP*TM*(2.0-RI+SI+TI)
-            HS(3)=+0.25*TM*(2.0*SI-TI)
-            HS(4)=-0.125*RM*SM*TP+0.125*RM*TP*(2.0+RI+SI-TI)
-            HS(5)=-0.125*RP*SM*TP+0.125*RP*TP*(2.0-RI+SI-TI)
-            HS(6)=+0.25*TP*(2.0*SI+TI)
-            HS(7)=-0.25*(1.0-RI**2)*TM
-            HS(8)=-0.50*RP*SI*TM
-            HS(9)=-0.50*RM*SI*TM
-            HS(10)=-0.25*(1.0-RI**2)*TP
-            HS(11)=-0.50*RP*SI*TP
-            HS(12)=-0.50*RM*SI*TP
-            HS(13)=-0.25*RM*(1.0-TI**2)
-            HS(14)=-0.25*RP*(1.0-TI**2)
-            HS(15)=+0.50*(1.0-TI**2)
-            !  FOR T-COORDINATE
-            HT(1)=-0.125*RM*SM*TM+0.125*RM*SM*(2.0+RI+SI+TI)
-            HT(2)=-0.125*RP*SM*TM+0.125*RP*SM*(2.0-RI+SI+TI)
-            HT(3)=+0.25*SP*(2.0*TI-SI)
-            HT(4)=+0.125*RM*SM*TP-0.125*RM*SM*(2.0+RI+SI-TI)
-            HT(5)=+0.125*RP*SM*TP-0.125*RP*SM*(2.0-RI+SI-TI)
-            HT(6)=+0.25*SP*(SI+2.0*TI)
-            HT(7)=-0.25*(1.0-RI**2)*SM
-            HT(8)=-0.25*RP*(1.0-SI**2)
-            HT(9)=-0.25*RM*(1.0-SI**2)
-            HT(10)=0.25*(1.0-RI**2)*SM
-            HT(11)=0.25*RP*(1.0-SI**2)
-            HT(12)=0.25*RM*(1.0-SI**2)
-            HT(13)=-0.5*RM*SM*TI
-            HT(14)=-0.5*RP*SM*TI
-            HT(15)=-SP*TI
-            !  JACOBI MATRIX
-            XJ11=0.0
-            XJ21=0.0
-            XJ31=0.0
-            XJ12=0.0
-            XJ22=0.0
-            XJ32=0.0
-            XJ13=0.0
-            XJ23=0.0
-            XJ33=0.0
-            do I=1,NN
-              XJ11=XJ11+HR(I)*XX(I)
-              XJ21=XJ21+HS(I)*XX(I)
-              XJ31=XJ31+HT(I)*XX(I)
-              XJ12=XJ12+HR(I)*YY(I)
-              XJ22=XJ22+HS(I)*YY(I)
-              XJ32=XJ32+HT(I)*YY(I)
-              XJ13=XJ13+HR(I)*ZZ(I)
-              XJ23=XJ23+HS(I)*ZZ(I)
-              XJ33=XJ33+HT(I)*ZZ(I)
-            enddo
-            !DETERMINANT OF JACOBIAN
-            DET=XJ11*XJ22*XJ33 &
-              +XJ12*XJ23*XJ31 &
-              +XJ13*XJ21*XJ32 &
-              -XJ13*XJ22*XJ31 &
-              -XJ12*XJ21*XJ33 &
-              -XJ11*XJ23*XJ32
-            WG=DET*WGT(LX)*WGT(LY)*WGT(LZ)
-            do I=1,NN
-              VECT(I)=VECT(I) - val*WG*H(I)
-            enddo
-          enddo
+      ecoord(1,1:NN)=XX(1:NN)
+      ecoord(2,1:NN)=YY(1:NN)
+      ecoord(3,1:NN)=ZZ(1:NN)
+      do LX=1,NumOfQuadPoints(fe_prism15n)
+        call getQuadPoint(fe_prism15n, LX, naturalCoord)
+        call getShapeFunc(fe_prism15n, naturalCoord, H)
+        WG=getWeight(fe_prism15n, LX)*getDeterminant(fe_prism15n, NN, naturalCoord, ecoord)
+        do I=1,NN
+          VECT(I)=VECT(I)-val*WG*H(I)
         enddo
       enddo
     endif

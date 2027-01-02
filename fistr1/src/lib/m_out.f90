@@ -45,7 +45,7 @@ contains
     outinfo%grp_elem    = .false.
     outinfo%actn        = 0
     outinfo%on(:)       = .false.
-    outinfo%num_items   = 46
+    outinfo%num_items   = 48
 
     outinfo%keyWord(1)  = "DISP"
     outinfo%vtype(1)    = -2
@@ -188,6 +188,12 @@ contains
 
     outinfo%keyWord(46) = "ECURE_DEGREE"
     outinfo%vtype(46)   = -1
+
+    outinfo%keyWord(47) = "NHEATFLUX"
+    outinfo%vtype(47)   = 3
+
+    outinfo%keyWord(48) = "EHEATFLUX"
+    outinfo%vtype(48)   = 3
 
   end subroutine initOutInfo
 

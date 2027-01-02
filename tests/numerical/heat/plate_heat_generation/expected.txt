@@ -1,0 +1,32 @@
+# Plate 0 <= x <= 1 whose faces x = 0 and x = 1 are kept at 0, with the heat generation Q = 12 per unit
+# volume. The conductivity is 1.
+#   q(x) = Q (x - 1/2)
+# The temperature is quadratic in x. The second-order elements hold it without discretization error, and
+# the extrapolation of the linear q to the nodes is exact as well, up to the faces of the plate.
+# The first-order elements (8 along x) give the exact temperature at the nodes and q at the middle of each
+# element. The average of two elements is then exact at a node inside, but the value on a face is that of
+# its element. The largest elemental value is q = 12 (15/16 - 1/2) = 5.25.
+# The tolerance is for the linear solver and the weights of the integration of !DFLUX, which are single
+# precision constants.
+#
+# variant  step  item                 at            reference  tolerance
+??2        1     NodalHEATFLUX.1      0,0,0         -6.00      5.0e-6
+??2        1     NodalHEATFLUX.1      0,0.5,0       -6.00      5.0e-6
+??2        1     NodalHEATFLUX.1      0.125,0,0     -4.50      5.0e-6
+??2        1     NodalHEATFLUX.1      0.125,0.5,0   -4.50      5.0e-6
+??2        1     NodalHEATFLUX.1      0.25,0,0      -3.00      5.0e-6
+??2        1     NodalHEATFLUX.1      0.25,0.5,0    -3.00      5.0e-6
+??2        1     NodalHEATFLUX.1      0.875,0,0      4.50      5.0e-6
+??2        1     NodalHEATFLUX.1      0.875,0.5,0    4.50      5.0e-6
+??2        1     NodalHEATFLUX.1      1,0,0          6.00      5.0e-6
+??2        1     NodalHEATFLUX.1      1,0.5,0        6.00      5.0e-6
+??1        1     NodalHEATFLUX.1      0.125,0,0     -4.50      5.0e-6
+??1        1     NodalHEATFLUX.1      0.125,0.5,0   -4.50      5.0e-6
+??1        1     NodalHEATFLUX.1      0.25,0,0      -3.00      5.0e-6
+??1        1     NodalHEATFLUX.1      0.25,0.5,0    -3.00      5.0e-6
+??1        1     NodalHEATFLUX.1      0.875,0,0      4.50      5.0e-6
+??1        1     NodalHEATFLUX.1      0.875,0.5,0    4.50      5.0e-6
+*          1     NodalHEATFLUX.2      maxabs         0.00      5.0e-6
+*          1     NodalHEATFLUX.3      maxabs         0.00      5.0e-6
+??1        1     ElementalHEATFLUX.1  max            5.25      5.0e-6
+??1        1     ElementalHEATFLUX.1  min           -5.25      5.0e-6

@@ -11,6 +11,7 @@ contains
     use m_heat_init
     use m_heat_solve_TRAN
     use m_heat_io
+    use m_heat_nodal_flux
     implicit none
     integer(kind=kint) :: ISTEP
     type(hecmwST_local_mesh)  :: hecMESH
@@ -25,6 +26,7 @@ contains
 
     call heat_init(hecMESH, fstrHEAT)
     call heat_init_log(hecMESH, fstrHEAT)
+    call heat_check_flux_output(hecMESH, fstrSOLID, fstrPARAM)
 
     if(fstrHEAT%restart_nout < 0) then
       call heat_input_restart(fstrHEAT, hecMESH, restart_step_num, total_step, start_time)

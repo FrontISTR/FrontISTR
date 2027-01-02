@@ -129,6 +129,83 @@ contains
     enddo
   end subroutine heat_conductivity_C3
 
+  !> Heat flux at the quadrature points of a plane element
+  subroutine heat_flux_C2(etype, nn, ecoord, temperature, flux, material)
+    use mMechGauss
+    use m_MatMatrix
+    use elementInfo
+    implicit none
+    integer(kind=kint), intent(in) :: etype                  !< element type
+    integer(kind=kint), intent(in) :: nn                     !< number of elemental nodes
+    real(kind=kreal), intent(in)  :: ecoord(2,nn)           !< coordinates of elemental nodes
+    real(kind=kreal), intent(in)  :: temperature(nn)        !< temperature
+    real(kind=kreal), intent(out) :: flux(:,:)               !< heat flux (3, quadrature points), 0 out of the plane
+    type(tMaterial), intent(in) :: material !< material properties
+    integer(kind=kint) :: LX
+    real(kind=kreal) :: naturalCoord(2)
+    real(kind=kreal) :: func(nn), temp_i(1)
+    real(kind=kreal) :: det
+    real(kind=kreal) :: D(2,2)
+    real(kind=kreal) :: gderiv(nn,2)
+    real(kind=kreal) :: CC(1)
+    logical :: ierr
+
+    flux = 0.0d0
+
+    do LX = 1, NumOfQuadPoints(etype)
+      call getQuadPoint(etype, LX, naturalCoord)
+      call getShapeFunc(etype, naturalCoord, func)
+      call getGlobalDeriv(etype, nn, naturalcoord, ecoord, det, gderiv)
+
+      temp_i(1) = dot_product(func, temperature)
+      call fetch_TableData( MC_CONDUCTIVITY, material%dict, CC, ierr, temp_i )
+
+      D = 0.0d0
+      D(1,1) = CC(1)
+      D(2,2) = CC(1)
+
+      flux(1:2,LX) = -matmul(D, matmul(temperature, gderiv))
+    enddo
+  end subroutine heat_flux_C2
+
+  !> Heat flux at the quadrature points of a solid element
+  subroutine heat_flux_C3(etype, nn, ecoord, temperature, flux, material)
+    use mMechGauss
+    use m_MatMatrix
+    use elementInfo
+    implicit none
+    integer(kind=kint), intent(in) :: etype                  !< element type
+    integer(kind=kint), intent(in) :: nn                     !< number of elemental nodes
+    real(kind=kreal), intent(in)  :: ecoord(3,nn)           !< coordinates of elemental nodes
+    real(kind=kreal), intent(in)  :: temperature(nn)        !< temperature
+    real(kind=kreal), intent(out) :: flux(:,:)               !< heat flux (3, quadrature points)
+    type(tMaterial), intent(in) :: material !< material properties
+    integer(kind=kint) :: LX
+    real(kind=kreal) :: naturalCoord(3)
+    real(kind=kreal) :: func(nn), temp_i(1)
+    real(kind=kreal) :: det
+    real(kind=kreal) :: D(3, 3)
+    real(kind=kreal) :: gderiv(nn, 3)
+    real(kind=kreal) :: CC(1)
+    logical :: ierr
+
+    do LX = 1, NumOfQuadPoints(etype)
+      call getQuadPoint(etype, LX, naturalCoord)
+      call getShapeFunc(etype, naturalCoord, func)
+      call getGlobalDeriv(etype, nn, naturalcoord, ecoord, det, gderiv)
+
+      temp_i(1) = dot_product(func, temperature)
+      call fetch_TableData( MC_CONDUCTIVITY, material%dict, CC, ierr, temp_i )
+
+      D = 0.0d0
+      D(1,1) = CC(1)
+      D(2,2) = CC(1)
+      D(3,3) = CC(1)
+
+      flux(1:3,LX) = -matmul(D, matmul(temperature, gderiv))
+    enddo
+  end subroutine heat_flux_C3
+
   !> CALCULATION 4 NODE SHELL ELEMENT
   subroutine heat_conductivity_shell_731(nn, ecoord, TT, thick, SS, &
       material)

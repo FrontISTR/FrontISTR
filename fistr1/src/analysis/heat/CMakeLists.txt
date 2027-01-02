@@ -16,6 +16,7 @@ target_sources(fistr PRIVATE
   ${CMAKE_CURRENT_LIST_DIR}/heat_mat_ass_boundary.f90
   ${CMAKE_CURRENT_LIST_DIR}/heat_mat_ass_capacity.f90
   ${CMAKE_CURRENT_LIST_DIR}/heat_mat_ass_conductivity.f90
+  ${CMAKE_CURRENT_LIST_DIR}/heat_nodal_flux.f90
   ${CMAKE_CURRENT_LIST_DIR}/heat_solve_main.f90
   ${CMAKE_CURRENT_LIST_DIR}/heat_solve_TRAN.f90
   ${CMAKE_CURRENT_LIST_DIR}/fstr_solve_heat.f90

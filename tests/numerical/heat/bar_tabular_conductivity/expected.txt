@@ -1,0 +1,14 @@
+# Bar 0 <= x <= 2 whose end x = 0 is kept at 0, with the heat flux 60 entering the other end.
+# The conductivity is 1 up to 50 and rises to 4 at 100, so its slope changes inside an element.
+#   The heat flux is the same everywhere, q = -60 along x.
+# The temperature depends only on x in these elements, and their quadrature points have the same weight. The
+# equilibrium of the nodes then makes the average of k(T) dT/dx over the points equal to the flux, if k is taken
+# at the temperature of each point as in the conductivity matrix. The elemental value is that average. The
+# tolerance is for the iteration.
+# The nodal value is not compared, since k and with it q vary in an element with a constant gradient.
+#
+# variant  step  item                 at      reference  tolerance
+*          1     ElementalHEATFLUX.1  max      -60.0     1.0e-5
+*          1     ElementalHEATFLUX.1  min      -60.0     1.0e-5
+*          1     ElementalHEATFLUX.2  maxabs     0.0     1.0e-5
+*          1     ElementalHEATFLUX.3  maxabs     0.0     1.0e-5
