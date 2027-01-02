@@ -1,0 +1,18 @@
+#  !WELD_LINE whose source moves along an insulated bar of 10 x 2 x 2, from x=4 to x=6.
+#  The heat input is I*U*Coef = 40 whatever the number of processes. On 2 processes, the
+#  heated elements are in both domains.
+#  The density and the specific heat are 1, so that the integral of the temperature over
+#  the bar is the heat given: 40 at t=1 and 80 at t=2.
+!SOLUTION, TYPE=HEAT
+!HEAT
+ 0.1, 2.0
+!INITIAL_CONDITION, TYPE=TEMPERATURE
+ ALL, 0.0
+!WELD_LINE
+ 20.0, 4.0, 0.5, 1.0
+ BAR, 1, 4.0, 6.0, 1.1, 0.0
+!SOLVER, METHOD=CG, PRECOND=1, ITERLOG=NO, TIMELOG=NO
+ 1000, 1
+ 1.0E-12, 1.0, 0.0
+!WRITE, RESULT, FREQUENCY=10
+!END

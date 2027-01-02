@@ -491,8 +491,8 @@ contains
     fstrSOLID%maxn_gauss = 0
     fstrSOLID%max_ncon   = 0
 
-    ! elemopt341 = kel341ES
-    call fstr_smoothed_element_init( hecMESH, fstrSOLID )
+    ! elemopt341 = kel341ES; heat transfer analysis does not use the smoothed elements
+    if( solution_type /= kstHEAT ) call fstr_smoothed_element_init( hecMESH, fstrSOLID )
 
     ! number of elements
     n_elem = hecMESH%elem_type_index(hecMESH%n_elem_type)

@@ -1,0 +1,16 @@
+#  !WELD_LINE given to the group ALL of two cubes tied by !EQUATION, with a contact pair.
+#  ALL holds also the link and patch elements made for them, which take no heat.
+#  The reference is the result with the group BODY, which holds the cubes only.
+!SOLUTION, TYPE=HEAT
+!HEAT
+ 0.1, 0.5
+!FIXTEMP
+ FIX, 0.0
+!WELD_LINE
+ 1.0, 1.0, 10.0, 1.0
+ ALL, 2, 0.0, 1.0, 10.0, 0.0
+!SOLVER, METHOD=CG, PRECOND=1, ITERLOG=NO, TIMELOG=NO
+ 1000, 1
+ 1.0E-12, 1.0, 0.0
+!WRITE, RESULT, FREQUENCY=5
+!END
