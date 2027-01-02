@@ -1,0 +1,35 @@
+###############################################
+## Dynamic explicit analysis: time of the velocity, the acceleration and the kinetic energy
+## The bar and the load of explicit_amplitude/amp_cload: the increment from t=0.05 to
+## t=0.055 is the first that takes the load, 1.0 on each node of TIP, of the mass
+## m = 0.125.
+## The results of a time must all be those of that time. At t=0.05 the displacement is
+## still 0, the acceleration of TIP is F / m = 8.0, and its velocity is the central
+## difference one, (u(0.055) - u(0.045)) / (2 dt) = 2.0e-4 / 0.01 = 0.02. The kinetic
+## energy is 4 x 1/2 x 0.125 x 0.02^2 = 1.0e-4, and the strain energy is 0.
+## step_load.res.0.10 and the line of t=0.05 of step_load.energy are valid since they
+## have these values, and 0 on the other nodes.
+###############################################
+!VERSION
+ 3
+!SOLUTION, TYPE=DYNAMIC
+!DYNAMIC
+ 11, 1
+ 0.0, 0.1, 20, 0.005
+ 0.5, 0.25
+ 1, 1, 0.0, 0.0
+ 100, 17, 10
+ 1, 1, 1, 1, 0, 0
+!BOUNDARY
+ FIX, 1, 3, 0.0
+!CLOAD, AMP=ON
+ TIP, 1, 1.0
+!SOLVER, METHOD=CG, PRECOND=1, ITERLOG=NO, TIMELOG=NO
+ 10000, 1
+ 1.0e-10, 1.0, 0.0
+!WRITE, RESULT, FREQUENCY=10
+!OUTPUT_RES
+ DISP, ON
+ VEL, ON
+ ACC, ON
+!END

@@ -1,0 +1,42 @@
+###############################################
+## Dynamic explicit analysis: restart from a file written in the middle of a step
+## The bar of explicit_amplitude/amp_cload in one step of 40 increments of 0.005. The
+## amplitude LATE of the load is 0 until t=0.1274 and 1 from t=0.1276, after the
+## increment 20 at which the restart file is written.
+## midstep_half.cnt stops at the increment 20 by the limit of SUBSTEPS
+## (midstep_half.exit): the file of the increment is left only by a run that stops in
+## the step, as the file of the end of the step replaces it. midstep_restart.cnt runs
+## the rest of the step from it, and must go on from t=0.1.
+## The increment 27, from t=0.13 to t=0.135, is the first that takes the load.
+## midstep.res.0.27 is valid since the displacement is dt^2 F / m = 2.0e-4 on TIP and
+## 0 on the other nodes, as in amp_cload.
+## midstep.energy holds the lines of dyna_energy.txt, one for every 5 increments. The
+## run of midstep_half.cnt is stopped by fstr_abort, and must leave its lines to the
+## restart run. It is valid since the energies are 0 until the load acts, and the
+## total energy of the later lines agrees, within 1 %, with the work of the load,
+## 4 x 1.0 x the displacement of TIP in dyna_disp_17.txt.
+###############################################
+!VERSION
+ 3
+!SOLUTION, TYPE=DYNAMIC
+!DYNAMIC
+ 11, 1
+ 0.0, 0.2, 40, 0.005
+ 0.5, 0.25
+ 1, 1, 0.0, 0.0
+ 100, 17, 5
+ 1, 1, 1, 1, 0, 0
+!BOUNDARY, GRPID=1
+ FIX, 1, 3, 0.0
+!CLOAD, GRPID=1, AMP=LATE
+ TIP, 1, 1.0
+!STEP, SUBSTEPS=40
+ BOUNDARY, 1
+ LOAD, 1
+!SOLVER, METHOD=CG, PRECOND=1, ITERLOG=NO, TIMELOG=NO
+ 10000, 1
+ 1.0e-10, 1.0, 0.0
+!WRITE, RESULT, FREQUENCY=27
+!OUTPUT_RES
+ DISP, ON
+!END

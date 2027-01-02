@@ -1,0 +1,32 @@
+###############################################
+## Dynamic explicit analysis: time at which the amplitude of a load is taken
+## A bar of four unit hexahedra, fixed at x=0, with the load 1.0 in x on each of the
+## four nodes of the other end (TIP). The amplitude ON is 0 until t=0.0474 and 1 from
+## t=0.0476, and the increment is 0.005.
+## The increment from t=0.05 to t=0.055 is the first that takes the load, and it gives
+## the displacement at its end. Hence the displacement is 0 at t=0.05, and at t=0.055
+## it is dt^2 F / m = 0.005^2 x 1.0 / 0.125 = 2.0e-4 on TIP (the lumped mass of a node
+## of TIP is 1/8 of that of a hexahedron) and 0 on the other nodes.
+## amp_cload.res.0.11 is valid since it has these values.
+###############################################
+!VERSION
+ 3
+!SOLUTION, TYPE=DYNAMIC
+!DYNAMIC
+ 11, 1
+ 0.0, 0.1, 20, 0.005
+ 0.5, 0.25
+ 1, 1, 0.0, 0.0
+ 100, 17, 100
+ 1, 1, 1, 1, 0, 0
+!BOUNDARY
+ FIX, 1, 3, 0.0
+!CLOAD, AMP=ON
+ TIP, 1, 1.0
+!SOLVER, METHOD=CG, PRECOND=1, ITERLOG=NO, TIMELOG=NO
+ 10000, 1
+ 1.0e-10, 1.0, 0.0
+!WRITE, RESULT, FREQUENCY=11
+!OUTPUT_RES
+ DISP, ON
+!END

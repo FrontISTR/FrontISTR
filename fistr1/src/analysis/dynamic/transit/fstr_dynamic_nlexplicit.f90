@@ -47,7 +47,8 @@ contains
     integer(kind=kint) :: restrt_step_num
     integer(kind=kint) :: restrt_step_count
     integer(kind=kint) :: tot_step, sub_step, step_count
-    logical :: is_OutPoint
+    integer(kind=kint) :: out_step, out_substep, out_count
+    logical :: is_OutPoint, is_pending
 
     call hecmw_mpc_mat_init_explicit(hecMESH, hecMAT, hecMATmpc)
 
@@ -88,8 +89,14 @@ contains
       endif
       call initialize_contact_output_vectors(fstrSOLID,hecMAT)
       call setup_contact_elesurf_for_area( hecMESH, fstrSOLID )
-      call forward_increment_Lagrange(1,ndof,fstrDYN%VEC1,hecMESH,fstrSOLID,infoCTChange,&
-        & fstrSOLID%ddunode,restrt_step_count == 0)
+      if( restrt_step_count == 0 ) then
+        call forward_increment_Lagrange(1,ndof,fstrDYN%VEC1,hecMESH,fstrSOLID,infoCTChange,&
+          & fstrSOLID%ddunode,.true.)
+      else
+        ! The first increment goes on from the contact state of the restart file, as the increment
+        ! of a calculation without restart does: one more correction here would change that state.
+        infoCTChange%contactNode_current = infoCTChange%contactNode_previous
+      endif
     endif
 
     if( restrt_step_count == 0 ) then
@@ -99,6 +106,12 @@ contains
       call fstr_dynamic_Output(1, 0, 0.d0, hecMESH, fstrSOLID, fstrDYN, fstrPARAM, .true.)
       call dynamic_output_monit(1, 0, 0.d0, hecMESH, fstrDYN, fstrSOLID)
     end if
+
+    ! The central difference velocity and acceleration of a time need the displacement of the next
+    ! time. So the results of the time an increment reaches are written in the next increment, once
+    ! fstr_predict_dynamic_explicit has given them and before fstr_update_dynamic_explicit leaves
+    ! that time. Those of the last time of a step are written by fstr_output_last_dynamic_explicit.
+    is_pending = .false.
 
     step_count = restrt_step_count
     do tot_step = 1, fstrSOLID%nstep_tot
@@ -112,22 +125,20 @@ contains
 
         step_count = step_count + 1
 
-        call fstr_advance_dynamic_explicit( tot_step, sub_step, &
+        call fstr_predict_dynamic_explicit( tot_step, sub_step, &
             hecMESH, hecMAT, hecMATmpc, fstrSOLID, fstrEIG, fstrDYN, fstrPARAM, &
             fstrCPL, infoCTChange, &
             restrt_step_num, ndof, nnod, prevB, &
-            fstr_TimeInc_isStepFinished( fstrSOLID%step_ctrl(tot_step) ) )
+            fstr_TimeInc_isStepFinished( fstrSOLID%step_ctrl(tot_step) ), .true. )
+
+        if( is_pending ) call fstr_output_dynamic_explicit( out_step, out_substep, out_count, is_OutPoint, &
+            hecMESH, fstrSOLID, fstrDYN, fstrPARAM )
+
+        call fstr_update_dynamic_explicit( tot_step, hecMESH, hecMAT, fstrSOLID, fstrDYN, fstrPARAM, ndof, nnod )
 
         ! ----- Result output (include visualize output)
         ! Evaluate isTimePoint before time advance, then OR with isStepFinished after
         is_OutPoint = fstr_TimeInc_isTimePoint( fstrSOLID%step_ctrl(tot_step), fstrPARAM )
-
-        if( fstrDYN%restart_nout > 0 ) then
-          if ( mod(step_count,fstrDYN%restart_nout).eq.0 ) then
-            call fstr_write_restart_dyna_nl(tot_step,sub_step,hecMESH,fstrSOLID,fstrDYN,fstrPARAM,&
-              .false.,infoCTChange%contactNode_current,step_count)
-          end if
-        end if
 
         call fstr_proceed_time()
         fstrDYN%t_curr = fstr_get_time()
@@ -135,15 +146,28 @@ contains
         ! isStepFinished must be evaluated after fstr_proceed_time
         is_OutPoint = is_OutPoint .or. fstr_TimeInc_isStepFinished( fstrSOLID%step_ctrl(tot_step) )
 
-          !C-- output new displacement, velocity and acceleration
-        call fstr_dynamic_Output(tot_step, step_count, fstrDYN%t_curr, hecMESH, fstrSOLID, fstrDYN, fstrPARAM, is_OutPoint)
+        is_pending = .true.
+        out_step = tot_step
+        out_substep = sub_step
+        out_count = step_count
 
-          !C-- output result of monitoring node
-        call dynamic_output_monit(tot_step, sub_step, fstrDYN%t_curr, hecMESH, fstrDYN, fstrSOLID)
+        ! ----- Restart info
+        ! The file must hold the time of its state, the end of the increment: a restart starts the
+        ! next increment from the time in the file.
+        if( fstrDYN%restart_nout > 0 ) then
+          if ( mod(step_count,fstrDYN%restart_nout).eq.0 ) then
+            call fstr_write_restart_dyna_nl(tot_step,sub_step,hecMESH,fstrSOLID,fstrDYN,fstrPARAM,&
+              .false.,infoCTChange%contactNode_current,step_count)
+          end if
+        end if
 
         if( fstr_TimeInc_isStepFinished( fstrSOLID%step_ctrl(tot_step) ) ) exit
 
         if( sub_step == fstrSOLID%step_ctrl(tot_step)%num_substep ) then
+          call fstr_output_last_dynamic_explicit( tot_step, sub_step, step_count, is_OutPoint, &
+              hecMESH, hecMAT, hecMATmpc, fstrSOLID, fstrEIG, fstrDYN, fstrPARAM, &
+              fstrCPL, infoCTChange, &
+              restrt_step_num, ndof, nnod, prevB )
           if( hecMESH%my_rank == 0 ) then
             write(*,'(a,i5,a,f6.3)') '### Number of substeps reached max number: at total_step=', &
               & tot_step, '  time=', fstr_get_time()
@@ -158,6 +182,13 @@ contains
         call fstr_write_restart_dyna_nl(tot_step,sub_step,hecMESH,fstrSOLID,fstrDYN,fstrPARAM,&
           .true.,infoCTChange%contactNode_current,step_count)
       end if
+
+      ! after the restart file, which must hold the state before the prediction of this output
+      call fstr_output_last_dynamic_explicit( tot_step, sub_step, step_count, is_OutPoint, &
+          hecMESH, hecMAT, hecMATmpc, fstrSOLID, fstrEIG, fstrDYN, fstrPARAM, &
+          fstrCPL, infoCTChange, &
+          restrt_step_num, ndof, nnod, prevB )
+      is_pending = .false.
       restrt_step_num = 1
     enddo
 
@@ -333,12 +364,109 @@ contains
     call fstr_abort( HECMW_EXIT_MODEL )
   end subroutine explicit_massless_dof_err_stop
 
-  !> \brief Advance one time step of explicit dynamic analysis
-  subroutine fstr_advance_dynamic_explicit( cstep, istep, &
+  !> \brief Write the results of the time the last increment reached
+  !!
+  !! Called after fstr_predict_dynamic_explicit, which gives the velocity, the acceleration and the
+  !! kinetic energy of that time, the current time. The numbers are those of the increment that reached it.
+  subroutine fstr_output_dynamic_explicit( cstep, istep, step_count, is_OutPoint, hecMESH, fstrSOLID, fstrDYN, fstrPARAM )
+    implicit none
+    integer(kind=kint), intent(in)       :: cstep        !< loading step of the increment
+    integer(kind=kint), intent(in)       :: istep        !< sub-step of the increment
+    integer(kind=kint), intent(in)       :: step_count   !< total count of the increments
+    logical, intent(in)                  :: is_OutPoint  !< if true, result will be output regardless of step_count
+    type(hecmwST_local_mesh), intent(in) :: hecMESH
+    type(fstr_solid), intent(inout)      :: fstrSOLID
+    type(fstr_dynamic), intent(inout)    :: fstrDYN
+    type(fstr_param), intent(in)         :: fstrPARAM
+
+    !C-- output displacement, velocity and acceleration
+    call fstr_dynamic_Output(cstep, step_count, fstrDYN%t_curr, hecMESH, fstrSOLID, fstrDYN, fstrPARAM, is_OutPoint)
+
+    !C-- output result of monitoring node
+    call dynamic_output_monit(cstep, istep, fstrDYN%t_curr, hecMESH, fstrDYN, fstrSOLID)
+
+  end subroutine fstr_output_dynamic_explicit
+
+  !> \brief Write the results of the last time of a step, or of a calculation that stops in a step
+  !!
+  !! No increment of the step follows to give the velocity and the acceleration of that time, so one
+  !! more prediction gives them, with the conditions of the step: they do not depend on the next
+  !! step, and a calculation restarted from the end of a step writes the same results as the one
+  !! that goes through. The contact state and the displacement increment are put back, so that the
+  !! next step starts from what the last increment left, as a restarted calculation does.
+  subroutine fstr_output_last_dynamic_explicit( cstep, istep, step_count, is_OutPoint, &
+      hecMESH, hecMAT, hecMATmpc, fstrSOLID, fstrEIG, fstrDYN, fstrPARAM, &
+      fstrCPL, infoCTChange, &
+      restrt_step_num, ndof, nnod, prevB )
+    implicit none
+    integer(kind=kint), intent(in)               :: cstep           !< loading step of the last increment
+    integer(kind=kint), intent(in)               :: istep           !< sub-step of the last increment
+    integer(kind=kint), intent(in)               :: step_count      !< total count of the increments
+    logical, intent(in)                          :: is_OutPoint     !< if true, result will be output regardless of step_count
+    type(hecmwST_local_mesh), intent(inout)      :: hecMESH
+    type(hecmwST_matrix), intent(inout)          :: hecMAT
+    type(hecmwST_matrix), pointer, intent(inout) :: hecMATmpc
+    type(fstr_solid), intent(inout)              :: fstrSOLID
+    type(fstr_eigen), intent(inout)              :: fstrEIG
+    type(fstr_dynamic), intent(inout)            :: fstrDYN
+    type(fstr_param), intent(inout)              :: fstrPARAM
+    type(fstr_couple), intent(inout)             :: fstrCPL
+    type(fstr_info_contactChange), intent(inout) :: infoCTChange
+    integer(kind=kint), intent(in)               :: restrt_step_num
+    integer(kind=kint), intent(in)               :: ndof
+    integer(kind=kint), intent(in)               :: nnod
+    real(kind=kreal), allocatable, intent(inout) :: prevB(:)
+
+    integer(kind=kint)               :: i, n, ns
+    type(tContactState), allocatable :: states(:)
+    type(fstr_info_contactChange)    :: infoCTChange_bak
+    real(kind=kreal), allocatable    :: dunode(:)
+
+    allocate( dunode(size(fstrSOLID%dunode)) )
+    dunode(:) = fstrSOLID%dunode(:)
+    if( associated( fstrSOLID%contacts ) ) then
+      n = 0
+      do i = 1, fstrSOLID%n_contacts
+        n = n + size(fstrSOLID%contacts(i)%states)
+      enddo
+      allocate( states(n) )
+      n = 0
+      do i = 1, fstrSOLID%n_contacts
+        ns = size(fstrSOLID%contacts(i)%states)
+        states(n+1:n+ns) = fstrSOLID%contacts(i)%states(:)
+        n = n + ns
+      enddo
+      infoCTChange_bak = infoCTChange
+    endif
+
+    call fstr_predict_dynamic_explicit( cstep, istep, &
+        hecMESH, hecMAT, hecMATmpc, fstrSOLID, fstrEIG, fstrDYN, fstrPARAM, &
+        fstrCPL, infoCTChange, &
+        restrt_step_num, ndof, nnod, prevB, .true., .false. )
+    call fstr_output_dynamic_explicit( cstep, istep, step_count, is_OutPoint, hecMESH, fstrSOLID, fstrDYN, fstrPARAM )
+
+    fstrSOLID%dunode(:) = dunode(:)
+    if( associated( fstrSOLID%contacts ) ) then
+      n = 0
+      do i = 1, fstrSOLID%n_contacts
+        ns = size(fstrSOLID%contacts(i)%states)
+        fstrSOLID%contacts(i)%states(:) = states(n+1:n+ns)
+        n = n + ns
+      enddo
+      infoCTChange = infoCTChange_bak
+    endif
+
+  end subroutine fstr_output_last_dynamic_explicit
+
+  !> \brief Predict the displacement of the next time of explicit dynamic analysis
+  !!
+  !! Leaves it in hecMAT%X for fstr_update_dynamic_explicit, and sets the central difference velocity
+  !! and acceleration and the kinetic energy of the current time. The state stays that of the current time.
+  subroutine fstr_predict_dynamic_explicit( cstep, istep, &
       hecMESH, hecMAT, hecMATmpc, fstrSOLID, fstrEIG, fstrDYN, fstrPARAM, &
       fstrCPL, infoCTChange, &
       restrt_step_num, ndof, nnod, prevB, &
-      is_last_step )
+      is_last_step, is_coupled )
     implicit none
     integer(kind=kint), intent(in)               :: cstep           !< current loading step
     integer(kind=kint), intent(in)               :: istep           !< current sub-step (time step index)
@@ -356,6 +484,8 @@ contains
     integer(kind=kint), intent(in)               :: nnod
     real(kind=kreal), allocatable, intent(inout) :: prevB(:)
     logical, intent(in)                          :: is_last_step
+    !> false for a prediction that no update follows: the tractions held are applied, without exchange
+    logical, intent(in)                          :: is_coupled
 
     integer(kind=kint) :: j, kk, kkk0, kkk1
     integer(kind=kint) :: revocap_flag
@@ -363,7 +493,7 @@ contains
     real(kind=kreal), parameter :: PI = 3.14159265358979323846D0
     real(kind=kreal)   :: a1, a2
     real(kind=kreal)   :: b1, b2, b3, a3
-    real(kind=kreal)   :: work
+    real(kind=kreal)   :: xmax
     logical            :: is_changed
 
     !C-- central-difference coefficients (depend only on dt)
@@ -375,7 +505,7 @@ contains
 
     !C-- active elements at the time of the loads (fstr_get_amplitude_dyn)
     if( fstrSOLID%elemact%ELEMACT_egrp_tot > 0 ) then
-      call fstr_update_elemact_solid( hecMESH, fstrSOLID, cstep, fstrDYN%t_curr-fstrDYN%t_delta, 0.d0, is_changed )
+      call fstr_update_elemact_solid( hecMESH, fstrSOLID, cstep, fstrDYN%t_curr, 0.d0, is_changed )
       if( is_changed ) then
         call fstr_set_explicit_mass( hecMESH, hecMAT, hecMATmpc, fstrSOLID, fstrEIG, fstrDYN, ndof, nnod )
         fstrSOLID%dunode(:) = 0.d0
@@ -400,7 +530,9 @@ contains
       endif
     endif
     do
-      if( fstrPARAM%fg_couple == 1 ) then
+      if( fstrPARAM%fg_couple == 1 .and. .not. is_coupled ) then
+        call dynamic_mat_ass_couple( hecMESH, hecMAT, fstrSOLID, fstrCPL )
+      else if( fstrPARAM%fg_couple == 1 ) then
         if( fstrPARAM%fg_couple_type==1 .or. &
           fstrPARAM%fg_couple_type==3 .or. &
           fstrPARAM%fg_couple_type==5 ) call fstr_rcap_get( fstrCPL )
@@ -438,27 +570,35 @@ contains
 
       !C
       !C-- geometrical boundary condition
+      ! The displacement condition gives the displacement this increment solves for, at the end of the
+      ! increment. The velocity and acceleration conditions give the central difference velocity and
+      ! acceleration, at the time of the loads.
 
-      call dynamic_explicit_ass_bc(cstep, hecMESH, hecMATmpc, fstrSOLID, fstrDYN, fstrDYN%t_curr)
+      call dynamic_explicit_ass_bc(cstep, hecMESH, hecMATmpc, fstrSOLID, fstrDYN, fstrDYN%t_curr+fstrDYN%t_delta)
       call dynamic_explicit_ass_vl(cstep, hecMESH, hecMATmpc, fstrSOLID, fstrDYN, fstrDYN%t_curr)
       call dynamic_explicit_ass_ac(cstep, hecMESH, hecMATmpc, fstrSOLID, fstrDYN, fstrDYN%t_curr)
 
       ! Finish the calculation
+      xmax = 0.d0
       do j = 1 ,ndof*nnod
         hecMATmpc%X(j) = hecMATmpc%B(j) / fstrDYN%VEC1(j)
-        if(dabs(hecMATmpc%X(j)) > 1.0d+5) then
-          if( hecMESH%my_rank == 0 ) then
-            print *, 'Displacement increment too large, please adjust your step size!',istep,hecMATmpc%X(j)
-            write(imsg,*) 'Displacement increment too large, please adjust your step size!',istep,hecMATmpc%B(j),fstrDYN%VEC1(j)
-          end if
-          call fstr_abort( HECMW_EXIT_NOCONV )
-        end if
+        if(dabs(hecMATmpc%X(j)) > xmax) xmax = dabs(hecMATmpc%X(j))
       end do
+      ! The processes must agree on the divergence and stop together: one that stops alone leaves
+      ! the rank 0 no time to write the message, and the others none to flush their files.
+      call hecmw_allreduce_R1(hecMESH, xmax, hecmw_max)
+      if(xmax > 1.0d+5) then
+        if( hecMESH%my_rank == 0 ) then
+          print *, 'Displacement increment too large, please adjust your step size!',istep,xmax
+          write(imsg,*) 'Displacement increment too large, please adjust your step size!',istep,xmax
+        end if
+        call fstr_abort( HECMW_EXIT_NOCONV )
+      end if
       call hecmw_mpc_tback_sol(hecMESH, hecMAT, hecMATmpc)
 
       !C *****************************************************
       !C for couple analysis
-      if( fstrPARAM%fg_couple == 1 ) then
+      if( fstrPARAM%fg_couple == 1 .and. is_coupled ) then
         if( fstrPARAM%fg_couple_type>1 ) then
           do j=1, fstrCPL%coupled_node_n
             if( fstrCPL%dof == 3 ) then
@@ -544,20 +684,44 @@ contains
       enddo
     endif
 
-    !C-- new displacement, velocity and acceleration
+    !C-- velocity and acceleration of the current time
     do j = 1 ,ndof*nnod
       fstrDYN%ACC (j,1) = a1*(hecMAT%X(j) - 2.d0*fstrDYN%DISP(j,1) + fstrDYN%DISP(j,3))
       fstrDYN%VEL (j,1) = a2*(hecMAT%X(j) - fstrDYN%DISP(j,3))
+    end do
+
+    ! ----- kinetic energy of the lumped mass, summed over the domains
+    call hecmw_innerProduct_R( hecMESH, ndof, fstrEIG%mass*fstrDYN%VEL(:,1), fstrDYN%VEL(:,1), fstrDYN%kineticEnergy )
+    fstrDYN%kineticEnergy = 0.5d0*fstrDYN%kineticEnergy
+
+  end subroutine fstr_predict_dynamic_explicit
+
+  !> \brief Move the state of explicit dynamic analysis to the next time
+  !!
+  !! Takes the displacement that fstr_predict_dynamic_explicit left in hecMAT%X. The velocity, the
+  !! acceleration and the kinetic energy stay those of the time before, until the next prediction.
+  subroutine fstr_update_dynamic_explicit( cstep, hecMESH, hecMAT, fstrSOLID, fstrDYN, fstrPARAM, ndof, nnod )
+    implicit none
+    integer(kind=kint), intent(in)          :: cstep           !< current loading step
+    type(hecmwST_local_mesh), intent(inout) :: hecMESH
+    type(hecmwST_matrix), intent(inout)     :: hecMAT
+    type(fstr_solid), intent(inout)         :: fstrSOLID
+    type(fstr_dynamic), intent(inout)       :: fstrDYN
+    type(fstr_param), intent(inout)         :: fstrPARAM
+    integer(kind=kint), intent(in)          :: ndof
+    integer(kind=kint), intent(in)          :: nnod
+
+    integer(kind=kint) :: j
+    real(kind=kreal)   :: work
+
+    !C-- new displacement
+    do j = 1 ,ndof*nnod
       fstrSOLID%unode(j)  = fstrDYN%DISP(j,1)
       fstrSOLID%dunode(j)  = hecMAT%X(j)-fstrDYN%DISP(j,1)
       fstrDYN%DISP(j,3) = fstrDYN%DISP(j,1)
       fstrDYN%DISP(j,1) = hecMAT%X(j)
       hecMAT%X(j)  = fstrSOLID%dunode(j)
     end do
-
-    ! ----- kinetic energy of the lumped mass, summed over the domains
-    call hecmw_innerProduct_R( hecMESH, ndof, fstrEIG%mass*fstrDYN%VEL(:,1), fstrDYN%VEL(:,1), fstrDYN%kineticEnergy )
-    fstrDYN%kineticEnergy = 0.5d0*fstrDYN%kineticEnergy
 
     ! ----- update strain, stress, and internal force
     call fstr_UpdateNewton( hecMESH, hecMAT, fstrSOLID, fstrPARAM, fstrDYN%t_curr, fstrDYN%t_delta, 0 )
@@ -574,7 +738,7 @@ contains
     end do
     call fstr_UpdateState( hecMESH, fstrSOLID, fstrDYN%t_delta )
 
-  end subroutine fstr_advance_dynamic_explicit
+  end subroutine fstr_update_dynamic_explicit
 
   !< This subroutine implements Forward increment Lagrange multiplier method( NJ Carpenter et al. Int.J.Num.Meth.Eng.,32(1991),103-128 )
   subroutine forward_increment_Lagrange(cstep,ndof,mmat,hecMESH,fstrSOLID,infoCTChange,uc,is_init)
@@ -612,6 +776,8 @@ contains
       enddo
     enddo
 
+    ! multiplier(1) is positive in compression as in the implicit analysis: the contact state
+    ! scan releases a node by a tensile (negative) one, and the output takes it as it is
     iter = 0
     do
       contact_force = 0.d0
@@ -633,12 +799,12 @@ contains
             0.d0, Tm, Tt, fstrSOLID%contacts(i)%smoothing, Bn)
           offset = (slave-1)*ndof
           contact_force(offset+1:offset+3) = contact_force(offset+1:offset+3) &
-            + fstrSOLID%contacts(i)%states(j)%multiplier(1)*Bn(1:3)
+            - fstrSOLID%contacts(i)%states(j)%multiplier(1)*Bn(1:3)
           do k=1,nn
             iSS = fstrSOLID%contacts(i)%master(sid)%nodes(k)
             offset = (iSS-1)*ndof
             contact_force(offset+1:offset+3) = contact_force(offset+1:offset+3) &
-              + fstrSOLID%contacts(i)%states(j)%multiplier(1)*Bn(3*k+1:3*k+3)
+              - fstrSOLID%contacts(i)%states(j)%multiplier(1)*Bn(3*k+1:3*k+3)
           enddo
         enddo
       enddo
@@ -670,7 +836,7 @@ contains
           if( fdum > 1.d-20 ) &
             dlambda = (fstrSOLID%contacts(i)%states(j)%distance-fstrSOLID%contacts(i)%states(j)%wkdist)/fdum
           conv = conv + dlambda*dlambda
-          fstrSOLID%contacts(i)%states(j)%multiplier(1) = fstrSOLID%contacts(i)%states(j)%multiplier(1) + dlambda
+          fstrSOLID%contacts(i)%states(j)%multiplier(1) = fstrSOLID%contacts(i)%states(j)%multiplier(1) - dlambda
         enddo
       enddo
       call hecmw_allreduce_R1(hecMESH, conv, HECMW_SUM)
@@ -693,12 +859,12 @@ contains
           0.d0, Tm, Tt, fstrSOLID%contacts(i)%smoothing, Bn)
         offset = (slave-1)*ndof
         contact_force(offset+1:offset+3) = contact_force(offset+1:offset+3) &
-          + fstrSOLID%contacts(i)%states(j)%multiplier(1)*Bn(1:3)
+          - fstrSOLID%contacts(i)%states(j)%multiplier(1)*Bn(1:3)
         do k=1,nn
           iSS = fstrSOLID%contacts(i)%master(sid)%nodes(k)
           offset = (iSS-1)*ndof
           contact_force(offset+1:offset+3) = contact_force(offset+1:offset+3) &
-            + fstrSOLID%contacts(i)%states(j)%multiplier(1)*Bn(3*k+1:3*k+3)
+            - fstrSOLID%contacts(i)%states(j)%multiplier(1)*Bn(3*k+1:3*k+3)
         enddo
       enddo
     enddo

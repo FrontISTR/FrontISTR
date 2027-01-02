@@ -1,0 +1,32 @@
+###############################################
+## Dynamic explicit analysis: time at which the amplitude of a prescribed acceleration is taken
+## The bar of amp_velocity, with the acceleration in x prescribed on the four nodes of
+## the free end (TIP) in place of the velocity. The amplitude RAMP makes it a(t) = t,
+## and the increment is 0.005.
+## The central difference method takes the prescribed acceleration as that of the
+## increment it starts, u(t+dt) = 2 u(t) - u(t-dt) + dt^2 a(t). With a(t) = t and no
+## initial velocity this gives u = dt^3 n (n^2 - 1) / 6 after n increments.
+## amp_acceleration.res.0.10 and amp_acceleration.res.0.20 are valid since the
+## displacement of TIP in x is 2.0625e-5 and 1.6625e-4.
+###############################################
+!VERSION
+ 3
+!SOLUTION, TYPE=DYNAMIC
+!DYNAMIC
+ 11, 1
+ 0.0, 0.1, 20, 0.005
+ 0.5, 0.25
+ 1, 1, 0.0, 0.0
+ 100, 17, 100
+ 1, 1, 1, 1, 0, 0
+!BOUNDARY
+ FIX, 1, 3, 0.0
+!ACCELERATION, AMP=RAMP
+ TIP, 1, 1, 1.0
+!SOLVER, METHOD=CG, PRECOND=1, ITERLOG=NO, TIMELOG=NO
+ 10000, 1
+ 1.0e-10, 1.0, 0.0
+!WRITE, RESULT, FREQUENCY=10
+!OUTPUT_RES
+ DISP, ON
+!END

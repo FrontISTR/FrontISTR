@@ -1,0 +1,37 @@
+###############################################
+## Dynamic explicit analysis: a divergence that one process alone finds
+## Two separate bars A and B of four unit hexahedra, fixed at x=0. The tip of the bar A is
+## loaded, and the time increment 0.1 is far above the stability limit, which is of the
+## order of the edge over the wave speed, 1 / 36.7 = 0.027: the displacement of the bar A
+## diverges, and its increment exceeds the limit 1.0e+5 within the 20 increments. The bar B
+## takes no load and stays at rest.
+## Two processes take one bar each, so only the process of the bar A finds the divergence.
+## The analysis must stop with the message of the divergence (load_a.chk) and the exit
+## status 10 (load_a.exit) whichever process finds it. load_b is the same with the bar B
+## loaded: in one of the two cases the process that finds it is not the rank 0, which
+## writes the message.
+###############################################
+!VERSION
+ 3
+!SOLUTION, TYPE=DYNAMIC
+!DYNAMIC
+ 11, 1
+ 0.0, 2.0, 20, 0.1
+ 0.5, 0.25
+ 1, 1, 0.0, 0.0
+ 100, 17, 1
+ 1, 1, 1, 1, 0, 0
+!BOUNDARY, GRPID=1
+ FIX, 1, 3, 0.0
+!CLOAD, GRPID=1
+ TIP_A, 1, 1.0
+!STEP, SUBSTEPS=20
+ BOUNDARY, 1
+ LOAD, 1
+!SOLVER, METHOD=CG, PRECOND=1, ITERLOG=NO, TIMELOG=NO
+ 10000, 1
+ 1.0e-10, 1.0, 0.0
+!WRITE, RESULT, FREQUENCY=100
+!OUTPUT_RES
+ DISP, ON
+!END

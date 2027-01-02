@@ -19,22 +19,20 @@ contains
   !!
   !! On entry `value` holds the nominal card value; on exit it holds the full
   !! target value a(t). When no per-card amplitude is attached the value is
-  !! returned unchanged (equivalent to a factor of 1.0). The elapsed-time basis
-  !! of the dynamic solver is preserved (the explicit scheme evaluates one step
-  !! behind, at t_curr - t_delta); the actual interpolation, end-point clamping
-  !! and RELATIVE/ABSOLUTE handling are delegated to the canonical evaluator
-  !! hecmw_get_amplitude_value, shared with static analysis.
-  subroutine fstr_get_amplitude_dyn(hecMESH, fstrSOLID, fstrDYNAMIC, ig0, t_curr, value, flag_u)
+  !! returned unchanged (equivalent to a factor of 1.0). The amplitude is
+  !! evaluated at t_curr, the time the caller gives for the condition; the
+  !! actual interpolation, end-point clamping and RELATIVE/ABSOLUTE handling
+  !! are delegated to the canonical evaluator hecmw_get_amplitude_value,
+  !! shared with static analysis.
+  subroutine fstr_get_amplitude_dyn(hecMESH, fstrSOLID, ig0, t_curr, value, flag_u)
     type(hecmwST_local_mesh) :: hecMESH
     type(fstr_solid)         :: fstrSOLID
-    type(fstr_dynamic)       :: fstrDYNAMIC
     integer(kind=kint)       :: ig0
     real(kind=kreal)         :: t_curr
     real(kind=kreal)         :: value    !< in: nominal value, out: a(t)
     integer(kind=kint)       :: flag_u
 
     integer(kind=kint) :: jj_n_amp
-    real(kind=kreal)   :: t_eval
 
     jj_n_amp = 0
     if( flag_u == 1 ) then
@@ -51,10 +49,7 @@ contains
 
     if( jj_n_amp <= 0 ) return  ! no amplitude: value unchanged (factor 1.0)
 
-    t_eval = t_curr
-    if( fstrDYNAMIC%idx_eqa == 11 ) t_eval = t_curr - fstrDYNAMIC%t_delta
-
-    call hecmw_get_amplitude_value(hecMESH%amp, jj_n_amp, t_eval, value)
+    call hecmw_get_amplitude_value(hecMESH%amp, jj_n_amp, t_curr, value)
 
   end subroutine fstr_get_amplitude_dyn
 
