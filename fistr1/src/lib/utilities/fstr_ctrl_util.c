@@ -1948,7 +1948,7 @@ static char *gettoken(const char *line) {
       if (t != buff) {
         t--;
 
-        while (*t == ' ' && t != h) {
+        while (t > h && *t == ' ') {
           *t = 0;
           t--;
         }
