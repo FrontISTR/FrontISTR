@@ -826,7 +826,7 @@ contains
 
     if( hecMESH%my_rank /= 0 ) return
     if( solution_type /= kstSTATIC .and. solution_type /= kstDYNAMIC .and.  &
-      solution_type /= kstEIGEN .and. solution_type /= kstSTATICEIGEN ) return
+      solution_type /= kstEIGEN .and. solution_type /= kstSTATICEIGEN .and. solution_type /= kstHEAT ) return
     do i = 1, hecMESH%section%n_sect
       id = hecMESH%section%sect_opt(i)
       if( id /= HECMW_SECT_OPT_PSTRESS_RI .and. id /= HECMW_SECT_OPT_PSTRAIN_RI .and.  &

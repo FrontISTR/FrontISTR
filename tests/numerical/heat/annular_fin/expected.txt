@@ -1,0 +1,17 @@
+# Steady heat conduction of an annular fin in axisymmetric elements (SECOPT=2)
+#   ri = 1, ro = 2, thickness t = 0.05, k = 100, T(ri) = Tb = 100, no flux at ro
+#   film on the lower face: h = 10, sink temperature Ta = 20; heat flux on the upper face: q = 100
+#
+# Fin theory, with the temperature uniform through the thickness: k t (T'' + T'/r) = h (T - Ta) - q
+#   T(r) = Ta + q/h + (Tb - Ta - q/h) (I0(m r) K1(m ro) + K0(m r) I1(m ro)) / (I0(m ri) K1(m ro) + K0(m ri) I1(m ro))
+#   m = sqrt(h / (k t)) = 1.414214, with the modified Bessel functions I0, I1, K0 and K1
+#   T(1.5) = 65.9164, T(2) = 57.8934
+# In plane elements, T(2) = Ta + q/h + (Tb - Ta - q/h) / cosh(m (ro - ri)) = 62.14.
+# The thickness 0.7 of the section in the meshes must not be used.
+#
+# 0.1 is 0.24 % of T(1) - T(2). It covers the temperature difference through the thickness, of the order of the
+# Biot number h t / k = 0.005, and the 20 elements in the radius.
+#
+# variant  step  item         at         reference  tolerance
+*          1     TEMPERATURE  1.5,0,0    65.9164    0.1
+*          1     TEMPERATURE  2,0,0      57.8934    0.1

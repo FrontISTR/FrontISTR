@@ -1,0 +1,17 @@
+# Steady heat conduction of a hollow cylinder with a body flux, a film on the inner surface and a
+# radiation on the outer surface, in axisymmetric elements
+!SOLUTION, TYPE=HEAT
+!HEAT
+!INITIAL_CONDITION, TYPE=TEMPERATURE
+ ALL, 400.0
+!DFLUX
+ RING, BF, 1500
+!SFILM
+ RIN, 10, 415.560904
+!SRADIATE
+ ROUT, 5.67e-8, 300
+!SOLVER, METHOD=CG, PRECOND=1, ITERLOG=NO, TIMELOG=NO
+ 10000, 1
+ 1.0e-12, 1.0, 0.0
+!WRITE, RESULT
+!END

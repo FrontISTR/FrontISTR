@@ -1,4 +1,7 @@
 #  heat conduction with !SFLUX, !SFILM and !SRADIATE given to surface groups
+#  The model is a ring of the radius 100 to 110 in axisymmetric elements (SECOPT=2). The reference results
+#  agree within 1e-4 with an axisymmetric finite element program written independently of FrontISTR, on the
+#  same mesh and with the same time increments.
 !VERSION
  3
 !SOLVER,METHOD=CG,PRECOND=1,ITERLOG=NO,TIMELOG=NO

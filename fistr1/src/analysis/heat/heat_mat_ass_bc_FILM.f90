@@ -19,7 +19,7 @@ contains
 
     implicit none
     integer(kind=kint) :: k, icel, isuf, iam1, iam2, ic_type, isect, nn, is, j, mm, m, ic, ip
-    integer(kind=kint) :: inod, jp, jnod, isU, ieU, ik, isL, ieL, ISTEP
+    integer(kind=kint) :: inod, jp, jnod, isU, ieU, ik, isL, ieL, ISTEP, iset
     real(kind=kreal)   :: CTIME, HH, SINK, thick
     type(fstr_solid)         :: fstrSOLID
     type(fstr_heat)          :: fstrHEAT
@@ -33,7 +33,7 @@ contains
 !C
     !$omp parallel default(none), &
       !$omp&  private(k,icel,isuf,iam1,iam2,HH,SINK,ic_type,isect,nn,is,j,nodLocal, &
-      !$omp&  xx,yy,zz,thick,mm,term1,term2,stiff,nsuf,nodSurf,ip,inod,jnod,ic,isU,ieU,ik,jp,isL,ieL), &
+      !$omp&  xx,yy,zz,thick,mm,term1,term2,stiff,nsuf,nodSurf,ip,inod,jnod,ic,isU,ieU,ik,jp,isL,ieL,iset), &
       !$omp&  shared(fstrSOLID,fstrHEAT,ISTEP,CTIME,hecMAT,hecMESH)
     !$omp do
     do k = 1, fstrHEAT%H_SUF_tot
@@ -70,22 +70,26 @@ contains
         is = hecMesh%section%sect_R_index(isect)
         thick = hecMESH%section%sect_R_item(is)
         mm = 2
-        call heat_FILM_231(nn,xx,yy,thick,isuf,HH,SINK,mm,term1,term2,nsuf)
+        iset = getSectType( hecMESH%section%sect_opt(isect) )
+        call heat_FILM_231(nn,xx,yy,thick,isuf,HH,SINK,mm,term1,term2,nsuf,iset)
       elseif( ic_type.eq.232 ) then
         is = hecMesh%section%sect_R_index(isect)
         thick = hecMESH%section%sect_R_item(is)
         mm = 3
-        call heat_FILM_232(nn,xx,yy,thick,isuf,HH,SINK,mm,term1,term2,nsuf)
+        iset = getSectType( hecMESH%section%sect_opt(isect) )
+        call heat_FILM_232(nn,xx,yy,thick,isuf,HH,SINK,mm,term1,term2,nsuf,iset)
       elseif( ic_type.eq.241 ) then
         is = hecMesh%section%sect_R_index(isect)
         thick = hecMESH%section%sect_R_item(is)
         mm = 2
-        call heat_FILM_241(nn,xx,yy,thick,isuf,HH,SINK,mm,term1,term2,nsuf)
+        iset = getSectType( hecMESH%section%sect_opt(isect) )
+        call heat_FILM_241(nn,xx,yy,thick,isuf,HH,SINK,mm,term1,term2,nsuf,iset)
       elseif( ic_type.eq.242 ) then
         is = hecMesh%section%sect_R_index(isect)
         thick = hecMESH%section%sect_R_item(is)
         mm = 3
-        call heat_FILM_242(nn,xx,yy,thick,isuf,HH,SINK,mm,term1,term2,nsuf)
+        iset = getSectType( hecMESH%section%sect_opt(isect) )
+        call heat_FILM_242(nn,xx,yy,thick,isuf,HH,SINK,mm,term1,term2,nsuf,iset)
       elseif( ic_type.eq.341 ) then
         mm = 3
         call heat_FILM_341(nn,xx,yy,zz,isuf,HH,SINK,mm,term1,term2,nsuf)

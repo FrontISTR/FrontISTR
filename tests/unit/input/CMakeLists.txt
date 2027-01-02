@@ -132,7 +132,7 @@ foreach(case heat_transfer_warnings heat_transfer_no_conductivity heat_transfer_
     heat_transfer_later_steady_amplitude heat_transfer_boundary_dof heat_transfer_boundary_new
     heat_transfer_cflux_dof heat_transfer_undefined_set heat_transfer_film_label heat_transfer_no_stefan_boltzmann
     heat_transfer_op_new heat_transfer_no_face
-    heat_transfer_radiation_amplitude heat_transfer_line heat_transfer_axisymmetric heat_transfer_equation
+    heat_transfer_radiation_amplitude heat_transfer_line heat_transfer_equation
     heat_transfer_equation_temperature heat_transfer_names heat_transfer_cflux_amplitudes heat_transfer_parameter
     heat_transfer_boundary_parameter heat_transfer_constants_parameter heat_transfer_no_absolute_zero)
   add_test(NAME test_serial_unit/input/${case}

@@ -1,0 +1,7 @@
+# one warning for each section with SECOPT=10, 11 or 12
+Warning: !SECTION 1 : SECOPT=10$
+Warning: !SECTION 2 : SECOPT=11$
+Warning: !SECTION 3 : SECOPT=12$
+solved as SECOPT=0$
+solved as SECOPT=1$
+solved as SECOPT=2$

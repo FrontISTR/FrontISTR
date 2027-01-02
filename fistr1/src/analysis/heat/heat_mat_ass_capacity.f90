@@ -15,7 +15,7 @@ contains
     type(fstr_solid)         :: fstrSOLID
     type(hecmwST_local_mesh) :: hecMESH
     integer(kind=kint) :: i, in, j, nodLOCAL(20), ip, inod
-    integer(kind=kint) :: itype, iS, iE, ic_type, icel, isect, IMAT, in0, nn
+    integer(kind=kint) :: itype, iS, iE, ic_type, icel, isect, IMAT, in0, nn, iset
     real(kind=kreal) :: temp(20), lumped(120), mass(20*6, 20*6), ecoord(3,20)
     real(kind=kreal) :: delta_time, surf, THICK, BETA
 
@@ -34,7 +34,7 @@ contains
       if(ic_type == 3414) cycle
 
       !$omp parallel default(none), &
-        !$omp&  private(icel,isect,IMAT,nn,temp,in0,i,j,nodLOCAL,ecoord,in,thick,surf,inod,lumped,mass), &
+        !$omp&  private(icel,isect,IMAT,nn,temp,in0,i,j,nodLOCAL,ecoord,in,thick,surf,inod,lumped,mass,iset), &
         !$omp&  shared(iS,iE,hecMESH,fstrSOLID,ic_type,hecMAT,fstrHEAT,delta_time)
       !$omp do
       do icel = iS, iE
@@ -55,8 +55,9 @@ contains
         if(ic_type == 231 .or. ic_type == 232 .or. ic_type == 241 .or. ic_type == 242)then
           in = hecMesh%section%sect_R_index(isect)
           thick = hecMESH%section%sect_R_item(in)
+          iset = getSectType( hecMESH%section%sect_opt(isect) )
           call heat_capacity_C2(ic_type, nn, ecoord(1:2,1:nn), temp, thick, lumped, mass, &
-            fstrHEAT%materials(IMAT))
+            fstrHEAT%materials(IMAT), iset)
 
         elseif(ic_type == 341 .or. ic_type == 342 .or. ic_type == 351 .or. ic_type == 352 .or. &
              & ic_type == 361 .or. ic_type == 362)then

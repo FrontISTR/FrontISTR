@@ -19,7 +19,7 @@ contains
 
     implicit none
     integer(kind=kint) :: k, icel, isuf, iam1, iam2, ic_type, isect, nn, is, j, mm, m, ic, ip
-    integer(kind=kint) :: jp, ISTEP
+    integer(kind=kint) :: jp, ISTEP, iset
     real(kind=kreal)   :: CTIME, TZERO, RR, SINK, thick
     type(fstr_solid)         :: fstrSOLID
     type(fstr_heat)          :: fstrHEAT
@@ -66,22 +66,26 @@ contains
         is = hecMesh%section%sect_R_index(isect)
         thick = hecMESH%section%sect_R_item(is)
         mm=2
-        call heat_RADIATE_231(nn,xx,yy,thick,tt,isuf,RR,SINK,TZERO,mm,term1,term2,nsuf)
+        iset = getSectType( hecMESH%section%sect_opt(isect) )
+        call heat_RADIATE_231(nn,xx,yy,thick,tt,isuf,RR,SINK,TZERO,mm,term1,term2,nsuf,iset)
       elseif( ic_type.eq.232 ) then
         is = hecMesh%section%sect_R_index(isect)
         thick = hecMESH%section%sect_R_item(is)
         mm=3
-        call heat_RADIATE_232(nn,xx,yy,thick,tt,isuf,RR,SINK,TZERO,mm,term1,term2,nsuf)
+        iset = getSectType( hecMESH%section%sect_opt(isect) )
+        call heat_RADIATE_232(nn,xx,yy,thick,tt,isuf,RR,SINK,TZERO,mm,term1,term2,nsuf,iset)
       elseif( ic_type.eq.241 ) then
         is = hecMesh%section%sect_R_index(isect)
         thick = hecMESH%section%sect_R_item(is)
         mm=2
-        call heat_RADIATE_241(nn,xx,yy,thick,tt,isuf,RR,SINK,TZERO,mm,term1,term2,nsuf)
+        iset = getSectType( hecMESH%section%sect_opt(isect) )
+        call heat_RADIATE_241(nn,xx,yy,thick,tt,isuf,RR,SINK,TZERO,mm,term1,term2,nsuf,iset)
       elseif( ic_type.eq.242 ) then
         is = hecMesh%section%sect_R_index(isect)
         thick = hecMESH%section%sect_R_item(is)
         mm=3
-        call heat_RADIATE_242(nn,xx,yy,thick,tt,isuf,RR,SINK,TZERO,mm,term1,term2,nsuf)
+        iset = getSectType( hecMESH%section%sect_opt(isect) )
+        call heat_RADIATE_242(nn,xx,yy,thick,tt,isuf,RR,SINK,TZERO,mm,term1,term2,nsuf,iset)
       elseif( ic_type.eq.341 ) then
         mm=3
         call heat_RADIATE_341(nn,xx,yy,zz,tt,isuf,RR,SINK,TZERO,mm,term1,term2,nsuf)

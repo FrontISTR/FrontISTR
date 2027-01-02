@@ -7,10 +7,10 @@
 module m_heat_LIB_FILM
 contains
   !***********************************************************************
-  !  FILM_231(NN,XX,YY,LTYPE,HH,SINK,MM,TERM1,TERM2,NOD)
-  !  FILM_232(NN,XX,YY,LTYPE,HH,SINK,MM,TERM1,TERM2,NOD)
-  !  FILM_241(NN,XX,YY,LTYPE,HH,SINK,MM,TERM1,TERM2,NOD)
-  !  FILM_242(NN,XX,YY,LTYPE,HH,SINK,MM,TERM1,TERM2,NOD)
+  !  FILM_231(NN,XX,YY,LTYPE,HH,SINK,MM,TERM1,TERM2,NOD,ISET)
+  !  FILM_232(NN,XX,YY,LTYPE,HH,SINK,MM,TERM1,TERM2,NOD,ISET)
+  !  FILM_241(NN,XX,YY,LTYPE,HH,SINK,MM,TERM1,TERM2,NOD,ISET)
+  !  FILM_242(NN,XX,YY,LTYPE,HH,SINK,MM,TERM1,TERM2,NOD,ISET)
   !  FILM_341(NN,XX,YY,ZZ,LTYPE,HH,SINK,MM,TERM1,TERM2,NOD)
   !  FILM_342(NN,XX,YY,ZZ,LTYPE,HH,SINK,MM,TERM1,TERM2,NOD)
   !  FILM_351(NN,XX,YY,ZZ,LTYPE,HH,SINK,MM,TERM1,TERM2,NOD)
@@ -20,7 +20,7 @@ contains
   !  FILM_731(NN,XX,YY,ZZ,LTYPE,HH,SINK,TERM1,TERM2)
   !  FILM_741(NN,XX,YY,ZZ,LTYPE,HH,SINK,TERM1,TERM2)
   !----------------------------------------------------------------------*
-  subroutine heat_FILM_231(NN,XX,YY,THICK,LTYPE,HH,SINK,MM,TERM1,TERM2,NOD)
+  subroutine heat_FILM_231(NN,XX,YY,THICK,LTYPE,HH,SINK,MM,TERM1,TERM2,NOD,ISET)
     !----------------------------------------------------------------------*
     !**
     !**  SET 231 FILM
@@ -31,7 +31,7 @@ contains
     use hecmw
     implicit none
     ! I/F VARIABLES
-    integer(kind=kint) NN, LTYPE, MM
+    integer(kind=kint) NN, LTYPE, MM, ISET
     integer(kind=kint) NOD(MM)
     real(kind=kreal)   THICK, HH, SINK
     real(kind=kreal)   XX(NN),YY(NN),TERM1(MM*MM),TERM2(MM)
@@ -39,6 +39,7 @@ contains
     integer(kind=kint) I, IC, IP, JP, LX
     real(kind=kreal)   RI, GX, GY, XSUM
     real(kind=kreal)   XG(2),WGT(2),H(2),HR(2)
+    real(kind=kreal)   PI, DEPTH
     data WGT/1.0,1.0/
     data XG/-0.5773502691896, 0.5773502691896/
     !
@@ -55,6 +56,8 @@ contains
       stop "Error in getting subface"
     endif
     !
+    PI = 4.d0*atan(1.d0)
+    DEPTH = THICK
     IC = 0
     do IP = 1, 2
       TERM2(IP) = 0.0
@@ -74,7 +77,8 @@ contains
             GX=GX+HR(I)*XX(NOD(I))
             GY=GY+HR(I)*YY(NOD(I))
           enddo
-          XSUM = dsqrt( GX*GX+GY*GY )*THICK
+          if( ISET==2 ) DEPTH = dot_product( H(1:2), XX(NOD(1:2)) )*2.d0*PI
+          XSUM = dsqrt( GX*GX+GY*GY )*DEPTH
           TERM1(IC) = TERM1(IC) - XSUM*WGT(LX)*H(IP)*H(JP)*HH
           if( IP.EQ.JP )  then
             TERM2(IP) = TERM2(IP) - XSUM*WGT(LX)*H(JP)*HH*SINK
@@ -87,7 +91,7 @@ contains
 
   end subroutine heat_FILM_231
   !----------------------------------------------------------------------*
-  subroutine heat_FILM_232(NN,XX,YY,THICK,LTYPE,HH,SINK,MM,TERM1,TERM2,NOD)
+  subroutine heat_FILM_232(NN,XX,YY,THICK,LTYPE,HH,SINK,MM,TERM1,TERM2,NOD,ISET)
     !----------------------------------------------------------------------*
     !**
     !**  SET 232 FILM
@@ -98,7 +102,7 @@ contains
     use hecmw
     implicit none
     ! I/F VARIABLES
-    integer(kind=kint) :: NN, LTYPE, MM
+    integer(kind=kint) :: NN, LTYPE, MM, ISET
     integer(kind=kint) :: NOD(MM)
     real(kind=kreal)   :: THICK, HH, SINK
     real(kind=kreal)   :: XX(NN), YY(NN), TERM1(MM*MM), TERM2(MM)
@@ -106,6 +110,7 @@ contains
     integer(kind=kint) :: I, IC, IP, JP, LX
     real(kind=kreal)   :: RI, GX, GY, XSUM
     real(kind=kreal)   :: XG(3), WGT(3), H(3), HR(3)
+    real(kind=kreal)   :: PI, DEPTH
     !*************************
     !  GAUSS INTEGRATION POINT
     !*************************
@@ -132,6 +137,8 @@ contains
       stop "Error in getting subface"
     endif
 
+    PI = 4.d0*atan(1.d0)
+    DEPTH = THICK
     IC = 0
     do IP = 1, 3
       TERM2(IP) = 0.0
@@ -153,7 +160,8 @@ contains
             GX=GX+HR(I)*XX(NOD(I))
             GY=GY+HR(I)*YY(NOD(I))
           enddo
-          XSUM = dsqrt( GX*GX+GY*GY )*THICK
+          if( ISET==2 ) DEPTH = dot_product( H(1:3), XX(NOD(1:3)) )*2.d0*PI
+          XSUM = dsqrt( GX*GX+GY*GY )*DEPTH
           TERM1(IC) = TERM1(IC) - XSUM*WGT(LX)*H(IP)*H(JP)*HH
           if( IP.EQ.JP ) then
             TERM2(IP) = TERM2(IP) - XSUM*WGT(LX)*H(JP)*HH*SINK
@@ -166,7 +174,7 @@ contains
 
   end subroutine heat_FILM_232
   !----------------------------------------------------------------------*
-  subroutine heat_FILM_241(NN,XX,YY,THICK,LTYPE,HH,SINK,MM,TERM1,TERM2,NOD)
+  subroutine heat_FILM_241(NN,XX,YY,THICK,LTYPE,HH,SINK,MM,TERM1,TERM2,NOD,ISET)
     !----------------------------------------------------------------------*
     !**
     !**  SET 241 FILM
@@ -178,7 +186,7 @@ contains
     use hecmw
     implicit none
     ! I/F VARIABLES
-    integer(kind=kint) :: NN, LTYPE, MM
+    integer(kind=kint) :: NN, LTYPE, MM, ISET
     integer(kind=kint) :: NOD(MM)
     real(kind=kreal)   :: THICK, HH, SINK
     real(kind=kreal)   :: XX(NN), YY(NN), TERM1(MM*MM), TERM2(MM)
@@ -186,6 +194,7 @@ contains
     integer(kind=kint) :: I, IC, IP, JP, LX
     real(kind=kreal)   :: RI, GX, GY, XSUM
     real(kind=kreal)   :: XG(2), WGT(2), H(2), HR(2)
+    real(kind=kreal)   :: PI, DEPTH
     data WGT/1.0, 1.0/
     data XG/-0.5773502691896, 0.5773502691896/
 
@@ -205,6 +214,8 @@ contains
       stop "Error in getting subface"
     endif
 
+    PI = 4.d0*atan(1.d0)
+    DEPTH = THICK
     IC = 0
     do IP = 1, 2
       TERM2(IP) = 0.0
@@ -224,7 +235,8 @@ contains
             GX=GX+HR(I)*XX(NOD(I))
             GY=GY+HR(I)*YY(NOD(I))
           enddo
-          XSUM = dsqrt( GX*GX+GY*GY )*THICK
+          if( ISET==2 ) DEPTH = dot_product( H(1:2), XX(NOD(1:2)) )*2.d0*PI
+          XSUM = dsqrt( GX*GX+GY*GY )*DEPTH
           TERM1(IC) = TERM1(IC) - XSUM*WGT(LX)*H(IP)*H(JP)*HH
           if( IP.EQ.JP ) then
             TERM2(IP) = TERM2(IP) - XSUM*WGT(LX)*H(JP)*HH*SINK
@@ -237,7 +249,7 @@ contains
 
   end subroutine heat_FILM_241
   !----------------------------------------------------------------------*
-  subroutine heat_FILM_242(NN,XX,YY,THICK,LTYPE,HH,SINK,MM,TERM1,TERM2,NOD)
+  subroutine heat_FILM_242(NN,XX,YY,THICK,LTYPE,HH,SINK,MM,TERM1,TERM2,NOD,ISET)
     !----------------------------------------------------------------------*
     !**
     !**  SET 242 FILM
@@ -249,7 +261,7 @@ contains
     use hecmw
     implicit none
     ! I/F VARIABLES
-    integer(kind=kint) :: NN, LTYPE, MM
+    integer(kind=kint) :: NN, LTYPE, MM, ISET
     integer(kind=kint) :: NOD(MM)
     real(kind=kreal)   :: THICK, HH, SINK
     real(kind=kreal)   :: XX(NN), YY(NN), TERM1(MM*MM), TERM2(MM)
@@ -257,6 +269,7 @@ contains
     integer(kind=kint) :: I, IC, IP, JP, LX
     real(kind=kreal)   :: RI, GX, GY, XSUM
     real(kind=kreal)   :: XG(3), WGT(3), H(3), HR(3)
+    real(kind=kreal)   :: PI, DEPTH
     !*************************
     !  GAUSS INTEGRATION POINT
     !*************************
@@ -287,6 +300,8 @@ contains
       stop "Error in getting subface"
     endif
 
+    PI = 4.d0*atan(1.d0)
+    DEPTH = THICK
     IC = 0
     do IP = 1, 3
       TERM2(IP) = 0.0
@@ -308,7 +323,8 @@ contains
             GX=GX+HR(I)*XX(NOD(I))
             GY=GY+HR(I)*YY(NOD(I))
           enddo
-          XSUM = dsqrt( GX*GX+GY*GY )*THICK
+          if( ISET==2 ) DEPTH = dot_product( H(1:3), XX(NOD(1:3)) )*2.d0*PI
+          XSUM = dsqrt( GX*GX+GY*GY )*DEPTH
           TERM1(IC) = TERM1(IC) - XSUM*WGT(LX)*H(IP)*H(JP)*HH
           if( IP.EQ.JP ) then
             TERM2(IP) = TERM2(IP) - XSUM*WGT(LX)*H(JP)*HH*SINK

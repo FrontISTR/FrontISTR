@@ -1,0 +1,19 @@
+# Steady heat conduction of a hollow cylinder, infinitely long, in axisymmetric elements (SECOPT=2)
+#   ri = 1, ro = 2, k = 10, body flux q = 1500
+#   film on the inner surface: h = 10, sink temperature Tf = 415.560904
+#   radiation on the outer surface: R = 5.67e-8, sink temperature Ts = 300, absolute zero 0
+#
+# Integration of k (r T')' / r = -q
+#   T(r) = To + q (ro^2 - r^2) / (4 k) + A ln(r / ro)
+#   outer surface: q ro / 2 - k A / ro = R (To^4 - Ts^4) = 992.25 with To = 400, so that k A = 1015.5
+#   inner surface: k A / ri - q ri / 2 = 265.5 = h (T(ri) - Tf), from which Tf is given
+#   T(1) = 442.1109, T(1.5) = 436.4109, T(2) = 400
+# In plane elements, k T'' = -q with the same film and radiation gives T(1.5) = 449.25.
+# The thickness 0.7 in the meshes must not be used.
+#
+# 0.1 is 0.24 % of T(1) - T(2) and covers the 20 elements in the radius.
+#
+# variant  step  item         at         reference  tolerance
+*          1     TEMPERATURE  1,0,0      442.1109   0.1
+*          1     TEMPERATURE  1.5,0,0    436.4109   0.1
+*          1     TEMPERATURE  2,0,0      400.0      0.1

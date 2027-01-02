@@ -18,7 +18,7 @@ contains
     use m_heat_get_amplitude
     use m_heat_LIB_DFLUX
     use m_static_LIB_3d
-    integer(kind=kint) :: k, icel, ic_type, isect, isuf, iamp, nn, is, j, ISTEP
+    integer(kind=kint) :: k, icel, ic_type, isect, isuf, iamp, nn, is, j, ISTEP, iset
     real(kind=kreal)   :: CTIME, DTIME, val, asect, thick, vol
     type(fstr_solid)         :: fstrSOLID
     type(fstr_heat)          :: fstrHEAT
@@ -31,7 +31,7 @@ contains
 
     !C
     !$omp parallel default(none), &
-      !$omp&  private(k,icel,ic_type,isect,isuf,iamp,val,nn,is,j,nodLOCAL,xx,yy,zz,asect,vect,thick), &
+      !$omp&  private(k,icel,ic_type,isect,isuf,iamp,val,nn,is,j,nodLOCAL,xx,yy,zz,asect,vect,thick,iset), &
       !$omp&  shared(fstrSOLID,fstrHEAT,ISTEP,CTIME,hecMAT,hecMESH)
     !$omp do
     do k = 1, fstrHEAT%Q_SUF_tot
@@ -73,22 +73,26 @@ contains
       elseif( ic_type.eq.231 ) then
         is = hecMesh%section%sect_R_index(isect)
         thick = hecMESH%section%sect_R_item(is)
-        call heat_DFLUX_231(nn,xx,yy,zz,thick,isuf,val,vect)
+        iset = getSectType( hecMESH%section%sect_opt(isect) )
+        call heat_DFLUX_231(nn,xx,yy,zz,thick,isuf,val,vect,iset)
 
       elseif( ic_type.eq.232 ) then
         is = hecMesh%section%sect_R_index(isect)
         thick = hecMESH%section%sect_R_item(is)
-        call heat_DFLUX_232(nn,xx,yy,thick,isuf,val,vect)
+        iset = getSectType( hecMESH%section%sect_opt(isect) )
+        call heat_DFLUX_232(nn,xx,yy,thick,isuf,val,vect,iset)
 
       elseif( ic_type.eq.241 ) then
         is = hecMesh%section%sect_R_index(isect)
         thick = hecMESH%section%sect_R_item(is)
-        call heat_DFLUX_241(nn,xx,yy,thick,isuf,val,vect)
+        iset = getSectType( hecMESH%section%sect_opt(isect) )
+        call heat_DFLUX_241(nn,xx,yy,thick,isuf,val,vect,iset)
 
       elseif( ic_type.eq.242 ) then
         is = hecMesh%section%sect_R_index(isect)
         thick = hecMESH%section%sect_R_item(is)
-        call heat_DFLUX_242(nn,xx,yy,thick,isuf,val,vect)
+        iset = getSectType( hecMESH%section%sect_opt(isect) )
+        call heat_DFLUX_242(nn,xx,yy,thick,isuf,val,vect,iset)
 
       elseif( ic_type.eq.341 ) then
         call heat_DFLUX_341(nn,xx,yy,zz,isuf,val,vect)

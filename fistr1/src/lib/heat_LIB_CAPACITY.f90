@@ -35,7 +35,7 @@ contains
   end subroutine heat_capacity_C1
 
   subroutine heat_capacity_C2(etype, nn, ecoord, temperature, thick, lumped, mass, &
-      material)
+      material, iset)
     use mMechGauss
     use m_MatMatrix
     use elementInfo
@@ -47,10 +47,11 @@ contains
     real(kind=kreal), intent(out) :: mass(:,:)              !< mass matrix
     real(kind=kreal), intent(out) :: lumped(:)              !< mass matrix
     real(kind=kreal), intent(in) :: temperature(nn) !< temperature
+    integer(kind=kint), intent(in) :: iset                   !< section type of plane element, 2 for axisymmetric
     integer(kind=kint) :: i, j, LX
     real(kind=kreal) :: naturalCoord(2)
     real(kind=kreal) :: func(nn), thick, temp(1)
-    real(kind=kreal) :: det, wg
+    real(kind=kreal) :: det, wg, depth, PI
     real(kind=kreal) :: D(1,1), N(1,nn), DN(1,nn)
     real(kind=kreal) :: gderiv(nn,2)
     real(kind=kreal) :: SPE(1), DEN(1)
@@ -59,6 +60,9 @@ contains
 
     mass = 0.0d0
     lumped = 0.0d0
+
+    PI = 4.0d0*atan(1.0d0)
+    depth = thick
 
     do LX = 1, NumOfQuadPoints(etype)
       call getQuadPoint(etype, LX, naturalCoord)
@@ -69,7 +73,8 @@ contains
       call fetch_TableData( MC_SPECIFIC_HEAT, material%dict, SPE, ierr, temp )
       call fetch_TableData( MC_DENSITY, material%dict, DEN, ierr, temp )
 
-      D(1,1) = SPE(1)*DEN(1)*thick
+      if( iset == 2 ) depth = dot_product(func, ecoord(1,1:nn))*2.0d0*PI
+      D(1,1) = SPE(1)*DEN(1)*depth
       wg = getWeight(etype, LX)*det
 
       N = 0.0d0
