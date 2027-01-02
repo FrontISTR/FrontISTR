@@ -59,6 +59,13 @@ ctest --output-on-failure   # 失敗したテストの出力を表示する
 `test.sh` で実行するテストは、入力と結果が `run_test/<テスト名>/<日時>/` に出力される。
 performance は `benchmark` ビルドターゲットで実行する。
 
+Open MPI のビルドでは、ctest（`ctest_env.cmake`）と `test.sh` が環境変数を設定し、プログラムの起動とスレッドの待ちを減らす。
+すでに設定されている環境変数は変えない。Omni-Path などの実際の通信経路で確かめるときは、次のように設定をやめる。
+
+```
+FRONTISTR_TEST_OPENMPI_ENV=OFF ctest
+```
+
 ## テストの追加
 
 ### テストが必要な変更

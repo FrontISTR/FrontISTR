@@ -59,6 +59,13 @@ ctest --output-on-failure   # show the output of failed tests
 The input and results of the tests run by `test.sh` are written to `run_test/<test name>/<date>/`.
 performance runs through the `benchmark` build target.
 
+In a build with Open MPI, ctest (`ctest_env.cmake`) and `test.sh` set environment variables that shorten the start of a program and the wait of its threads.
+Variables that are already set are kept. To test a real network such as Omni-Path, turn them off.
+
+```
+FRONTISTR_TEST_OPENMPI_ENV=OFF ctest
+```
+
 ## Adding tests
 
 ### Changes that need a test

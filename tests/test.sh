@@ -558,6 +558,15 @@ if [ "$is_openmpi" = "true" ]; then
   export OMPI_MCA_btl_sm_backing_directory=${OMPI_MCA_btl_sm_backing_directory:-/tmp}
 fi
 
+if [ "${FRONTISTR_TEST_OPENMPI_ENV:-}" != "OFF" ]; then
+  # Open MPI 4: start no daemon for a program run without mpirun. Such programs share one
+  # temporary directory and remove it at the end, so each test needs its own for ctest -j
+  tmp_dir=$(mktemp -d "${TMPDIR:-/tmp}/fstr.XXXXXX")
+  trap 'rm -rf "$tmp_dir"' EXIT
+  export TMPDIR=$tmp_dir
+  export OMPI_MCA_ess_singleton_isolated=${OMPI_MCA_ess_singleton_isolated:-1}
+fi
+
 # np.txt of a case may replace the value of -p
 mpi_num_process_opt=$mpi_num_process
 

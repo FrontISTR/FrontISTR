@@ -7,6 +7,10 @@ project(Fistr_Test)
 
 find_program(BASH_PROGRAM bash)
 
+if(WITH_MPI AND "${MPI_C_LIBRARY_VERSION_STRING};${MPI_Fortran_LIBRARY_VERSION_STRING}" MATCHES "Open MPI")
+  set_property(DIRECTORY APPEND PROPERTY TEST_INCLUDE_FILES "${CMAKE_CURRENT_SOURCE_DIR}/ctest_env.cmake")
+endif()
+
 function(GetProcThreads type np nt)
   if(type STREQUAL "serial")
     set(np 1 PARENT_SCOPE)
