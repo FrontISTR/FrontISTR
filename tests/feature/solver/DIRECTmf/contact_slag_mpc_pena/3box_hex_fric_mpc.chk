@@ -1,4 +1,4 @@
-# ITERLOG: DIRECTmf prints the history of its own refinement, and the contact wrapper prints
+# ITERLOG: DIRECTmf prints the history of its own refinement, and solve_LINEQ_contact prints
 # the final residual of the system with the Lagrange multiplier rows, as for the other
 # direct solvers (issue #958)
 \[DIRECTmf\]: refinement 0: residual =

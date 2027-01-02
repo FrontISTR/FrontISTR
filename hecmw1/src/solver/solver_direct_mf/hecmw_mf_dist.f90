@@ -14,6 +14,7 @@ module hecmw_mf_dist
   private
   public :: hecmwST_mf_map
   public :: hecmw_mf_dist_map_build
+  public :: hecmw_mf_dist_map_single
   public :: hecmw_mf_dist_map_finalize
   public :: hecmw_mf_dist_rowtiles
   public :: hecmw_mf_dist_fsgrid
@@ -25,8 +26,11 @@ module hecmw_mf_dist
   public :: hecmw_mf_dist_gmat_vals
   public :: hecmw_mf_dist_gmat_extract
   public :: hecmw_mf_dist_gmat_words
+  public :: hecmw_mf_dist_gmat_origin
+  public :: hecmw_mf_dist_resid
   public :: hecmw_mf_dist_gmat_finalize
   public :: hecmw_mf_dist_gather_vec
+  public :: hecmw_mf_dist_local_vec
 
   !> Subtree-to-subcube mapping over the supernodal tree: every supernode carries the rank
   !> set rbeg/rcnt that processes it; a supernode whose rank set spans more than one rank
@@ -47,8 +51,9 @@ module hecmw_mf_dist
   end type hecmwST_mf_map
 
   !> The part of the global matrix this rank holds, assembled from the internal rows of
-  !> the distributed matrix (complete in the overlapped HEC-MW assembly). The global rows
-  !> are numbered by ascending user node id (gid, g2s). The structure is gathered once
+  !> the distributed matrix (complete in the overlapped HEC-MW assembly) and, when the caller
+  !> says so, the external rows with the shares other ranks have in them. The global rows
+  !> are numbered by their ids (gid, g2s; see mf_gmat_order). The structure is gathered once
   !> (hecmw_mf_dist_gmat_build), the full profile living on rank 0 only until the ordering
   !> has read it; the partial profile and the value routing are then derived from the
   !> mapping (hecmw_mf_dist_gmat_part), and the values move to their holding ranks before
@@ -58,18 +63,21 @@ module hecmw_mf_dist
   type hecmwST_mf_gmat
     type(hecmwST_matrix) :: mat                   !< the partial matrix (full index arrays, retained blocks)
     integer(kind=kint) :: nblk = 0                !< global structure stream length in nd*nd blocks
-    integer(kind=kint), allocatable :: nn(:)      !< internal nodes of rank r at nn(r+1)
-    integer(kind=kint), allocatable :: ndisp(:)   !< global node offset of rank r at ndisp(r+1)
+    integer(kind=kint), allocatable :: nn(:)      !< internal rows of rank r at nn(r+1)
+    integer(kind=kint), allocatable :: ndisp(:)   !< global row offset of rank r at ndisp(r+1)
+    integer(kind=kint), allocatable :: nrow(:)    !< rows rank r has in the stream at nrow(r+1)
     integer(kind=kint), allocatable :: vblk(:)    !< structure stream blocks per rank
     integer(kind=kint), allocatable :: stream(:)  !< gathered structure stream, freed by gmat_part
-    integer(kind=kint), allocatable :: xptr(:)    !< per global row the missing transposed columns (0:ng), freed by gmat_part
-    integer(kind=kint), allocatable :: xcol(:)    !< their column ids, ascending within a row
-    integer(kind=kint), allocatable :: gid(:)     !< user node id of every global row, for messages
-    integer(kind=kint), allocatable :: g2s(:)     !< gathered (rank, local) index to the gid-ascending row numbering
+    integer(kind=kint), allocatable :: srow(:)    !< global row of every row of the stream, freed by gmat_part
+    integer(kind=kint), allocatable :: rptr(:)    !< the columns of global row i at rptr(i-1)+1..rptr(i), freed by gmat_part
+    integer(kind=kint), allocatable :: rcol(:)    !< their numbers, ascending, without the diagonal
+    integer(kind=kint), allocatable :: gid(:)     !< row id of every global row, for messages
+    integer(kind=kint), allocatable :: g2s(:)     !< gathered (rank, local) index to the number of the global row
     integer(kind=kint), allocatable :: scnt(:)    !< blocks sent to rank r at scnt(r+1)
     integer(kind=kint), allocatable :: ssel(:)    !< sent blocks as local stream indices, grouped by destination
     integer(kind=kint), allocatable :: rcnt(:)    !< blocks received from rank r at rcnt(r+1)
-    integer(kind=kint), allocatable :: rdst(:)    !< received block slot: 1..NPL in AL, then NPU in AU, then row in D
+    integer(kind=kint), allocatable :: rdst(:)    !< received block slot: 1..NPL in AL, then NPU in AU, then row in D;
+                                                  !< negative when the block is added to one received before
   end type hecmwST_mf_gmat
 
   !> A subtree heavier than this multiple of the mean rank load of its front's range is
@@ -390,6 +398,22 @@ contains
     enddo
   end subroutine mf_map_split
 
+  !> The map of a factorization by the calling process alone, whatever the number of processes
+  !> of the run: it owns every supernode, and no front is an upper front.
+  subroutine hecmw_mf_dist_map_single(sym, map)
+    implicit none
+    type(hecmwST_mf_symbolic), intent(in) :: sym
+    type(hecmwST_mf_map), intent(out) :: map
+    integer(kind=kint) :: ns
+
+    ns = sym%nsuper
+    allocate(map%owner(ns), map%upper(ns), map%uplist(1), map%rbeg(ns), map%rcnt(ns))
+    map%owner(1:ns) = 0
+    map%upper(1:ns) = .false.
+    map%rbeg(1:ns) = 0
+    map%rcnt(1:ns) = 1
+  end subroutine hecmw_mf_dist_map_single
+
   subroutine hecmw_mf_dist_map_finalize(map)
     implicit none
     type(hecmwST_mf_map), intent(inout) :: map
@@ -555,63 +579,70 @@ contains
     if (ncm > 0) call hecmw_bcast_I_comm(sym%cmap, ncm, root, comm)
   end subroutine hecmw_mf_dist_symbolic_bcast
 
-  !> Gather the nonzero structure of the internal rows of every rank. The stream carries,
-  !> per row, the neighbor count and the global column ids, and is kept in gmat until
+  !> Gather the nonzero structure of the distributed matrix. The stream carries, per row, the
+  !> neighbor count and the global column ids, and is kept in gmat until
   !> hecmw_mf_dist_gmat_part derives the partial profile and the value routing from it;
-  !> only rank 0 builds the full matrix profile (structure only, the columns of a row
-  !> sorted ascending), which the ordering and the symbolic stage read.
-  subroutine hecmw_mf_dist_gmat_build(hecMESH, hecMAT, gmat)
+  !> only rank 0 builds the full matrix profile (structure only), which the ordering and the
+  !> symbolic stage read. A row is a block row of hecMAT, and nothing but row_id and row_owner
+  !> tells which row of the whole matrix it is, so the rows need not be the nodes of a mesh.
+  !> The external rows of hecMAT are read only with shared: they then hold the share this rank
+  !> adds to the row of the owner, as the contact terms do. Otherwise their values are
+  !> incomplete copies of the owner's row and must not be added.
+  subroutine hecmw_mf_dist_gmat_build(hecMAT, row_id, row_owner, shared, gmat)
     implicit none
-    type(hecmwST_local_mesh), intent(in) :: hecMESH
     type(hecmwST_matrix), intent(in) :: hecMAT
+    integer(kind=kint), intent(in) :: row_id(:)    !< id of every internal row, for the numbering (mf_gmat_order);
+                                                   !< 0 for a row without one, which only its owner may have
+    integer(kind=kint), intent(in) :: row_owner(:) !< local index of row j on its owner and the owner rank,
+                                                   !< at (2j-1,2j) like node_ID of the mesh
+    logical, intent(in) :: shared                  !< the external rows are shares of the owner's rows
     type(hecmwST_mf_gmat), intent(inout) :: gmat
-    integer(kind=kint), allocatable :: ibuf(:), ilen(:), idisp(:), gc(:), sidx(:), itmp(:)
-    integer(kind=kint) :: np, me, comm, nd, n, ng, i, j, k, l, m, r, ptr, ncols, grow, maxcols
-    integer(kind=kint) :: nl, nu, g
+    integer(kind=kint), allocatable :: ibuf(:), ilen(:), idisp(:)
+    integer(kind=kint) :: np, me, comm, nr, ng, i, j, k, m, r, ptr, ncols, nl
 
     np = hecmw_comm_get_size()
     me = hecmw_comm_get_rank()
     comm = hecmw_comm_get_comm()
-    nd = hecMAT%NDOF
-    n = hecMAT%N
+    nr = hecMAT%N
+    if (shared) nr = hecMAT%NP
     call hecmw_mf_dist_gmat_finalize(gmat)
-    allocate(gmat%nn(np), gmat%ndisp(np+1), gmat%vblk(np), ilen(np), idisp(np))
-    call hecmw_allgather_int_1(n, gmat%nn, comm)
+    allocate(gmat%nn(np), gmat%ndisp(np+1), gmat%nrow(np), gmat%vblk(np), ilen(np), idisp(np))
+    call hecmw_allgather_int_1(hecMAT%N, gmat%nn, comm)
     gmat%ndisp(1) = 0
     do r = 1, np
       gmat%ndisp(r+1) = gmat%ndisp(r) + gmat%nn(r)
     enddo
     ng = gmat%ndisp(np+1)
     allocate(gmat%gid(ng))
-    call hecmw_allgatherv_int(hecMESH%global_node_ID, n, gmat%gid, gmat%nn, gmat%ndisp, comm)
-    ! the global rows are numbered by ascending user node id, not by rank concatenation,
-    ! so the ordering input does not depend on the process count or the partitioning
-    allocate(gmat%g2s(ng), sidx(ng), itmp(ng))
-    do i = 1, ng
-      sidx(i) = i
-    enddo
-    call sort_by_gid(sidx, ng)
-    do k = 1, ng
-      gmat%g2s(sidx(k)) = k
-      itmp(k) = gmat%gid(sidx(k))
-    enddo
-    gmat%gid(1:ng) = itmp(1:ng)
-    deallocate(sidx, itmp)
+    call hecmw_allgatherv_int(row_id, hecMAT%N, gmat%gid, gmat%nn, gmat%ndisp, comm)
 
-    ! the int stream: per internal row its column count and the global column ids
-    m = n + (hecMAT%indexL(n) - hecMAT%indexL(0)) + (hecMAT%indexU(n) - hecMAT%indexU(0))
+    ! the global row of every row of the stream, still in the rank-concatenated numbering
+    call hecmw_allgather_int_1(nr, gmat%nrow, comm)
+    idisp(1) = 0
+    do r = 2, np
+      idisp(r) = idisp(r-1) + gmat%nrow(r-1)
+    enddo
+    allocate(gmat%srow(idisp(np) + gmat%nrow(np)), ibuf(max(nr, 1)))
+    do i = 1, nr
+      ibuf(i) = global_row(i)
+    enddo
+    call hecmw_allgatherv_int(ibuf, nr, gmat%srow, gmat%nrow, idisp, comm)
+    deallocate(ibuf)
+
+    ! the int stream: per row its column count and the global column ids
+    m = nr + (hecMAT%indexL(nr) - hecMAT%indexL(0)) + (hecMAT%indexU(nr) - hecMAT%indexU(0))
     allocate(ibuf(max(m, 1)))
     ptr = 0
-    do i = 1, n
+    do i = 1, nr
       ptr = ptr + 1
       ibuf(ptr) = (hecMAT%indexL(i) - hecMAT%indexL(i-1)) + (hecMAT%indexU(i) - hecMAT%indexU(i-1))
       do k = hecMAT%indexL(i-1)+1, hecMAT%indexL(i)
         ptr = ptr + 1
-        ibuf(ptr) = mf_global_node(hecMESH, gmat, me, hecMAT%itemL(k))
+        ibuf(ptr) = global_row(hecMAT%itemL(k))
       enddo
       do k = hecMAT%indexU(i-1)+1, hecMAT%indexU(i)
         ptr = ptr + 1
-        ibuf(ptr) = mf_global_node(hecMESH, gmat, me, hecMAT%itemU(k))
+        ibuf(ptr) = global_row(hecMAT%itemU(k))
       enddo
     enddo
     call hecmw_allgather_int_1(m, ilen, comm)
@@ -626,123 +657,140 @@ contains
     ! equals its int stream length
     gmat%vblk(1:np) = ilen(1:np)
     gmat%nblk = idisp(np) + ilen(np)
-    ! translate the stream columns into the gid numbering (the row segments keep the
-    ! gathered order; the row id of the k-th segment is g2s(k))
+    deallocate(ilen, idisp)
+
+    ! number the rows and translate the stream into the numbering
+    call mf_gmat_order(gmat, ng)
     ptr = 0
-    do i = 1, ng
+    do i = 1, size(gmat%srow)
+      gmat%srow(i) = gmat%g2s(gmat%srow(i))
       ncols = gmat%stream(ptr+1)
       do j = 1, ncols
         gmat%stream(ptr+1+j) = gmat%g2s(gmat%stream(ptr+1+j))
       enddo
       ptr = ptr + 1 + ncols
     enddo
-    call mf_gmat_closure(gmat, ng)
+    call mf_gmat_merge(gmat, ng)
+
     gmat%mat%N = ng
     gmat%mat%NP = ng
-    gmat%mat%NDOF = nd
+    gmat%mat%NDOF = hecMAT%NDOF
     nullify(gmat%mat%indexL, gmat%mat%indexU, gmat%mat%itemL, gmat%mat%itemU)
     nullify(gmat%mat%D, gmat%mat%AL, gmat%mat%AU)
     nullify(gmat%mat%B, gmat%mat%X, gmat%mat%A, gmat%mat%indexA, gmat%mat%itemA)
-    deallocate(ilen, idisp)
     if (me /= 0) return
 
-    ! the full profile of rank 0: count the lower/upper split per global row, then sort
-    ! the columns of a row ascending
+    ! the full profile of rank 0
     allocate(gmat%mat%indexL(0:ng), gmat%mat%indexU(0:ng))
-    gmat%mat%indexL(0:ng) = 0
-    gmat%mat%indexU(0:ng) = 0
-    maxcols = 0
-    ptr = 0
-    do r = 1, np
-      do i = 1, gmat%nn(r)
-        grow = gmat%g2s(gmat%ndisp(r) + i)
-        ncols = gmat%stream(ptr+1)
-        maxcols = max(maxcols, ncols + gmat%xptr(grow) - gmat%xptr(grow-1))
-        do j = 1, ncols
-          g = gmat%stream(ptr+1+j)
-          if (g < grow) then
-            gmat%mat%indexL(grow) = gmat%mat%indexL(grow) + 1
-          else
-            gmat%mat%indexU(grow) = gmat%mat%indexU(grow) + 1
-          endif
-        enddo
-        do k = gmat%xptr(grow-1)+1, gmat%xptr(grow)
-          if (gmat%xcol(k) < grow) then
-            gmat%mat%indexL(grow) = gmat%mat%indexL(grow) + 1
-          else
-            gmat%mat%indexU(grow) = gmat%mat%indexU(grow) + 1
-          endif
-        enddo
-        ptr = ptr + 1 + ncols
-      enddo
-    enddo
+    gmat%mat%indexL(0) = 0
+    gmat%mat%indexU(0) = 0
     do i = 1, ng
-      gmat%mat%indexL(i) = gmat%mat%indexL(i-1) + gmat%mat%indexL(i)
-      gmat%mat%indexU(i) = gmat%mat%indexU(i-1) + gmat%mat%indexU(i)
+      nl = count(gmat%rcol(gmat%rptr(i-1)+1:gmat%rptr(i)) < i)
+      gmat%mat%indexL(i) = gmat%mat%indexL(i-1) + nl
+      gmat%mat%indexU(i) = gmat%mat%indexU(i-1) + gmat%rptr(i) - gmat%rptr(i-1) - nl
     enddo
     gmat%mat%NPL = gmat%mat%indexL(ng)
     gmat%mat%NPU = gmat%mat%indexU(ng)
     allocate(gmat%mat%itemL(max(gmat%mat%NPL, 1)), gmat%mat%itemU(max(gmat%mat%NPU, 1)))
-    allocate(gc(max(maxcols, 1)))
-    ptr = 0
-    do r = 1, np
-      do i = 1, gmat%nn(r)
-        grow = gmat%g2s(gmat%ndisp(r) + i)
-        ncols = gmat%stream(ptr+1)
-        do j = 1, ncols
-          gc(j) = gmat%stream(ptr+1+j)
-        enddo
-        ptr = ptr + 1 + ncols
-        do k = gmat%xptr(grow-1)+1, gmat%xptr(grow)
-          ncols = ncols + 1
-          gc(ncols) = gmat%xcol(k)
-        enddo
-        ! insertion sort by the global column id (unique within a row)
-        do j = 2, ncols
-          g = gc(j)
-          l = j - 1
-          do while (l >= 1)
-            if (gc(l) <= g) exit
-            gc(l+1) = gc(l)
-            l = l - 1
-          enddo
-          gc(l+1) = g
-        enddo
-        nl = 0
-        nu = 0
-        do j = 1, ncols
-          if (gc(j) < grow) then
-            nl = nl + 1
-            gmat%mat%itemL(gmat%mat%indexL(grow-1) + nl) = gc(j)
-          else
-            nu = nu + 1
-            gmat%mat%itemU(gmat%mat%indexU(grow-1) + nu) = gc(j)
-          endif
-        enddo
-      enddo
+    do i = 1, ng
+      ptr = gmat%rptr(i-1)
+      nl = gmat%mat%indexL(i) - gmat%mat%indexL(i-1)
+      gmat%mat%itemL(gmat%mat%indexL(i-1)+1:gmat%mat%indexL(i)) = gmat%rcol(ptr+1:ptr+nl)
+      gmat%mat%itemU(gmat%mat%indexU(i-1)+1:gmat%mat%indexU(i)) = gmat%rcol(ptr+nl+1:gmat%rptr(i))
     enddo
-    deallocate(gc)
 
   contains
 
-    !> heapsort of idx by ascending user node id
-    subroutine sort_by_gid(idx, n0)
-      integer(kind=kint), intent(inout) :: idx(:)
-      integer(kind=kint), intent(in) :: n0
-      integer(kind=kint) :: i0, t0
-      do i0 = n0/2, 1, -1
-        call sift_by_gid(idx, i0, n0)
-      enddo
-      do i0 = n0, 2, -1
-        t0 = idx(1)
-        idx(1) = idx(i0)
-        idx(i0) = t0
-        call sift_by_gid(idx, 1, i0-1)
-      enddo
-    end subroutine sort_by_gid
+    !> row of the rank-concatenated numbering for local row j0: an internal row by the rank
+    !> offset, an external row through its owner
+    function global_row(j0) result(g0)
+      integer(kind=kint), intent(in) :: j0
+      integer(kind=kint) :: g0
 
-    subroutine sift_by_gid(idx, s0, e0)
-      integer(kind=kint), intent(inout) :: idx(:)
+      if (j0 <= hecMAT%N) then
+        g0 = gmat%ndisp(me+1) + j0
+      else
+        g0 = gmat%ndisp(row_owner(2*j0) + 1) + row_owner(2*j0-1)
+      endif
+    end function global_row
+
+  end subroutine hecmw_mf_dist_gmat_build
+
+  !> Number the global rows (g2s) and sort gid by the numbers. The numbers come from the ids,
+  !> not from the rank concatenation, so the ordering input does not depend on the process count
+  !> or the partitioning: the rows with an id come first, by ascending id, the rows of one id in
+  !> the order of their rank; the rows without an id (0), as the Lagrange multipliers, follow by
+  !> the ids of the rows they are coupled to, compared from the smallest id on. Two rows without
+  !> an id that are coupled to the same rows keep their order in the rank concatenation.
+  subroutine mf_gmat_order(gmat, ng)
+    implicit none
+    type(hecmwST_mf_gmat), intent(inout) :: gmat
+    integer(kind=kint), intent(in) :: ng
+    integer(kind=kint), allocatable :: idx(:), kptr(:), kid(:)
+    integer(kind=kint) :: i, j, k, l, t, row, ptr, ncols
+
+    ! the ids a row without an id is coupled to, ascending
+    allocate(kptr(0:ng))
+    kptr(0:ng) = 0
+    if (any(gmat%gid(1:ng) == 0)) then
+      ptr = 0
+      do i = 1, size(gmat%srow)
+        row = gmat%srow(i)
+        ncols = gmat%stream(ptr+1)
+        if (gmat%gid(row) == 0) kptr(row) = ncols
+        ptr = ptr + 1 + ncols
+      enddo
+      do i = 1, ng
+        kptr(i) = kptr(i-1) + kptr(i)
+      enddo
+    endif
+    allocate(kid(max(kptr(ng), 1)))
+    if (kptr(ng) > 0) then
+      ptr = 0
+      do i = 1, size(gmat%srow)
+        row = gmat%srow(i)
+        ncols = gmat%stream(ptr+1)
+        if (gmat%gid(row) == 0) then
+          do j = 1, ncols
+            t = gmat%gid(gmat%stream(ptr+1+j))
+            k = kptr(row-1) + j
+            do l = k - 1, kptr(row-1) + 1, -1
+              if (kid(l) <= t) exit
+              kid(l+1) = kid(l)
+            enddo
+            kid(l+1) = t
+          enddo
+        endif
+        ptr = ptr + 1 + ncols
+      enddo
+    endif
+
+    ! heapsort
+    allocate(idx(ng), gmat%g2s(ng))
+    do i = 1, ng
+      idx(i) = i
+    enddo
+    do i = ng/2, 1, -1
+      call sift(i, ng)
+    enddo
+    do i = ng, 2, -1
+      t = idx(1)
+      idx(1) = idx(i)
+      idx(i) = t
+      call sift(1, i-1)
+    enddo
+    do i = 1, ng
+      gmat%g2s(idx(i)) = i
+    enddo
+    do i = 1, ng
+      idx(i) = gmat%gid(idx(i))
+    enddo
+    gmat%gid(1:ng) = idx(1:ng)
+    deallocate(idx, kptr, kid)
+
+  contains
+
+    subroutine sift(s0, e0)
       integer(kind=kint), intent(in) :: s0, e0
       integer(kind=kint) :: p0, c0, t0
       p0 = s0
@@ -750,138 +798,176 @@ contains
         c0 = 2*p0
         if (c0 > e0) exit
         if (c0 < e0) then
-          if (gmat%gid(idx(c0+1)) > gmat%gid(idx(c0))) c0 = c0 + 1
+          if (after(idx(c0+1), idx(c0))) c0 = c0 + 1
         endif
-        if (gmat%gid(idx(c0)) <= gmat%gid(idx(p0))) exit
+        if (.not. after(idx(c0), idx(p0))) exit
         t0 = idx(p0)
         idx(p0) = idx(c0)
         idx(c0) = t0
         p0 = c0
       enddo
-    end subroutine sift_by_gid
+    end subroutine sift
 
-  end subroutine hecmw_mf_dist_gmat_build
+    !> row a0 is numbered after row b0
+    logical function after(a0, b0)
+      integer(kind=kint), intent(in) :: a0, b0
+      integer(kind=kint) :: na0, nb0, l0
+      after = a0 > b0
+      if (gmat%gid(a0) /= gmat%gid(b0)) then
+        after = gmat%gid(a0) == 0 .or. (gmat%gid(b0) /= 0 .and. gmat%gid(a0) > gmat%gid(b0))
+      else if (gmat%gid(a0) == 0) then
+        na0 = kptr(a0) - kptr(a0-1)
+        nb0 = kptr(b0) - kptr(b0-1)
+        do l0 = 1, min(na0, nb0)
+          if (kid(kptr(a0-1)+l0) == kid(kptr(b0-1)+l0)) cycle
+          after = kid(kptr(a0-1)+l0) > kid(kptr(b0-1)+l0)
+          return
+        enddo
+        if (na0 /= nb0) after = na0 > nb0
+      endif
+    end function after
 
-  !> Transposed positions absent from the gathered structure, per global row (xptr/xcol).
-  !> An assembly can touch the row of a node another rank owns only one-sidedly (the fill
-  !> of the contact elimination does), so the union of the internal rows is not always
-  !> structurally symmetric. The profile builders add these positions to keep the factored
-  !> structure symmetric; the value exchange never routes a block there, so they stay zero.
-  subroutine mf_gmat_closure(gmat, ng)
+  end subroutine mf_gmat_order
+
+  !> The columns of every global row without the diagonal, ascending (rptr/rcol): the union of the
+  !> rows of the stream that stand for it, made structurally symmetric. An assembly can touch the
+  !> row of a node another rank owns only one-sidedly (the fill of the contact elimination does),
+  !> so the union is not always symmetric; a transposed position added here receives no block from
+  !> the value exchange and stays zero.
+  subroutine mf_gmat_merge(gmat, ng)
     implicit none
     type(hecmwST_mf_gmat), intent(inout) :: gmat
     integer(kind=kint), intent(in) :: ng
-    integer(kind=kint), allocatable :: rp(:), cols(:), fil(:)
-    integer(kind=kint) :: ptr, i, j, k, g, grow, ncols, nmiss
+    integer(kind=kint), allocatable :: tptr(:), trow(:), rp(:), cols(:), xptr(:), xcol(:), fil(:)
+    integer(kind=kint) :: ptr, i, j, k, l, g, ncols, pass
 
-    ! the k-th row segment of the stream belongs to row g2s(k) of the gid numbering
-    allocate(rp(0:ng), fil(ng))
-    fil(1:ng) = 0
+    ! the rows of every column, by a bucket sort of the stream
+    allocate(tptr(0:ng), fil(ng))
+    tptr(0:ng) = 0
     ptr = 0
-    do k = 1, ng
-      grow = gmat%g2s(k)
-      fil(grow) = gmat%stream(ptr+1)
-      ptr = ptr + 1 + gmat%stream(ptr+1)
-    enddo
-    rp(0) = 0
-    do i = 1, ng
-      rp(i) = rp(i-1) + fil(i)
-    enddo
-    allocate(cols(max(rp(ng), 1)))
-    ptr = 0
-    do k = 1, ng
-      grow = gmat%g2s(k)
+    do i = 1, size(gmat%srow)
       ncols = gmat%stream(ptr+1)
       do j = 1, ncols
-        cols(rp(grow-1)+j) = gmat%stream(ptr+1+j)
+        g = gmat%stream(ptr+1+j)
+        tptr(g) = tptr(g) + 1
       enddo
       ptr = ptr + 1 + ncols
     enddo
-    ! insertion sort within a row (the rows are short)
-    do i = 1, ng
-      do j = rp(i-1)+2, rp(i)
-        g = cols(j)
-        k = j - 1
-        do while (k >= rp(i-1)+1)
-          if (cols(k) <= g) exit
-          cols(k+1) = cols(k)
-          k = k - 1
-        enddo
-        cols(k+1) = g
+    do g = 1, ng
+      tptr(g) = tptr(g-1) + tptr(g)
+    enddo
+    allocate(trow(max(tptr(ng), 1)))
+    fil(1:ng) = tptr(0:ng-1)
+    ptr = 0
+    do i = 1, size(gmat%srow)
+      ncols = gmat%stream(ptr+1)
+      do j = 1, ncols
+        g = gmat%stream(ptr+1+j)
+        fil(g) = fil(g) + 1
+        trow(fil(g)) = gmat%srow(i)
+      enddo
+      ptr = ptr + 1 + ncols
+    enddo
+
+    ! taking the columns in ascending order leaves the columns of a row ascending, and a column
+    ! that several ranks have in the row comes again before the next one
+    allocate(rp(0:ng))
+    rp(0:ng) = 0
+    fil(1:ng) = 0
+    do g = 1, ng
+      do k = tptr(g-1)+1, tptr(g)
+        i = trow(k)
+        if (fil(i) == g) cycle
+        fil(i) = g
+        rp(i) = rp(i) + 1
       enddo
     enddo
-    allocate(gmat%xptr(0:ng))
-    gmat%xptr(0:ng) = 0
     do i = 1, ng
-      do j = rp(i-1)+1, rp(i)
-        g = cols(j)
-        if (.not. found(g, i)) gmat%xptr(g) = gmat%xptr(g) + 1
+      rp(i) = rp(i-1) + rp(i)
+    enddo
+    allocate(cols(max(rp(ng), 1)))
+    fil(1:ng) = rp(0:ng-1)
+    do g = 1, ng
+      do k = tptr(g-1)+1, tptr(g)
+        i = trow(k)
+        if (fil(i) > rp(i-1)) then
+          if (cols(fil(i)) == g) cycle
+        endif
+        fil(i) = fil(i) + 1
+        cols(fil(i)) = g
       enddo
     enddo
-    do i = 1, ng
-      gmat%xptr(i) = gmat%xptr(i-1) + gmat%xptr(i)
-    enddo
-    nmiss = gmat%xptr(ng)
-    allocate(gmat%xcol(max(nmiss, 1)))
-    if (nmiss > 0) then
-      ! the outer row ascends, so every xcol row collects its columns ascending
-      fil(1:ng) = 0
+    deallocate(tptr, trow)
+
+    ! the missing transposed positions. The row index i of the outer loop ascends, so row g is
+    ! searched for column i from where the search for the previous one ended
+    allocate(xptr(0:ng))
+    xptr(0:ng) = 0
+    do pass = 1, 2
+      fil(1:ng) = rp(0:ng-1) + 1
       do i = 1, ng
-        do j = rp(i-1)+1, rp(i)
-          g = cols(j)
-          if (.not. found(g, i)) then
+        do k = rp(i-1)+1, rp(i)
+          g = cols(k)
+          do while (fil(g) <= rp(g))
+            if (cols(fil(g)) >= i) exit
             fil(g) = fil(g) + 1
-            gmat%xcol(gmat%xptr(g-1) + fil(g)) = i
+          enddo
+          if (fil(g) <= rp(g)) then
+            if (cols(fil(g)) == i) cycle
+          endif
+          if (pass == 1) then
+            xptr(g) = xptr(g) + 1
+          else
+            xptr(g-1) = xptr(g-1) + 1
+            xcol(xptr(g-1)) = i
           endif
         enddo
       enddo
+      if (pass == 2) exit
+      do g = 1, ng
+        xptr(g) = xptr(g-1) + xptr(g)
+      enddo
+      if (xptr(ng) == 0) exit
+      allocate(xcol(xptr(ng)))
+      ! the second pass moves the start of a row to its end
+    enddo
+    if (.not. allocated(xcol)) then
+      call move_alloc(rp, gmat%rptr)
+      call move_alloc(cols, gmat%rcol)
+      return
     endif
-    deallocate(rp, cols, fil)
 
-  contains
-
-    !> row r0 of the sorted structure contains column c0
-    logical function found(r0, c0)
-      integer(kind=kint), intent(in) :: r0, c0
-      integer(kind=kint) :: lo0, hi0, mid0
-      found = .false.
-      lo0 = rp(r0-1) + 1
-      hi0 = rp(r0)
-      do while (lo0 <= hi0)
-        mid0 = (lo0 + hi0) / 2
-        if (cols(mid0) == c0) then
-          found = .true.
-          return
-        else if (cols(mid0) < c0) then
-          lo0 = mid0 + 1
+    ! merge them into the rows; xptr(g-1) is now the end of the missing columns of row g
+    allocate(gmat%rptr(0:ng), gmat%rcol(rp(ng) + size(xcol)))
+    gmat%rptr(0) = 0
+    ptr = 0
+    l = 1
+    do g = 1, ng
+      k = rp(g-1) + 1
+      do while (k <= rp(g) .or. l <= xptr(g-1))
+        ptr = ptr + 1
+        if (l > xptr(g-1)) then
+          gmat%rcol(ptr) = cols(k)
+          k = k + 1
+        else if (k > rp(g)) then
+          gmat%rcol(ptr) = xcol(l)
+          l = l + 1
+        else if (cols(k) < xcol(l)) then
+          gmat%rcol(ptr) = cols(k)
+          k = k + 1
         else
-          hi0 = mid0 - 1
+          gmat%rcol(ptr) = xcol(l)
+          l = l + 1
         endif
       enddo
-    end function found
-
-  end subroutine mf_gmat_closure
-
-  !> Global node id of a local node: internal nodes by the rank offset, external nodes
-  !> through the (owner rank, local id) pair of node_ID, as the sparse matrix interface
-  !> of the external direct solvers converts them.
-  function mf_global_node(hecMESH, gmat, me, j) result(g)
-    implicit none
-    type(hecmwST_local_mesh), intent(in) :: hecMESH
-    type(hecmwST_mf_gmat), intent(in) :: gmat
-    integer(kind=kint), intent(in) :: me, j
-    integer(kind=kint) :: g
-
-    if (j <= hecMESH%nn_internal) then
-      g = gmat%ndisp(me+1) + j
-    else
-      g = gmat%ndisp(hecMESH%node_ID(2*j) + 1) + hecMESH%node_ID(2*j-1)
-    endif
-  end function mf_global_node
+      gmat%rptr(g) = ptr
+    enddo
+    deallocate(rp, cols, xptr, xcol, fil)
+  end subroutine mf_gmat_merge
 
   !> Derive from the mapping the partial profile of this rank and the value routing, and
-  !> drop the gathered structure stream (rank 0 also drops the full profile the ordering
-  !> has read). A block pair belongs to the supernode of its earlier column and is held by
+  !> drop the gathered structure (rank 0 also drops the full profile the ordering has read).
+  !> A block pair belongs to the supernode of its earlier column and is held by
   !> the rank set of that supernode, a delay-proof superset of the per-entry owners; the
   !> index arrays keep the full length, the retained columns of a row are sorted ascending
   !> like the full profile, and D stays full length with the dropped blocks zeroed. The
@@ -892,9 +978,10 @@ contains
     type(hecmwST_mf_symbolic), intent(in) :: sym
     type(hecmwST_mf_map), intent(in) :: map
     type(hecmwST_mf_gmat), intent(inout) :: gmat
-    integer(kind=kint), allocatable :: c2s(:), gc(:), bb(:), sptr(:)
-    integer(kind=kint) :: np, me, ng, nd2, i, j, l, m, r, g, b, ptr, ncols, grow, maxcols
-    integer(kind=kint) :: ka, nl, nu, nkeep, nrecv, pos, r0, nr0, d
+    integer(kind=kint), allocatable :: c2s(:), sptr(:)
+    logical, allocatable :: filled(:)
+    integer(kind=kint) :: np, me, ng, nd2, i, j, k, r, g, b, ptr, ptr0, k0, ncols, grow
+    integer(kind=kint) :: ka, nl, nu, nrecv, r0, nr0, d
 
     np = map%nprocs
     me = map%myrank
@@ -906,142 +993,104 @@ contains
     allocate(c2s(sym%nnode))
     call mf_gmat_c2s(sym, c2s)
 
-    ! count the retained lower/upper split per row and the received blocks per source
-    allocate(gmat%rcnt(np), gmat%mat%indexL(0:ng), gmat%mat%indexU(0:ng))
-    gmat%rcnt(1:np) = 0
-    gmat%mat%indexL(0:ng) = 0
-    gmat%mat%indexU(0:ng) = 0
-    maxcols = 0
-    ptr = 0
-    do r = 1, np
-      do i = 1, gmat%nn(r)
-        grow = gmat%g2s(gmat%ndisp(r) + i)
-        ka = sym%invp(grow)
-        ncols = gmat%stream(ptr+1)
-        maxcols = max(maxcols, ncols + gmat%xptr(grow) - gmat%xptr(grow-1))
-        if (mine(ka, ka)) gmat%rcnt(r) = gmat%rcnt(r) + 1
-        do j = 1, ncols
-          g = gmat%stream(ptr+1+j)
-          if (mine(ka, sym%invp(g))) then
-            gmat%rcnt(r) = gmat%rcnt(r) + 1
-            if (g < grow) then
-              gmat%mat%indexL(grow) = gmat%mat%indexL(grow) + 1
-            else
-              gmat%mat%indexU(grow) = gmat%mat%indexU(grow) + 1
-            endif
-          endif
-        enddo
-        ! the closure positions are retained like their mirrored partners but receive no block
-        do j = gmat%xptr(grow-1)+1, gmat%xptr(grow)
-          g = gmat%xcol(j)
-          if (mine(ka, sym%invp(g))) then
-            if (g < grow) then
-              gmat%mat%indexL(grow) = gmat%mat%indexL(grow) + 1
-            else
-              gmat%mat%indexU(grow) = gmat%mat%indexU(grow) + 1
-            endif
-          endif
-        enddo
-        ptr = ptr + 1 + ncols
-      enddo
-    enddo
+    ! the retained columns, kept in the ascending order of the full rows
+    allocate(gmat%mat%indexL(0:ng), gmat%mat%indexU(0:ng))
+    gmat%mat%indexL(0) = 0
+    gmat%mat%indexU(0) = 0
     do i = 1, ng
-      gmat%mat%indexL(i) = gmat%mat%indexL(i-1) + gmat%mat%indexL(i)
-      gmat%mat%indexU(i) = gmat%mat%indexU(i-1) + gmat%mat%indexU(i)
+      ka = sym%invp(i)
+      nl = 0
+      nu = 0
+      do k = gmat%rptr(i-1)+1, gmat%rptr(i)
+        g = gmat%rcol(k)
+        if (.not. mine(ka, sym%invp(g))) cycle
+        if (g < i) then
+          nl = nl + 1
+        else
+          nu = nu + 1
+        endif
+      enddo
+      gmat%mat%indexL(i) = gmat%mat%indexL(i-1) + nl
+      gmat%mat%indexU(i) = gmat%mat%indexU(i-1) + nu
     enddo
     gmat%mat%NPL = gmat%mat%indexL(ng)
     gmat%mat%NPU = gmat%mat%indexU(ng)
     allocate(gmat%mat%itemL(max(gmat%mat%NPL, 1)), gmat%mat%itemU(max(gmat%mat%NPU, 1)))
+    nl = 0
+    nu = 0
+    do i = 1, ng
+      ka = sym%invp(i)
+      do k = gmat%rptr(i-1)+1, gmat%rptr(i)
+        g = gmat%rcol(k)
+        if (.not. mine(ka, sym%invp(g))) cycle
+        if (g < i) then
+          nl = nl + 1
+          gmat%mat%itemL(nl) = g
+        else
+          nu = nu + 1
+          gmat%mat%itemU(nu) = g
+        endif
+      enddo
+    enddo
     allocate(gmat%mat%D(int(ng, 8)*nd2))
     allocate(gmat%mat%AL(max(int(gmat%mat%NPL, 8)*nd2, 1_8)))
     allocate(gmat%mat%AU(max(int(gmat%mat%NPU, 8)*nd2, 1_8)))
-    ! the closure positions are never overwritten by the value exchange, so they must be zero
+    ! the value exchange never writes the dropped diagonal blocks and the positions
+    ! mf_gmat_merge added, so they must be zero
     gmat%mat%D(:) = 0.0d0
     gmat%mat%AL(:) = 0.0d0
     gmat%mat%AU(:) = 0.0d0
 
-    ! second sweep: sort the retained columns of a row ascending and record the landing
-    ! slot of every received block, following the stream order of its source
-    nrecv = 0
-    do r = 1, np
-      nrecv = nrecv + gmat%rcnt(r)
-    enddo
-    allocate(gmat%rdst(max(nrecv, 1)), gc(max(maxcols, 1)), bb(max(maxcols, 1)))
+    ! count the received blocks per source, then record the landing slot of every one of them,
+    ! following the stream order of its source. The blocks arrive by ascending rank, so the
+    ! sum of the shares of a block is always made in the same order
+    allocate(gmat%rcnt(np))
     ptr = 0
-    b = 0
+    k = 0
     do r = 1, np
-      do i = 1, gmat%nn(r)
-        grow = gmat%g2s(gmat%ndisp(r) + i)
-        ka = sym%invp(grow)
+      gmat%rcnt(r) = 0
+      do i = 1, gmat%nrow(r)
+        k = k + 1
+        ka = sym%invp(gmat%srow(k))
         ncols = gmat%stream(ptr+1)
-        if (mine(ka, ka)) then
-          b = b + 1
-          gmat%rdst(b) = gmat%mat%NPL + gmat%mat%NPU + grow
-        endif
-        nkeep = 0
+        if (mine(ka, ka)) gmat%rcnt(r) = gmat%rcnt(r) + 1
         do j = 1, ncols
-          g = gmat%stream(ptr+1+j)
-          if (mine(ka, sym%invp(g))) then
-            nkeep = nkeep + 1
-            b = b + 1
-            gc(nkeep) = g
-            bb(nkeep) = b
-          endif
-        enddo
-        ! retained closure positions take an item slot but no landing slot (bb = 0)
-        do j = gmat%xptr(grow-1)+1, gmat%xptr(grow)
-          g = gmat%xcol(j)
-          if (mine(ka, sym%invp(g))) then
-            nkeep = nkeep + 1
-            gc(nkeep) = g
-            bb(nkeep) = 0
-          endif
+          if (mine(ka, sym%invp(gmat%stream(ptr+1+j)))) gmat%rcnt(r) = gmat%rcnt(r) + 1
         enddo
         ptr = ptr + 1 + ncols
-        ! insertion sort by the global column id (unique within a row)
-        do j = 2, nkeep
-          g = gc(j)
-          m = bb(j)
-          l = j - 1
-          do while (l >= 1)
-            if (gc(l) <= g) exit
-            gc(l+1) = gc(l)
-            bb(l+1) = bb(l)
-            l = l - 1
-          enddo
-          gc(l+1) = g
-          bb(l+1) = m
-        enddo
-        nl = 0
-        nu = 0
-        do j = 1, nkeep
-          if (gc(j) < grow) then
-            nl = nl + 1
-            pos = gmat%mat%indexL(grow-1) + nl
-            gmat%mat%itemL(pos) = gc(j)
-            if (bb(j) > 0) gmat%rdst(bb(j)) = pos
-          else
-            nu = nu + 1
-            pos = gmat%mat%indexU(grow-1) + nu
-            gmat%mat%itemU(pos) = gc(j)
-            if (bb(j) > 0) gmat%rdst(bb(j)) = gmat%mat%NPL + pos
-          endif
-        enddo
       enddo
+    enddo
+    nrecv = sum(gmat%rcnt(1:np))
+    allocate(gmat%rdst(max(nrecv, 1)), filled(gmat%mat%NPL + gmat%mat%NPU + ng))
+    filled(:) = .false.
+    ptr = 0
+    b = 0
+    do k = 1, size(gmat%srow)
+      grow = gmat%srow(k)
+      ka = sym%invp(grow)
+      ncols = gmat%stream(ptr+1)
+      if (mine(ka, ka)) call land(gmat%mat%NPL + gmat%mat%NPU + grow)
+      do j = 1, ncols
+        g = gmat%stream(ptr+1+j)
+        if (.not. mine(ka, sym%invp(g))) cycle
+        if (g < grow) then
+          call land(place(gmat%mat%itemL, gmat%mat%indexL(grow-1)+1, gmat%mat%indexL(grow), g))
+        else
+          call land(gmat%mat%NPL + place(gmat%mat%itemU, gmat%mat%indexU(grow-1)+1, gmat%mat%indexU(grow), g))
+        endif
+      enddo
+      ptr = ptr + 1 + ncols
     enddo
 
     ! send side: the blocks of my stream segment by destination rank set, kept in the
     ! stream order within a destination
     allocate(gmat%scnt(np), sptr(np))
     gmat%scnt(1:np) = 0
-    ptr = 0
-    do r = 1, me
-      ptr = ptr + gmat%vblk(r)
-    enddo
-    b = ptr
-    do i = 1, gmat%nn(me+1)
-      grow = gmat%g2s(gmat%ndisp(me+1) + i)
-      ka = sym%invp(grow)
+    ptr0 = sum(gmat%vblk(1:me))
+    k0 = sum(gmat%nrow(1:me))
+    ptr = ptr0
+    do i = 1, gmat%nrow(me+1)
+      ka = sym%invp(gmat%srow(k0+i))
       ncols = gmat%stream(ptr+1)
       call destrange(ka, ka, r0, nr0)
       gmat%scnt(r0+1:r0+nr0) = gmat%scnt(r0+1:r0+nr0) + 1
@@ -1055,13 +1104,11 @@ contains
     do r = 2, np
       sptr(r) = sptr(r-1) + gmat%scnt(r-1)
     enddo
-    i = sptr(np) + gmat%scnt(np)
-    allocate(gmat%ssel(max(i, 1)))
-    ptr = b
+    allocate(gmat%ssel(max(sptr(np) + gmat%scnt(np), 1)))
+    ptr = ptr0
     b = 0
-    do i = 1, gmat%nn(me+1)
-      grow = gmat%g2s(gmat%ndisp(me+1) + i)
-      ka = sym%invp(grow)
+    do i = 1, gmat%nrow(me+1)
+      ka = sym%invp(gmat%srow(k0+i))
       ncols = gmat%stream(ptr+1)
       b = b + 1
       call destrange(ka, ka, r0, nr0)
@@ -1079,7 +1126,7 @@ contains
       enddo
       ptr = ptr + 1 + ncols
     enddo
-    deallocate(gmat%stream, gmat%xptr, gmat%xcol, c2s, gc, bb, sptr)
+    deallocate(gmat%stream, gmat%srow, gmat%rptr, gmat%rcol, c2s, sptr, filled)
 
   contains
 
@@ -1101,11 +1148,38 @@ contains
       nr1 = map%rcnt(s0)
     end subroutine destrange
 
+    !> the next received block goes to slot0: stored there by the first block of the slot, added
+    !> by the later ones
+    subroutine land(slot0)
+      integer(kind=kint), intent(in) :: slot0
+      b = b + 1
+      gmat%rdst(b) = merge(-slot0, slot0, filled(slot0))
+      filled(slot0) = .true.
+    end subroutine land
+
+    !> position of column g0 in the ascending items lo0..hi0, which contain it
+    function place(item0, lo0, hi0, g0) result(p0)
+      integer(kind=kint), pointer, intent(in) :: item0(:)
+      integer(kind=kint), intent(in) :: lo0, hi0, g0
+      integer(kind=kint) :: p0, l0, h0
+      l0 = lo0
+      h0 = hi0
+      do while (l0 < h0)
+        p0 = (l0 + h0) / 2
+        if (item0(p0) < g0) then
+          l0 = p0 + 1
+        else
+          h0 = p0
+        endif
+      enddo
+      p0 = l0
+    end function place
+
   end subroutine hecmw_mf_dist_gmat_part
 
-  !> Move the values of the internal rows to their holding ranks through the routing of
-  !> hecmw_mf_dist_gmat_part (built once per structure): the local block stream is packed
-  !> by destination, exchanged all to all and scattered into the partial arrays. Every
+  !> Move the values to their holding ranks through the routing of hecmw_mf_dist_gmat_part
+  !> (built once per structure): the local block stream is packed by destination, exchanged all
+  !> to all and scattered into the partial arrays, where the shares of a block are summed. Every
   !> retained slot is written on every call.
   subroutine hecmw_mf_dist_gmat_vals(hecMAT, gmat)
     implicit none
@@ -1113,7 +1187,7 @@ contains
     type(hecmwST_mf_gmat), intent(inout) :: gmat
     real(kind=kreal), allocatable :: vbuf(:), sbuf(:), rbuf(:)
     integer(kind=kint), allocatable :: scs(:), sdisp(:), rcs(:), rdisp(:)
-    integer(kind=kint) :: np, me, comm, nd2, n, i, k, r, t, nsend, nrecv
+    integer(kind=kint) :: np, me, comm, nd2, i, k, r, t, nsend, nrecv
     integer(kind=8) :: ptr, b, base
 
     np = hecmw_comm_get_size()
@@ -1121,10 +1195,9 @@ contains
     comm = hecmw_comm_get_comm()
     gmat%mat%symmetric = hecMAT%symmetric
     nd2 = hecMAT%NDOF * hecMAT%NDOF
-    n = hecMAT%N
     allocate(vbuf(max(int(gmat%vblk(me+1), 8)*nd2, 1_8)))
     ptr = 0
-    do i = 1, n
+    do i = 1, gmat%nrow(me+1)
       vbuf(ptr+1:ptr+nd2) = hecMAT%D(int(i-1, 8)*nd2+1:int(i, 8)*nd2)
       ptr = ptr + nd2
       do k = hecMAT%indexL(i-1)+1, hecMAT%indexL(i)
@@ -1155,20 +1228,146 @@ contains
     enddo
     call hecmw_alltoallv_real(sbuf, scs, sdisp, rbuf, rcs, rdisp, comm)
     do b = 1, nrecv
-      t = gmat%rdst(b)
+      t = abs(gmat%rdst(b))
       base = (b-1)*nd2
       if (t <= gmat%mat%NPL) then
-        gmat%mat%AL(int(t-1, 8)*nd2+1:int(t, 8)*nd2) = rbuf(base+1:base+nd2)
+        call put_block(gmat%mat%AL, t, gmat%rdst(b) < 0)
       else if (t <= gmat%mat%NPL + gmat%mat%NPU) then
-        t = t - gmat%mat%NPL
-        gmat%mat%AU(int(t-1, 8)*nd2+1:int(t, 8)*nd2) = rbuf(base+1:base+nd2)
+        call put_block(gmat%mat%AU, t - gmat%mat%NPL, gmat%rdst(b) < 0)
       else
-        t = t - gmat%mat%NPL - gmat%mat%NPU
-        gmat%mat%D(int(t-1, 8)*nd2+1:int(t, 8)*nd2) = rbuf(base+1:base+nd2)
+        call put_block(gmat%mat%D, t - gmat%mat%NPL - gmat%mat%NPU, gmat%rdst(b) < 0)
       endif
     enddo
     deallocate(vbuf, sbuf, rbuf, scs, sdisp, rcs, rdisp)
+
+  contains
+
+    !> store the received block at base in block t0 of a, or add it
+    subroutine put_block(a, t0, add)
+      real(kind=kreal), pointer, intent(in) :: a(:)
+      integer(kind=kint), intent(in) :: t0
+      logical, intent(in) :: add
+      integer(kind=8) :: b0
+      b0 = int(t0-1, 8)*nd2
+      if (add) then
+        a(b0+1:b0+nd2) = a(b0+1:b0+nd2) + rbuf(base+1:base+nd2)
+      else
+        a(b0+1:b0+nd2) = rbuf(base+1:base+nd2)
+      endif
+    end subroutine put_block
+
   end subroutine hecmw_mf_dist_gmat_vals
+
+  !> r = b - A x for the whole vectors, in the row numbering of the factorization. On one
+  !> process mat is the whole matrix. Otherwise it is the part of hecmw_mf_dist_gmat_part: a
+  !> block several ranks hold is used by one of them, chosen by its row, the products are summed
+  !> over the ranks, and r is the same on all of them.
+  subroutine hecmw_mf_dist_resid(mat, sym, map, b, x, r)
+    implicit none
+    type(hecmwST_matrix), intent(in) :: mat
+    type(hecmwST_mf_symbolic), intent(in) :: sym
+    type(hecmwST_mf_map), intent(in) :: map
+    real(kind=kreal), intent(in) :: b(:)
+    real(kind=kreal), intent(in) :: x(:)
+    real(kind=kreal), intent(out) :: r(:)
+    integer(kind=kint), allocatable :: c2s(:)
+    integer(kind=kint) :: nd, nd2, i, j, k, d, e
+    integer(kind=8) :: ie, je, bs
+    real(kind=kreal) :: s
+
+    nd = mat%NDOF
+    nd2 = nd*nd
+    allocate(c2s(sym%nnode))
+    call mf_gmat_c2s(sym, c2s)
+    ! a row is summed from its diagonal block on, as the matrix vector products of HEC-MW do
+    !$omp parallel do default(shared) private(i, j, k, d, e, ie, je, bs, s)
+    do i = 1, mat%N
+      ie = int(i-1, 8)*nd
+      r(ie+1:ie+nd) = 0.0d0
+      if (mf_pair_rank(sym, map, c2s, i, i) == map%myrank) then
+        bs = int(i-1, 8)*nd2
+        do d = 1, nd
+          s = 0.0d0
+          do e = 1, nd
+            s = s + mat%D(bs+(d-1)*nd+e)*x(ie+e)
+          enddo
+          r(ie+d) = s
+        enddo
+      endif
+      do k = mat%indexL(i-1)+1, mat%indexL(i)
+        j = mat%itemL(k)
+        if (mf_pair_rank(sym, map, c2s, i, j) /= map%myrank) cycle
+        je = int(j-1, 8)*nd
+        bs = int(k-1, 8)*nd2
+        do d = 1, nd
+          s = r(ie+d)
+          do e = 1, nd
+            s = s + mat%AL(bs+(d-1)*nd+e)*x(je+e)
+          enddo
+          r(ie+d) = s
+        enddo
+      enddo
+      do k = mat%indexU(i-1)+1, mat%indexU(i)
+        j = mat%itemU(k)
+        if (mf_pair_rank(sym, map, c2s, i, j) /= map%myrank) cycle
+        je = int(j-1, 8)*nd
+        bs = int(k-1, 8)*nd2
+        do d = 1, nd
+          s = r(ie+d)
+          do e = 1, nd
+            s = s + mat%AU(bs+(d-1)*nd+e)*x(je+e)
+          enddo
+          r(ie+d) = s
+        enddo
+      enddo
+    enddo
+    !$omp end parallel do
+    if (map%nprocs > 1) call hecmw_allreduce_R_comm(r, mat%N*nd, hecmw_sum, map%comm)
+    !$omp parallel do
+    do i = 1, mat%N*nd
+      r(i) = b(i) - r(i)
+    enddo
+    !$omp end parallel do
+    deallocate(c2s)
+  end subroutine hecmw_mf_dist_resid
+
+  !> The rank that uses the block of row i and column j in hecmw_mf_dist_resid: one of those
+  !> that hold it.
+  pure function mf_pair_rank(sym, map, c2s, i, j) result(r)
+    implicit none
+    type(hecmwST_mf_symbolic), intent(in) :: sym
+    type(hecmwST_mf_map), intent(in) :: map
+    integer(kind=kint), intent(in) :: c2s(:)
+    integer(kind=kint), intent(in) :: i, j
+    integer(kind=kint) :: r, s
+
+    s = c2s(min(sym%invp(i), sym%invp(j)))
+    r = map%rbeg(s) + mod(i, map%rcnt(s))
+  end function mf_pair_rank
+
+  !> Where global row g comes from: the rank that owns it, and its place there among the internal
+  !> rows of the same id.
+  subroutine hecmw_mf_dist_gmat_origin(gmat, g, rank, place)
+    implicit none
+    type(hecmwST_mf_gmat), intent(in) :: gmat
+    integer(kind=kint), intent(in) :: g
+    integer(kind=kint), intent(out) :: rank
+    integer(kind=kint), intent(out) :: place
+    integer(kind=kint) :: r, k
+
+    rank = 0
+    place = 0
+    do r = 1, size(gmat%nn)
+      place = 0
+      do k = gmat%ndisp(r)+1, gmat%ndisp(r+1)
+        if (gmat%gid(gmat%g2s(k)) == gmat%gid(g)) place = place + 1
+        if (gmat%g2s(k) == g) then
+          rank = r - 1
+          return
+        endif
+      enddo
+    enddo
+  end subroutine hecmw_mf_dist_gmat_origin
 
   !> Words this rank holds for the matrix (the values with the integer structure and
   !> routing at two integers per word) and the words the replicated design held per rank,
@@ -1294,8 +1493,8 @@ contains
 
   end subroutine hecmw_mf_dist_gmat_extract
 
-  !> Gather the internal parts of a distributed nodal vector into the replicated global
-  !> vector, in the global node numbering.
+  !> Gather the internal parts of a distributed vector into the replicated global vector, in
+  !> the global row numbering.
   subroutine hecmw_mf_dist_gather_vec(gmat, v, gv)
     implicit none
     type(hecmwST_mf_gmat), intent(in) :: gmat
@@ -1325,15 +1524,34 @@ contains
     deallocate(vlen, vdisp, vg)
   end subroutine hecmw_mf_dist_gather_vec
 
+  !> Take the internal rows of this rank from the replicated global vector.
+  subroutine hecmw_mf_dist_local_vec(gmat, gv, v)
+    implicit none
+    type(hecmwST_mf_gmat), intent(in) :: gmat
+    real(kind=kreal), intent(in) :: gv(:)
+    real(kind=kreal), intent(inout) :: v(:)
+    integer(kind=kint) :: me, nd, i, d, g
+
+    me = hecmw_comm_get_rank()
+    nd = gmat%mat%NDOF
+    do i = 1, gmat%nn(me+1)
+      g = gmat%g2s(gmat%ndisp(me+1) + i)
+      do d = 1, nd
+        v((i-1)*nd + d) = gv((g-1)*nd + d)
+      enddo
+    enddo
+  end subroutine hecmw_mf_dist_local_vec
+
   subroutine hecmw_mf_dist_gmat_finalize(gmat)
     implicit none
     type(hecmwST_mf_gmat), intent(inout) :: gmat
 
     gmat%nblk = 0
     if (allocated(gmat%nn)) then
-      deallocate(gmat%nn, gmat%ndisp, gmat%vblk)
+      deallocate(gmat%nn, gmat%ndisp, gmat%nrow, gmat%vblk)
       if (allocated(gmat%stream)) deallocate(gmat%stream)
-      if (allocated(gmat%xptr)) deallocate(gmat%xptr, gmat%xcol)
+      if (allocated(gmat%srow)) deallocate(gmat%srow)
+      if (allocated(gmat%rptr)) deallocate(gmat%rptr, gmat%rcol)
       if (allocated(gmat%gid)) deallocate(gmat%gid)
       if (allocated(gmat%g2s)) deallocate(gmat%g2s)
       if (allocated(gmat%scnt)) deallocate(gmat%scnt, gmat%ssel, gmat%rcnt, gmat%rdst)

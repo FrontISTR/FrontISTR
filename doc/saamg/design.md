@@ -1436,7 +1436,7 @@ MUMPS のあるビルドの 0）と DIRECTmf を使う場合（4）は 50000 自
   そこで (i,j) と (j,i) の和集合で対称化したパターンを作り、欠けたブロックは 0 にする
 - ブロックの値は core の列優先から `hecMAT` の行優先へ転置して入れる
 - `cmf_analyze`: グラフ、オーダリング（既定: METIS のビルドでは METIS、なければ最小次数法の一種の QMD）、symbolic を作る。この経路には
-  オプション行がないので、DIRECTmf の既定値に対応する定数 `CMF_RELAX_COLS`（16 DOF）・`CMF_TILE`（256 DOF）を
+  オプション行がないので、DIRECTmf の既定値に対応する定数 `CMF_RELAX_COLS`（16 DOF）・`CMF_TILE`（96 DOF）を
   このモジュールが持つ
 - `cmf_factor`: 数値分解。対称は LDLᵀ（閾値ピボット）、非対称は LU。ピボットが 0 だったら失敗を返す（「セットアップの失敗」）
 
@@ -1626,7 +1626,7 @@ Mold 3M では最粗ソルバの種類でほとんど変わらない。hinge で
 | Chebyshev の上端 λ_hi の余裕 1.1（`hecmw_saamg_cheb_setup`） | 1.1 | 記録なし（`safety` の 1.1 とは別の値） |
 | 行列積の並列の閾値 | 256 ブロック行 | 記録なし |
 | `ICNTL(14)`（MUMPS 作業領域の初期余裕） | 20、最大 200 まで +20 ずつ | 記録なし |
-| `CMF_RELAX_COLS`、`CMF_TILE` | 16、256 DOF | DIRECTmf の既定値を写した値 |
+| `CMF_RELAX_COLS`、`CMF_TILE` | 16、96 DOF | DIRECTmf の既定値を写した値 |
 
 ### 診断の手段
 

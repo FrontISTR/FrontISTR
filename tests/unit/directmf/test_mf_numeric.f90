@@ -8,8 +8,10 @@
 !> Each case builds the symbolic structure (relax 0 or >0), the numeric factor with a given
 !> tile size, solves for a random right hand side, and checks the relative residual and that the
 !> stored factor entries match the symbolic estimate. A case marked large must have a front of
-!> at least MF_PAR_ROWS rows, which more than one thread factors with parallel loops.
+!> at least MF_PAR_ROWS rows, which more than one thread factors with parallel loops. When the
+!> test runs on more than one thread, one thread must give bitwise the same solution.
 program test_mf_numeric
+  !$ use omp_lib
   use hecmw_util
   use hecmw_ordering
   use hecmw_mf_graph
@@ -52,8 +54,8 @@ contains
     type(hecmwST_mf_factor) :: fct
     type(hecmwST_matrix) :: hecMAT
     integer(kind=kint), allocatable :: xadj(:), adjncy(:), perm(:), invp(:), nd(:)
-    real(kind=kreal), allocatable :: r(:)
-    integer(kind=kint) :: n, i, ierr
+    real(kind=kreal), allocatable :: r(:), x1(:)
+    integer(kind=kint) :: n, i, ierr, nthreads
     real(kind=kreal) :: resid
     logical :: ok, want_large
 
@@ -94,6 +96,11 @@ contains
       write(*,'(a,a,a,i0)') '  ', name, ': factorization failed, ierr = ', ierr
       ok = .false.
     else
+      if (fct%live_front /= 0 .or. fct%live_cb /= 0) then
+        write(*,'(a,a,a,i0,a,i0)') '  ', name, ': words not released: fronts ', fct%live_front, &
+          ', contribution blocks ', fct%live_cb
+        ok = .false.
+      endif
       call hecmw_mf_numeric_solve(sym, fct, hecMAT%B, hecMAT%X)
       allocate(r(n*ndof))
       call residual(hecMAT, r)
@@ -102,6 +109,20 @@ contains
       if (resid > tol) then
         write(*,'(a,a,a,1pe12.4)') '  ', name, ': relative residual = ', resid
         ok = .false.
+      endif
+      nthreads = 1
+      !$ nthreads = omp_get_max_threads()
+      if (nthreads > 1) then
+        allocate(x1(n*ndof), source=0.0d0)
+        !$ call omp_set_num_threads(1)
+        call hecmw_mf_numeric_factor(hecMAT, sym, fct, ierr)
+        if (ierr == 0) call hecmw_mf_numeric_solve(sym, fct, hecMAT%B, x1)
+        !$ call omp_set_num_threads(nthreads)
+        if (.not. all(x1 == hecMAT%X)) then
+          write(*,'(a,a,a,i0,a)') '  ', name, ': the solutions on 1 and on ', nthreads, ' threads differ'
+          ok = .false.
+        endif
+        deallocate(x1)
       endif
     endif
 

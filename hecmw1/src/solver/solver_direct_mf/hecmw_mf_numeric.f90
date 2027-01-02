@@ -44,9 +44,7 @@ module hecmw_mf_numeric
   public :: hecmwST_mf_factor
   public :: hecmw_mf_numeric_init
   public :: hecmw_mf_numeric_factor
-  public :: hecmw_mf_numeric_factor_mpi
   public :: hecmw_mf_numeric_solve
-  public :: hecmw_mf_numeric_solve_mpi
   public :: hecmw_mf_numeric_print
   public :: hecmw_mf_numeric_front_words
   public :: hecmw_mf_numeric_finalize
@@ -106,6 +104,7 @@ module hecmw_mf_numeric
     integer(kind=kint) :: nnode = 0
     integer(kind=kint) :: nsuper = 0
     integer(kind=kint) :: ndof_tot = 0
+    type(hecmwST_mf_map) :: map                     !< the processes that factor and hold the supernodes
     integer(kind=kint), allocatable :: cdofptr(:)   !< column k owns the permuted DOFs cdofptr(k):cdofptr(k+1)-1
     integer(kind=kint), allocatable :: pdof(:)      !< pdof(c): original DOF of permuted DOF c
     integer(kind=kint), allocatable :: chead(:)     !< children of s: chead(s), cnext(...), in decreasing
@@ -184,9 +183,37 @@ module hecmw_mf_numeric
     integer(kind=kint), allocatable :: dtile(:)
   end type mf_grid
 
+  !> contribution block of a child, described for the extend-add. Its rows and columns are the
+  !> delayed DOFs (one tile) followed by the contribution rows. They are cut into runs: the rows
+  !> of a run follow each other in the block and in the parent, and stay within one tile of each.
+  !> The runs are listed by ascending position in the parent, where the delayed DOFs lie behind
+  !> the own DOFs: the rows of the block that are own DOFs of the parent come before them.
+  type mf_child
+    integer(kind=kint) :: c = 0                     !< supernode of the child
+    integer(kind=8) :: half = 0                     !< words of one face of the block
+    integer(kind=kint), allocatable :: tb(:)        !< tile boundaries, tile i holds the rows tb(i)+1:tb(i+1)
+    integer(kind=8), allocatable :: coloff(:)       !< word offsets of the tile columns
+    integer(kind=kint), allocatable :: rrow(:)      !< first row of a run in the block
+    integer(kind=kint), allocatable :: rtile(:)     !< tile of the block that holds the run
+    integer(kind=kint), allocatable :: rpos(:)      !< position of the first row in the parent
+    integer(kind=kint), allocatable :: rlen(:)      !< rows of a run
+    integer(kind=kint), allocatable :: rptr(:)      !< tile i of the parent gets the runs rptr(i):rptr(i+1)-1
+  end type mf_child
+
+  !> front of a child that the same thread left for the parent, which reads the contribution
+  !> block in its trailing tiles in place (c = 0: none)
+  type mf_held
+    integer(kind=kint) :: c = 0                     !< supernode of the child
+    integer(kind=8) :: words = 0
+    type(mf_grid) :: g
+    real(kind=kreal), allocatable :: fval(:)
+    real(kind=kreal), allocatable :: fvalu(:)
+  end type mf_held
+
   !> work space of the front being processed, one instance per concurrently processed front
   type mf_work
     type(mf_grid) :: g
+    type(mf_child), allocatable :: ch(:)            !< the children, in the order they are added
     real(kind=kreal), allocatable :: fval(:)        !< front being assembled
     real(kind=kreal), allocatable :: fvalu(:)       !< its part above the diagonal, transposed (LU mode)
     real(kind=kreal), allocatable :: pval(:)        !< dense work panel of the pivot search
@@ -197,7 +224,6 @@ module hecmw_mf_numeric
     integer(kind=kint), allocatable :: pos(:)
     integer(kind=kint), allocatable :: blk(:)
     integer(kind=kint), allocatable :: blkr(:)
-    integer(kind=kint), allocatable :: cmapdof(:)
     integer(kind=kint), allocatable :: ctb(:)
     integer(kind=8), allocatable :: ccoloff(:)
     real(kind=kreal), allocatable :: bval(:)        !< BLR: U, V (and D*V in LDLt mode) of the
@@ -287,7 +313,7 @@ contains
   !> tile is the target tile size in DOFs. With blr and eta > 0 the cluster distance cache
   !> for the admissibility test is built from the graph, capped at eta (a serial pass over
   !> the symbolic structure, identical on every rank).
-  subroutine hecmw_mf_numeric_init(graph, sym, tile, blr, eta, fct)
+  subroutine hecmw_mf_numeric_init(graph, sym, tile, blr, eta, fct, map)
     implicit none
     type(hecmwST_mf_graph), intent(in) :: graph
     type(hecmwST_mf_symbolic), intent(in) :: sym
@@ -295,6 +321,7 @@ contains
     logical, intent(in) :: blr
     integer(kind=kint), intent(in) :: eta
     type(hecmwST_mf_factor), intent(out) :: fct
+    type(hecmwST_mf_map), intent(in), optional :: map !< absent: the calling process factors the matrix alone
     type(mf_grid) :: g
     integer(kind=8), allocatable :: cbsize(:)
     integer(kind=kint), allocatable :: odofptr(:), wptr(:)
@@ -308,6 +335,11 @@ contains
     fct%tile = tile
     fct%nnode = n
     fct%nsuper = ns
+    if (present(map)) then
+      fct%map = map
+    else
+      call hecmw_mf_dist_map_single(sym, fct%map)
+    endif
 
     allocate(fct%cdofptr(n+1), odofptr(n+1))
     fct%cdofptr(1) = 1
@@ -425,6 +457,7 @@ contains
     if (allocated(fct%bdist)) deallocate(fct%bdist)
     if (allocated(fct%bdkc)) deallocate(fct%bdkc)
     if (allocated(fct%bdct)) deallocate(fct%bdct)
+    call hecmw_mf_dist_map_finalize(fct%map)
   end subroutine hecmw_mf_numeric_finalize
 
   !> Broadcast the admissibility cache from the rank that built it (the distributed driver
@@ -721,11 +754,28 @@ contains
     idx = (k-1)*(nt+1) - (k-1)*k/2 + (i - k + 1)
   end function mf_bidx
 
+  !> c(m,n) <- c - w(m,k) * b(n,k)^T, the update of one tile. Of a diagonal tile (diag, m = n) only the
+  !> lower triangle is used, in the LU mode in both grids, so only this is computed.
+  subroutine mf_update_tile(diag, m, n, k, ldw, w, ldb, b, ldc, c)
+    implicit none
+    logical, intent(in) :: diag
+    integer(kind=kint), intent(in) :: m, n, k, ldw, ldb, ldc
+    real(kind=kreal), intent(in) :: w(ldw,*), b(ldb,*)
+    real(kind=kreal), intent(inout) :: c(ldc,*)
+
+    if (diag) then
+      call hecmw_mf_kernel_gemm_lower(n, k, ldw, w, ldb, b, ldc, c)
+    else
+      call hecmw_mf_kernel_gemm(m, n, k, ldw, w, ldb, b, ldc, c)
+    endif
+  end subroutine mf_update_tile
+
   !> c(m,n) <- c - A * B^T where A (m x k) is fa or the low rank ua(m,ra) va(k,ra)^T and
   !> B (n x k) is fb or ub(n,rb) vb(k,rb)^T. A rank of -1 selects the full rank operand,
   !> a rank of 0 makes the product zero.
-  subroutine mf_update_ab(m, n, k, ra, fa, ua, va, rb, fb, ub, vb, c)
+  subroutine mf_update_ab(diag, m, n, k, ra, fa, ua, va, rb, fb, ub, vb, c)
     implicit none
+    logical, intent(in) :: diag
     integer(kind=kint), intent(in) :: m, n, k, ra, rb
     real(kind=kreal), intent(in) :: fa(*), ua(*), va(*), fb(*), ub(*), vb(*)
     real(kind=kreal), intent(inout) :: c(*)
@@ -733,22 +783,22 @@ contains
 
     if (ra == 0 .or. rb == 0) return
     if (ra < 0 .and. rb < 0) then
-      call hecmw_mf_kernel_gemm(m, n, k, m, fa, n, fb, m, c)
+      call mf_update_tile(diag, m, n, k, m, fa, n, fb, m, c)
     else if (ra >= 0 .and. rb < 0) then
       allocate(t(int(n, 8)*ra))
       call hecmw_mf_kernel_mult_nn(n, ra, k, n, fb, k, va, n, t)
-      call hecmw_mf_kernel_gemm(m, n, ra, m, ua, n, t, m, c)
+      call mf_update_tile(diag, m, n, ra, m, ua, n, t, m, c)
       deallocate(t)
     else if (ra < 0) then
       allocate(t(int(m, 8)*rb))
       call hecmw_mf_kernel_mult_nn(m, rb, k, m, fa, k, vb, m, t)
-      call hecmw_mf_kernel_gemm(m, n, rb, m, t, n, ub, m, c)
+      call mf_update_tile(diag, m, n, rb, m, t, n, ub, m, c)
       deallocate(t)
     else
       allocate(s(int(ra, 8)*rb), t(int(m, 8)*rb))
       call hecmw_mf_kernel_mult_tn(ra, rb, k, k, va, k, vb, ra, s)
       call hecmw_mf_kernel_mult_nn(m, rb, ra, m, ua, ra, s, m, t)
-      call hecmw_mf_kernel_gemm(m, n, rb, m, t, n, ub, m, c)
+      call mf_update_tile(diag, m, n, rb, m, t, n, ub, m, c)
       deallocate(s, t)
     endif
   end subroutine mf_update_ab
@@ -1068,6 +1118,296 @@ contains
     if (amax > 0.0d0) fct%asym = asym / amax
   end subroutine mf_asymmetry
 
+  !> gval <- gval + the nd x nd block at v(base+1:), its rows at the positions roff+1.. and its
+  !> columns at the positions coff+1.. of the front. The rows of a node always lie in one tile,
+  !> and so do its columns. The block is stored by columns, or by rows when byrow is set.
+  subroutine mf_add_block(g, nd, roff, coff, v, base, byrow, gval)
+    implicit none
+    type(mf_grid), intent(in) :: g
+    integer(kind=kint), intent(in) :: nd, roff, coff
+    real(kind=kreal), intent(in) :: v(:)
+    integer(kind=8), intent(in) :: base
+    logical, intent(in) :: byrow
+    real(kind=kreal), intent(inout) :: gval(*)
+    integer(kind=kint) :: a, b, h
+    integer(kind=8) :: o
+
+    h = g%tb(g%dtile(roff)) - g%tb(g%dtile(roff)-1)
+    o = mf_idx(g, roff+1, coff+1) - 1
+    do b = 1, nd
+      if (byrow) then
+        do a = 1, nd
+          gval(o+a) = gval(o+a) + v(base + (a-1)*nd + b)
+        enddo
+      else
+        do a = 1, nd
+          gval(o+a) = gval(o+a) + v(base + (b-1)*nd + a)
+        enddo
+      endif
+      o = o + h
+    enddo
+  end subroutine mf_add_block
+
+  !> Describe the contribution block of child c for the extend-add into the front of supernode s
+  !> with the grid g and the row offsets rowoff; npos is the number of positions of the parent
+  !> before the delayed DOFs of this child. The block of a held child lies in its front.
+  subroutine mf_child_runs(sym, fct, g, rowoff, held, s, c, npos, ch)
+    implicit none
+    type(hecmwST_mf_symbolic), intent(in) :: sym
+    type(hecmwST_mf_factor), intent(in) :: fct
+    type(mf_grid), intent(in) :: g
+    integer(kind=kint), intent(in) :: rowoff(:)
+    type(mf_held), intent(in) :: held
+    integer(kind=kint), intent(in) :: s, c, npos
+    type(mf_child), intent(inout) :: ch
+    integer(kind=kint) :: ndel, nt, nown, nrow, i, j, k, l, r, it, n, m, last
+    logical :: before
+
+    ch%c = c
+    ndel = fct%sn(c)%ncol - fct%sn(c)%npiv
+    nt = fct%sn(c)%nt - fct%sn(c)%ntc
+    if (ndel > 0) nt = nt + 1
+    call mf_grow_i(ch%tb, nt + 1)
+    call mf_grow_i8(ch%coloff, nt + 1)
+    ch%tb(1) = 0
+    i = 1
+    if (ndel > 0) then
+      i = 2
+      ch%tb(2) = ndel
+    endif
+    do j = fct%sn(c)%ntc + 1, fct%sn(c)%nt
+      i = i + 1
+      ch%tb(i) = ndel + fct%sn(c)%tbnd(j+1) - fct%sn(c)%ncol
+    enddo
+    nrow = ch%tb(nt+1)
+    ch%coloff(1) = 0
+    do j = 1, nt
+      ch%coloff(j+1) = ch%coloff(j) + int(nrow - ch%tb(j), 8)*(ch%tb(j+1) - ch%tb(j))
+    enddo
+    ch%half = ch%coloff(nt+1)
+    ! a held front has no delayed DOFs, so the tiles of the block are its trailing tiles
+    if (c == held%c) ch%coloff(1:nt) = held%g%coloff(held%g%ntc+1:held%g%ntc+nt)
+
+    call mf_grow_i(ch%rrow, nrow)
+    call mf_grow_i(ch%rtile, nrow)
+    call mf_grow_i(ch%rpos, nrow)
+    call mf_grow_i(ch%rlen, nrow)
+    call mf_grow_i(ch%rptr, g%nt + 1)
+    n = 0
+    nown = sym%sptr(s+1) - sym%sptr(s)
+    before = ndel > 0
+    it = nt - (fct%sn(c)%nt - fct%sn(c)%ntc) + 1
+    r = ndel + 1
+    last = sym%rptr(c+1) - 1
+    do l = sym%rptr(c) + sym%sptr(c+1) - sym%sptr(c), last
+      k = sym%cmap(sym%cmap_ptr(c) + (l - sym%rptr(c) - (sym%sptr(c+1) - sym%sptr(c))))
+      if (before .and. k > nown) then
+        call add_delayed()
+        before = .false.
+      endif
+      do while (ch%tb(it+1) < r)
+        it = it + 1
+      enddo
+      m = sym%ndof(sym%rlist(l))
+      call add_rows(r, it, rowoff(k) + 1, m)
+      r = r + m
+    enddo
+    if (before) call add_delayed()
+
+    j = 1
+    do i = 1, g%nt
+      ch%rptr(i) = j
+      do while (j <= n)
+        if (g%dtile(ch%rpos(j)-1) /= i) exit
+        j = j + 1
+      enddo
+    enddo
+    ch%rptr(g%nt+1) = j
+  contains
+    !> append m rows from row r0 of tile i0 on, which start at position p0 and stay within one
+    !> tile of the block and one tile of the parent
+    subroutine add_rows(r0, i0, p0, mm)
+      integer(kind=kint), intent(in) :: r0, i0, p0, mm
+
+      if (n > 0) then
+        if (ch%rtile(n) == i0 .and. ch%rrow(n) + ch%rlen(n) == r0 .and. ch%rpos(n) + ch%rlen(n) == p0) then
+          if (g%dtile(ch%rpos(n)-1) == g%dtile(p0-1)) then
+            ch%rlen(n) = ch%rlen(n) + mm
+            return
+          endif
+        endif
+      endif
+      n = n + 1
+      ch%rrow(n) = r0
+      ch%rtile(n) = i0
+      ch%rpos(n) = p0
+      ch%rlen(n) = mm
+    end subroutine add_rows
+
+    subroutine add_delayed()
+      integer(kind=kint) :: q
+
+      do q = 1, ndel
+        call add_rows(q, 1, npos + q, 1)
+      enddo
+    end subroutine add_delayed
+  end subroutine mf_child_runs
+
+  !> Extend-add of the contribution block of child ch into tile (it,jt) of one face f of the
+  !> parent. a is the same face of the block and at the other one, the same array in LDLt mode.
+  !> A row that is an own DOF of the parent precedes the delayed DOFs there but follows them in
+  !> the block, so what it shares with them is read transposed from the other face. The upper
+  !> face leaves the diagonal entries out (skip = 1), they belong to the lower face only.
+  subroutine mf_extend_add(g, it, jt, ch, a, at, f, skip)
+    implicit none
+    type(mf_grid), intent(in) :: g
+    integer(kind=kint), intent(in) :: it, jt
+    type(mf_child), intent(in) :: ch
+    real(kind=kreal), intent(in) :: a(*), at(*)
+    real(kind=kreal), intent(inout) :: f(*)
+    integer(kind=kint), intent(in) :: skip
+    integer(kind=kint) :: qr, qc, q0, i, j, l, r, r0, h, hp
+    integer(kind=8) :: o, d
+
+    hp = g%tb(it) - g%tb(it-1)
+    do qc = ch%rptr(jt), ch%rptr(jt+1) - 1
+      q0 = ch%rptr(it)
+      if (it == jt) q0 = qc
+      do qr = q0, ch%rptr(it+1) - 1
+        ! entry r of the column of the run is f(d+r)
+        d = mf_off(g, it, jt) + int(ch%rpos(qc) - 1 - g%tb(jt-1), 8)*hp + ch%rpos(qr) - 1 - g%tb(it-1)
+        if (ch%rrow(qr) >= ch%rrow(qc)) then
+          i = ch%rtile(qr)
+          j = ch%rtile(qc)
+          h = ch%tb(i+1) - ch%tb(i)
+          o = ch%coloff(j) + int(ch%tb(i) - ch%tb(j), 8)*(ch%tb(j+1) - ch%tb(j)) &
+            + int(ch%rrow(qc) - 1 - ch%tb(j), 8)*h + ch%rrow(qr) - 1 - ch%tb(i)
+          r0 = 1
+          if (qr == qc) r0 = 1 + skip
+          do l = 1, ch%rlen(qc)
+            do r = r0, ch%rlen(qr)
+              f(d+r) = f(d+r) + a(o+r)
+            enddo
+            if (qr == qc) r0 = r0 + 1
+            d = d + hp
+            o = o + h
+          enddo
+        else
+          i = ch%rtile(qc)
+          j = ch%rtile(qr)
+          h = ch%tb(i+1) - ch%tb(i)
+          o = ch%coloff(j) + int(ch%tb(i) - ch%tb(j), 8)*(ch%tb(j+1) - ch%tb(j)) &
+            + int(ch%rrow(qr) - 1 - ch%tb(j), 8)*h + ch%rrow(qc) - ch%tb(i)
+          do l = 1, ch%rlen(qc)
+            do r = 1, ch%rlen(qr)
+              f(d+r) = f(d+r) + at(o+int(r-1, 8)*h)
+            enddo
+            d = d + hp
+            o = o + 1
+          enddo
+        endif
+      enddo
+    enddo
+  end subroutine mf_extend_add
+
+  !> Assemble tile column j of the front of supernode s in wrk: the entries of the permuted matrix,
+  !> then the contribution blocks of the children in wrk%ch(1:nch). Taking all children for one
+  !> tile before the next keeps the tile in the cache.
+  subroutine mf_assemble_column(hecMAT, sym, fct, wrk, held, s, nch, j)
+    implicit none
+    type(hecmwST_matrix), intent(in) :: hecMAT
+    type(hecmwST_mf_symbolic), intent(in) :: sym
+    type(hecmwST_mf_factor), intent(in) :: fct
+    type(mf_work), intent(inout) :: wrk
+    type(mf_held), intent(in) :: held
+    integer(kind=kint), intent(in) :: s, nch, j
+    integer(kind=kint) :: nd, i, k, j0, coff, roff, kk, ki, a, b, it, ic, c
+    integer(kind=8) :: base, base2, o, o2
+
+    if (j <= wrk%g%ntc) then
+      wrk%fval(wrk%g%coloff(j)+1:wrk%g%coloff(j+1)) = 0.0d0
+      if (fct%lu) wrk%fvalu(wrk%g%coloff(j)+1:wrk%g%coloff(j+1)) = 0.0d0
+    endif
+
+    ! scatter the permuted matrix. LDLt: the lower part, every neighbor above the diagonal in
+    ! the original numbering supplying the transposed block. LU: both parts, the block of a
+    ! neighbor and its mirror going to the upper and the lower grid
+    nd = hecMAT%NDOF
+    do i = 1, sym%sptr(s+1) - sym%sptr(s)
+      coff = wrk%rowoff(i)
+      if (coff < wrk%g%tb(j-1)) cycle
+      if (coff >= wrk%g%tb(j)) exit
+      k = sym%sptr(s) + i - 1
+      j0 = sym%perm(k)
+      base = int(j0-1, 8)*nd*nd
+      do b = 1, nd
+        do a = b, nd
+          o = mf_idx(wrk%g, coff+a, coff+b)
+          wrk%fval(o) = wrk%fval(o) + hecMAT%D(base + (a-1)*nd + b)
+        enddo
+        if (fct%lu) then
+          do a = 1, b-1
+            o = mf_idx(wrk%g, coff+b, coff+a)
+            wrk%fvalu(o) = wrk%fvalu(o) + hecMAT%D(base + (a-1)*nd + b)
+          enddo
+        endif
+      enddo
+      do kk = hecMAT%indexL(j0-1)+1, hecMAT%indexL(j0)
+        ki = sym%invp(hecMAT%itemL(kk))
+        if (ki <= k) cycle
+        roff = wrk%rowoff(wrk%pos(ki))
+        base = int(kk-1, 8)*nd*nd
+        if (.not. fct%lu) then
+          call mf_add_block(wrk%g, nd, roff, coff, hecMAT%AL, base, .false., wrk%fval)
+        else
+          base2 = int(fct%mirror(kk)-1, 8)*nd*nd
+          call mf_add_block(wrk%g, nd, roff, coff, hecMAT%AL, base, .false., wrk%fvalu)
+          call mf_add_block(wrk%g, nd, roff, coff, hecMAT%AU, base2, .true., wrk%fval)
+        endif
+      enddo
+      do kk = hecMAT%indexU(j0-1)+1, hecMAT%indexU(j0)
+        ki = sym%invp(hecMAT%itemU(kk))
+        if (ki <= k) cycle
+        roff = wrk%rowoff(wrk%pos(ki))
+        base = int(kk-1, 8)*nd*nd
+        if (.not. fct%lu) then
+          call mf_add_block(wrk%g, nd, roff, coff, hecMAT%AU, base, .false., wrk%fval)
+        else
+          base2 = int(fct%mirroru(kk)-1, 8)*nd*nd
+          call mf_add_block(wrk%g, nd, roff, coff, hecMAT%AU, base, .false., wrk%fvalu)
+          call mf_add_block(wrk%g, nd, roff, coff, hecMAT%AL, base2, .true., wrk%fval)
+        endif
+      enddo
+    enddo
+
+    do it = j, wrk%g%nt
+      if (j > wrk%g%ntc) then
+        o = mf_off(wrk%g, it, j)
+        o2 = o + int(wrk%g%tb(it) - wrk%g%tb(it-1), 8)*(wrk%g%tb(j) - wrk%g%tb(j-1))
+        wrk%fval(o+1:o2) = 0.0d0
+        if (fct%lu) wrk%fvalu(o+1:o2) = 0.0d0
+      endif
+      do ic = 1, nch
+        if (wrk%ch(ic)%rptr(it) == wrk%ch(ic)%rptr(it+1) .or. wrk%ch(ic)%rptr(j) == wrk%ch(ic)%rptr(j+1)) cycle
+        c = wrk%ch(ic)%c
+        o = wrk%ch(ic)%half + 1
+        if (c == held%c) then
+          if (fct%lu) then
+            call mf_extend_add(wrk%g, it, j, wrk%ch(ic), held%fval, held%fvalu, wrk%fval, 0)
+            call mf_extend_add(wrk%g, it, j, wrk%ch(ic), held%fvalu, held%fval, wrk%fvalu, 1)
+          else
+            call mf_extend_add(wrk%g, it, j, wrk%ch(ic), held%fval, held%fval, wrk%fval, 0)
+          endif
+        else if (fct%lu) then
+          call mf_extend_add(wrk%g, it, j, wrk%ch(ic), fct%sn(c)%cval, fct%sn(c)%cval(o), wrk%fval, 0)
+          call mf_extend_add(wrk%g, it, j, wrk%ch(ic), fct%sn(c)%cval(o), fct%sn(c)%cval, wrk%fvalu, 1)
+        else
+          call mf_extend_add(wrk%g, it, j, wrk%ch(ic), fct%sn(c)%cval, fct%sn(c)%cval, wrk%fval, 0)
+        endif
+      enddo
+    enddo
+  end subroutine mf_assemble_column
+
   !> Push the contribution block of the grid gval (positions beyond npiv) at sval(top+1:): the
   !> cndel delayed positions as one tile followed by the contribution tiles, cnb tiles of
   !> boundaries ctb and word offsets ccoloff, kbeg being 1 when there is a delayed tile.
@@ -1115,10 +1455,140 @@ contains
     !$omp end taskgroup
   end subroutine mf_store_cb
 
+  !> Leave the front of supernode s in wrk to its parent instead of storing its contribution block.
+  subroutine mf_hold_front(fct, sn, wrk, s, held)
+    implicit none
+    type(hecmwST_mf_factor), intent(in) :: fct
+    type(mf_snode), intent(inout) :: sn
+    type(mf_work), intent(inout) :: wrk
+    integer(kind=kint), intent(in) :: s
+    type(mf_held), intent(inout) :: held
+
+    sn%cbsize = 0
+    if (allocated(sn%cval)) deallocate(sn%cval)
+    held%c = s
+    held%g = wrk%g
+    held%words = wrk%g%coloff(wrk%g%nt+1)
+    if (fct%lu) held%words = 2*held%words
+    call move_alloc(wrk%fval, held%fval)
+    if (fct%lu) call move_alloc(wrk%fvalu, held%fvalu)
+  end subroutine mf_hold_front
+
+  !> Task body starting at leaf s: factor the front (skipped once an earlier task failed),
+  !> release the parent, and continue with the parent in the same task when this was its last
+  !> unfinished child. The climb stops below an upper front, which the ranks of its set factor
+  !> together later. The dependences are counted explicitly (left) because the
+  !> depend(iterator(...)) form does not order the tasks with gfortran 13, and the climb stays
+  !> within one task so that no reference outlives its scope. A small front uses the work space
+  !> of the executing thread unless a suspended front of the thread holds it: its tasks are
+  !> undeferred (if(par) false), so by the scheduling constraint of tied tasks no other front
+  !> starts on the thread at their task scheduling points, but the OpenMP runtime of the NVIDIA
+  !> HPC SDK (26.5) does not keep that constraint. A large front, whose tasks suspend it, takes
+  !> its own. When the thread goes on with the parent of such a front, the parent reads the
+  !> contribution block in place (held) unless delayed DOFs displace its tiles.
+  subroutine mf_super_task(hecMAT, sym, fct, wrks, left, s, zero, gierr)
+    implicit none
+    type(hecmwST_matrix), intent(in) :: hecMAT
+    type(hecmwST_mf_symbolic), intent(in) :: sym
+    type(hecmwST_mf_factor), intent(inout) :: fct
+    type(mf_work), intent(inout) :: wrks(0:)
+    integer(kind=kint), intent(inout) :: left(:)
+    integer(kind=kint), intent(in) :: s
+    real(kind=kreal), intent(in) :: zero
+    integer(kind=kint), intent(inout) :: gierr
+    integer(kind=kint) :: ierr, cur, tid, p, n, ss, c, l, nr, nteam
+    type(mf_held) :: held
+    logical :: last
+
+    tid = 0
+    nteam = 1
+    !$ tid = omp_get_thread_num()
+    !$ nteam = omp_get_num_threads()
+    ss = s
+    do
+      !$omp atomic read
+      cur = gierr
+      if (cur == 0) then
+        nr = 0
+        c = fct%chead(ss)
+        do while (c /= 0)
+          nr = nr + fct%sn(c)%ncol - fct%sn(c)%npiv
+          c = fct%cnext(c)
+        enddo
+        do l = sym%rptr(ss), sym%rptr(ss+1) - 1
+          nr = nr + sym%ndof(sym%rlist(l))
+        enddo
+        if ((nr >= MF_PAR_ROWS .and. nteam > 1) .or. wrks(tid)%busy) then
+          ! a large front suspends at its task loops, so it may not borrow the thread's work
+          ! space, which another task on this thread could then reuse; nor may a front that
+          ! this thread started while it holds a suspended front
+          block
+            type(mf_work) :: lwrk
+            call mf_super_factor(hecMAT, sym, fct, fct%sn(ss), lwrk, held, ss, zero, ierr)
+            if (ierr == 0) then
+              ! this thread goes on with the parent when all its other children are done
+              last = .false.
+              p = sym%sparent(ss)
+              if (p /= 0) then
+                !$omp critical (mf_tree)
+                last = left(p) == 1 .and. .not. fct%map%upper(p)
+                !$omp end critical (mf_tree)
+              endif
+              if (last .and. fct%sn(ss)%npiv == fct%sn(ss)%ncol) then
+                call mf_hold_front(fct, fct%sn(ss), lwrk, ss, held)
+              else
+                call mf_put_cb(fct, fct%sn(ss), lwrk)
+              endif
+            endif
+          end block
+        else
+          wrks(tid)%busy = .true.
+          call mf_super_factor(hecMAT, sym, fct, fct%sn(ss), wrks(tid), held, ss, zero, ierr)
+          if (ierr == 0) call mf_put_cb(fct, fct%sn(ss), wrks(tid))
+          wrks(tid)%busy = .false.
+        endif
+        if (ierr /= 0) then
+          !$omp atomic write
+          gierr = ierr
+        endif
+      endif
+      p = sym%sparent(ss)
+      if (p == 0) return
+      if (fct%map%upper(p)) return
+      ! critical, not atomic: its flush semantics make the child's writes visible to the
+      ! thread that continues with the parent
+      !$omp critical (mf_tree)
+      left(p) = left(p) - 1
+      n = left(p)
+      !$omp end critical (mf_tree)
+      if (n /= 0) return
+      ss = p
+    enddo
+  end subroutine mf_super_task
+
   !> Factor the matrix of hecMAT in the order of sym, in LDLt mode (lower part referenced) or
   !> in LU mode when the symmetric flag is off; the mode option overrides either way. ierr is
   !> 0 on success, the permuted DOF of a zero pivot (singular matrix), -1 when the block size
-  !> of hecMAT does not match the structure, or -2 when the structure is not symmetric.
+  !> of hecMAT differs from sym, or -2 when the nonzero structure of hecMAT is not symmetric,
+  !> the same on all ranks of fct%map.
+  !>
+  !> Every rank first factors its subtrees with the task-parallel code, then every rank of a
+  !> rank set walks the upper fronts in ascending order. A process that factors alone owns
+  !> the whole tree, has no upper front and communicates nothing, also in a run of several
+  !> processes. hecMAT may hold the matrix partially: a rank reads
+  !> the rows of the own columns of its supernodes only, each block paired with its
+  !> transposed partner, so a matrix reduced to those pairs (with the index arrays kept
+  !> full length) factors bitwise like the replicated one. The assembly, the factorization
+  !> and the storage of an upper front are distributed over its rank set, the fully summed
+  !> tiles block cyclic on the 2D process grid of the front and the contribution row tiles
+  !> over the rank set; the master (the owner) decides every acceptance and runs the
+  !> pivoting kernel on the gathered panels, which keeps the pivot sequence identical to the
+  !> sequential factorization. MPI calls stay on the master thread outside the parallel
+  !> regions because hecmw initializes MPI without a threading level. Sends are isend and
+  !> are consumed within the phase of their front, so a rank blocked in a receive has
+  !> already issued every send an earlier front needs, which makes the ascending walk
+  !> deadlock free. Tags encode 16*supernode+kind, relying on a tag space larger than the
+  !> MPI minimum of 32767, as every mainstream MPI provides.
   subroutine hecmw_mf_numeric_factor(hecMAT, sym, fct, ierr)
     implicit none
     type(hecmwST_matrix), intent(in) :: hecMAT
@@ -1127,7 +1597,7 @@ contains
     integer(kind=kint), intent(out) :: ierr
     type(mf_work), allocatable :: wrks(:)
     integer(kind=kint), allocatable :: left(:)
-    integer(kind=kint) :: s, k, nd, nthr
+    integer(kind=kint) :: s, k, nd, nthr, iu, scan
     real(kind=kreal) :: amax, zero
 
     ierr = 0
@@ -1138,10 +1608,14 @@ contains
         return
       endif
     enddo
+    ! the maxima and the mirror failure are settled over the ranks because the matrix may
+    ! be held partially; the union of the parts covers every block, and max is exact, so
+    ! the pivot threshold base equals the replicated one bitwise
     nd = hecMAT%NDOF
     amax = maxval(abs(hecMAT%D(1:hecMAT%NP*nd*nd)))
     if (hecMAT%NPL > 0) amax = max(amax, maxval(abs(hecMAT%AL(1:hecMAT%NPL*nd*nd))))
     if (hecMAT%NPU > 0) amax = max(amax, maxval(abs(hecMAT%AU(1:hecMAT%NPU*nd*nd))))
+    call mf_max_r(fct%map, amax)
     if (.not. (fct%pivot_u > 0.0d0)) fct%pivot_u = MF_PIVOT_U
     if (.not. (fct%pivot_zero > 0.0d0)) fct%pivot_zero = MF_PIVOT_ZERO
     if (fct%blr) then
@@ -1150,8 +1624,17 @@ contains
     endif
     zero = fct%pivot_zero * amax
     call mf_mirror(hecMAT, fct, ierr)
+    ierr = -ierr
+    call mf_max_i(fct%map, ierr)
+    ierr = -ierr
     if (ierr /= 0) return
+    ! the scan flag is raised by the driver on the printing rank only, but the partial
+    ! scans of all ranks are needed for the global measure
+    scan = merge(1, 0, fct%scan)
+    call mf_max_i(fct%map, scan)
+    fct%scan = scan /= 0
     call mf_asymmetry(hecMAT, fct, amax)
+    call mf_max_r(fct%map, fct%asym)
 
     fct%n_pos = 0
     fct%n_neg = 0
@@ -1183,190 +1666,9 @@ contains
     do s = 1, fct%nsuper
       ! spawn the true leaves only: a climbing task may drive left(s) of an inner node to
       ! zero while this loop is still running
-      if (fct%cptr(s+1) == fct%cptr(s)) then
+      if (fct%cptr(s+1) == fct%cptr(s) .and. fct%map%owner(s) == fct%map%myrank .and. .not. fct%map%upper(s)) then
         !$omp task default(shared) firstprivate(s)
         call mf_super_task(hecMAT, sym, fct, wrks, left, s, zero, ierr)
-        !$omp end task
-      endif
-    enddo
-    !$omp end single
-    !$omp end parallel
-    deallocate(wrks, left)
-    if (ierr /= 0) return
-    fct%factored = .true.
-  end subroutine hecmw_mf_numeric_factor
-
-  !> Task body starting at leaf s: factor the front (skipped once an earlier task failed),
-  !> release the parent, and continue with the parent in the same task when this was its last
-  !> unfinished child. The dependences are counted explicitly (left) because the
-  !> depend(iterator(...)) form does not order the tasks with gfortran 13, and the climb stays
-  !> within one task so that no reference outlives its scope. A small front uses the work space
-  !> of the executing thread unless a suspended front of the thread holds it: its tasks are
-  !> undeferred (if(par) false), so by the scheduling constraint of tied tasks no other front
-  !> starts on the thread at their task scheduling points, but the OpenMP runtime of the NVIDIA
-  !> HPC SDK (26.5) does not keep that constraint. A large front, whose tasks suspend it, takes
-  !> its own.
-  subroutine mf_super_task(hecMAT, sym, fct, wrks, left, s, zero, gierr)
-    implicit none
-    type(hecmwST_matrix), intent(in) :: hecMAT
-    type(hecmwST_mf_symbolic), intent(in) :: sym
-    type(hecmwST_mf_factor), intent(inout) :: fct
-    type(mf_work), intent(inout) :: wrks(0:)
-    integer(kind=kint), intent(inout) :: left(:)
-    integer(kind=kint), intent(in) :: s
-    real(kind=kreal), intent(in) :: zero
-    integer(kind=kint), intent(inout) :: gierr
-    integer(kind=kint) :: ierr, cur, tid, p, n, ss, c, l, nr, nteam
-
-    tid = 0
-    nteam = 1
-    !$ tid = omp_get_thread_num()
-    !$ nteam = omp_get_num_threads()
-    ss = s
-    do
-      !$omp atomic read
-      cur = gierr
-      if (cur == 0) then
-        nr = 0
-        c = fct%chead(ss)
-        do while (c /= 0)
-          nr = nr + fct%sn(c)%ncol - fct%sn(c)%npiv
-          c = fct%cnext(c)
-        enddo
-        do l = sym%rptr(ss), sym%rptr(ss+1) - 1
-          nr = nr + sym%ndof(sym%rlist(l))
-        enddo
-        if ((nr >= MF_PAR_ROWS .and. nteam > 1) .or. wrks(tid)%busy) then
-          ! a large front suspends at its task loops, so it may not borrow the thread's work
-          ! space, which another task on this thread could then reuse; nor may a front that
-          ! this thread started while it holds a suspended front
-          block
-            type(mf_work) :: lwrk
-            call mf_super_factor(hecMAT, sym, fct, fct%sn(ss), lwrk, ss, zero, ierr)
-          end block
-        else
-          wrks(tid)%busy = .true.
-          call mf_super_factor(hecMAT, sym, fct, fct%sn(ss), wrks(tid), ss, zero, ierr)
-          wrks(tid)%busy = .false.
-        endif
-        if (ierr /= 0) then
-          !$omp atomic write
-          gierr = ierr
-        endif
-      endif
-      p = sym%sparent(ss)
-      if (p == 0) return
-      ! critical, not atomic: its flush semantics make the child's writes visible to the
-      ! thread that continues with the parent
-      !$omp critical (mf_tree)
-      left(p) = left(p) - 1
-      n = left(p)
-      !$omp end critical (mf_tree)
-      if (n /= 0) return
-      ss = p
-    enddo
-  end subroutine mf_super_task
-
-  !> Factor the matrix with the supernodes distributed by map: every rank first factors
-  !> its subtrees with the task-parallel code, then every rank of a rank set walks the
-  !> upper fronts in ascending order. hecMAT may hold the matrix partially: a rank reads
-  !> the rows of the own columns of its supernodes only, each block paired with its
-  !> transposed partner, so a matrix reduced to those pairs (with the index arrays kept
-  !> full length) factors bitwise like the replicated one. The assembly, the factorization
-  !> and the storage of an upper front are distributed over its rank set, the fully summed
-  !> tiles block cyclic on the 2D process grid of the front and the contribution row tiles
-  !> over the rank set; the master (the owner) decides every acceptance and runs the
-  !> pivoting kernel on the gathered panels, which keeps the pivot sequence identical to the
-  !> sequential factorization. MPI calls stay on the master thread outside the parallel
-  !> regions because hecmw initializes MPI without a threading level. Sends are isend and
-  !> are consumed within the phase of their front, so a rank blocked in a receive has
-  !> already issued every send an earlier front needs, which makes the ascending walk
-  !> deadlock free. Tags encode 16*supernode+kind, relying on a tag space larger than the
-  !> MPI minimum of 32767, as every mainstream MPI provides.
-  subroutine hecmw_mf_numeric_factor_mpi(hecMAT, sym, map, fct, ierr)
-    implicit none
-    type(hecmwST_matrix), intent(in) :: hecMAT
-    type(hecmwST_mf_symbolic), intent(in) :: sym
-    type(hecmwST_mf_map), intent(in) :: map
-    type(hecmwST_mf_factor), intent(inout) :: fct
-    integer(kind=kint), intent(out) :: ierr
-    type(mf_work), allocatable :: wrks(:)
-    integer(kind=kint), allocatable :: left(:)
-    integer(kind=kint) :: s, k, nd, nthr, iu, gierr, iw(1)
-    real(kind=kreal) :: amax, zero, rw(1)
-
-    ierr = 0
-    fct%factored = .false.
-    do k = 1, sym%nnode
-      if (sym%ndof(k) /= hecMAT%NDOF) then
-        ierr = -1
-        return
-      endif
-    enddo
-    ! the maxima and the mirror failure are settled over the ranks because the matrix may
-    ! be held partially; the union of the parts covers every block, and max is exact, so
-    ! the pivot threshold base equals the replicated one bitwise
-    nd = hecMAT%NDOF
-    amax = maxval(abs(hecMAT%D(1:hecMAT%NP*nd*nd)))
-    if (hecMAT%NPL > 0) amax = max(amax, maxval(abs(hecMAT%AL(1:hecMAT%NPL*nd*nd))))
-    if (hecMAT%NPU > 0) amax = max(amax, maxval(abs(hecMAT%AU(1:hecMAT%NPU*nd*nd))))
-    rw(1) = amax
-    call hecmw_allreduce_R_comm(rw, 1, hecmw_max, map%comm)
-    amax = rw(1)
-    if (.not. (fct%pivot_u > 0.0d0)) fct%pivot_u = MF_PIVOT_U
-    if (.not. (fct%pivot_zero > 0.0d0)) fct%pivot_zero = MF_PIVOT_ZERO
-    if (fct%blr) then
-      if (.not. hecmw_mf_kernel_blr_available()) fct%blr = .false.
-      if (.not. (fct%eps > 0.0d0)) fct%eps = MF_BLR_EPS
-    endif
-    zero = fct%pivot_zero * amax
-    call mf_mirror(hecMAT, fct, ierr)
-    iw(1) = ierr
-    call hecmw_allreduce_I_comm(iw, 1, hecmw_min, map%comm)
-    ierr = iw(1)
-    if (ierr /= 0) return
-    ! the scan flag is raised by the driver on the printing rank only, but the partial
-    ! scans of all ranks are needed for the global measure
-    iw(1) = merge(1, 0, fct%scan)
-    call hecmw_allreduce_I_comm(iw, 1, hecmw_max, map%comm)
-    fct%scan = iw(1) /= 0
-    call mf_asymmetry(hecMAT, fct, amax)
-    rw(1) = fct%asym
-    call hecmw_allreduce_R_comm(rw, 1, hecmw_max, map%comm)
-    fct%asym = rw(1)
-
-    fct%n_pos = 0
-    fct%n_neg = 0
-    fct%n_2x2 = 0
-    fct%n_swap = 0
-    fct%n_delay = 0
-    fct%max_growth = 0
-    fct%factor_words_act = 0
-    fct%stack_peak_act = 0
-    fct%front_words_act = 0
-    fct%live_cb = 0
-    fct%live_front = 0
-    fct%front_peak = 0
-    fct%blr_words_fr = 0
-    fct%blr_tiles = 0
-    fct%blr_tiles_lr = 0
-    fct%blr_rank_sum = 0
-    fct%blr_rank_max = 0
-    fct%blr_tiles_skip = 0
-
-    nthr = 1
-    !$ nthr = omp_get_max_threads()
-    allocate(wrks(0:nthr-1), left(fct%nsuper))
-    do s = 1, fct%nsuper
-      left(s) = fct%cptr(s+1) - fct%cptr(s)
-    enddo
-    gierr = 0
-    !$omp parallel default(shared)
-    !$omp single
-    do s = 1, fct%nsuper
-      if (fct%cptr(s+1) == fct%cptr(s) .and. map%owner(s) == map%myrank .and. .not. map%upper(s)) then
-        !$omp task default(shared) firstprivate(s)
-        call mf_super_task_mpi(hecMAT, sym, map, fct, wrks, left, s, zero, gierr)
         !$omp end task
       endif
     enddo
@@ -1378,26 +1680,44 @@ contains
     ! skipped the rest of its subtrees, so their fronts have no stored panels or tile
     ! bounds and the rank must not join the collective exchanges above them (an error
     ! inside the upper stage still travels in the child headers until the final allreduce)
-    iw(1) = gierr
-    call hecmw_allreduce_I_comm(iw, 1, hecmw_max, map%comm)
-    gierr = iw(1)
-    if (gierr /= 0) then
-      ierr = gierr
-      return
-    endif
-    do iu = 1, map%nupper
-      s = map%uplist(iu)
-      if (map%myrank >= map%rbeg(s) .and. map%myrank < map%rbeg(s) + map%rcnt(s)) then
-        call mf_super_factor_dist(hecMAT, sym, map, fct, s, zero, gierr)
+    call mf_max_i(fct%map, ierr)
+    if (ierr /= 0) return
+    do iu = 1, fct%map%nupper
+      s = fct%map%uplist(iu)
+      if (fct%map%myrank >= fct%map%rbeg(s) .and. fct%map%myrank < fct%map%rbeg(s) + fct%map%rcnt(s)) then
+        call mf_super_factor_dist(hecMAT, sym, fct%map, fct, s, zero, ierr)
       endif
     enddo
-    iw(1) = gierr
-    call hecmw_allreduce_I_comm(iw, 1, hecmw_max, map%comm)
-    gierr = iw(1)
-    ierr = gierr
+    call mf_max_i(fct%map, ierr)
     if (ierr /= 0) return
     fct%factored = .true.
-  end subroutine hecmw_mf_numeric_factor_mpi
+  end subroutine hecmw_mf_numeric_factor
+
+  !> The largest v of the processes of map. A process that factors alone may be one of several
+  !> processes of the run (the coarsest level of SA-AMG), so it must not enter a reduction.
+  subroutine mf_max_i(map, v)
+    implicit none
+    type(hecmwST_mf_map), intent(in) :: map
+    integer(kind=kint), intent(inout) :: v
+    integer(kind=kint) :: w(1)
+
+    if (map%nprocs == 1) return
+    w(1) = v
+    call hecmw_allreduce_I_comm(w, 1, hecmw_max, map%comm)
+    v = w(1)
+  end subroutine mf_max_i
+
+  subroutine mf_max_r(map, v)
+    implicit none
+    type(hecmwST_mf_map), intent(in) :: map
+    real(kind=kreal), intent(inout) :: v
+    real(kind=kreal) :: w(1)
+
+    if (map%nprocs == 1) return
+    w(1) = v
+    call hecmw_allreduce_R_comm(w, 1, hecmw_max, map%comm)
+    v = w(1)
+  end subroutine mf_max_r
 
   !> One upper front under the distributed factorization, executed by every rank of its
   !> rank set in lockstep: the fully summed tiles are block cyclic on the 2D process grid
@@ -4064,14 +4384,14 @@ contains
         oc = fsbase(i2, j2)
         if (.not. fct%lu) then
           call fs_elim_blk(j2, kk, .false., fb)
-          call hecmw_mf_kernel_gemm(hi2, wj2, pk, hi2, wfs(wfo(i2)+1), wj2, fb, hi2, fsv(oc+1))
+          call mf_update_tile(i2 == j2, hi2, wj2, pk, hi2, wfs(wfo(i2)+1), wj2, fb, hi2, fsv(oc+1))
         else
           call fs_elim_blk(i2, kk, .false., fa)
           call fs_elim_blk(j2, kk, .true., fb)
-          call hecmw_mf_kernel_gemm(hi2, wj2, pk, hi2, fa, wj2, fb, hi2, fsv(oc+1))
+          call mf_update_tile(i2 == j2, hi2, wj2, pk, hi2, fa, wj2, fb, hi2, fsv(oc+1))
           call fs_elim_blk(i2, kk, .true., fa)
           call fs_elim_blk(j2, kk, .false., fb)
-          call hecmw_mf_kernel_gemm(hi2, wj2, pk, hi2, fa, wj2, fb, hi2, fsvu(oc+1))
+          call mf_update_tile(i2 == j2, hi2, wj2, pk, hi2, fa, wj2, fb, hi2, fsvu(oc+1))
         endif
         return
       endif
@@ -4091,16 +4411,16 @@ contains
                      ox + int(hi2, 8)*pk + int(pk, 8)*min(hi2, pk) + int(pk, 8)*max(ra2, 1))
         endif
         call bside(kk, j2, .false., rb2, fb, ub, vb)
-        call mf_update_ab(hi2, wj2, pk, ra2, fa, ua, va, rb2, fb, ub, vb, band(oc+1:oc+int(hi2, 8)*wj2))
+        call mf_update_ab(i2 == j2, hi2, wj2, pk, ra2, fa, ua, va, rb2, fb, ub, vb, band(oc+1:oc+int(hi2, 8)*wj2))
       else
         ra2 = xrank_of(t2, kk, .false.)
         rua2 = xrank_of(t2, kk, .true.)
         call aside_lu(kk, t2, hi2, .false., ra2, fa, ua, va)
         call bside(kk, j2, .true., rb2, fb, ub, vb)
-        call mf_update_ab(hi2, wj2, pk, ra2, fa, ua, va, rb2, fb, ub, vb, band(oc+1:oc+int(hi2, 8)*wj2))
+        call mf_update_ab(i2 == j2, hi2, wj2, pk, ra2, fa, ua, va, rb2, fb, ub, vb, band(oc+1:oc+int(hi2, 8)*wj2))
         call aside_lu(kk, t2, hi2, .true., rua2, fa, ua, va)
         call bside(kk, j2, .false., rlb2, fb, ub, vb)
-        call mf_update_ab(hi2, wj2, pk, rua2, fa, ua, va, rlb2, fb, ub, vb, bandu(oc+1:oc+int(hi2, 8)*wj2))
+        call mf_update_ab(i2 == j2, hi2, wj2, pk, rua2, fa, ua, va, rlb2, fb, ub, vb, bandu(oc+1:oc+int(hi2, 8)*wj2))
       endif
     end subroutine update_pair
 
@@ -4798,101 +5118,37 @@ contains
 
   end subroutine mf_super_factor_dist
 
-  !> mf_super_task limited to the subtrees of the executing rank: the climb stops below an
-  !> upper front, which the sequential fan-in stage factors.
-  subroutine mf_super_task_mpi(hecMAT, sym, map, fct, wrks, left, s, zero, gierr)
-    implicit none
-    type(hecmwST_matrix), intent(in) :: hecMAT
-    type(hecmwST_mf_symbolic), intent(in) :: sym
-    type(hecmwST_mf_map), intent(in) :: map
-    type(hecmwST_mf_factor), intent(inout) :: fct
-    type(mf_work), intent(inout) :: wrks(0:)
-    integer(kind=kint), intent(inout) :: left(:)
-    integer(kind=kint), intent(in) :: s
-    real(kind=kreal), intent(in) :: zero
-    integer(kind=kint), intent(inout) :: gierr
-    integer(kind=kint) :: ierr, cur, tid, p, n, ss, c, l, nr, nteam
-
-    tid = 0
-    nteam = 1
-    !$ tid = omp_get_thread_num()
-    !$ nteam = omp_get_num_threads()
-    ss = s
-    do
-      !$omp atomic read
-      cur = gierr
-      if (cur == 0) then
-        nr = 0
-        c = fct%chead(ss)
-        do while (c /= 0)
-          nr = nr + fct%sn(c)%ncol - fct%sn(c)%npiv
-          c = fct%cnext(c)
-        enddo
-        do l = sym%rptr(ss), sym%rptr(ss+1) - 1
-          nr = nr + sym%ndof(sym%rlist(l))
-        enddo
-        if ((nr >= MF_PAR_ROWS .and. nteam > 1) .or. wrks(tid)%busy) then
-          ! a large front suspends at its task loops, so it may not borrow the thread's work
-          ! space, which another task on this thread could then reuse; nor may a front that
-          ! this thread started while it holds a suspended front
-          block
-            type(mf_work) :: lwrk
-            call mf_super_factor(hecMAT, sym, fct, fct%sn(ss), lwrk, ss, zero, ierr)
-          end block
-        else
-          wrks(tid)%busy = .true.
-          call mf_super_factor(hecMAT, sym, fct, fct%sn(ss), wrks(tid), ss, zero, ierr)
-          wrks(tid)%busy = .false.
-        endif
-        if (ierr /= 0) then
-          !$omp atomic write
-          gierr = ierr
-        endif
-      endif
-      p = sym%sparent(ss)
-      if (p == 0) return
-      if (map%upper(p)) return
-      ! critical, not atomic: its flush semantics make the child's writes visible to the
-      ! thread that continues with the parent
-      !$omp critical (mf_tree)
-      left(p) = left(p) - 1
-      n = left(p)
-      !$omp end critical (mf_tree)
-      if (n /= 0) return
-      ss = p
-    enddo
-  end subroutine mf_super_task_mpi
-
   !> Assemble and factor the front of supernode s: scatter the matrix entries, extend-add the
-  !> contribution blocks of the children (freed here), factor the fully summed part and store
-  !> the factor panel, the position metadata and the contribution block in sn.
-  subroutine mf_super_factor(hecMAT, sym, fct, sn, wrk, s, zero, ierr)
+  !> contribution blocks of the children (freed here, like the front of a held child), factor the
+  !> fully summed part and store the factor panel and the position metadata in sn. The
+  !> contribution block stays in the trailing tiles of the front in wrk.
+  subroutine mf_super_factor(hecMAT, sym, fct, sn, wrk, held, s, zero, ierr)
     implicit none
     type(hecmwST_matrix), intent(in) :: hecMAT
     type(hecmwST_mf_symbolic), intent(in) :: sym
     type(hecmwST_mf_factor), intent(inout) :: fct
     type(mf_snode), intent(inout) :: sn
     type(mf_work), intent(inout) :: wrk
+    type(mf_held), intent(inout) :: held
     integer(kind=kint), intent(in) :: s
     real(kind=kreal), intent(in) :: zero
     integer(kind=kint), intent(out) :: ierr
-    integer(kind=kint) :: nown, nrow_nodes, ncol0, ndel, c, i, i0, j, k, l, nd, a, b, m, r, cc, pr, pc
-    integer(kind=kint) :: j0, ki, kk, coff, roff, cnown, cnb, cndel, cnrow, hi, cnt, cntc, kbeg, nkc
+    integer(kind=kint) :: nown, nrow_nodes, ncol0, ndel, nch, c, i, j, k, m, hi, nkc
     integer(kind=kint) :: nswap, n2x2, npos, nneg, ntl, nlr, nsk, rmax
-    integer(kind=8) :: o, o2, base, base2, half, pw, fw, rsum, pwa, pwu
+    integer(kind=8) :: o, base, pw, fw, rsum, pwa, pwu
     integer(kind=8), allocatable :: pcb(:)
-    real(kind=kreal) :: v
     logical :: par, ruse
 
     ierr = 0
-    nd = hecMAT%NDOF
     nown = sym%sptr(s+1) - sym%sptr(s)
     nrow_nodes = sym%rptr(s+1) - sym%rptr(s)
     ncol0 = fct%cdofptr(sym%sptr(s+1)) - fct%cdofptr(sym%sptr(s))
     ndel = 0
+    nch = 0
     c = fct%chead(s)
     do while (c /= 0)
       ndel = ndel + fct%sn(c)%ncol - fct%sn(c)%npiv
+      nch = nch + 1
       c = fct%cnext(c)
     enddo
     !$omp critical (mf_stats)
@@ -4968,178 +5224,48 @@ contains
     fct%front_peak = max(fct%front_peak, fct%live_front)
     !$omp end critical (mf_stats)
     if (fct%lu) call mf_grow_r(wrk%fvalu, wrk%g%coloff(wrk%g%nt+1))
+
+    ! assemble the front by tile columns, each from the matrix and all children
+    if (allocated(wrk%ch)) then
+      if (size(wrk%ch) < nch) deallocate(wrk%ch)
+    endif
+    if (.not. allocated(wrk%ch)) allocate(wrk%ch(max(nch, 1)))
+    m = ncol0
+    i = 0
+    c = fct%chead(s)
+    do while (c /= 0)
+      i = i + 1
+      call mf_child_runs(sym, fct, wrk%g, wrk%rowoff, held, s, c, m, wrk%ch(i))
+      m = m + fct%sn(c)%ncol - fct%sn(c)%npiv
+      c = fct%cnext(c)
+    enddo
     !$omp taskgroup
     do j = 1, wrk%g%nt
       !$omp task default(shared) firstprivate(j) if(par)
-      wrk%fval(wrk%g%coloff(j)+1:wrk%g%coloff(j+1)) = 0.0d0
-      if (fct%lu) wrk%fvalu(wrk%g%coloff(j)+1:wrk%g%coloff(j+1)) = 0.0d0
+      call mf_assemble_column(hecMAT, sym, fct, wrk, held, s, nch, j)
       !$omp end task
     enddo
     !$omp end taskgroup
 
-    ! scatter the permuted matrix. LDLt: the lower part, every neighbor above the diagonal in
-    ! the original numbering supplying the transposed block. LU: both parts, the block of a
-    ! neighbor and its mirror going to the upper and the lower grid
-    !$omp taskgroup
-    do i0 = 1, nown, 8
-      !$omp task default(shared) firstprivate(i0) private(i, k, j0, coff, base, base2, o, a, b, kk, ki, roff) if(par)
-      do i = i0, min(i0+7, nown)
-        k = sym%sptr(s) + i - 1
-        j0 = sym%perm(k)
-        coff = wrk%rowoff(i)
-        base = int(j0-1, 8)*nd*nd
-        do b = 1, nd
-          do a = b, nd
-            o = mf_idx(wrk%g, coff+a, coff+b)
-            wrk%fval(o) = wrk%fval(o) + hecMAT%D(base + (a-1)*nd + b)
-          enddo
-          if (fct%lu) then
-            do a = 1, b-1
-              o = mf_idx(wrk%g, coff+b, coff+a)
-              wrk%fvalu(o) = wrk%fvalu(o) + hecMAT%D(base + (a-1)*nd + b)
-            enddo
-          endif
-        enddo
-        do kk = hecMAT%indexL(j0-1)+1, hecMAT%indexL(j0)
-          ki = sym%invp(hecMAT%itemL(kk))
-          if (ki <= k) cycle
-          roff = wrk%rowoff(wrk%pos(ki))
-          base = int(kk-1, 8)*nd*nd
-          if (.not. fct%lu) then
-            do b = 1, nd
-              do a = 1, nd
-                o = mf_idx(wrk%g, roff+a, coff+b)
-                wrk%fval(o) = wrk%fval(o) + hecMAT%AL(base + (b-1)*nd + a)
-              enddo
-            enddo
-          else
-            base2 = int(fct%mirror(kk)-1, 8)*nd*nd
-            do a = 1, nd
-              do b = 1, nd
-                o = mf_idx(wrk%g, roff+b, coff+a)
-                wrk%fvalu(o) = wrk%fvalu(o) + hecMAT%AL(base + (a-1)*nd + b)
-                wrk%fval(o) = wrk%fval(o) + hecMAT%AU(base2 + (b-1)*nd + a)
-              enddo
-            enddo
-          endif
-        enddo
-        do kk = hecMAT%indexU(j0-1)+1, hecMAT%indexU(j0)
-          ki = sym%invp(hecMAT%itemU(kk))
-          if (ki <= k) cycle
-          roff = wrk%rowoff(wrk%pos(ki))
-          base = int(kk-1, 8)*nd*nd
-          if (.not. fct%lu) then
-            do b = 1, nd
-              do a = 1, nd
-                o = mf_idx(wrk%g, roff+a, coff+b)
-                wrk%fval(o) = wrk%fval(o) + hecMAT%AU(base + (b-1)*nd + a)
-              enddo
-            enddo
-          else
-            base2 = int(fct%mirroru(kk)-1, 8)*nd*nd
-            do a = 1, nd
-              do b = 1, nd
-                o = mf_idx(wrk%g, roff+b, coff+a)
-                wrk%fvalu(o) = wrk%fvalu(o) + hecMAT%AU(base + (a-1)*nd + b)
-                wrk%fval(o) = wrk%fval(o) + hecMAT%AL(base2 + (b-1)*nd + a)
-              enddo
-            enddo
-          endif
-        enddo
-      enddo
-      !$omp end task
-    enddo
-    !$omp end taskgroup
-
-    ! extend-add of the children; the rows of a child's contribution block are its delayed
-    ! DOFs followed by its contribution rows, and the block is freed once consumed
-    m = ncol0
+    ! the contribution blocks are consumed
     c = fct%chead(s)
     do while (c /= 0)
-      cnown = sym%sptr(c+1) - sym%sptr(c)
-      cndel = fct%sn(c)%ncol - fct%sn(c)%npiv
-      cnt = fct%sn(c)%nt
-      cntc = fct%sn(c)%ntc
-      if (size(wrk%ccoloff) < cnt + 2) then
-        deallocate(wrk%ccoloff, wrk%ctb)
-        allocate(wrk%ccoloff(cnt+2), wrk%ctb(0:cnt+1))
+      if (c /= held%c) then
+        !$omp critical (mf_stats)
+        fct%live_cb = fct%live_cb - fct%sn(c)%cbsize
+        !$omp end critical (mf_stats)
+        deallocate(fct%sn(c)%cval)
       endif
-      cnb = 0
-      wrk%ctb(0) = 0
-      if (cndel > 0) then
-        cnb = 1
-        wrk%ctb(1) = cndel
-      endif
-      do j = cntc + 1, cnt
-        cnb = cnb + 1
-        wrk%ctb(cnb) = cndel + fct%sn(c)%tbnd(j+1) - fct%sn(c)%ncol
-      enddo
-      cnrow = wrk%ctb(cnb)
-      wrk%ccoloff(1) = 0
-      do j = 1, cnb
-        wrk%ccoloff(j+1) = wrk%ccoloff(j) + int(cnrow - wrk%ctb(j-1), 8)*(wrk%ctb(j) - wrk%ctb(j-1))
-      enddo
-      half = wrk%ccoloff(cnb+1)
-      call mf_grow_i(wrk%cmapdof, cnrow)
-      do r = 1, cndel
-        wrk%cmapdof(r) = m + r
-      enddo
-      m = m + cndel
-      r = cndel
-      do l = sym%rptr(c) + cnown, sym%rptr(c+1) - 1
-        k = sym%cmap(sym%cmap_ptr(c) + (l - sym%rptr(c) - cnown))
-        do a = 1, sym%ndof(sym%rlist(l))
-          r = r + 1
-          wrk%cmapdof(r) = wrk%rowoff(k) + a
-        enddo
-      enddo
-      ! the LU update is written out in place: ifx (2024.2) miscompiles the host association of an
-      ! internal procedure called inside a task body
-      !$omp taskgroup
-      do j = 1, cnb
-        !$omp task default(shared) firstprivate(j) private(i, base, hi, cc, r, o, o2, v, pr, pc) if(par)
-        do i = j, cnb
-          base = wrk%ccoloff(j) + int(wrk%ctb(i-1) - wrk%ctb(j-1), 8)*(wrk%ctb(j) - wrk%ctb(j-1))
-          hi = wrk%ctb(i) - wrk%ctb(i-1)
-          do cc = wrk%ctb(j-1) + 1, wrk%ctb(j)
-            do r = max(cc, wrk%ctb(i-1) + 1), wrk%ctb(i)
-              o = base + int(cc - 1 - wrk%ctb(j-1), 8)*hi + (r - 1 - wrk%ctb(i-1)) + 1
-              v = fct%sn(c)%cval(o)
-              if (.not. fct%lu) then
-                o = mf_idx(wrk%g, max(wrk%cmapdof(r), wrk%cmapdof(cc)), min(wrk%cmapdof(r), wrk%cmapdof(cc)))
-                wrk%fval(o) = wrk%fval(o) + v
-              else
-                pr = wrk%cmapdof(r)
-                pc = wrk%cmapdof(cc)
-                if (pr >= pc) then
-                  o2 = mf_idx(wrk%g, pr, pc)
-                  wrk%fval(o2) = wrk%fval(o2) + v
-                else
-                  o2 = mf_idx(wrk%g, pc, pr)
-                  wrk%fvalu(o2) = wrk%fvalu(o2) + v
-                endif
-                if (r > cc) then
-                  if (pc >= pr) then
-                    o2 = mf_idx(wrk%g, pc, pr)
-                    wrk%fval(o2) = wrk%fval(o2) + fct%sn(c)%cval(o + half)
-                  else
-                    o2 = mf_idx(wrk%g, pr, pc)
-                    wrk%fvalu(o2) = wrk%fvalu(o2) + fct%sn(c)%cval(o + half)
-                  endif
-                endif
-              endif
-            enddo
-          enddo
-        enddo
-        !$omp end task
-      enddo
-      !$omp end taskgroup
-      !$omp critical (mf_stats)
-      fct%live_cb = fct%live_cb - fct%sn(c)%cbsize
-      !$omp end critical (mf_stats)
-      deallocate(fct%sn(c)%cval)
       c = fct%cnext(c)
     enddo
+    if (held%c /= 0) then
+      !$omp critical (mf_stats)
+      fct%live_front = fct%live_front - held%words
+      !$omp end critical (mf_stats)
+      deallocate(held%fval)
+      if (allocated(held%fvalu)) deallocate(held%fvalu)
+      held%c = 0
+    endif
 
     nswap = 0
     n2x2 = 0
@@ -5235,8 +5361,21 @@ contains
       !$omp end critical (mf_stats)
     endif
 
-    ! the contribution block: the delayed DOFs as one tile followed by the contribution tiles;
-    ! in LU mode the upper grid follows the lower one
+  end subroutine mf_super_factor
+
+  !> Store the contribution block of the front in wrk in sn: the delayed DOFs as one tile followed
+  !> by the contribution tiles; in LU mode the upper grid follows the lower one.
+  subroutine mf_put_cb(fct, sn, wrk)
+    implicit none
+    type(hecmwST_mf_factor), intent(inout) :: fct
+    type(mf_snode), intent(inout) :: sn
+    type(mf_work), intent(inout) :: wrk
+    integer(kind=kint) :: cndel, cnb, cnrow, kbeg, j
+    integer(kind=8) :: half, fw
+    logical :: par
+
+    par = .false.
+    !$ par = wrk%g%nrow >= MF_PAR_ROWS .and. omp_get_num_threads() > 1
     cndel = wrk%g%ncol - sn%npiv
     cnb = 0
     wrk%ctb(0) = 0
@@ -5267,11 +5406,12 @@ contains
       fct%stack_peak_act = max(fct%stack_peak_act, fct%live_cb)
       !$omp end critical (mf_stats)
     endif
+    fw = wrk%g%coloff(wrk%g%nt+1)
+    if (fct%lu) fw = 2*fw
     !$omp critical (mf_stats)
     fct%live_front = fct%live_front - fw
     !$omp end critical (mf_stats)
-
-  end subroutine mf_super_factor
+  end subroutine mf_put_cb
 
   !> BLR panel store of one grid: build the tile offsets and ranks of the stored panel from
   !> the compression results, pack the full rank tiles from the grid and U, V of the
@@ -5512,7 +5652,7 @@ contains
               wj = g%tb(j) - g%tb(j-1)
               ojk = mf_off(g, j, k)
               oij = mf_off(g, i, j)
-              call hecmw_mf_kernel_gemm(hi, wj, pk, hi, wval, wj, fval(ojk+1), hi, fval(oij+1))
+              call mf_update_tile(i == j, hi, wj, pk, hi, wval, wj, fval(ojk+1), hi, fval(oij+1))
             enddo
           enddo
         endif
@@ -5659,7 +5799,7 @@ contains
           ob2 = boff(mf_bidx(g%nt, k, j))
           obv = ob2 + int(wj, 8)*pk
         endif
-        call mf_update_ab(hi, wj, pk, ra, wval(iw+1), bval(oa+1), bval(oav+1), &
+        call mf_update_ab(i == j, hi, wj, pk, ra, wval(iw+1), bval(oa+1), bval(oav+1), &
           rb, fval(mf_off(g, j, k)+1), bval(ob2+1), bval(obv+1), fval(oij+1))
         !$omp end task
       enddo
@@ -5698,7 +5838,7 @@ contains
         wj = g%tb(j) - g%tb(j-1)
         ojk = mf_off(g, j, k)
         oij = mf_off(g, i, j)
-        call hecmw_mf_kernel_gemm(hi, wj, pk, hi, wval(int(g%tb(i-1) - g%tb(k), 8)*pk + 1), wj, &
+        call mf_update_tile(i == j, hi, wj, pk, hi, wval(int(g%tb(i-1) - g%tb(k), 8)*pk + 1), wj, &
           fval(ojk+1), hi, fval(oij+1))
         !$omp end task
       enddo
@@ -6048,9 +6188,9 @@ contains
             oubv = oub + int(wj, 8)*pk
           endif
         endif
-        call mf_update_ab(hi, wj, pk, rla, fval(oik+1), bval(ola+1), bval(olav+1), &
+        call mf_update_ab(i == j, hi, wj, pk, rla, fval(oik+1), bval(ola+1), bval(olav+1), &
           rub, fvalu(ojk+1), bvalu(oub+1), bvalu(oubv+1), fval(oij+1))
-        call mf_update_ab(hi, wj, pk, rua, fvalu(oik+1), bvalu(oua+1), bvalu(ouav+1), &
+        call mf_update_ab(i == j, hi, wj, pk, rua, fvalu(oik+1), bvalu(oua+1), bvalu(ouav+1), &
           rlb, fval(ojk+1), bval(olb+1), bval(olbv+1), fvalu(oij+1))
         !$omp end task
       enddo
@@ -6072,8 +6212,8 @@ contains
         oik = mf_off(g, i, k)
         ojk = mf_off(g, j, k)
         oij = mf_off(g, i, j)
-        call hecmw_mf_kernel_gemm(hi, wj, pk, hi, fval(oik+1), wj, fvalu(ojk+1), hi, fval(oij+1))
-        call hecmw_mf_kernel_gemm(hi, wj, pk, hi, fvalu(oik+1), wj, fval(ojk+1), hi, fvalu(oij+1))
+        call mf_update_tile(i == j, hi, wj, pk, hi, fval(oik+1), wj, fvalu(ojk+1), hi, fval(oij+1))
+        call mf_update_tile(i == j, hi, wj, pk, hi, fvalu(oik+1), wj, fval(ojk+1), hi, fvalu(oij+1))
         !$omp end task
       enddo
       !$omp end taskgroup
@@ -6215,22 +6355,27 @@ contains
     enddo
   end subroutine mf_stored_grid
 
-  !> x = A^-1 b with the factor; b and x are in the original DOF numbering. The forward solve
-  !> works on the row DOFs (z, indexed by frow), the backward solve on the column DOFs (xx).
-  !> A front reads the b entries of its own DOFs only; the forward result of the rows beyond
-  !> its pivots is kept per supernode (dval) and added by the parent, mirroring the extend-add.
+  !> x = A^-1 b with the factor; b and x are in the original DOF numbering, and replicated on
+  !> the ranks of fct%map. The forward solve works on the row DOFs (z, indexed by frow), the
+  !> backward solve on the column DOFs (xx). A front reads the b entries of its own DOFs only;
+  !> the forward result of the rows beyond its pivots is kept per supernode (dval) and added by
+  !> the parent, mirroring the extend-add. Every rank solves its subtrees with tasks, and the
+  !> upper fronts in between with the other ranks of their sets (mf_solve_upper). The solved
+  !> pivot values of the owned supernodes are summed over the ranks at the end, which is exact
+  !> and order independent because every DOF is eliminated on exactly one rank.
   subroutine hecmw_mf_numeric_solve(sym, fct, b, x)
     implicit none
     type(hecmwST_mf_symbolic), intent(in) :: sym
     type(hecmwST_mf_factor), intent(inout) :: fct
     real(kind=kreal), intent(in) :: b(:)
     real(kind=kreal), intent(out) :: x(:)
+    type(mf_pool) :: gpool
     real(kind=kreal), allocatable :: z(:), xx(:)
-    integer(kind=kint), allocatable :: map(:), left(:)
-    integer(kind=kint) :: ns, s, i
+    integer(kind=kint), allocatable :: dmap(:), left(:)
+    integer(kind=kint) :: ns, s, i, p
 
     ns = fct%nsuper
-    allocate(z(fct%ndof_tot), xx(fct%ndof_tot), map(fct%ndof_tot), left(ns))
+    allocate(z(fct%ndof_tot), xx(fct%ndof_tot), dmap(fct%ndof_tot), left(ns))
     !$omp parallel do
     do i = 1, fct%ndof_tot
       z(i) = b(fct%pdof(i))
@@ -6243,52 +6388,71 @@ contains
     !$omp parallel default(shared)
     !$omp single
     do s = 1, ns
-      if (fct%cptr(s+1) == fct%cptr(s)) then
+      if (fct%cptr(s+1) == fct%cptr(s) .and. fct%map%owner(s) == fct%map%myrank .and. .not. fct%map%upper(s)) then
         !$omp task default(shared) firstprivate(s)
-        call mf_fwd_task(sym, fct, left, s, z, map)
+        call mf_fwd_task(sym, fct, left, s, z, dmap)
         !$omp end task
       endif
     enddo
     !$omp end single
     !$omp end parallel
 
-    !$omp parallel default(shared)
+    if (fct%map%nupper > 0) call mf_solve_upper(sym, fct%map, fct, z, xx, dmap, gpool)
+
+    ! a task per root of my subtrees: a root of the tree or a child of an upper front
+    !$omp parallel default(shared) private(p)
     !$omp single
     do s = 1, ns
-      if (sym%sparent(s) == 0) then
-        !$omp task default(shared) firstprivate(s)
-        call mf_bwd_task(sym, fct, s, z, xx)
-        !$omp end task
+      if (fct%map%owner(s) /= fct%map%myrank .or. fct%map%upper(s)) cycle
+      p = sym%sparent(s)
+      if (p /= 0) then
+        if (.not. fct%map%upper(p)) cycle
       endif
+      !$omp task default(shared) firstprivate(s)
+      call mf_bwd_task(sym, fct, s, z, xx)
+      !$omp end task
     enddo
     !$omp end single
     !$omp end parallel
+    call mf_pool_wait(gpool)
 
-    !$omp parallel do
-    do i = 1, fct%ndof_tot
-      x(fct%pdof(i)) = xx(i)
-    enddo
-    !$omp end parallel do
-    deallocate(z, xx, map, left)
+    if (fct%map%nprocs == 1) then
+      !$omp parallel do
+      do i = 1, fct%ndof_tot
+        x(fct%pdof(i)) = xx(i)
+      enddo
+      !$omp end parallel do
+    else
+      x(1:fct%ndof_tot) = 0.0d0
+      do s = 1, ns
+        if (fct%map%owner(s) /= fct%map%myrank) cycle
+        do i = 1, fct%sn(s)%npiv
+          x(fct%pdof(fct%sn(s)%fsdof(i))) = xx(fct%sn(s)%fsdof(i))
+        enddo
+      enddo
+      call hecmw_allreduce_R_comm(x, fct%ndof_tot, hecmw_sum, fct%map%comm)
+    endif
+    deallocate(z, xx, dmap, left)
   end subroutine hecmw_mf_numeric_solve
 
   !> Forward-solve task starting at leaf s, climbing to released parents the way the
-  !> factorization tasks do.
-  subroutine mf_fwd_task(sym, fct, left, s, z, map)
+  !> factorization tasks do, up to the root or an upper front.
+  subroutine mf_fwd_task(sym, fct, left, s, z, dmap)
     implicit none
     type(hecmwST_mf_symbolic), intent(in) :: sym
     type(hecmwST_mf_factor), intent(inout) :: fct
     integer(kind=kint), intent(inout) :: left(:)
     integer(kind=kint), intent(in) :: s
     real(kind=kreal), intent(inout) :: z(:)
-    integer(kind=kint), intent(inout) :: map(:)
+    integer(kind=kint), intent(inout) :: dmap(:)
     integer(kind=kint) :: p, n, ss
 
     ss = s
     do
-      call mf_super_fwd(sym, fct, fct%sn(ss), ss, z, map)
+      call mf_super_fwd(sym, fct, fct%sn(ss), ss, z, dmap)
       p = sym%sparent(ss)
       if (p == 0) return
+      if (fct%map%upper(p)) return
       ! critical, not atomic: its flush semantics make the child's writes visible to the
       ! thread that continues with the parent
       !$omp critical (mf_tree)
@@ -6328,49 +6492,34 @@ contains
     !$omp taskwait
   end subroutine mf_bwd_task
 
-  !> x = A^-1 b on the supernodes distributed by map; b and x are the replicated global
-  !> vectors in the original DOF numbering. The solves of the upper fronts follow the tile
-  !> distribution of the factorization: every tile owner applies its stored tiles to the
-  !> running segments passed along the owners, the master collects the finished segments,
-  !> and the forward contributions travel as row slices to the ranks holding the parent
-  !> rows. In the backward substitution the running right hand side of a tile column travels
-  !> along the tile owners in ascending order (a token chain), so the reduction keeps the
-  !> sequential fold order and the solution stays bitwise identical to the sequential solve.
-  !> The solved pivot values of the owned supernodes are summed over the ranks at the end,
-  !> which is exact and order independent because every DOF is eliminated on exactly one rank.
-  subroutine hecmw_mf_numeric_solve_mpi(sym, map, fct, b, x)
+  !> Forward and backward solve of the upper fronts of map (fct%map), between the solves of the
+  !> subtrees: z, xx and dmap as in hecmw_mf_numeric_solve. The solves follow the tile distribution of
+  !> the factorization: every tile owner applies its stored tiles to the running segments passed
+  !> along the owners, the master collects the finished segments, and the forward contributions
+  !> travel as row slices to the ranks holding the parent rows. In the backward substitution
+  !> the running right hand side of a tile column travels along the tile owners in ascending
+  !> order (a token chain), so the reduction keeps the sequential fold order and the solution
+  !> stays bitwise identical to the sequential solve. The solution values sent to the subtrees
+  !> below stay pending in gpool, for the caller to wait for after its own subtrees.
+  subroutine mf_solve_upper(sym, map, fct, z, xx, dmap, gpool)
     implicit none
     type(hecmwST_mf_symbolic), intent(in) :: sym
     type(hecmwST_mf_map), intent(in) :: map
     type(hecmwST_mf_factor), intent(inout) :: fct
-    real(kind=kreal), intent(in) :: b(:)
-    real(kind=kreal), intent(out) :: x(:)
-    type(mf_pool) :: pool, gpool
-    real(kind=kreal), allocatable :: z(:), xx(:)
+    real(kind=kreal), intent(inout) :: z(:), xx(:)
+    integer(kind=kint), intent(inout) :: dmap(:)
+    type(mf_pool), intent(inout) :: gpool
+    type(mf_pool) :: pool
     real(kind=kreal), allocatable :: v(:), vb(:), tok(:), tbuf(:), vsg(:), xv(:)
-    integer(kind=kint), allocatable :: dmap(:), left(:)
     integer(kind=kint), allocatable :: ctb(:), towner(:), crow2t(:), tprow(:), wrank(:), rdof(:), rowoff(:)
     integer(kind=kint), allocatable :: cctb2(:), cown2(:), pmapr(:), pdofm(:), crown(:), mdel(:)
     integer(kind=kint), allocatable :: cur5(:), stw(:), sta(:), stb(:)
     logical, allocatable :: held(:)
-    integer(kind=kint) :: ns, s, i, iu, j, c, p, stat(HECMW_STATUS_SIZE), req
+    integer(kind=kint) :: s, iu, j, c, p, stat(HECMW_STATUS_SIZE), req
     integer(kind=kint) :: ncol, npv, ntc0, nt0, nrow0, ncb0, ncbt, nwk, wme, myrows, master, ndel0
     integer(kind=kint) :: cnrow0, cndel0, cncbt
     integer(kind=kint) :: pr2, pc2, kend, sg, myfst
     logical :: ismaster, hasband
-
-    ns = fct%nsuper
-    allocate(z(fct%ndof_tot), xx(fct%ndof_tot), dmap(fct%ndof_tot), left(ns))
-    !$omp parallel do
-    do i = 1, fct%ndof_tot
-      z(i) = b(fct%pdof(i))
-    enddo
-    !$omp end parallel do
-
-    do s = 1, ns
-      left(s) = fct%cptr(s+1) - fct%cptr(s)
-    enddo
-    call fwd_leaves()
 
     do iu = 1, map%nupper
       s = map%uplist(iu)
@@ -6381,64 +6530,12 @@ contains
       s = map%uplist(iu)
       if (map%myrank >= map%rbeg(s) .and. map%myrank < map%rbeg(s) + map%rcnt(s)) call bwd_dist(s)
     enddo
-    do s = 1, ns
+    do s = 1, fct%nsuper
       if (map%owner(s) /= map%myrank .or. map%upper(s) .or. sym%sparent(s) == 0) cycle
       if (map%upper(sym%sparent(s)) .and. map%owner(sym%sparent(s)) /= map%myrank) call recv_xx(s)
     enddo
-    call bwd_roots()
-    call mf_pool_wait(gpool)
-
-    z(1:fct%ndof_tot) = 0.0d0
-    do s = 1, ns
-      if (map%owner(s) /= map%myrank) cycle
-      do i = 1, fct%sn(s)%npiv
-        z(fct%pdof(fct%sn(s)%fsdof(i))) = xx(fct%sn(s)%fsdof(i))
-      enddo
-    enddo
-    x(1:fct%ndof_tot) = z(1:fct%ndof_tot)
-    call hecmw_allreduce_R_comm(x, fct%ndof_tot, hecmw_sum, map%comm)
-    deallocate(z, xx, dmap, left)
 
   contains
-
-    !> forward solve of the lower supernodes of this rank: a task per leaf, which climbs to the
-    !> parents it releases
-    subroutine fwd_leaves()
-      integer(kind=kint) :: s
-
-      !$omp parallel default(shared)
-      !$omp single
-      do s = 1, ns
-        if (fct%cptr(s+1) == fct%cptr(s) .and. map%owner(s) == map%myrank .and. .not. map%upper(s)) then
-          !$omp task default(shared) firstprivate(s)
-          call mf_fwd_task_mpi(sym, map, fct, left, s, z, dmap)
-          !$omp end task
-        endif
-      enddo
-      !$omp end single
-      !$omp end parallel
-    end subroutine fwd_leaves
-
-    !> backward solve of the lower supernodes of this rank: a task per owned subtree under an
-    !> upper front (or a root), every descendant local by construction
-    subroutine bwd_roots()
-      integer(kind=kint) :: s, p
-
-      !$omp parallel default(shared)
-      !$omp single
-      do s = 1, ns
-        if (map%owner(s) /= map%myrank .or. map%upper(s)) cycle
-        p = sym%sparent(s)
-        if (p /= 0) then
-          if (.not. map%upper(p)) cycle
-        endif
-        !$omp task default(shared) firstprivate(s)
-        call mf_bwd_task(sym, fct, s, z, xx)
-        !$omp end task
-      enddo
-      !$omp end single
-      !$omp end parallel
-    end subroutine bwd_roots
 
     !> row geometry of the upper front s from its stored metadata and the mapping
     subroutine geo_1d(s0)
@@ -7388,37 +7485,7 @@ contains
       deallocate(rv, list)
     end subroutine recv_xx
 
-  end subroutine hecmw_mf_numeric_solve_mpi
-
-  !> mf_fwd_task limited to the subtrees of the executing rank, the climb stopping below an
-  !> upper front the way the factorization tasks do.
-  subroutine mf_fwd_task_mpi(sym, map, fct, left, s, z, dmap)
-    implicit none
-    type(hecmwST_mf_symbolic), intent(in) :: sym
-    type(hecmwST_mf_map), intent(in) :: map
-    type(hecmwST_mf_factor), intent(inout) :: fct
-    integer(kind=kint), intent(inout) :: left(:)
-    integer(kind=kint), intent(in) :: s
-    real(kind=kreal), intent(inout) :: z(:)
-    integer(kind=kint), intent(inout) :: dmap(:)
-    integer(kind=kint) :: p, n, ss
-
-    ss = s
-    do
-      call mf_super_fwd(sym, fct, fct%sn(ss), ss, z, dmap)
-      p = sym%sparent(ss)
-      if (p == 0) return
-      if (map%upper(p)) return
-      ! critical, not atomic: its flush semantics make the child's writes visible to the
-      ! thread that continues with the parent
-      !$omp critical (mf_tree)
-      left(p) = left(p) - 1
-      n = left(p)
-      !$omp end critical (mf_tree)
-      if (n /= 0) return
-      ss = p
-    enddo
-  end subroutine mf_fwd_task_mpi
+  end subroutine mf_solve_upper
 
   !> Forward solve of the front of supernode s: gather the b entries of the own DOFs from z,
   !> add the forward contributions of the children (freed here), apply the panel, write the

@@ -1,8 +1,7 @@
 !! Multifrontal direct solver (METHOD=DIRECTmf), unsymmetric matrix of the fluid element 3414:
 !! 5 time steps of the flow in a cube whose top face moves in the x direction. The matrix is to
 !! be factorized by LU. With LDLt, the solution is wrong and grows with the time steps, but the
-!! analysis ends normally. CONTACT_ELIM=1 makes a run on a single process follow the same
-!! judgement of the symmetry as a parallel run. The reference is the result of BiCGSTAB.
+!! analysis ends normally. The reference is the result of BiCGSTAB.
 !! The pressure is fixed at one node because the boundary conditions leave its constant free.
 !VERSION
  3
@@ -29,7 +28,7 @@
  10.0, 50.0
  BOUNDARY, 1
  BOUNDARY, 2
-!SOLVER, METHOD=DIRECTmf, CONTACT_ELIM=1, ITERLOG=NO, TIMELOG=YES
+!SOLVER, METHOD=DIRECTmf, ITERLOG=NO, TIMELOG=YES
  1, 1
  1.0e-8, 1.0, 0.0
 !WRITE, RESULT, FREQUENCY=5
