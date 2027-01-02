@@ -1,0 +1,28 @@
+## !EQUATIONs that couple a shell with solids through the thickness. The translations of the
+## nodes 1 to 4 on the middle surface are the means of those at the top (21 to 24) and the
+## bottom (41 to 44), and the rotations are the differences divided by the thickness, which is 1.
+## The nodes 1 to 4, which are 1000 apart, are also connected by rigid links without the rotation
+## about the normal. The elements are only beams, which support the top and the bottom.
+## All the equations are independent, though some of them are mostly cancelled out when the
+## others are substituted. They are to be neither left out nor regarded as ambiguous, with which
+## the elimination stops.
+## The reference agrees within 1e-15 with the displacements and the rotations computed outside
+## FrontISTR from the stiffness matrices of the beams and the equations in rational numbers.
+!VERSION
+ 5
+!SOLUTION, TYPE=STATIC
+!BOUNDARY
+ BASE, 1, 6, 0.0
+ 4, 6, 6, 0.0
+!CLOAD
+ 21, 1, 0.01
+ 24, 2, 0.02
+ 41, 3, -0.01
+!SOLVER, METHOD=CG, PRECOND=1, ITERLOG=NO, TIMELOG=NO, MPCMETHOD=3
+ 10000, 1
+ 1.0e-12, 1.0, 0.0
+!WRITE, RESULT
+!OUTPUT_RES
+ DISP, ON
+ REACTION, ON
+!END

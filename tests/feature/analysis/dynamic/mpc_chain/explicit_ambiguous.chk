@@ -1,0 +1,2 @@
+^ *ERROR: node [0-9]+ dof 3, the first term of an !EQUATION, is also in another term, of which the elimination is not supported yet
+^ *Give the coefficients in 6 digits or more, or substitute the others into the equation if it is needed .*, or partition the mesh again

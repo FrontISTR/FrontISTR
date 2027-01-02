@@ -88,7 +88,7 @@ contains
     type(hecmwST_local_mesh),target :: hecMESH
     type(fstr_solid)                :: fstrSOLID
 
-    integer :: ndof, ntotal, ierror
+    integer :: ndof, ntotal, ierror, i
 
     ndof=hecMESH%n_dof
     ntotal=ndof*hecMESH%n_node
@@ -302,7 +302,9 @@ contains
     fstrSOLID%n_fix_mpc = hecMESH%mpc%n_mpc
     if( fstrSOLID%n_fix_mpc>0 ) then
       allocate( fstrSOLID%mpc_const( fstrSOLID%n_fix_mpc ) )
-      fstrSOLID%mpc_const(:) = hecMESH%mpc%mpc_const(:)
+      do i = 1, fstrSOLID%n_fix_mpc
+        fstrSOLID%mpc_const(i) = hecMESH%mpc%mpc_const(i) / hecMESH%mpc%mpc_val(hecMESH%mpc%mpc_index(i-1)+1)
+      enddo
     endif
 
     ! initialize for linear static problems

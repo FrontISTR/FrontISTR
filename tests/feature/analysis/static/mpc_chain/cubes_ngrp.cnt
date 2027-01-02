@@ -1,0 +1,21 @@
+## Chained !EQUATIONs of node groups. The left face of cube 3 is tied to that of cube 2,
+## which is tied to the right face of cube 1. E = 1000, nu = 0, F = 10 in x at the right
+## faces of cubes 2 and 3.
+## The force in cube 1 is 20 and those in cubes 2 and 3 are 10, so that u = 0.02 at the
+## right face of cube 1 and 0.03 at those of cubes 2 and 3.
+!VERSION
+ 5
+!SOLUTION, TYPE=STATIC
+!BOUNDARY
+ L1, 1, 3, 0.0
+!CLOAD
+ R2, 1, 2.5
+ R3, 1, 2.5
+!SOLVER, METHOD=CG, PRECOND=1, ITERLOG=NO, TIMELOG=NO, MPCMETHOD=3
+ 10000, 1
+ 1.0e-12, 1.0, 0.0
+!WRITE, RESULT
+!OUTPUT_RES
+ DISP, ON
+ REACTION, ON
+!END

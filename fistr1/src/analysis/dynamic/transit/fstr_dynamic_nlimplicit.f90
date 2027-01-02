@@ -414,6 +414,8 @@ contains
         call fstr_solve_dynamic_nlimplicit_couple_pre(hecMESH, hecMAT, fstrSOLID, &
           & fstrPARAM, fstrDYNAMIC, fstrCPL, restart_step_num, istep)
 
+        ! the force of the first term of an !EQUATION may be on an external node
+        call hecmw_update_R( hecMESH, hecMAT%B, hecMESH%n_node, hecMESH%n_dof )
         call fstr_Update_NDForce_MPC( hecMESH, hecMAT%B )
 
         call hecmw_mat_clear_external( hecMAT )
@@ -424,6 +426,8 @@ contains
           call fstr_Update_NDForce_contact(cstep,ctAlgo,hecMESH,hecMAT,fstrSOLID)
           call fstr_AddContactStiffness(cstep,ctAlgo,iter,hecMESH,hecMAT,fstrSOLID)
         endif
+
+        call set_mpc_const_of_correction( hecMESH, fstrSOLID, ndof )
 
         !C-- geometrical boundary condition
         call hecmw_ebc_init(hecMAT, hecEBC)
@@ -595,6 +599,30 @@ contains
     deallocate(resid_work)
     fstrSOLID%CutBack_stat = 0
   end subroutine fstr_Newton_dynamic_contactSLag
+
+  !> The linear equations are solved for the correction of the displacement, so the constant of an !EQUATION there is
+  !> what the current displacement lacks to satisfy it.
+  subroutine set_mpc_const_of_correction( hecMESH, fstrSOLID, ndof )
+    implicit none
+    type(hecmwST_local_mesh), intent(inout) :: hecMESH
+    type(fstr_solid), intent(in)            :: fstrSOLID
+    integer(kind=kint), intent(in)          :: ndof
+    integer(kind=kint) :: i, j, k, js, je
+    real(kind=kreal)   :: const
+
+    do i = 1, fstrSOLID%n_fix_mpc
+      if( fstrSOLID%mpc_const(i) == 0.d0 ) cycle
+      js = hecMESH%mpc%mpc_index(i-1) + 1
+      je = hecMESH%mpc%mpc_index(i)
+      if( any( hecMESH%mpc%mpc_dof(js:je) > ndof ) ) cycle
+      const = fstrSOLID%mpc_const(i) * hecMESH%mpc%mpc_val(js)
+      do j = js, je
+        k = ndof*(hecMESH%mpc%mpc_item(j) - 1) + hecMESH%mpc%mpc_dof(j)
+        const = const - hecMESH%mpc%mpc_val(j) * (fstrSOLID%unode(k) + fstrSOLID%dunode(k))
+      enddo
+      hecMESH%mpc%mpc_const(i) = const
+    enddo
+  end subroutine set_mpc_const_of_correction
 
   subroutine fstr_solve_dynamic_nlimplicit_couple_init(fstrPARAM, fstrCPL)
     implicit none

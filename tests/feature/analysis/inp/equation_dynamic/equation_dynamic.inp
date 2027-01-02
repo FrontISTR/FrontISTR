@@ -5,8 +5,8 @@
 **
 ** The cubes and the lever of equation_static, with the density 1 and the load constant from the time 0.
 ** The mass of the cube 2 moves with 0.1 of u3 of the cube 1. The reference is also that of METHOD=CG.
-** np.txt keeps it on one process: the implicit integration needs the inertia forces of the nodes of an equation, which
-** a domain does not have for the nodes of another domain.
+** The displacements of the reference agree within 2e-14 with the HHT method (alpha = -0.05) computed outside FrontISTR
+** from the stiffness matrices and the lumped masses of the two elements.
 **
 *HEADING
 two cubes and a lever

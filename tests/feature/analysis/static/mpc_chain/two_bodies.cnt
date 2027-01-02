@@ -1,0 +1,22 @@
+## Two rigid bodies, whose reference nodes are 1 and 2, share the nodes 3 to 10 on a circle.
+## The diameter of the circle is 1/50 of the arms from the reference nodes, so that the
+## equations of the shared nodes are alike. The equations that follow from the others are left
+## out, and the result is the same as that with the nodes 1 and 2 connected by a rigid link.
+## The reference agrees within 2e-12 with the displacements and the rotations computed outside
+## FrontISTR from the stiffness matrices of the beams and the equations.
+!VERSION
+ 5
+!SOLUTION, TYPE=STATIC
+!BOUNDARY
+ BASE, 1, 6, 0.0
+!CLOAD
+ 2, 2, 10.0
+ 2, 3, -5.0
+!SOLVER, METHOD=CG, PRECOND=1, ITERLOG=NO, TIMELOG=NO, MPCMETHOD=3
+ 10000, 1
+ 1.0e-12, 1.0, 0.0
+!WRITE, RESULT
+!OUTPUT_RES
+ DISP, ON
+ REACTION, ON
+!END

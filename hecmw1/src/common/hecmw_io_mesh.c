@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <errno.h>
+#include <math.h>
 #include "hecmw_util.h"
 #include "hecmw_heclex.h"
 #include "hecmw_io_hec.h"
@@ -3811,9 +3812,766 @@ static int post_equation_ngrp_to_node(void) {
   return 0;
 }
 
-static int post_equation_add_elem(void) {
-  int i, j, k, mpc_id, elem_id, dof1, dof2, type;
+/*----------------------------------------------------------------------------*/
+
+/* terms smaller than this ratio after a cancellation are regarded as 0 */
+#define MPC_CANCEL_TOL 1.0e-12
+/* an equation is independent of the others if more than this ratio of it
+   remains after the substitution */
+#define MPC_INDEP_TOL 3.0e-3
+/* an equation is a combination of the others, with the coefficients rounded in
+   the input, if this ratio or less remains. It cannot be told which it is if
+   the ratio is between them */
+#define MPC_ROUND_TOL 5.0e-5
+/* difference of the constant allowed in a combination of the others */
+#define MPC_CNST_TOL 1.0e-3
+/* the first term is replaced if less than this ratio of it remains */
+#define MPC_PIVOT_TOL 0.3
+/* weight of the DOFs not given as a first term, when another one is chosen */
+#define MPC_MASTER_WEIGHT 0.1
+/* DOFs up to this are translations, and the others are rotations */
+#define MPC_N_TRANS 3
+/* a coefficient smaller than this ratio is a rounding error, such as the arm in
+   the direction in which two nodes have the same coordinate */
+#define MPC_NOISE_TOL 1.0e-9
+
+struct mpc_term {
+  int node;
+  int dof;
+  int id; /* serial number of the DOF in the mesh */
+  double a;
+  double a_max; /* magnitude of a if the values added up did not cancel out */
+};
+
+/* equation in processing */
+struct mpc_work {
+  int n_dof; /* number of DOFs per node */
+  int *pos;  /* position in term[] of each DOF, or -1 */
+  double *scale; /* magnitude of the coefficients of each DOF */
+  char *is_first; /* 1 if the DOF is given as the first term of an equation */
+  int n_term;
+  int max_term;
+  struct mpc_term *term; /* term with a == 0 is not included in the equation */
+  double cnst;
+  double cnst_max; /* maximum magnitude of the values added up to cnst */
+};
+
+/* number of DOFs per node of the mesh, determined as in hecmw_reorder.c */
+static int get_mesh_n_dof(void) {
+  int id, n, n_dof;
+  struct hecmw_io_element *p;
+
+  n_dof = 2;
+  HECMW_map_int_iter_init(_elem);
+  while (HECMW_map_int_iter_next(_elem, &id, (void **)&p)) {
+    if (HECMW_is_etype_rod(p->type) || HECMW_is_etype_surface(p->type) ||
+        HECMW_is_etype_link(p->type)) {
+      n = 2;
+    } else if (p->type == HECMW_ETYPE_TET1_4 || p->type == HECMW_ETYPE_HEX1_4) {
+      n = 4;
+    } else if ((HECMW_is_etype_beam(p->type) || HECMW_is_etype_shell(p->type)) &&
+               !HECMW_is_etype_33struct(p->type)) {
+      n = 6;
+    } else {
+      n = 3;
+    }
+    if (n > n_dof) n_dof = n;
+  }
+  return n_dof;
+}
+
+static int get_mpcitem_id(const struct hecmw_io_mpcitem *item, int n_dof) {
+  return (get_gid2lid_node(item->node) - 1) * n_dof + item->dof - 1;
+}
+
+static int mpc_work_init(struct mpc_work *w, int n_dof) {
+  size_t i, n;
+
+  n           = HECMW_map_int_nval(_node) * n_dof;
+  w->n_dof    = n_dof;
+  w->n_term   = 0;
+  w->max_term = 16;
+  w->pos      = HECMW_malloc(sizeof(*w->pos) * n);
+  w->scale    = HECMW_calloc(n, sizeof(*w->scale));
+  w->is_first = HECMW_calloc(n, sizeof(*w->is_first));
+  w->term     = HECMW_malloc(sizeof(*w->term) * w->max_term);
+  if (w->pos == NULL || w->scale == NULL || w->is_first == NULL ||
+      w->term == NULL) {
+    set_err(errno, "");
+    return -1;
+  }
+  for (i = 0; i < n; i++) {
+    w->pos[i] = -1;
+  }
+  return 0;
+}
+
+static void mpc_work_finalize(struct mpc_work *w) {
+  HECMW_free(w->pos);
+  HECMW_free(w->scale);
+  HECMW_free(w->is_first);
+  HECMW_free(w->term);
+}
+
+/* returns 1 if the DOF is already in the equation, 0 if not, -1 on error */
+static int mpc_work_add_term(struct mpc_work *w,
+                             const struct hecmw_io_mpcitem *item, double r,
+                             double r_max) {
+  double a     = r * item->a;
+  double a_max = r_max * fabs(item->a);
+  int id       = get_mpcitem_id(item, w->n_dof);
+  struct mpc_term *t;
+
+  if (w->pos[id] >= 0) {
+    t    = &w->term[w->pos[id]];
+    t->a += a;
+    t->a_max = fmax(t->a_max, a_max);
+    if (fabs(t->a) <= MPC_CANCEL_TOL * t->a_max) t->a = 0.0;
+    return 1;
+  }
+  if (w->n_term == w->max_term) {
+    t = HECMW_realloc(w->term, sizeof(*w->term) * w->max_term * 2);
+    if (t == NULL) {
+      set_err(errno, "");
+      return -1;
+    }
+    w->term = t;
+    w->max_term *= 2;
+  }
+  t          = &w->term[w->n_term];
+  t->node    = item->node;
+  t->dof     = item->dof;
+  t->id      = id;
+  t->a       = a;
+  t->a_max   = a_max;
+  w->pos[id] = w->n_term;
+  w->n_term++;
+  return 0;
+}
+
+static void mpc_work_add_cnst(struct mpc_work *w, const struct hecmw_io_mpc *p,
+                              double r, double r_max) {
+  w->cnst += r * p->cnst;
+  w->cnst_max = fmax(w->cnst_max,
+                     fmax(fabs(r) * p->cnst_max, r_max * fabs(p->cnst)));
+}
+
+/* returns the number of terms added to a former term of the same DOF */
+static int mpc_work_load(struct mpc_work *w, const struct hecmw_io_mpc *p) {
+  int i, rtc, n_dup;
+
+  for (i = 0; i < w->n_term; i++) {
+    w->pos[w->term[i].id] = -1;
+  }
+  w->n_term   = 0;
+  w->cnst     = 0.0;
+  w->cnst_max = 0.0;
+  n_dup       = 0;
+  for (i = 0; i < p->neq; i++) {
+    rtc = mpc_work_add_term(w, &p->item[i], 1.0, 1.0);
+    if (rtc < 0) return -1;
+    n_dup += rtc;
+  }
+  mpc_work_add_cnst(w, p, 1.0, 1.0);
+  return n_dup;
+}
+
+/* eliminate term[k] by the equation p, whose first term is the same DOF */
+static int mpc_work_substitute(struct mpc_work *w, int k,
+                               const struct hecmw_io_mpc *p) {
+  int i;
+  double r     = -w->term[k].a / p->item[0].a;
+  double r_max = w->term[k].a_max / fabs(p->item[0].a);
+
+  if (k == 0) {
+    w->term[0].a     = 0.0;
+    w->term[0].a_max = 0.0;
+  } else {
+    w->pos[w->term[k].id] = -1;
+    w->n_term--;
+    if (k < w->n_term) {
+      w->term[k]            = w->term[w->n_term];
+      w->pos[w->term[k].id] = k;
+    }
+  }
+  for (i = 1; i < p->neq; i++) {
+    if (mpc_work_add_term(w, &p->item[i], r, r_max) < 0) return -1;
+  }
+  mpc_work_add_cnst(w, p, r, r_max);
+  return 0;
+}
+
+/* group of DOFs of the same unit: translations or rotations of a node */
+static int get_group(int id, int n_dof) {
+  return id / n_dof * 2 + (id % n_dof >= MPC_N_TRANS ? 1 : 0);
+}
+
+static int find_root(int *parent, int i) {
+  while (parent[i] != i) {
+    parent[i] = parent[parent[i]];
+    i         = parent[i];
+  }
+  return i;
+}
+
+/* coefficient by which the others in the equation are measured: that of the
+   first term, or the largest one of translations if the first is a rotation.
+   0 if the equation is only of rotations */
+static double get_mpc_unit(const struct hecmw_io_mpc *p) {
+  int i;
+  double max = 0.0;
+
+  for (i = 0; i < p->neq; i++) {
+    if (p->item[i].a == 0.0 || p->item[i].dof > MPC_N_TRANS) continue;
+    if (i == 0) return fabs(p->item[i].a);
+    max = fmax(max, fabs(p->item[i].a));
+  }
+  return max;
+}
+
+/* magnitude of the coefficients of each DOF. That of a rotation is an arm,
+   which depends on the unit of length and must not be compared with 1. The DOFs
+   of a group share the largest one, since an arm in one direction may be 0 or
+   its rounding error. So do the groups linked by an equation only of rotations,
+   which has no arm */
+static int mpc_work_set_scale(struct mpc_work *w, struct hecmw_io_mpc **mpc,
+                              int n_mpc) {
+  int i, j, n_node, n_group;
+  int *parent;
+  double *size, arm_min;
+  struct hecmw_io_node *node;
+
+  n_node  = HECMW_map_int_nval(_node);
+  n_group = get_group(n_node * w->n_dof, w->n_dof);
+  parent  = HECMW_malloc(sizeof(*parent) * n_group);
+  size    = HECMW_calloc(n_group, sizeof(*size));
+  if (parent == NULL || size == NULL) {
+    set_err(errno, "");
+    HECMW_free(parent);
+    HECMW_free(size);
+    return -1;
+  }
+  for (i = 0; i < n_group; i++) {
+    parent[i] = i;
+  }
+  for (i = 0; i < n_mpc; i++) {
+    const struct hecmw_io_mpcitem *item = mpc[i]->item;
+    if (get_mpc_unit(mpc[i]) > 0.0) continue;
+    for (j = 1; j < mpc[i]->neq; j++) {
+      int g  = get_group(get_mpcitem_id(&item[0], w->n_dof), w->n_dof);
+      int g2 = get_group(get_mpcitem_id(&item[j], w->n_dof), w->n_dof);
+      parent[find_root(parent, g2)] = find_root(parent, g);
+    }
+  }
+  for (i = 0; i < n_mpc; i++) {
+    const struct hecmw_io_mpcitem *item = mpc[i]->item;
+    double unit                         = get_mpc_unit(mpc[i]);
+    if (unit == 0.0) continue;
+    for (j = 0; j < mpc[i]->neq; j++) {
+      int g   = get_group(get_mpcitem_id(&item[j], w->n_dof), w->n_dof);
+      g       = find_root(parent, g);
+      size[g] = fmax(size[g], fabs(item[j].a) / unit);
+    }
+  }
+
+  arm_min = 0.0;
+  HECMW_map_int_iter_init(_node);
+  while (HECMW_map_int_iter_next(_node, &i, (void **)&node)) {
+    double max = fmax(fabs(node->x), fmax(fabs(node->y), fabs(node->z)));
+    arm_min    = fmax(arm_min, MPC_NOISE_TOL * max);
+  }
+  for (i = 0; i < n_node * w->n_dof; i++) {
+    double max = size[find_root(parent, get_group(i, w->n_dof))];
+    if (i % w->n_dof >= MPC_N_TRANS) max = fmax(max, arm_min);
+    w->scale[i] = (max > 0.0) ? max : 1.0;
+  }
+  HECMW_free(parent);
+  HECMW_free(size);
+  return 0;
+}
+
+/* magnitude of term[i], which does not depend on the unit of the DOF */
+static double mpc_work_get_term_size(const struct mpc_work *w, int i) {
+  return fabs(w->term[i].a) / w->scale[w->term[i].id];
+}
+
+/* how much of the equation remains without being cancelled out, by the largest
+   term or by the sum. The latter is for an average of many nodes, of which each
+   term is small */
+static double mpc_work_get_ratio(const struct mpc_work *w) {
+  int i;
+  double max = 0.0, max_all = 0.0, sum = 0.0, sum_all = 0.0;
+
+  for (i = 0; i < w->n_term; i++) {
+    double size = mpc_work_get_term_size(w, i);
+    double all  = w->term[i].a_max / w->scale[w->term[i].id];
+    max         = fmax(max, size);
+    max_all     = fmax(max_all, all);
+    sum += size;
+    sum_all += all;
+  }
+  return (max == 0.0) ? 0.0 : fmax(max / max_all, sum / sum_all);
+}
+
+/* position of the term to be the first. That given in the input is kept unless
+   it is mostly cancelled out or a rounding error, since the boundary conditions
+   depend on which DOF is eliminated. Otherwise a large one is chosen, so that
+   the coefficients do not grow, preferably among those given as the first of
+   another equation */
+static int mpc_work_get_pivot(const struct mpc_work *w) {
+  int i, k;
+  double max, max_weighted;
+
+  k            = 0;
+  max          = 0.0;
+  max_weighted = 0.0;
+  for (i = 0; i < w->n_term; i++) {
+    double size = mpc_work_get_term_size(w, i);
+    max         = fmax(max, size);
+    if (!w->is_first[w->term[i].id]) size *= MPC_MASTER_WEIGHT;
+    /* not to depend on the rounding error among those of the same size */
+    if (size > 1.1 * max_weighted) {
+      max_weighted = size;
+      k            = i;
+    }
+  }
+  if (fabs(w->term[0].a) > MPC_PIVOT_TOL * w->term[0].a_max &&
+      mpc_work_get_term_size(w, 0) > MPC_NOISE_TOL * max) {
+    return 0;
+  }
+  return k;
+}
+
+/* 1 if the equation without any term is 0 = 0 */
+static int mpc_work_is_satisfied(const struct mpc_work *w, double tol) {
+  return fabs(w->cnst) <= tol * w->cnst_max;
+}
+
+/* store the equation divided by div, with term[k] at the first */
+static int mpc_work_store(const struct mpc_work *w, int k, double div,
+                          struct hecmw_io_mpc *p) {
+  int i, n;
+  struct hecmw_io_mpcitem *item;
+
+  item = HECMW_calloc(w->n_term, sizeof(*item));
+  if (item == NULL) {
+    set_err(errno, "");
+    return -1;
+  }
+  n = 1;
+  for (i = 0; i < w->n_term; i++) {
+    struct hecmw_io_mpcitem *dst;
+    if (w->term[i].a == 0.0) continue;
+    dst       = (i == k) ? &item[0] : &item[n++];
+    dst->node = w->term[i].node;
+    dst->dof  = w->term[i].dof;
+    dst->a    = w->term[i].a / div;
+  }
+  HECMW_free(p->item);
+  p->item     = item;
+  p->neq      = n;
+  p->cnst     = w->cnst / div;
+  p->cnst_max = w->cnst_max / fabs(div);
+  return 0;
+}
+
+/* add up the terms of the same DOF in each equation */
+static int equation_sum_up(struct mpc_work *w, struct hecmw_io_mpc **mpc,
+                           int n_mpc) {
+  int i, k, n_dup, n_sum, n_none;
+  struct hecmw_io_mpcitem sum = {0}, none = {0};
+
+  n_sum  = 0;
+  n_none = 0;
+  for (i = 0; i < n_mpc; i++) {
+    struct hecmw_io_mpc *p = mpc[i];
+    if (p == NULL) continue;
+    n_dup = mpc_work_load(w, p);
+    if (n_dup < 0) return -1;
+    if (n_dup == 0) continue;
+
+    if (n_sum == 0) sum = p->item[0];
+    n_sum++;
+
+    for (k = 0; k < w->n_term; k++) {
+      if (w->term[k].a != 0.0) break;
+    }
+    if (k < w->n_term) {
+      if (mpc_work_store(w, k, 1.0, p)) return -1;
+      continue;
+    }
+    if (!mpc_work_is_satisfied(w, MPC_CANCEL_TOL)) {
+      set_err(HECMW_IO_E1033,
+              "Equation of node %d, DOF %d: all terms cancel out, but the "
+              "constant is %g",
+              p->item[0].node, p->item[0].dof, w->cnst);
+      return -1;
+    }
+    if (n_none == 0) none = p->item[0];
+    n_none++;
+    p->neq = 0;
+    mpc[i] = NULL;
+  }
+  if (n_sum > 0) {
+    set_warn(HECMW_IO_W1031, "%d equation(s), the first is of node %d, DOF %d",
+             n_sum, sum.node, sum.dof);
+  }
+  if (n_none > 0) {
+    set_warn(HECMW_IO_W1032, "%d equation(s), the first is of node %d, DOF %d",
+             n_none, none.node, none.dof);
+  }
+  return 0;
+}
+
+/* 1 if the first term of an equation is also in another equation */
+static int equation_is_chained(const struct mpc_work *w,
+                               struct hecmw_io_mpc **mpc, int n_mpc,
+                               int *first) {
+  int i, j, id;
+
+  for (i = 0; i < n_mpc; i++) {
+    if (mpc[i] == NULL) continue;
+    id = get_mpcitem_id(&mpc[i]->item[0], w->n_dof);
+    if (first[id] >= 0) return 1;
+    first[id] = i;
+  }
+  for (i = 0; i < n_mpc; i++) {
+    if (mpc[i] == NULL) continue;
+    for (j = 1; j < mpc[i]->neq; j++) {
+      if (first[get_mpcitem_id(&mpc[i]->item[j], w->n_dof)] >= 0) return 1;
+    }
+  }
+  return 0;
+}
+
+/* substitute the equations whose first term is in the equation i.
+   returns 1 if substituted, 0 if not, -1 on error */
+static int equation_substitute(struct mpc_work *w, struct hecmw_io_mpc **mpc,
+                               int i, const int *first) {
+  int j, k, rtc;
+
+  rtc = 0;
+  for (;;) {
+    /* in the order of equations, not to restore the terms already eliminated */
+    k = -1;
+    for (j = 0; j < w->n_term; j++) {
+      int eq = first[w->term[j].id];
+      if (w->term[j].a == 0.0 || eq < 0 || eq == i) continue;
+      if (k < 0 || eq < first[w->term[k].id]) k = j;
+    }
+    if (k < 0) return rtc;
+    if (mpc_work_substitute(w, k, mpc[first[w->term[k].id]])) return -1;
+    rtc = 1;
+  }
+}
+
+/* order in which the equations are used, which does not depend on that in the
+   input or on the factor by which an equation is multiplied. Those of fewer
+   terms are first, since they have less rounding error */
+static int compare_mpc(const void *a, const void *b) {
+  int i;
+  const struct hecmw_io_mpc *p = *(struct hecmw_io_mpc *const *)a;
+  const struct hecmw_io_mpc *q = *(struct hecmw_io_mpc *const *)b;
+
+  if (p->neq != q->neq) return (p->neq < q->neq) ? -1 : 1;
+  for (i = 0; i < p->neq; i++) {
+    const struct hecmw_io_mpcitem *s = &p->item[i], *t = &q->item[i];
+    if (s->node != t->node) return (s->node < t->node) ? -1 : 1;
+    if (s->dof != t->dof) return (s->dof < t->dof) ? -1 : 1;
+  }
+  for (i = 0; i <= p->neq; i++) {
+    double cp = (i < p->neq) ? p->item[i].a : p->cnst;
+    double cq = (i < q->neq) ? q->item[i].a : q->cnst;
+    if (p->item[0].a != 0.0) cp /= p->item[0].a;
+    if (q->item[0].a != 0.0) cq /= q->item[0].a;
+    if (cp != cq) return (cp < cq) ? -1 : 1;
+  }
+  return 0;
+}
+
+/* remove mpc[n_used] and after, which are combinations of the others.
+   returns 1 if removed, 0 if it cannot be told for some, -1 on error */
+static int equation_remove(struct mpc_work *w, struct hecmw_io_mpc **mpc,
+                           int n_used, int n_mpc, const int *first) {
+  int i, n_none, n_doubt;
+  double diff;
+  struct hecmw_io_mpcitem none = {0}, doubt = {0};
+
+  n_none  = 0;
+  n_doubt = 0;
+  diff    = 0.0;
+  for (i = n_used; i < n_mpc; i++) {
+    struct hecmw_io_mpc *p = mpc[i];
+    double ratio;
+    if (mpc_work_load(w, p) < 0) return -1;
+    if (equation_substitute(w, mpc, i, first) < 0) return -1;
+    ratio = mpc_work_get_ratio(w);
+    if (ratio > MPC_ROUND_TOL) {
+      if (n_doubt == 0) doubt = p->item[0];
+      n_doubt++;
+      continue;
+    }
+    if (!mpc_work_is_satisfied(w, MPC_CNST_TOL)) {
+      set_err(HECMW_IO_E1033,
+              "Equation of node %d, DOF %d contradicts the others: all terms "
+              "cancel out, but the constant is %g",
+              p->item[0].node, p->item[0].dof, w->cnst);
+      return -1;
+    }
+    diff = fmax(diff, ratio);
+    if (w->cnst != 0.0) diff = fmax(diff, fabs(w->cnst) / w->cnst_max);
+    if (n_none == 0) none = p->item[0];
+    n_none++;
+    p->neq = 0;
+  }
+  if (n_doubt > 0) {
+    set_warn(HECMW_IO_W1034,
+             "%d equation(s), the first is of node %d, DOF %d. Give "
+             "coefficients in 6 digits or more, or substitute the others into "
+             "those needed. The penalty method may not satisfy them",
+             n_doubt, doubt.node, doubt.dof);
+    return 0;
+  }
+  if (n_none > 0) {
+    set_warn(HECMW_IO_W1032,
+             "%d equation(s) regarded as combinations of the others, from "
+             "which they differ by at most %.1e, the first is of node %d, "
+             "DOF %d",
+             n_none, diff, none.node, none.dof);
+  }
+  return 1;
+}
+
+/* rewrite the equations so that the first term of each equation, which is
+   eliminated in the analysis, is not in the other equations.
+   mpc[] is sorted in the order in which the equations are used. An equation
+   whose terms mostly cancel out is used after the others, since the rounding
+   error is large for what remains.
+   returns 1 if rewritten, 0 if given up, -1 on error */
+static int equation_unchain(struct mpc_work *w, struct hecmw_io_mpc **mpc,
+                            int n_mpc, int *first) {
+  int i, k, rtc, n_used, n_prev;
+  size_t j, n;
+  double tol;
+
+  n = HECMW_map_int_nval(_node) * w->n_dof;
+  for (j = 0; j < n; j++) {
+    first[j] = -1;
+  }
+
+  qsort(mpc, n_mpc, sizeof(*mpc), compare_mpc);
+
+  if (mpc_work_set_scale(w, mpc, n_mpc)) return -1;
+  for (i = 0; i < n_mpc; i++) {
+    w->is_first[get_mpcitem_id(&mpc[i]->item[0], w->n_dof)] = 1;
+  }
+
+  n_used = 0;
+  n_prev = -1;
+  tol    = 1.0;
+  while (tol > MPC_INDEP_TOL || n_used > n_prev) {
+    n_prev = n_used;
+    tol    = fmax(0.1 * tol, MPC_INDEP_TOL);
+    for (i = n_used; i < n_mpc; i++) {
+      struct hecmw_io_mpc *p = mpc[i];
+      if (mpc_work_load(w, p) < 0) return -1;
+      rtc = equation_substitute(w, mpc, i, first);
+      if (rtc < 0) return -1;
+      if (mpc_work_get_ratio(w) <= tol) continue;
+      k = mpc_work_get_pivot(w);
+      if (rtc > 0 || k > 0) {
+        if (mpc_work_store(w, k, w->term[k].a, p)) return -1;
+      }
+      first[w->term[k].id] = n_used;
+      mpc[i]               = mpc[n_used];
+      mpc[n_used]          = p;
+      n_used++;
+    }
+  }
+  rtc = equation_remove(w, mpc, n_used, n_mpc, first);
+  if (rtc <= 0) return rtc;
+
+  for (i = n_used - 1; i >= 0; i--) {
+    if (mpc_work_load(w, mpc[i]) < 0) return -1;
+    rtc = equation_substitute(w, mpc, i, first);
+    if (rtc < 0) return -1;
+    if (rtc > 0 && mpc_work_store(w, 0, w->term[0].a, mpc[i])) return -1;
+  }
+  return 1;
+}
+
+/* rewrite copies of the equations, and keep those given in the input if the
+   rewriting is given up.
+   returns 1 if rewritten, 0 if given up, -1 on error */
+static int equation_rewrite(struct mpc_work *w, struct hecmw_io_mpc **mpc,
+                            int n_mpc, int *first) {
+  int i, n, rtc;
+  struct hecmw_io_mpc *copy, **sorted;
+
+  rtc    = -1;
+  n      = 0;
+  copy   = HECMW_malloc(sizeof(*copy) * n_mpc);
+  sorted = HECMW_malloc(sizeof(*sorted) * n_mpc);
+  if (copy == NULL || sorted == NULL) {
+    set_err(errno, "");
+    goto finish;
+  }
+  for (i = 0; i < n_mpc; i++) {
+    size_t size;
+    if (mpc[i] == NULL) continue;
+    size         = sizeof(*mpc[i]->item) * mpc[i]->neq;
+    copy[n]      = *mpc[i];
+    copy[n].item = HECMW_malloc(size);
+    if (copy[n].item == NULL) {
+      set_err(errno, "");
+      goto finish;
+    }
+    memcpy(copy[n].item, mpc[i]->item, size);
+    sorted[n] = &copy[n];
+    mpc[n]    = mpc[i];
+    n++;
+  }
+
+  rtc = equation_unchain(w, sorted, n, first);
+  if (rtc <= 0) goto finish;
+  for (i = 0; i < n; i++) {
+    struct hecmw_io_mpcitem *item = mpc[i]->item;
+    *mpc[i]                       = copy[i];
+    copy[i].item                  = item;
+  }
+
+finish:
+  for (i = 0; i < n; i++) {
+    HECMW_free(copy[i].item);
+  }
+  HECMW_free(copy);
+  HECMW_free(sorted);
+  return rtc;
+}
+
+/* returns 1 if the equations are rewritten, 0 if not, -1 on error */
+static int post_equation_unchain(void) {
+  int i, n_mpc, n_dof, rtc;
+  int *first;
+  size_t j, n;
+  struct hecmw_io_mpc *p, *prev, *next, **mpc;
+  struct mpc_work w;
+
+  if (_mpc == NULL) return 0;
+
+  n_dof = get_mesh_n_dof();
+  n     = HECMW_map_int_nval(_node) * n_dof;
+  n_mpc = 0;
+  for (p = _mpc; p; p = p->next) {
+    n_mpc++;
+  }
+
+  rtc   = -1;
+  first = HECMW_malloc(sizeof(*first) * n);
+  mpc   = HECMW_malloc(sizeof(*mpc) * n_mpc);
+  if (mpc_work_init(&w, n_dof)) goto finish;
+  if (first == NULL || mpc == NULL) {
+    set_err(errno, "");
+    goto finish;
+  }
+  for (j = 0; j < n; j++) {
+    first[j] = -1;
+  }
+
+  /* an equation with a DOF which the nodes do not have is ignored in the
+     analysis, so that it must not be used to rewrite the others */
+  for (p = _mpc, i = 0; p; p = p->next, i++) {
+    int k;
+    mpc[i]      = p;
+    p->cnst_max = fabs(p->cnst);
+    for (k = 0; k < p->neq; k++) {
+      if (p->item[k].dof > n_dof) mpc[i] = NULL;
+    }
+  }
+
+  if (equation_sum_up(&w, mpc, n_mpc)) goto finish;
+  rtc = equation_is_chained(&w, mpc, n_mpc, first);
+  if (rtc > 0) rtc = equation_rewrite(&w, mpc, n_mpc, first);
+
+  /* remove the equations without any term */
+  prev = NULL;
+  for (p = _mpc; p; p = next) {
+    next = p->next;
+    if (p->neq > 0) {
+      prev = p;
+      continue;
+    }
+    if (prev == NULL) {
+      _mpc = next;
+    } else {
+      prev->next = next;
+    }
+    HECMW_free(p->item);
+    HECMW_free(p);
+  }
+
+finish:
+  mpc_work_finalize(&w);
+  HECMW_free(first);
+  HECMW_free(mpc);
+  return rtc;
+}
+
+/*----------------------------------------------------------------------------*/
+
+/* set of node pairs which are already linked */
+struct link_set {
+  size_t n_item;
+  size_t n_slot; /* power of 2 */
+  unsigned long long *slot;
+};
+
+static size_t link_set_find(const struct link_set *set,
+                            unsigned long long key) {
+  size_t i = (size_t)((key * 0x9E3779B97F4A7C15ULL) >> 20) & (set->n_slot - 1);
+
+  while (set->slot[i] != 0 && set->slot[i] != key) {
+    i = (i + 1) & (set->n_slot - 1);
+  }
+  return i;
+}
+
+/* returns 1 if the pair is newly added, 0 if it is already in, -1 on error */
+static int link_set_add(struct link_set *set, int node1, int node2) {
+  size_t i;
+  unsigned long long key =
+      (node1 > node2) ? ((unsigned long long)node1 << 32) + node2
+                      : ((unsigned long long)node2 << 32) + node1;
+
+  if (2 * (set->n_item + 1) > set->n_slot) {
+    struct link_set new_set;
+    new_set.n_item = set->n_item;
+    new_set.n_slot = (set->n_slot == 0) ? 1024 : set->n_slot * 2;
+    new_set.slot   = HECMW_calloc(new_set.n_slot, sizeof(*new_set.slot));
+    if (new_set.slot == NULL) {
+      set_err(errno, "");
+      return -1;
+    }
+    for (i = 0; i < set->n_slot; i++) {
+      if (set->slot[i] == 0) continue;
+      new_set.slot[link_set_find(&new_set, set->slot[i])] = set->slot[i];
+    }
+    HECMW_free(set->slot);
+    *set = new_set;
+  }
+
+  i = link_set_find(set, key);
+  if (set->slot[i] == key) return 0;
+  set->slot[i] = key;
+  set->n_item++;
+  return 1;
+}
+
+/* rewritten equations have many node pairs in common, which are linked once */
+static int post_equation_add_elem(int is_rewritten) {
+  int i, j, k, mpc_id, elem_id, dof1, dof2, type, rtc;
   int node[2];
+  struct link_set link = {0, 0, NULL};
   struct hecmw_io_mpc *p;
   struct hecmw_io_element *elem;
 
@@ -3825,7 +4583,11 @@ static int post_equation_add_elem(void) {
 
   /* add element */
   for (p = _mpc, mpc_id = 1; p; p = p->next, mpc_id++) {
-    HECMW_assert(p->neq >= 2);
+    HECMW_assert(p->neq >= 1);
+    if (p->neq == 1) {
+      rtc = HECMW_map_int_mark(_node, p->item[0].node);
+      HECMW_assert(rtc == HECMW_SUCCESS);
+    }
     for (j = 0; j < p->neq - 1; j++) {
       dof1 = p->item[j].dof;
       for (i = j + 1; i < p->neq; i++) {
@@ -3837,6 +4599,12 @@ static int post_equation_add_elem(void) {
         /* set node */
         node[0] = p->item[j].node;
         node[1] = p->item[i].node;
+
+        if (is_rewritten) {
+          rtc = link_set_add(&link, node[0], node[1]);
+          if (rtc < 0) return -1;
+          if (rtc == 0) continue;
+        }
 
         /* add */
         elem = HECMW_io_add_elem(elem_id, type, node, 0, NULL);
@@ -3861,15 +4629,20 @@ static int post_equation_add_elem(void) {
       }
     }
   }
+  HECMW_free(link.slot);
   return 0;
 }
 
 static int post_equation(void) {
+  int is_rewritten;
+
   if (_mpc == NULL) return 0;
 
   if (post_equation_check_node_exists()) return -1;
   if (post_equation_ngrp_to_node()) return -1;
-  if (post_equation_add_elem()) return -1;
+  is_rewritten = post_equation_unchain();
+  if (is_rewritten < 0) return -1;
+  if (post_equation_add_elem(is_rewritten)) return -1;
 
   return 0;
 }

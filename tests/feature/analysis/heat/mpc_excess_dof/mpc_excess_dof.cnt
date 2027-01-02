@@ -1,0 +1,19 @@
+## A node has only DOF 1 in the heat conduction analysis. The !EQUATIONs of DOF 2, which tie
+## the right faces of cubes 2 and 3, are ignored with one warning. The left faces of cubes 2
+## and 3 are tied by DOF 1 to the right face of cube 1, whose left face has T = 0.
+## With the flux 0.8 at the right face of cube 2, it flows through cubes 2 and 1: T = 0.8 at
+## the right face of cube 1, 1.6 at that of cube 2, and 0.8 in the whole cube 3.
+!VERSION
+ 5
+!SOLUTION, TYPE=HEAT
+!HEAT
+ 0.0
+!FIXTEMP
+ L1, 0.0
+!CFLUX
+ R2, 0.2
+!SOLVER, METHOD=CG, PRECOND=1, ITERLOG=NO, TIMELOG=NO, MPCMETHOD=3
+ 10000, 1
+ 1.0e-12, 1.0, 0.0
+!WRITE, RESULT
+!END

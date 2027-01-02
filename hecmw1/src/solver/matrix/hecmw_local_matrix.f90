@@ -182,7 +182,8 @@ contains
           ke=BTmat%index(i)
           do k=ks,ke
             if (BTmat%item(k)==jb) then
-              BTmat%A((k-1)*ndof2+(idof-1)*ndof+jdof)=Tmat%A(l)
+              ! a row may have more than one item of the same column
+              BTmat%A((k-1)*ndof2+(idof-1)*ndof+jdof)=BTmat%A((k-1)*ndof2+(idof-1)*ndof+jdof)+Tmat%A(l)
               cycle lcol3
             endif
           enddo
@@ -964,6 +965,7 @@ contains
     allocate(Tmat%item(Tmat%nnz), Tmat%A(Tmat%nnz))
     ! diag
     do i=1,Tmat%nr
+      if (Tmat%index(i) == Tmat%index(i-1)) cycle  ! equation of one term
       js=Tmat%index(i-1)+1
       Tmat%item(js)=i
       Tmat%A(js)=1.d0
